@@ -1,0 +1,266 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Oneirico/tidemark/blob/main/schema/config.schema.json",
+  "title": "Tidemark configuration",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "ownDomains": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The organisation's own domains: a literal one in code is a deploy's address baked in."
+    },
+    "exclude": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Paths never read. Extends the defaults; start with \"!defaults\" to replace them."
+    },
+    "tests": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Paths that are tests. Extends the defaults; start with \"!defaults\" to replace them."
+    },
+    "tooling": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Paths that run on an operator's box, not in the product: findings there drop one severity."
+    },
+    "checks": {
+      "type": "object",
+      "properties": {
+        "config-in-code": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch config-in-code off."
+            },
+            {
+              "type": "object",
+              "description": "Configuration kept out of code",
+              "properties": {
+                "exclude": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Paths this check does not govern."
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "env": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch env off."
+            },
+            {
+              "type": "object",
+              "description": "The environment is a declared interface",
+              "properties": {
+                "exclude": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Paths this check does not govern."
+                },
+                "boundary": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The files where configuration enters the system; an env read anywhere else is a finding."
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "escape-hatches": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch escape-hatches off."
+            },
+            {
+              "type": "object",
+              "description": "Escape hatches are counted",
+              "properties": {
+                "exclude": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Paths this check does not govern."
+                },
+                "ignore": {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "any",
+                      "eslint-disable",
+                      "eslint-disable-file",
+                      "no-cover",
+                      "noqa",
+                      "noqa-bare",
+                      "pyright-ignore",
+                      "shellcheck-disable",
+                      "test-broken",
+                      "test-only",
+                      "test-skip",
+                      "test-xfail",
+                      "ts-expect-error",
+                      "ts-ignore",
+                      "ts-nocheck",
+                      "type-ignore",
+                      "type-ignore-bare"
+                    ]
+                  },
+                  "description": "Hatch kinds this repository does not count."
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "size": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch size off."
+            },
+            {
+              "type": "object",
+              "description": "Modules and functions stay small",
+              "properties": {
+                "exclude": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Paths this check does not govern."
+                },
+                "maxFileLines": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Code lines a file may have (default 400)."
+                },
+                "maxFunctionLines": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Code lines a Python function may have (default 80)."
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "error-handling": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch error-handling off."
+            },
+            {
+              "type": "object",
+              "description": "Errors fail loudly",
+              "properties": {
+                "exclude": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Paths this check does not govern."
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "layers": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch layers off."
+            },
+            {
+              "type": "object",
+              "description": "Layers are kept apart",
+              "properties": {
+                "exclude": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Paths this check does not govern."
+                },
+                "rules": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "files",
+                      "forbid"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "files": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Globs: the files the rule governs."
+                      },
+                      "except": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "forbid": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Regular expressions over the import specifier and its resolved path."
+                      },
+                      "match": {
+                        "enum": [
+                          "both",
+                          "specifier",
+                          "path"
+                        ]
+                      },
+                      "because": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

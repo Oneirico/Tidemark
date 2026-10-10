@@ -14,21 +14,27 @@ const DOWN = { high: "medium", medium: "low", low: "low" };
 const ALLOW = /tidemark:\s*allow\s+([\w-]+)(?:\s+(\S.*?))?\s*(?:\*\/|-->|=#)?\s*$/;
 
 function waiverAt(file, line) {
-  for (const i of [line - 1, line - 2]) {
-    const m = i >= 0 ? ALLOW.exec(file.raw[i] ?? "") : null;
-    if (m) return { check: m[1], reason: m[2] ?? "", line: i + 1 };
-  }
+  const same = ALLOW.exec(file.raw[line - 1] ?? "");
+  if (same) return { check: same[1], reason: same[2] ?? "", line };
+  // The line above counts only when it holds nothing but the waiver: a waiver
+  // trailing another line of code belongs to that line, not to the next one.
+  const above = line >= 2 ? ALLOW.exec(file.raw[line - 2] ?? "") : null;
+  if (above && (file.code[line - 2] ?? "").trim() === "") return { check: above[1], reason: above[2] ?? "", line: line - 1 };
   return null;
 }
 
 function applyWaivers(findings, byRel) {
   const kept = [];
-  let waived = 0;
+  const waived = {}; // "check/rule" -> count: the measure of whether a rule is wrong (#11)
   const unreasoned = new Set();
   for (const f of findings) {
     const file = byRel.get(f.file);
     const w = file && f.line ? waiverAt(file, f.line) : null;
-    if (w && w.check === f.check && w.reason) { waived++; continue; }
+    if (w && w.check === f.check && w.reason) {
+      const id = `${f.check}/${f.rule}`;
+      waived[id] = (waived[id] ?? 0) + 1;
+      continue;
+    }
     if (w && w.check === f.check && !w.reason) unreasoned.add(`${f.file}:${w.line}`);
     kept.push(f);
   }
@@ -42,7 +48,20 @@ function applyWaivers(findings, byRel) {
   return { kept, waived };
 }
 
-/** Run every enabled check over `root`. Returns { config, files, findings, ran }. */
+/**
+ * Per rule: findings left, findings waived, and the waiver rate. A rule whose
+ * rate passes ~10 % is likely wrong, not the code (ADR-0001 §5).
+ */
+export function waiverRates(findings, waived) {
+  const rows = {};
+  const row = (id) => (rows[id] ??= { findings: 0, waived: 0, waiverRate: 0 });
+  for (const f of findings) row(`${f.check}/${f.rule}`).findings++;
+  for (const [id, n] of Object.entries(waived)) row(id).waived = n;
+  for (const r of Object.values(rows)) r.waiverRate = r.waived ? +(r.waived / (r.waived + r.findings)).toFixed(3) : 0;
+  return rows;
+}
+
+/** Run every enabled check over `root`. Returns { config, files, findings, waived, ran }. */
 export function runChecks(root, { only } = {}) {
   const config = loadConfig(root);
   const files = collectFiles(root, config);

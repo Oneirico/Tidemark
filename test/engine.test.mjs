@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { matchesAny } from "../src/engine/glob.mjs";
-import { blankComments } from "../src/engine/comments.mjs";
+import { blankComments, scanSource } from "../src/engine/comments.mjs";
 import { compare, nextBaseline } from "../src/engine/baseline.mjs";
 import { repo, findings } from "./helpers.mjs";
 import { runChecks } from "../src/engine/run.mjs";
@@ -69,7 +70,7 @@ test("waivers: a reasoned `tidemark: allow` waives its check; a bare one is itse
     ].join("\n"),
   });
   const { findings: fs, waived } = runChecks(root, { only: ["config-in-code"] });
-  assert.equal(waived, 1);
+  assert.deepEqual(waived, { "config-in-code/env-default": 1 });
   assert.deepEqual(fs.map((x) => `${x.check}/${x.rule}`).sort(), ["config-in-code/env-default", "waivers/no-reason"]);
 });
 
@@ -96,4 +97,34 @@ test("a check switched off in config does not run; `exclude` narrows one check",
   assert.equal(findings({ ...files, ".tidemark/config.json": { checks: { "error-handling": false } } }, "error-handling").length, 0);
   assert.equal(findings({ ...files, ".tidemark/config.json": { checks: { "error-handling": { exclude: ["src/**"] } } } }, "error-handling").length, 0);
   assert.equal(findings(files, "error-handling").length, 1);
+});
+
+test("scanner: strings spanning lines keep their contents in code and blank them in structure (#9, #12)", () => {
+  const js = scanSource("const t = `line one\n// not a comment http://h\n`;\nit.only('x');\nconst s = \"it.only(\";", "js");
+  assert.match(js.code[1], /not a comment http:\/\/h/);
+  assert.equal(js.structure[1].trim(), "");
+  assert.match(js.structure[3], /it\.only\(/);
+  assert.doesNotMatch(js.structure[4], /only/);
+  const py = scanSource('SQL = """\n# kept, a value\n"""\ndef f():\n    """doc\n    http://localhost\n    """\n    x = 1  # c', "py");
+  assert.match(py.code[1], /# kept, a value/);
+  assert.equal(py.code[5].trim(), "");
+  assert.match(py.code[7], /x = 1/);
+  assert.doesNotMatch(py.code[7], /# c/);
+  const jl = scanSource('s = """\n# kept\n"""\n#= gone =# y = 2', "jl");
+  assert.match(jl.code[1], /# kept/);
+  assert.match(jl.code[3], /y = 2/);
+  assert.doesNotMatch(jl.code[3], /gone/);
+});
+
+test("scanner: a regex literal opens no string; a stray quote damages one line only", () => {
+  const js = scanSource("const re = /[\"'`]/g;\nconst a = 1; // c\nconst b = \"unterminated\nconst c = 3;", "js");
+  assert.match(js.code[1], /const a = 1;/);
+  assert.doesNotMatch(js.code[1], /\/\/ c/);
+  assert.match(js.structure[3], /const c = 3;/);
+});
+
+test("the changelog has an entry for the version package.json declares (#14)", () => {
+  const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  const changelog = readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8");
+  assert.match(changelog, new RegExp(`^## \\[${version.replace(/\./g, "\\.")}\\]`, "m"), `CHANGELOG.md has no "## [${version}]" heading`);
 });

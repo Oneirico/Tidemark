@@ -58,6 +58,9 @@ export default {
   title: "The environment is a declared interface",
   practice: "12-factor III (Config); open-practices: separate-config-from-code (allow local overrides)",
   description: "Env vars read but missing from .env.example; env reads outside the configured config boundary.",
+  settings: {
+    boundary: { type: "array", items: { type: "string" }, description: "The files where configuration enters the system; an env read anywhere else is a finding." },
+  },
   run({ root, files }, settings) {
     declaredCache.clear();
     const boundary = settings.boundary ?? null;

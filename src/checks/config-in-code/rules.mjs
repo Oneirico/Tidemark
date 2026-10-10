@@ -130,3 +130,32 @@ export function scanLine(line, lang, classify) {
   if (!found.some((f) => f.rule === "env-default")) found.push(...endpoints(line, classify));
   return found;
 }
+
+/**
+ * Domains that look like the organisation's own: a registrable domain (last
+ * two labels — approximate, and only ever a suggestion) seen in code under at
+ * least two different subdomains, the shape of `app.x.com` + `auth.x.com`.
+ * A vendor's API usually appears under one host; a product under several.
+ */
+// Cloud and certificate vendors serve many subdomains to everyone; never ours.
+const SHARED_PLATFORMS = new Set([
+  "amazonaws.com", "googleapis.com", "google.com", "azure.com", "windows.net", "microsoft.com",
+  "microsoftonline.com", "cloudflare.com", "letsencrypt.org", "digitaloceanspaces.com", "heroku.com",
+]);
+
+export function suggestOwnDomains(lines) {
+  const classify = makeClassifier([]);
+  const subdomains = new Map();
+  for (const line of lines) {
+    for (const m of line.matchAll(URL_IN_STRING)) {
+      const host = m[3].toLowerCase();
+      if (REFERENCE.test(host) || classify(host, m[4]) !== "vendor") continue;
+      const labels = host.split(".");
+      if (labels.length < 3) continue;
+      const domain = labels.slice(-2).join(".");
+      if (!subdomains.has(domain)) subdomains.set(domain, new Set());
+      subdomains.get(domain).add(labels.slice(0, -2).join("."));
+    }
+  }
+  return [...subdomains].filter(([d, subs]) => subs.size >= 2 && !SHARED_PLATFORMS.has(d)).map(([d]) => d).sort();
+}

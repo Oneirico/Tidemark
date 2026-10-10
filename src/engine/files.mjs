@@ -3,7 +3,7 @@
 // with comments blanked. Read once per run; every check shares the result.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, extname, basename, sep } from "node:path";
-import { blankComments } from "./comments.mjs";
+import { scanSource } from "./comments.mjs";
 import { matchesAny } from "./glob.mjs";
 
 export const LANG = {
@@ -53,14 +53,15 @@ export function collectFiles(root, config) {
     const lang = LANG[extname(abs)];
     let text;
     try { text = readFileSync(abs, "utf8"); } catch { continue; }
-    let code = null;
+    let views = null;
     files.push({
       abs, rel, lang, name: basename(abs),
       isTest: matchesAny(rel, config.tests),
       scope: matchesAny(rel, config.tooling) ? "tooling" : "runtime",
       raw: text.split("\n"),
-      // Blanking is the expensive part; most checks need it, some do not.
-      get code() { return (code ??= blankComments(text, lang)); },
+      // Scanning is the expensive part; done once, on first use.
+      get code() { return (views ??= scanSource(text, lang)).code; },
+      get structure() { return (views ??= scanSource(text, lang)).structure; },
     });
   }
   return files;

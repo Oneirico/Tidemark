@@ -128,3 +128,10 @@ test("layers: a forbidden import, written relative or bare, is caught where the 
   }, "layers");
   assert.deepEqual(fs.map((f) => `${f.file}@${f.line}`), ["src/routes/a.ts@1", "src/routes/b.ts@1"]);
 });
+
+test("escape-hatches: a pattern inside a string is text, not code (#9)", () => {
+  const fs = findings({
+    "a.test.ts": 'const fixture = { "x.test.ts": "it.only(1); const v = y as any;" };\nit.only("real", () => {});\n',
+  }, "escape-hatches");
+  assert.deepEqual(fs.map((f) => `${f.rule}@${f.line}`), ["test-only@2"]);
+});

@@ -1,9 +1,7 @@
 {
+  "$schema": "../schema/config.schema.json",
   "ownDomains": [],
   "checks": {
-    "escape-hatches": {
-      "exclude": ["test/**"]
-    },
     "env": {
       "boundary": ["src/cli/**"]
     },

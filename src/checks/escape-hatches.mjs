@@ -24,7 +24,6 @@ const HATCHES = {
     { kind: "ts-nocheck", re: /@ts-nocheck/, severity: "high", what: "`@ts-nocheck` turns the type checker off for the file" },
     { kind: "ts-ignore", re: /@ts-ignore/, severity: "medium", what: "`@ts-ignore` silences a type error, and keeps silencing it after it is fixed" },
     { kind: "ts-expect-error", re: /@ts-expect-error/, severity: "low", what: "`@ts-expect-error` suppresses a type error" },
-    // tidemark: allow escape-hatches this line is the pattern's source, not a type
     { kind: "any", re: /(?::\s*any\b(?![\w-])|\bas\s+any\b|<any>)/, code: true, severity: "low", what: "`any` opts out of the type system" },
     { kind: "test-skip", re: /\b(?:it|test|describe)\.skip\(|\b(?:xit|xdescribe|xtest)\(|\{\s*skip:\s*true/, code: true, severity: "low", what: "a test is skipped" },
     { kind: "test-only", re: /\b(?:it|test|describe)\.only\(/, code: true, severity: "high", what: "`.only` silently skips every other test in the file" },
@@ -42,8 +41,10 @@ const HATCHES = {
 // A comment-borne hatch counts only where the match sits in a comment — the
 // blanked copy has spaces there — so a string that merely MENTIONS a hatch
 // (this file's own messages, a docs generator) is not one.
-function hit(h, raw, code) {
-  if (h.code) return h.re.test(code);
+// A code-borne hatch is matched on the structure view, where string contents
+// are blanked: `"it.only("` in a fixture string is text, not a focused test.
+function hit(h, raw, code, structure) {
+  if (h.code) return h.re.test(structure);
   const m = h.re.exec(raw);
   if (!m) return false;
   const at = m.index + m[0].search(/\S/);
@@ -55,6 +56,13 @@ export default {
   title: "Escape hatches are counted",
   practice: "open-practices: automate-coding-standards; agent-written code takes the shortest path to green",
   description: "Lint and type suppressions, skipped and focused tests, `any` — counted per file, ratcheted so the count only falls.",
+  settings: {
+    ignore: {
+      type: "array",
+      items: { enum: [...new Set(Object.values(HATCHES).flat().map((h) => h.kind))].sort() },
+      description: "Hatch kinds this repository does not count.",
+    },
+  },
   run({ files }, settings) {
     const ignoreKinds = new Set(settings.ignore ?? []);
     const out = [];
@@ -63,7 +71,7 @@ export default {
       if (!hatches.length) continue;
       file.raw.forEach((raw, i) => {
         for (const h of hatches) {
-          if (!hit(h, raw, file.code[i] ?? "")) continue;
+          if (!hit(h, raw, file.code[i] ?? "", file.structure[i] ?? "")) continue;
           out.push({ rule: h.kind, severity: h.severity, file: file.rel, line: i + 1, key: h.kind, message: h.what });
         }
       });

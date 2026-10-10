@@ -37,15 +37,18 @@ function nextCodeLine(code, i) {
   return null;
 }
 
+// Handlers are matched on the structure view (string contents blanked), so a
+// `catch {}` inside a string is not one; `documented` compares raw with code.
 function python(file) {
   const out = [];
-  file.code.forEach((line, i) => {
+  const code = file.structure;
+  code.forEach((line, i) => {
     if (!/^\s*except\b/.test(line)) return;
     const inline = /:\s*(\S.*)$/.exec(line.replace(/^\s*except[^:]*/, ""));
-    const body = (inline ? inline[1] : nextCodeLine(file.code, i)?.text ?? "").trim();
+    const body = (inline ? inline[1] : nextCodeLine(code, i)?.text ?? "").trim();
     const broad = PY_BROAD.test(line);
     const swallowed = (broad ? PY_SWALLOW_BROAD : PY_SWALLOW_NARROW).test(body);
-    const why = documented(file, i, inline ? i : nextCodeLine(file.code, i)?.at ?? i);
+    const why = documented(file, i, inline ? i : nextCodeLine(code, i)?.at ?? i);
     const sev = (s) => (why ? LOWER[s] : s);
     if (swallowed) {
       out.push({ rule: "swallowed", severity: sev(broad ? "high" : "medium"), line: i + 1, key: line.trim(),
@@ -60,8 +63,9 @@ function python(file) {
 
 function javascript(file) {
   const out = [];
-  file.code.forEach((line, i) => {
-    const next = nextCodeLine(file.code, i);
+  const code = file.structure;
+  code.forEach((line, i) => {
+    const next = nextCodeLine(code, i);
     const multiLineEmpty = /\bcatch\s*(?:\([^)]*\))?\s*\{\s*$/.test(line) && next && /^\s*\}/.test(next.text);
     if (JS_EMPTY_CATCH.test(line) || multiLineEmpty || JS_EMPTY_PROMISE_CATCH.test(line) || JS_PROMISE_TO_VALUE.test(line)) {
       const why = documented(file, i, multiLineEmpty ? next.at : i) ||
@@ -75,9 +79,10 @@ function javascript(file) {
 
 function julia(file) {
   const out = [];
-  file.code.forEach((line, i) => {
+  const code = file.structure;
+  code.forEach((line, i) => {
     if (!/\bcatch\b/.test(line)) return;
-    const next = nextCodeLine(file.code, i);
+    const next = nextCodeLine(code, i);
     const sameLine = /\bcatch(?:\s+\w+)?\s*;?\s*(?:nothing\s*;?\s*)?end\b/.test(line);
     const nextLine = /\bcatch(?:\s+\w+)?\s*$/.test(line) && next && /^\s*(?:nothing\s*)?end\b/.test(next.text);
     if (sameLine || nextLine) {

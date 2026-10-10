@@ -4,12 +4,12 @@
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_TEST_GLOBS, DEFAULT_TOOLING_GLOBS, DEFAULT_EXCLUDE_GLOBS } from "./files.mjs";
+import { validate } from "./validate.mjs";
+import { configSchema } from "./schema.mjs";
 
 export const CONFIG_DIR = ".tidemark";
 export const CONFIG_FILE = "config.json";
 export const BASELINE_FILE = "baseline.json";
-
-const KNOWN_KEYS = new Set(["$schema", "ownDomains", "exclude", "tests", "tooling", "checks"]);
 
 export class ConfigError extends Error {}
 
@@ -21,7 +21,6 @@ export class ConfigError extends Error {}
  */
 function mergeList(defaults, given) {
   if (!given) return defaults;
-  if (!Array.isArray(given)) throw new ConfigError("exclude/tests/tooling must be arrays of globs");
   return given[0] === "!defaults" ? given.slice(1) : [...defaults, ...given];
 }
 
@@ -35,8 +34,11 @@ export function loadConfig(root) {
       throw new ConfigError(`${CONFIG_DIR}/${CONFIG_FILE}: ${e.message}`);
     }
   }
-  for (const k of Object.keys(file)) {
-    if (!KNOWN_KEYS.has(k)) throw new ConfigError(`${CONFIG_DIR}/${CONFIG_FILE}: unknown key "${k}"`);
+  // Every key, at every depth: a misspelt setting must not fall back silently
+  // to its default — the very habit Tidemark flags in other people's code (#13).
+  const errors = validate(file, configSchema());
+  if (errors.length) {
+    throw new ConfigError(`${CONFIG_DIR}/${CONFIG_FILE}:\n${errors.map((e) => `  ${e}`).join("\n")}`);
   }
   return {
     ownDomains: file.ownDomains ?? [],

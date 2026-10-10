@@ -7,9 +7,14 @@
 //              raises it, which the baseline's diff shows a reviewer.
 //              With no baseline yet, records everything (adoption).
 //   checks     List the checks.
+//   schema     Print the JSON Schema of .tidemark/config.json.
+//   init       Write a starter .tidemark/config.json and the first baseline.
+//              `--own-domain a.com,b.com` names the organisation's domains;
+//              `--force` overwrites an existing config.
 //
 // Options: --root <dir> (default: cwd) · --format text|json|sarif ·
-//          --output <file> · --only <id,id> · --accept-new
+//          --output <file> · --only <id,id> · --accept-new ·
+//          --own-domain <a.com,b.com> · --force (init)
 //
 // Exit: 0 clean · 1 findings above the mark · 2 usage or config error.
 import { readFileSync, writeFileSync } from "node:fs";
@@ -19,14 +24,16 @@ import { CONFIG_DIR, BASELINE_FILE, ConfigError } from "../engine/config.mjs";
 import { readBaseline, compare, nextBaseline, writeBaseline } from "../engine/baseline.mjs";
 import { CHECKS } from "../checks/index.mjs";
 import * as formats from "../report/formats.mjs";
+import { configSchema } from "../engine/schema.mjs";
+import { init } from "./init.mjs";
 
-const COMMANDS = new Set(["check", "report", "baseline", "checks", "help"]);
+const COMMANDS = new Set(["check", "report", "baseline", "checks", "schema", "init", "help"]);
 const VERSION = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
 
 export class UsageError extends Error {}
 
 export function parseArgs(argv) {
-  const a = { command: "check", root: process.cwd(), format: "text", output: null, only: null, acceptNew: false };
+  const a = { command: "check", root: process.cwd(), format: "text", output: null, only: null, acceptNew: false, ownDomains: [], force: false };
   const rest = [...argv];
   if (rest[0] && !rest[0].startsWith("-")) a.command = rest.shift();
   if (!COMMANDS.has(a.command)) throw new UsageError(`unknown command "${a.command}"`);
@@ -42,6 +49,8 @@ export function parseArgs(argv) {
     else if (flag === "--output") a.output = value(flag);
     else if (flag === "--only") a.only = value(flag).split(",");
     else if (flag === "--accept-new") a.acceptNew = true;
+    else if (flag === "--own-domain") a.ownDomains = value(flag).split(",").map((d) => d.trim()).filter(Boolean);
+    else if (flag === "--force") a.force = true;
     else if (flag === "--version") a.command = "version";
     else throw new UsageError(`unknown option "${flag}"`);
   }
@@ -70,6 +79,19 @@ export function main(argv) {
   if (args.command === "help") { process.stdout.write(readFileSync(new URL(import.meta.url), "utf8").split("\nimport")[0].replace(/^\/\/ ?/gm, "") + "\n"); return 0; }
   if (args.command === "version") { process.stdout.write(`${VERSION}\n`); return 0; }
   if (args.command === "checks") { process.stdout.write(listChecks()); return 0; }
+  if (args.command === "schema") { process.stdout.write(JSON.stringify(configSchema(), null, 2) + "\n"); return 0; }
+
+  if (args.command === "init") {
+    try {
+      const r = init(args.root, { ownDomains: args.ownDomains, force: args.force });
+      if (r.out) process.stdout.write(r.out);
+      if (r.err) process.stderr.write(r.err);
+      return r.code;
+    } catch (e) {
+      process.stderr.write(`tidemark: ${e instanceof ConfigError ? "" : "error: "}${e.message}\n`);
+      return 2;
+    }
+  }
 
   const baselinePath = join(args.root, CONFIG_DIR, BASELINE_FILE);
   let run, baseline;

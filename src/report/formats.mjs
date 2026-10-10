@@ -1,7 +1,17 @@
 // How a run is shown: text for a person, JSON for a scorecard, SARIF 2.1.0 for
 // GitHub code scanning (findings land inline on the pull request).
 import { CHECKS } from "../checks/index.mjs";
-import { SEVERITIES } from "../engine/run.mjs";
+import { SEVERITIES, waiverRates } from "../engine/run.mjs";
+
+// A rule needs a few waivers before its rate says anything.
+const SUSPECT = { rate: 0.1, minWaived: 5 };
+const totalWaived = (waived) => Object.values(waived).reduce((a, b) => a + b, 0);
+
+function suspectRules(findings, waived) {
+  return Object.entries(waiverRates(findings, waived))
+    .filter(([, r]) => r.waived >= SUSPECT.minWaived && r.waiverRate > SUSPECT.rate)
+    .map(([id, r]) => `  ${id}: ${Math.round(r.waiverRate * 100)} % waived (${r.waived} of ${r.waived + r.findings}) — this rule may be wrong; open an issue on Tidemark`);
+}
 
 const RANK = { high: 0, medium: 1, low: 2 };
 const order = (a, b) => RANK[a.severity] - RANK[b.severity] || a.file.localeCompare(b.file) || (a.line ?? 0) - (b.line ?? 0);
@@ -31,8 +41,9 @@ export function text({ findings, ran, fresh, shrunk, files, gating, waived }) {
   const c = counts(findings);
   lines.push(
     `\ntidemark: ${files} files, checks: ${ran.filter((c) => c !== "waivers").join(", ")}`,
-    `  ${findings.length} findings (high ${c.high}, medium ${c.medium}, low ${c.low}); ${fresh.length} above the mark; ${waived} waived`,
+    `  ${findings.length} findings (high ${c.high}, medium ${c.medium}, low ${c.low}); ${fresh.length} above the mark; ${totalWaived(waived)} waived`,
   );
+  lines.push(...suspectRules(findings, waived));
   if (shrunk.length) lines.push(`  ${shrunk.length} baseline entries fell — run \`tidemark baseline\` to lower the mark`);
   if (gating && fresh.length) {
     lines.push(`  FAIL: ${fresh.length} new finding(s). Fix them, or waive one with \`tidemark: allow <check> <reason>\`.`);
@@ -44,7 +55,7 @@ export function json({ root, findings, ran, fresh, shrunk, files, waived }) {
   const byCheck = {};
   for (const id of ran) byCheck[id] = { ...counts(findings.filter((f) => f.check === id)), new: fresh.filter((f) => f.check === id).length };
   return JSON.stringify({ tool: "tidemark", root, files, checks: byCheck, totals: { ...counts(findings), new: fresh.length },
-    waived, baselineFell: shrunk.length, findings: [...findings].sort(order) }, null, 2) + "\n";
+    waived: totalWaived(waived), rules: waiverRates(findings, waived), baselineFell: shrunk.length, findings: [...findings].sort(order) }, null, 2) + "\n";
 }
 
 const LEVEL = { high: "error", medium: "warning", low: "note" };

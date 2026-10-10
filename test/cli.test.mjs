@@ -71,3 +71,52 @@ test("a run limited with --only leaves the other checks' baseline entries alone"
   assert.ok(entries.some((k) => k.startsWith("error-handling|")));
   assert.equal(run(["check", "--root", root]).status, 0);
 });
+
+test("waiver rate per rule: in the JSON, and a warning when a rule looks wrong (#11)", () => {
+  const lines = [];
+  for (let i = 0; i < 10; i++) {
+    const allow = i < 6 ? "  # tidemark: allow escape-hatches vendored code keeps its suppressions" : "";
+    lines.push(`x${i} = 1  # noqa: E501${allow}`);
+  }
+  const root = repo({ "a.py": lines.join("\n") + "\n" });
+  const json = JSON.parse(run(["report", "--root", root, "--format", "json"]).stdout);
+  assert.deepEqual(json.rules["escape-hatches/noqa"], { findings: 4, waived: 6, waiverRate: 0.6 });
+  assert.equal(json.waived, 6);
+  assert.match(run(["report", "--root", root]).stdout, /escape-hatches\/noqa: 60 % waived \(6 of 10\) — this rule may be wrong/);
+});
+
+test("config: a misspelt setting at any depth is refused with its path (#13)", () => {
+  const root = repo({ ".tidemark/config.json": { checks: { size: { maxFileLine: 300 } } } });
+  const r = run(["check", "--root", root]);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /checks\.size\.maxFileLine: unknown setting/);
+  const bad = repo({ ".tidemark/config.json": { checks: { layers: { rules: [{ files: ["a/**"], forbid: ["x"], match: "nope" }] } } } });
+  assert.match(run(["check", "--root", bad]).stderr, /checks\.layers\.rules\[0\]\.match: must be one of/);
+});
+
+test("the checked-in JSON Schema matches what the checks declare (#13)", () => {
+  const printed = run(["schema"]).stdout;
+  const committed = readFileSync(new URL("../schema/config.schema.json", import.meta.url), "utf8");
+  assert.equal(printed, committed, "schema/config.schema.json is stale — run `node bin/tidemark.mjs schema > schema/config.schema.json`");
+});
+
+test("init writes a config naming every check and a baseline; check then passes (#8)", () => {
+  const root = repo({
+    "src/a.ts": 'const app = "https://app.acme.io"; const auth = "https://auth.acme.io"; const u = process.env.U ?? "http://localhost:1";\n',
+  });
+  const r = run(["init", "--root", root]);
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /look like your own domains.*acme\.io/);
+  const config = JSON.parse(readFileSync(join(root, ".tidemark/config.json"), "utf8"));
+  assert.deepEqual(config.ownDomains, []);
+  assert.deepEqual(Object.keys(config.checks), ["config-in-code", "env", "escape-hatches", "size", "error-handling", "layers"]);
+  assert.equal(run(["check", "--root", root]).status, 0);
+});
+
+test("init refuses to overwrite a config without --force, and writes nothing (#8)", () => {
+  const root = repo({ ".tidemark/config.json": { ownDomains: ["keep.me"] } });
+  assert.equal(run(["init", "--root", root]).status, 2);
+  assert.deepEqual(JSON.parse(readFileSync(join(root, ".tidemark/config.json"), "utf8")).ownDomains, ["keep.me"]);
+  assert.equal(run(["init", "--root", root, "--force", "--own-domain", "acme.io"]).status, 0);
+  assert.deepEqual(JSON.parse(readFileSync(join(root, ".tidemark/config.json"), "utf8")).ownDomains, ["acme.io"]);
+});
