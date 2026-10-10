@@ -2,6 +2,7 @@
   "version": 1,
   "entries": {},
   "floors": {
+    "test-count|test/checks-structure.test.mjs|tests": 8,
     "test-count|test/checks.test.mjs|tests": 16,
     "test-count|test/cli.test.mjs|tests": 14,
     "test-count|test/engine.test.mjs|tests": 13

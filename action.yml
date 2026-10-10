@@ -1,7 +1,7 @@
 # Composite action: run the Tidemark gate on the checked-out repository.
 #
 #   - uses: actions/checkout@v4
-#   - uses: Oneirico/tidemark@v0.2.0
+#   - uses: Oneirico/tidemark@v0.3.0
 #     with:
 #       sarif: true
 #
