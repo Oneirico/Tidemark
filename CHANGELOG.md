@@ -5,7 +5,7 @@ to that version. An entry under **Adopters must** means CI goes red until the
 step is taken. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions: [docs/releasing.md](docs/releasing.md).
 
-## [0.2.0] — unreleased
+## [0.2.0] — 2026-10-10
 
 Adoption-ready ([roadmap](docs/roadmap.md#v02--adoption-ready)).
 
