@@ -1,6 +1,6 @@
 {
   "name": "tidemark",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Ratcheting quality gates for a codebase: configuration kept out of code, escape hatches counted, layers kept apart. Debt may only fall below the mark.",
   "type": "module",
