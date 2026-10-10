@@ -161,7 +161,7 @@
                 "maxFunctionLines": {
                   "type": "integer",
                   "minimum": 1,
-                  "description": "Code lines a Python function may have (default 80)."
+                  "description": "Code lines a function may have (default 80)."
                 }
               },
               "additionalProperties": false
@@ -328,6 +328,42 @@
             }
           ]
         },
+        "cycles": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch cycles off."
+            },
+            {
+              "type": "object",
+              "description": "No import cycles",
+              "properties": {
+                "exclude": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Paths this check does not govern."
+                },
+                "level": {
+                  "enum": [
+                    "file",
+                    "dir"
+                  ],
+                  "description": "Find cycles between files (default) or between directories."
+                },
+                "pythonRoots": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Directories absolute Python imports resolve against, e.g. \"src\"."
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
         "hidden-unicode": {
           "anyOf": [
             {
@@ -366,6 +402,57 @@
             {
               "type": "object",
               "description": "Tests are not quietly removed",
+              "properties": {
+                "exclude": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Paths this check does not govern."
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "test-assertions": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch test-assertions off."
+            },
+            {
+              "type": "object",
+              "description": "Every test asserts something",
+              "properties": {
+                "exclude": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Paths this check does not govern."
+                },
+                "assertions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Regular expressions naming helpers that assert on a test's behalf, e.g. \"expectSnapshot\"."
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "stubs": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch stubs off."
+            },
+            {
+              "type": "object",
+              "description": "No scaffolding left in runtime code",
               "properties": {
                 "exclude": {
                   "type": "array",

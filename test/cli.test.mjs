@@ -109,7 +109,7 @@ test("init writes a config naming every check and a baseline; check then passes 
   assert.match(r.stdout, /look like your own domains.*acme\.io/);
   const config = JSON.parse(readFileSync(join(root, ".tidemark/config.json"), "utf8"));
   assert.deepEqual(config.ownDomains, []);
-  assert.deepEqual(Object.keys(config.checks), ["config-in-code", "env", "escape-hatches", "size", "error-handling", "layers", "calls", "hidden-unicode", "test-count"]);
+  assert.deepEqual(Object.keys(config.checks), ["config-in-code", "env", "escape-hatches", "size", "error-handling", "layers", "calls", "cycles", "hidden-unicode", "test-count", "test-assertions", "stubs"]);
   assert.equal(run(["check", "--root", root]).status, 0);
 });
 

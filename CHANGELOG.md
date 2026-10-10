@@ -5,9 +5,26 @@ to that version. An entry under **Adopters must** means CI goes red until the
 step is taken. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions: [docs/releasing.md](docs/releasing.md).
 
-## [Unreleased]
+## [0.3.0] — 2026-10-10
+
+More fitness functions — the checks a reviewer of agent-written code would
+otherwise do by eye.
 
 ### Added
+- `cycles` (#20): modules that import each other, one finding per strongly
+  connected component, keyed by its members. Static module-level imports only
+  (`import type`, dynamic `import()` and function-local Python imports are not
+  edges); `pythonRoots` resolves absolute Python imports; `level: "dir"` finds
+  cycles between directories.
+- `size` measures functions in TS/JS (by brace, never an `if`/`for` block or
+  an object literal) and Julia (to the `end` that closes `function`/`macro`,
+  ignoring `x[end]` and comprehensions) as well as Python (#21).
+- `test-assertions` (#22): tests with no assertion (medium) or only trivial
+  ones (low). Local helpers that assert — or call one that does — count as
+  assertions, found on their own; more can be named in `assertions`.
+- `stubs` (#16): TODO/FIXME/XXX/HACK markers that open a comment (medium on a
+  security-relevant line), not-implemented raises outside abstract methods,
+  empty Python bodies, placeholder text — in runtime code.
 - `hidden-unicode` (#19): bidirectional overrides and Unicode tag characters
   (high) and zero-width characters (medium; low inside a string), in source
   and in agent instruction files. High findings cannot be recorded by
@@ -22,10 +39,12 @@ versions: [docs/releasing.md](docs/releasing.md).
   string state for the rest of the file — every check read those lines wrong.
 
 ### Adopters must
-- Run `tidemark report` and baseline the new checks' findings
-  (`tidemark baseline --accept-new` records them, except high
-  `hidden-unicode` findings, which need fixing or a reasoned waiver), then
-  `tidemark baseline` once to record the test-count floors.
+- Expect new findings from seven new checks and from `size` now measuring
+  TS/JS and Julia functions. Run `tidemark report`, then
+  `tidemark baseline --accept-new` to record them — except high
+  `hidden-unicode` findings, which need fixing or a reasoned waiver — and
+  review the baseline's diff.
+- Run `tidemark baseline` once to record the `test-count` floors.
 
 ## [0.2.0] — 2026-10-10
 

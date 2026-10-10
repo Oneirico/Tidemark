@@ -39,7 +39,8 @@ export function importsOf(line, lang) {
   return out;
 }
 
-function resolve(spec, fileRel, lang) {
+/** A relative import as a repository path (extension and `/index` dropped); null for a package. */
+export function resolveImport(spec, fileRel, lang) {
   if (lang === "py" && spec.startsWith(".")) {
     const dots = spec.match(/^\.+/)[0].length;
     let dir = dirname(fileRel);
@@ -97,7 +98,7 @@ export default {
       if (!applicable.length) continue;
       file.code.forEach((line, i) => {
         for (const spec of importsOf(line, file.lang)) {
-          const resolved = resolve(spec, file.rel, file.lang);
+          const resolved = resolveImport(spec, file.rel, file.lang);
           for (const r of applicable) {
             const subjects = [r.match !== "path" && spec, r.match !== "specifier" && resolved].filter(Boolean);
             if (!r.forbid.some((re) => subjects.some((x) => re.test(x)))) continue;

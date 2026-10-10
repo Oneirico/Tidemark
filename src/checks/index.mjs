@@ -11,5 +11,11 @@ import layers from "./layers.mjs";
 import calls from "./calls.mjs";
 import hiddenUnicode from "./hidden-unicode.mjs";
 import testCount from "./test-count.mjs";
+import testAssertions from "./test-assertions.mjs";
+import cycles from "./cycles.mjs";
+import stubs from "./stubs.mjs";
 
-export const CHECKS = [configInCode, env, escapeHatches, size, errorHandling, layers, calls, hiddenUnicode, testCount];
+export const CHECKS = [
+  configInCode, env, escapeHatches, size, errorHandling, layers, calls, cycles,
+  hiddenUnicode, testCount, testAssertions, stubs,
+];

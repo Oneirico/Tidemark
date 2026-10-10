@@ -10,7 +10,7 @@ config is right preserves noise forever.
 ## 1. Look before you record
 
 ```bash
-npx github:Oneirico/tidemark#v0.2.0 report > tidemark-report.txt
+npx github:Oneirico/tidemark#v0.3.0 report > tidemark-report.txt
 ```
 
 `report` never fails and writes nothing. Read it by check, highest severity
@@ -43,7 +43,7 @@ review. A rule nobody believes in becomes a waiver habit.
 ## 3. Record the mark
 
 ```bash
-npx github:Oneirico/tidemark#v0.2.0 init --own-domain example.com
+npx github:Oneirico/tidemark#v0.3.0 init --own-domain example.com
 ```
 
 `init` writes `.tidemark/config.json` (every check listed, `$schema` for your
@@ -70,7 +70,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - uses: Oneirico/tidemark@v0.2.0
+      - uses: Oneirico/tidemark@v0.3.0
 ```
 
 - **While Tidemark is private**, another repository can use the Action only

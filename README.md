@@ -17,9 +17,9 @@ repository: [docs/adopting.md](docs/adopting.md). What changed:
 ## Use it
 
 ```bash
-npx github:Oneirico/tidemark#v0.2.0 report            # everything, never fails
-npx github:Oneirico/tidemark#v0.2.0 init              # adopt: starter config + today's debt in .tidemark/
-npx github:Oneirico/tidemark#v0.2.0 check             # the gate: exit 1 on anything above the mark
+npx github:Oneirico/tidemark#v0.3.0 report            # everything, never fails
+npx github:Oneirico/tidemark#v0.3.0 init              # adopt: starter config + today's debt in .tidemark/
+npx github:Oneirico/tidemark#v0.3.0 check             # the gate: exit 1 on anything above the mark
 ```
 
 | Command | Does |
@@ -37,7 +37,7 @@ Exit codes: `0` clean · `1` above the mark · `2` usage or config error.
 ### In CI
 
 ```yaml
-- uses: Oneirico/tidemark@v0.2.0       # pin a tag; let Dependabot move it
+- uses: Oneirico/tidemark@v0.3.0       # pin a tag; let Dependabot move it
   with:
     sarif: true                         # findings inline on the PR (needs code scanning)
 ```
@@ -49,12 +49,15 @@ Exit codes: `0` clean · `1` above the mark · `2` usage or config error.
 | `config-in-code` | Endpoints (`localhost`, private IPs, in-cluster services, your own domains) and credentials written into code; env reads that silently fall back to a deploy-specific value; branching on an environment's name | [12-factor III](https://12factor.net/config), [separate config from code](https://github.com/pragmint/open-practices/blob/main/practices/separate-config-from-code.md) |
 | `env` | Variables read but missing from the nearest `.env.example`; reads outside the declared config boundary | 12-factor III |
 | `escape-hatches` | `# noqa`, `type: ignore`, `@ts-ignore`, `eslint-disable`, `any`, skipped and `.only` tests — counted, so the count can only fall | Automate coding standards |
-| `size` | Files over 400 code lines (any language); Python functions over 80 — growth of an over-limit file fails | Refactor; reduce coupling |
+| `size` | Files over 400 code lines; functions over 80 in Python, TS/JS and Julia — growth of an over-limit one fails | Refactor; reduce coupling |
 | `error-handling` | `except Exception`, handlers that swallow (`pass`, empty `catch {}`) — a documented one counts lower | Fail loudly, fail closed |
 | `layers` | Imports that cross a boundary *you* declare | Functional core / imperative shell; loose coupling |
+| `cycles` | Modules that import each other, directly or round a loop — one finding per cycle | Reduce coupling between abstractions |
 | `calls` | A call (`fetch(`, `prisma.`, `os.environ`) made outside the files *you* allow it in | Decouple from third parties; one place per concern |
 | `hidden-unicode` | Bidirectional overrides, Unicode tag characters and zero-width characters — in code and in the files agents load as instructions (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/**`) | Trojan Source (CVE-2021-42574); prompt injection |
 | `test-count` | A test file's number of tests falling — a test deleted to get to green | Implement TDD; automate test checks |
+| `test-assertions` | Tests that assert nothing, or only what cannot fail (`toBeDefined()`, `assert True`) | Consistent testing strategy |
+| `stubs` | TODO/FIXME left in runtime code (medium beside auth or validation), not-implemented raises, empty bodies | Decisions deferred into production |
 
 Findings under tooling paths (`dev/`, `scripts/`, `infra/`, …) drop one
 severity: they run on an operator's box, not in the product.
