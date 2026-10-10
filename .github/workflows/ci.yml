@@ -19,3 +19,9 @@ jobs:
           node-version-file: .nvmrc
       - run: npm test
       - run: node bin/tidemark.mjs check
+      # The Semgrep pack's rules against their must-match / must-not-match cases (#26).
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --quiet semgrep==1.180.0
+      - run: npm run test:semgrep
