@@ -4,6 +4,9 @@ import { loadConfig, checkSettings } from "./config.mjs";
 import { collectFiles, collectText } from "./files.mjs";
 import { matchesAny } from "./glob.mjs";
 import { CHECKS } from "../checks/index.mjs";
+import { importSarif } from "./sarif.mjs";
+import { readFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
 
 export const SEVERITIES = ["high", "medium", "low"];
 const DOWN = { high: "medium", medium: "low", low: "low" };
@@ -11,7 +14,7 @@ const DOWN = { high: "medium", medium: "low", low: "low" };
 // `tidemark: allow <check-id> <reason>` on the line or the line above waives
 // that check there. The reason is required: a waiver nobody can read later is
 // an escape hatch, and counting those is half of what Tidemark is for.
-const ALLOW = /tidemark:\s*allow\s+([\w-]+)(?:\s+(\S.*?))?\s*(?:\*\/|-->|=#)?\s*$/;
+const ALLOW = /tidemark:\s*allow\s+([\w:-]+)(?:\s+(\S.*?))?\s*(?:\*\/|-->|=#)?\s*$/;
 
 function waiverAt(file, line) {
   const same = ALLOW.exec(file.raw[line - 1] ?? "");
@@ -23,13 +26,25 @@ function waiverAt(file, line) {
   return null;
 }
 
-function applyWaivers(findings, byRel) {
+// A finding an imported tool reports in a file Tidemark does not read as source
+// (a lockfile, a YAML) can still be waived on its line: read the file for that.
+function rawFile(root, byRel, rel) {
+  if (byRel.has(rel)) return byRel.get(rel);
+  const abs = join(root, rel);
+  if (!existsSync(abs)) return null;
+  const raw = readFileSync(abs, "utf8").split("\n");
+  const file = { rel, raw, code: raw.map(() => "") };
+  byRel.set(rel, file);
+  return file;
+}
+
+function applyWaivers(root, findings, byRel) {
   const kept = [];
   const waived = {}; // "check/rule" -> count: the measure of whether a rule is wrong (#11)
   const unreasoned = new Set();
   for (const f of findings) {
-    const file = byRel.get(f.file);
-    const w = file && f.line ? waiverAt(file, f.line) : null;
+    const file = f.line ? rawFile(root, byRel, f.file) : null;
+    const w = file ? waiverAt(file, f.line) : null;
     if (w && w.check === f.check && w.reason) {
       const id = `${f.check}/${f.rule}`;
       waived[id] = (waived[id] ?? 0) + 1;
@@ -62,7 +77,7 @@ export function waiverRates(findings, waived) {
 }
 
 /** Run every enabled check over `root`. Returns { config, files, findings, waived, ran, floors }. */
-export function runChecks(root, { only } = {}) {
+export function runChecks(root, { only, imports = [] } = {}) {
   const config = loadConfig(root);
   const files = collectFiles(root, config);
   const byRel = new Map(files.map((f) => [f.rel, f]));
@@ -89,7 +104,18 @@ export function runChecks(root, { only } = {}) {
       findings.push({ check: check.id, ...f, scope, severity });
     }
   }
-  const { kept, waived } = applyWaivers(findings, byRel);
+  // Imported tools' findings (#23) are ratcheted alongside, each tool its own check.
+  if (imports.length) {
+    const imported = importSarif(root, imports, config);
+    // Tooling paths drop one severity, as for Tidemark's own findings — except a
+    // secret, which leaks the same from a dev script as from the product.
+    for (const f of imported.findings) {
+      const tooling = matchesAny(f.file, config.tooling);
+      findings.push({ ...f, scope: tooling ? "tooling" : "runtime", severity: tooling && !f.noAccept ? DOWN[f.severity] : f.severity });
+    }
+    ran.push(...imported.drivers);
+  }
+  const { kept, waived } = applyWaivers(root, findings, byRel);
   ran.push("waivers"); // the engine's own rule: always runs, so its baseline entries are always judged
   return { config, files, findings: kept, waived, ran, floors };
 }

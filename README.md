@@ -17,9 +17,9 @@ repository: [docs/adopting.md](docs/adopting.md). What changed:
 ## Use it
 
 ```bash
-npx github:Oneirico/tidemark#v0.3.0 report            # everything, never fails
-npx github:Oneirico/tidemark#v0.3.0 init              # adopt: starter config + today's debt in .tidemark/
-npx github:Oneirico/tidemark#v0.3.0 check             # the gate: exit 1 on anything above the mark
+npx github:Oneirico/tidemark#v0.4.0 report            # everything, never fails
+npx github:Oneirico/tidemark#v0.4.0 init              # adopt: starter config + today's debt in .tidemark/
+npx github:Oneirico/tidemark#v0.4.0 check             # the gate: exit 1 on anything above the mark
 ```
 
 | Command | Does |
@@ -31,16 +31,24 @@ npx github:Oneirico/tidemark#v0.3.0 check             # the gate: exit 1 on anyt
 | `checks` | Lists the checks and the practice each serves |
 | `schema` | Prints the config's JSON Schema (also at `schema/config.schema.json`) |
 
-Options: `--root <dir>` · `--format text|json|sarif` · `--output <file>` · `--only <id,id>`.
+Options: `--root <dir>` · `--format text|json|sarif` · `--output <file>` · `--only <id,id>` ·
+`--import <tool.sarif>` (repeatable) — another tool's findings, ratcheted the same way ([docs/wrapped-tools.md](docs/wrapped-tools.md)).
 Exit codes: `0` clean · `1` above the mark · `2` usage or config error.
 
 ### In CI
 
 ```yaml
-- uses: Oneirico/tidemark@v0.3.0       # pin a tag; let Dependabot move it
+- uses: Oneirico/tidemark@v0.4.0       # pin a tag; let Dependabot move it
   with:
     sarif: true                         # findings inline on the PR (needs code scanning)
+    osv: true                           # + vulnerable dependencies, ratcheted
+    osv-version: "X.Y.Z"                # pinned, and verified against
+    osv-sha256: "…"                     # the release's published checksum
 ```
+
+osv-scanner and gitleaks can run inside the Action at a version you pin and a
+checksum it verifies; any other tool's SARIF goes in through `import`:
+[docs/wrapped-tools.md](docs/wrapped-tools.md).
 
 ## The checks
 

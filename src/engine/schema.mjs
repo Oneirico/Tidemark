@@ -35,6 +35,19 @@ export function configSchema() {
       exclude: globs("Paths never read. Extends the defaults; start with \"!defaults\" to replace them."),
       tests: globs("Paths that are tests. Extends the defaults; start with \"!defaults\" to replace them."),
       tooling: globs("Paths that run on an operator's box, not in the product: findings there drop one severity."),
+      sarif: {
+        type: "object",
+        description: "Per imported tool (its SARIF driver name, lower-cased): severity overrides, paths to drop, and whether --accept-new may record its findings.",
+        additionalProperties: {
+          type: "object",
+          properties: {
+            severity: { type: "object", additionalProperties: { enum: ["high", "medium", "low"] } },
+            exclude: globs("Paths whose results from this tool are dropped."),
+            noAccept: { type: "boolean", description: "Findings need fixing or a waiver; --accept-new does not record them. Default on for secret scanners." },
+          },
+          additionalProperties: false,
+        },
+      },
       checks: {
         type: "object",
         properties: Object.fromEntries(CHECKS.map((c) => [c.id, checkSchema(c)])),

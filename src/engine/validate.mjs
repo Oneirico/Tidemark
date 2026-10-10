@@ -1,5 +1,6 @@
 // The subset of JSON Schema Tidemark's config needs, and nothing more: type,
-// properties, additionalProperties: false, required, items, enum, const,
+// properties, additionalProperties (false, or a schema for every other key),
+// required, items, enum, const,
 // anyOf, minimum. One schema is both the validator's input and the file
 // editors read (#13) — two copies would drift, and a typo in a check's
 // settings would again fall back silently to the default.
@@ -40,6 +41,7 @@ export function validate(value, schema, path = "") {
       const p = path ? `${path}.${k}` : k;
       if (props[k]) errors.push(...validate(v, props[k], p));
       else if (schema.additionalProperties === false) errors.push(`${p}: unknown setting`);
+      else if (typeof schema.additionalProperties === "object") errors.push(...validate(v, schema.additionalProperties, p));
     }
   }
   return errors;

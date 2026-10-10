@@ -1,0 +1,78 @@
+rules:
+  - id: tidemark.ssrf-user-url-js
+    mode: taint
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      A URL built from request input reaches an outbound request — server-side
+      request forgery. Resolve the target from configuration or an allow-list,
+      never from the caller.
+    metadata:
+      practice: "OWASP A10 Server-Side Request Forgery; decouple-from-third-parties"
+      security-severity: "8.1"
+    # Request objects only, by the names frameworks give them: a response's
+    # .json() or a local `headers` object is not caller input.
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.params
+              - pattern: $REQ.body
+              - pattern: $REQ.headers
+              - pattern: $REQ.nextUrl.searchParams
+              - pattern: (new URL($REQ.url)).searchParams
+              - pattern: await $REQ.json()
+              - pattern: await $REQ.formData()
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx|ctx\.request|c\.req|event)$
+    # An encoded path segment or a number cannot change the host the request goes to.
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: encodeURIComponent(...)
+          - pattern: Number(...)
+          - pattern: parseInt(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: fetch($TARGET, ...)
+              - pattern: axios($TARGET, ...)
+              - pattern: axios.$M($TARGET, ...)
+              - pattern: got($TARGET, ...)
+              - pattern: http.request($TARGET, ...)
+              - pattern: https.request($TARGET, ...)
+          - focus-metavariable: $TARGET
+
+  - id: tidemark.ssrf-user-url-py
+    mode: taint
+    languages: [python]
+    severity: ERROR
+    message: >-
+      A URL built from request input reaches an outbound request — server-side
+      request forgery. Resolve the target from configuration or an allow-list,
+      never from the caller.
+    metadata:
+      practice: "OWASP A10 Server-Side Request Forgery; decouple-from-third-parties"
+      security-severity: "8.1"
+    pattern-sources:
+      - pattern-either:
+          - pattern: request.args
+          - pattern: request.form
+          - pattern: request.values
+          - pattern: request.json
+          - pattern: request.query_params
+          - pattern: request.headers
+          - pattern: await request.json()
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: urllib.parse.quote(...)
+          - pattern: quote(...)
+          - pattern: int(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: requests.$M($TARGET, ...)
+              - pattern: httpx.$M($TARGET, ...)
+              - pattern: $CLIENT.get($TARGET, ...)
+              - pattern: urllib.request.urlopen($TARGET, ...)
+          - focus-metavariable: $TARGET

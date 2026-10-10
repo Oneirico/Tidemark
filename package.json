@@ -1,6 +1,6 @@
 {
   "name": "tidemark",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Ratcheting quality gates for a codebase: configuration kept out of code, escape hatches counted, layers kept apart. Debt may only fall below the mark.",
   "type": "module",
@@ -12,11 +12,14 @@
   },
   "files": [
     "bin",
-    "src"
+    "src",
+    "rules",
+    "schema"
   ],
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "check": "node bin/tidemark.mjs check",
+    "test:semgrep": "semgrep --test --metrics=off rules/semgrep",
     "precommit:check": "npm test && npm run check"
   }
 }
