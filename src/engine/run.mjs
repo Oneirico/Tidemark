@@ -107,7 +107,12 @@ export function runChecks(root, { only, imports = [] } = {}) {
   // Imported tools' findings (#23) are ratcheted alongside, each tool its own check.
   if (imports.length) {
     const imported = importSarif(root, imports, config);
-    findings.push(...imported.findings);
+    // Tooling paths drop one severity, as for Tidemark's own findings — except a
+    // secret, which leaks the same from a dev script as from the product.
+    for (const f of imported.findings) {
+      const tooling = matchesAny(f.file, config.tooling);
+      findings.push({ ...f, scope: tooling ? "tooling" : "runtime", severity: tooling && !f.noAccept ? DOWN[f.severity] : f.severity });
+    }
     ran.push(...imported.drivers);
   }
   const { kept, waived } = applyWaivers(root, findings, byRel);

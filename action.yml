@@ -1,12 +1,13 @@
 # Composite action: run the Tidemark gate on the checked-out repository.
 #
 #   - uses: actions/checkout@v4
-#   - uses: Oneirico/tidemark@v0.3.0
+#   - uses: Oneirico/tidemark@v0.4.0
 #     with:
 #       sarif: true                      # findings inline on the PR (code scanning)
 #       osv: true                        # vulnerable dependencies (#24)
 #       osv-version: "X.Y.Z"             # a release of google/osv-scanner
 #       osv-sha256: "<sha256 of osv-scanner_linux_<arch> for that release>"
+#       semgrep: true                    # Tidemark's Semgrep pack (#26), semgrep pre-installed
 #       gitleaks: true                   # secrets in the working tree (#25)
 #       gitleaks-version: "X.Y.Z"
 #       gitleaks-sha256: "<sha256 of gitleaks_X.Y.Z_linux_<x64|arm64>.tar.gz>"
@@ -40,6 +41,12 @@ inputs:
   osv-sha256:
     description: SHA-256 of osv-scanner_linux_<amd64|arm64> for that release and this runner (required with osv).
     default: ""
+  semgrep:
+    description: Run Tidemark's Semgrep rule pack (rules/semgrep) with the semgrep already on the runner — install it pinned in an earlier step.
+    default: "false"
+  semgrep-config:
+    description: Newline-separated extra Semgrep configs (paths or registry ids) run alongside Tidemark's pack.
+    default: ""
   gitleaks:
     description: Run gitleaks over the working tree and ratchet its findings (never accepted wholesale).
     default: "false"
@@ -71,6 +78,23 @@ runs:
         # 1 = vulnerabilities found (Tidemark judges those); anything else is the tool failing.
         [ "$rc" -le 1 ] || { echo "::error::osv-scanner failed ($rc)"; exit "$rc"; }
         echo "$RUNNER_TEMP/osv.sarif" >> "$RUNNER_TEMP/tidemark-imports"
+    - name: Semgrep (Tidemark's pack)
+      if: ${{ inputs.semgrep == 'true' }}
+      shell: bash
+      env:
+        TIDEMARK_ROOT: ${{ inputs.root }}
+        EXTRA: ${{ inputs.semgrep-config }}
+        PACK: ${{ github.action_path }}/rules/semgrep
+      run: |
+        set -euo pipefail
+        command -v semgrep >/dev/null || { echo "::error::semgrep: true needs semgrep on the runner — install it in an earlier step, pinned (pip install semgrep==X.Y.Z)"; exit 2; }
+        cfg=(--config "$PACK")
+        while IFS= read -r c; do [ -n "$c" ] && cfg+=(--config "$c"); done <<< "$EXTRA"
+        # Rules only read files; --metrics=off keeps the scan's contents off the network.
+        cd "$TIDEMARK_ROOT"
+        semgrep scan --metrics=off --disable-version-check --quiet "${cfg[@]}" \
+          --sarif --output "$RUNNER_TEMP/semgrep.sarif" . || [ $? -eq 1 ]
+        echo "$RUNNER_TEMP/semgrep.sarif" >> "$RUNNER_TEMP/tidemark-imports"
     - name: gitleaks (pinned, verified)
       if: ${{ inputs.gitleaks == 'true' }}
       shell: bash

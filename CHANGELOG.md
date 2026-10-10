@@ -5,7 +5,9 @@ to that version. An entry under **Adopters must** means CI goes red until the
 step is taken. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions: [docs/releasing.md](docs/releasing.md).
 
-## [Unreleased]
+## [0.4.0] — 2026-10-10
+
+Wrapped tools: adopt a maintained tool the day it reports 400 things.
 
 ### Added
 - `--import <tool.sarif>` (repeatable) on `check`, `report` and `baseline`:
@@ -19,6 +21,20 @@ versions: [docs/releasing.md](docs/releasing.md).
 - The Action: `import` for other steps' SARIF; `osv` and `gitleaks` run those
   tools at a caller-pinned version, refused unless the caller-given SHA-256
   matches (#24, #25). `docs/wrapped-tools.md`.
+- Tidemark's Semgrep rule pack, `rules/semgrep/` (#26): request forgery from
+  request input (JS/TS, Python, taint-tracked), environment fallbacks the line
+  scanner cannot see, and handlers that log and return a default. Every rule
+  has must-match and must-not-match cases (`npm run test:semgrep`). The
+  Action's `semgrep: true` runs it with a caller-installed semgrep. Semgrep's
+  path-prefixed ids are cut back to `tidemark.…` so baseline keys are stable.
+- OpenSSF Scorecard through `import`, documented (#27).
+- Imported findings under tooling paths drop one severity, as Tidemark's own
+  do — except secret scanners'.
+
+### Adopters must
+- Nothing for existing checks. Each wrapped tool is opt-in; the first run
+  that imports one reports its findings as new — record them with
+  `tidemark baseline --import <file> --accept-new` (secrets excepted).
 
 ## [0.3.0] — 2026-10-10
 

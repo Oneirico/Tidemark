@@ -22,6 +22,15 @@ const LEVEL = { error: "high", warning: "medium", note: "low", none: "low" };
 // baselined secret is still a leaked secret. Cleared by removal or a waiver.
 const NO_ACCEPT = /gitleaks|trufflehog|detect-secrets/i;
 
+// Semgrep prefixes a local rule's id with the path of its config directory
+// (`home.ci.work.rules.semgrep.tidemark.x`), so the same rule has a different
+// id on every machine — and a different baseline key. Tidemark's own pack is
+// cut back to its `tidemark.` id wherever it was run from.
+function stableRuleId(ruleId) {
+  const at = ruleId.lastIndexOf("tidemark.");
+  return at > 0 && ruleId[at - 1] === "." ? ruleId.slice(at) : ruleId;
+}
+
 function fromSecuritySeverity(value) {
   const n = Number(value);
   if (!Number.isFinite(n)) return null;
@@ -47,8 +56,9 @@ function sourceLine(root, rel, line, cache) {
 
 function ruleIndex(run) {
   const rules = new Map();
-  for (const r of run.tool?.driver?.rules ?? []) rules.set(r.id, r);
-  for (const ext of run.tool?.extensions ?? []) for (const r of ext.rules ?? []) rules.set(r.id, r);
+  const add = (r) => { rules.set(r.id, r); rules.set(stableRuleId(r.id), r); };
+  for (const r of run.tool?.driver?.rules ?? []) add(r);
+  for (const ext of run.tool?.extensions ?? []) for (const r of ext.rules ?? []) add(r);
   return rules;
 }
 
@@ -63,13 +73,14 @@ export function sarifFindings(root, doc, settingsFor = () => ({})) {
     const rules = ruleIndex(run);
     const bases = run.originalUriBaseIds ?? {};
     for (const r of run.results ?? []) {
-      const ruleId = r.ruleId ?? r.rule?.id ?? "result";
+      const rawId = r.ruleId ?? r.rule?.id ?? "result";
+      const ruleId = stableRuleId(rawId);
       const loc = r.locations?.[0]?.physicalLocation ?? {};
       const baseUri = bases[loc.artifactLocation?.uriBaseId]?.uri;
       const base = baseUri ? (baseUri.startsWith("file:") ? fileURLToPath(baseUri) : baseUri) : root;
       const file = toRel(root, loc.artifactLocation?.uri, base) ?? "(no file)";
       const line = loc.region?.startLine ?? 0;
-      const rule = rules.get(ruleId);
+      const rule = rules.get(rawId) ?? rules.get(ruleId);
       const severity = settings.severity?.[ruleId]
         ?? fromSecuritySeverity(rule?.properties?.["security-severity"] ?? r.properties?.["security-severity"])
         ?? LEVEL[r.level ?? rule?.defaultConfiguration?.level ?? "warning"] ?? "medium";

@@ -1,0 +1,55 @@
+rules:
+  - id: tidemark.log-and-default-py
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A broad handler logs the failure and returns a default as if nothing
+      happened. The caller cannot tell "no data" from "broken"; let it raise,
+      or return a result the caller must handle.
+    metadata:
+      practice: "Fail loudly, fail closed"
+    pattern-either:
+      - pattern: |
+          try:
+              ...
+          except Exception as $E:
+              $LOG.$M(...)
+              return $DEFAULT
+      - pattern: |
+          try:
+              ...
+          except Exception:
+              $LOG.$M(...)
+              return $DEFAULT
+      - pattern: |
+          try:
+              ...
+          except:
+              $LOG.$M(...)
+              return $DEFAULT
+
+  - id: tidemark.log-and-default-js
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: >-
+      A catch logs the failure and returns a default as if nothing happened.
+      The caller cannot tell "no data" from "broken"; rethrow, or return a
+      result the caller must handle.
+    metadata:
+      practice: "Fail loudly, fail closed"
+    patterns:
+      - pattern: |
+          try {
+            ...
+          } catch ($E) {
+            $LOG.$M(...);
+            return $DEFAULT;
+          }
+      # A result shaped as a failure is one the caller must handle — the fix, not the fault.
+      - pattern-not: |
+          try { ... } catch ($E) { $LOG.$M(...); return { ..., ok: false, ... }; }
+      - pattern-not: |
+          try { ... } catch ($E) { $LOG.$M(...); return { ..., error: $ERR, ... }; }
+      - metavariable-regex:
+          metavariable: $LOG
+          regex: ^(console|log|logger|this\.log|this\.logger)$

@@ -6,6 +6,6 @@
     "test-count|test/checks.test.mjs|tests": 16,
     "test-count|test/cli.test.mjs|tests": 14,
     "test-count|test/engine.test.mjs|tests": 13,
-    "test-count|test/sarif.test.mjs|tests": 6
+    "test-count|test/sarif.test.mjs|tests": 8
   }
 }

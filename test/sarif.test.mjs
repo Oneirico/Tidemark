@@ -86,3 +86,35 @@ test("an unreadable or non-SARIF import exits 2, naming the file (#23)", () => {
   assert.equal(r.status, 2);
   assert.match(r.stderr, /bad\.sarif: not a SARIF 2\.1\.0 log/);
 });
+
+test("Tidemark's Semgrep pack keeps one rule id wherever it ran from; tooling paths drop a severity except secrets", () => {
+  const root = repo({ "src/a.ts": "x\n", "dev/b.ts": "y\n" });
+  const doc = log("Semgrep OSS", [
+    result("home.ci.work.rules.semgrep.tidemark.ssrf-user-url-js", "src/a.ts", 1),
+    result("tmp.x.tidemark.ssrf-user-url-js", "dev/b.ts", 1),
+  ], [{ id: "home.ci.work.rules.semgrep.tidemark.ssrf-user-url-js", properties: { "security-severity": "8.1" } }]);
+  const json = JSON.parse(run(["report", "--root", root, "--import", withLog(root, "s.sarif", doc), "--only", "none", "--format", "json"]).stdout);
+  assert.deepEqual(json.findings.map((f) => `${f.file}:${f.rule}:${f.severity}`), [
+    "src/a.ts:tidemark.ssrf-user-url-js:high", "dev/b.ts:tidemark.ssrf-user-url-js:medium",
+  ]);
+  const leak = log("gitleaks", [result("generic-api-key", "dev/b.ts", 1)]);
+  const j2 = JSON.parse(run(["report", "--root", root, "--import", withLog(root, "g.sarif", leak), "--only", "none", "--format", "json"]).stdout);
+  assert.equal(j2.findings[0].severity, "medium", "a secret in a dev script keeps its severity");
+});
+
+test("an OpenSSF Scorecard log imports: one finding per failing check, keyed stably (#27)", () => {
+  const root = repo({ ".github/workflows/ci.yml": "permissions: write-all\n" });
+  const doc = { version: "2.1.0", runs: [{ tool: { driver: { name: "Scorecard", rules: [
+    { id: "TokenPermissionsID", defaultConfiguration: { level: "error" }, properties: { "security-severity": "7.5" } },
+    { id: "PinnedDependenciesID", defaultConfiguration: { level: "warning" } },
+  ] } }, results: [
+    { ruleId: "TokenPermissionsID", message: { text: "score is 0: topLevel 'write-all' permission" },
+      locations: [{ physicalLocation: { artifactLocation: { uri: ".github/workflows/ci.yml" }, region: { startLine: 1 } } }] },
+    { ruleId: "PinnedDependenciesID", message: { text: "score is 3: dependency not pinned by hash" },
+      locations: [{ physicalLocation: { artifactLocation: { uri: "no file associated with this alert" } } }] },
+  ] }] };
+  const json = JSON.parse(run(["report", "--root", root, "--import", withLog(root, "sc.sarif", doc), "--only", "none", "--format", "json"]).stdout);
+  assert.deepEqual(json.findings.map((f) => `${f.check}:${f.rule}:${f.severity}`), [
+    "sarif:scorecard:TokenPermissionsID:high", "sarif:scorecard:PinnedDependenciesID:medium",
+  ]);
+});

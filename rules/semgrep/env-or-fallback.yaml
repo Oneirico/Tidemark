@@ -1,0 +1,42 @@
+rules:
+  - id: tidemark.env-or-fallback-py
+    languages: [python]
+    severity: WARNING
+    message: >-
+      $K falls back to a deploy-specific value when unset ("$LIT"). A missing
+      setting should fail at start-up, not quietly point somewhere (12-factor III).
+    metadata:
+      practice: "12-factor III (Config); open-practices: separate-config-from-code"
+    patterns:
+      - pattern-either:
+          - pattern: os.environ.get($K) or "$LIT"
+          - pattern: os.getenv($K) or "$LIT"
+          - pattern: os.environ.get($K, "") or "$LIT"
+          - pattern: os.getenv($K, "") or "$LIT"
+      - metavariable-regex:
+          metavariable: $LIT
+          regex: ^(?:[a-z][a-z0-9+.-]*://|localhost\b|127\.|0\.0\.0\.0|\[::1\])
+
+  - id: tidemark.env-fallback-assigned-js
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: >-
+      An environment value read into $V is replaced by a deploy-specific value
+      when unset ("$LIT"). A missing setting should fail at start-up, not
+      quietly point somewhere (12-factor III).
+    metadata:
+      practice: "12-factor III (Config); open-practices: separate-config-from-code"
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              const $V = process.env.$K;
+              ...
+          - pattern-inside: |
+              const { $K: $V } = process.env;
+              ...
+      - pattern-either:
+          - pattern: $V ?? "$LIT"
+          - pattern: $V || "$LIT"
+      - metavariable-regex:
+          metavariable: $LIT
+          regex: ^(?:[a-z][a-z0-9+.-]*://|localhost\b|127\.|0\.0\.0\.0|\[::1\])
