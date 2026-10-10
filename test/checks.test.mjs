@@ -135,3 +135,37 @@ test("escape-hatches: a pattern inside a string is text, not code (#9)", () => {
   }, "escape-hatches");
   assert.deepEqual(fs.map((f) => `${f.rule}@${f.line}`), ["test-only@2"]);
 });
+
+test("hidden-unicode: bidi and tag characters are high anywhere; zero-width in a string is low (#19)", () => {
+  const RLO = "\u202E", ZWSP = "\u200B", ZWJ = "\u200D", TAG = String.fromCodePoint(0xE0041), BOM = "\uFEFF";
+  const fs = findings({
+    "a.ts": `${BOM}const ok = 1;\n// ${RLO} reversed in a comment\nconst e = "👩${ZWJ}💻";\nconst x${ZWSP}y = 2;\n`,
+    "AGENTS.md": `Be helpful.${TAG}\n`,
+    "docs/notes.md": `not an instruction file ${RLO}\n`,
+  }, "hidden-unicode");
+  assert.deepEqual(fs.map((f) => `${f.file}:${f.line}:${f.rule}:${f.severity}`).sort(), [
+    "AGENTS.md:1:tag:high", "a.ts:2:bidi:high", "a.ts:3:invisible:low", "a.ts:4:invisible:medium",
+  ]);
+  assert.match(fs.find((f) => f.rule === "bidi").message, /U\+202E/);
+});
+
+test("calls: a call outside its allowed files is found; inside them, in a comment or in a string it is not (#17)", () => {
+  const fs = findings({
+    ".tidemark/config.json": { checks: { calls: { rules: [
+      { name: "outbound HTTP only through clients", pattern: "\\bfetch\\(", allowedIn: ["**/*Client.ts"], languages: ["js"] },
+    ] } } },
+    "src/routes/a.ts": 'const r = await fetch(url);\n// fetch( in a comment\nconst s = "fetch(";\n',
+    "src/lib/apiClient.ts": "export const get = (u) => fetch(u);\n",
+    "src/b.py": "fetch(x)\n",
+  }, "calls");
+  assert.deepEqual(fs.map((f) => `${f.file}:${f.line}`), ["src/routes/a.ts:1"]);
+});
+
+test("test-count: definitions per test file, statically, in each language (#18)", async () => {
+  const { countTests } = await import("../src/checks/test-count.mjs");
+  const { scanSource } = await import("../src/engine/comments.mjs");
+  const count = (src, lang) => countTests(scanSource(src, lang).structure, lang);
+  assert.equal(count('describe("g", () => {\n  it("a", () => {});\n  test.each([1, 2])("b %i", () => {});\n  it.skip("c", () => {});\n  const s = "it(";\n});', "js"), 3);
+  assert.equal(count("def test_a():\n    pass\n\nasync def test_b():\n    pass\n\ndef helper():\n    pass", "py"), 2);
+  assert.equal(count("@testset \"g\" begin\n  @test 1 == 1\n  @test_throws ErrorException f()\nend", "jl"), 2);
+});

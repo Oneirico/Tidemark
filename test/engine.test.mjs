@@ -128,3 +128,10 @@ test("the changelog has an entry for the version package.json declares (#14)", (
   const changelog = readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8");
   assert.match(changelog, new RegExp(`^## \\[${version.replace(/\./g, "\\.")}\\]`, "m"), `CHANGELOG.md has no "## [${version}]" heading`);
 });
+
+test("scanner: a template literal nesting another inside `${}` does not end early", () => {
+  const js = scanSource("const t = `a ${xs.map((x) => `| ${x} |`).join(\"\\n\")} b`;\nit(\"after\", () => {});\nconst u = `${'}'}`; // c", "js");
+  assert.match(js.structure[1], /it\(/);
+  assert.match(js.code[2], /const u/);
+  assert.doesNotMatch(js.code[2], /\/\/ c/);
+});

@@ -1,7 +1,7 @@
 // One run: load the config, read the files once, run every enabled check,
 // apply the in-line waivers and the tooling downgrade, and hand back findings.
 import { loadConfig, checkSettings } from "./config.mjs";
-import { collectFiles } from "./files.mjs";
+import { collectFiles, collectText } from "./files.mjs";
 import { matchesAny } from "./glob.mjs";
 import { CHECKS } from "../checks/index.mjs";
 
@@ -61,13 +61,16 @@ export function waiverRates(findings, waived) {
   return rows;
 }
 
-/** Run every enabled check over `root`. Returns { config, files, findings, waived, ran }. */
+/** Run every enabled check over `root`. Returns { config, files, findings, waived, ran, floors }. */
 export function runChecks(root, { only } = {}) {
   const config = loadConfig(root);
   const files = collectFiles(root, config);
   const byRel = new Map(files.map((f) => [f.rel, f]));
-  const ctx = { root, config, files };
+  // Files beyond source code a check names by glob (agent instruction files, #19).
+  const textFiles = (globs) => collectText(root, config, globs);
+  const ctx = { root, config, files, textFiles };
   const findings = [];
+  const floors = new Map(); // "check|file|key" -> value: counts that may not fall (#18)
   const ran = [];
   for (const check of CHECKS) {
     if (only && !only.includes(check.id)) continue;
@@ -79,6 +82,7 @@ export function runChecks(root, { only } = {}) {
     const excluded = settings.exclude ?? [];
     for (const f of check.run(ctx, settings)) {
       if (excluded.length && matchesAny(f.file, excluded)) continue;
+      if (f.floor) { floors.set(`${check.id}|${f.file}|${f.key}`, f.value); continue; }
       const file = byRel.get(f.file);
       const scope = f.scope ?? file?.scope ?? "runtime";
       const severity = scope === "tooling" ? DOWN[f.severity] : f.severity;
@@ -87,5 +91,5 @@ export function runChecks(root, { only } = {}) {
   }
   const { kept, waived } = applyWaivers(findings, byRel);
   ran.push("waivers"); // the engine's own rule: always runs, so its baseline entries are always judged
-  return { config, files, findings: kept, waived, ran };
+  return { config, files, findings: kept, waived, ran, floors };
 }

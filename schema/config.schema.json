@@ -257,6 +257,127 @@
               "additionalProperties": false
             }
           ]
+        },
+        "calls": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch calls off."
+            },
+            {
+              "type": "object",
+              "description": "Calls stay inside their boundary",
+              "properties": {
+                "exclude": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Paths this check does not govern."
+                },
+                "rules": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "pattern",
+                      "allowedIn"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "pattern": {
+                        "type": "string",
+                        "description": "A regular expression over code (comments and string contents blanked)."
+                      },
+                      "allowedIn": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Globs: the only files that may make the call."
+                      },
+                      "languages": {
+                        "type": "array",
+                        "items": {
+                          "enum": [
+                            "js",
+                            "py",
+                            "jl",
+                            "sh"
+                          ]
+                        }
+                      },
+                      "severity": {
+                        "enum": [
+                          "high",
+                          "medium",
+                          "low"
+                        ]
+                      },
+                      "because": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "hidden-unicode": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch hidden-unicode off."
+            },
+            {
+              "type": "object",
+              "description": "No hidden characters in code or agent instructions",
+              "properties": {
+                "exclude": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Paths this check does not govern."
+                },
+                "instructionFiles": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Globs of non-source files agents load as instructions. Replaces the default list."
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "test-count": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch test-count off."
+            },
+            {
+              "type": "object",
+              "description": "Tests are not quietly removed",
+              "properties": {
+                "exclude": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Paths this check does not govern."
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
         }
       },
       "additionalProperties": false

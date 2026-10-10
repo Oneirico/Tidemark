@@ -109,7 +109,7 @@ test("init writes a config naming every check and a baseline; check then passes 
   assert.match(r.stdout, /look like your own domains.*acme\.io/);
   const config = JSON.parse(readFileSync(join(root, ".tidemark/config.json"), "utf8"));
   assert.deepEqual(config.ownDomains, []);
-  assert.deepEqual(Object.keys(config.checks), ["config-in-code", "env", "escape-hatches", "size", "error-handling", "layers"]);
+  assert.deepEqual(Object.keys(config.checks), ["config-in-code", "env", "escape-hatches", "size", "error-handling", "layers", "calls", "hidden-unicode", "test-count"]);
   assert.equal(run(["check", "--root", root]).status, 0);
 });
 
@@ -119,4 +119,30 @@ test("init refuses to overwrite a config without --force, and writes nothing (#8
   assert.deepEqual(JSON.parse(readFileSync(join(root, ".tidemark/config.json"), "utf8")).ownDomains, ["keep.me"]);
   assert.equal(run(["init", "--root", root, "--force", "--own-domain", "acme.io"]).status, 0);
   assert.deepEqual(JSON.parse(readFileSync(join(root, ".tidemark/config.json"), "utf8")).ownDomains, ["acme.io"]);
+});
+
+test("a test file whose count falls fails the gate until accepted; a rise raises the floor (#18)", () => {
+  const root = repo({ "test/a.test.mjs": 'test("one", () => {});\ntest("two", () => {});\n' });
+  run(["baseline", "--root", root]);
+  writeFileSync(join(root, "test/a.test.mjs"), 'test("one", () => {});\n');
+  const r = run(["check", "--root", root]);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /test\/a\.test\.mjs.*fell from 2 to 1/);
+  assert.match(run(["baseline", "--root", root]).stdout, /NOT lowered/);
+  assert.equal(run(["check", "--root", root]).status, 1);
+  run(["baseline", "--root", root, "--accept-new"]);
+  assert.equal(run(["check", "--root", root]).status, 0);
+  writeFileSync(join(root, "test/a.test.mjs"), 'test("one", () => {});\ntest("2", () => {});\ntest("3", () => {});\n');
+  run(["baseline", "--root", root]);
+  assert.equal(JSON.parse(readFileSync(join(root, ".tidemark/baseline.json"), "utf8")).floors["test-count|test/a.test.mjs|tests"], 3);
+});
+
+test("a hidden bidi character is not recorded by --accept-new; a reasoned waiver clears it (#19)", () => {
+  const root = repo({ "a.ts": "const a = 1;\n" });
+  run(["baseline", "--root", root]);
+  writeFileSync(join(root, "a.ts"), "const a = 1; // \u202E\n");
+  run(["baseline", "--root", root, "--accept-new"]);
+  assert.equal(run(["check", "--root", root]).status, 1);
+  writeFileSync(join(root, "a.ts"), "// tidemark: allow hidden-unicode a test vector for the bidi rule itself\nconst a = 1; // \u202E\n");
+  assert.equal(run(["check", "--root", root]).status, 0);
 });

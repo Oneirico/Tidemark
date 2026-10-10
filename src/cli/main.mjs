@@ -21,7 +21,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { runChecks } from "../engine/run.mjs";
 import { CONFIG_DIR, BASELINE_FILE, ConfigError } from "../engine/config.mjs";
-import { readBaseline, compare, nextBaseline, writeBaseline } from "../engine/baseline.mjs";
+import { readBaseline, compare, nextBaseline, writeBaseline, readFloors, compareFloors, nextFloors } from "../engine/baseline.mjs";
 import { CHECKS } from "../checks/index.mjs";
 import * as formats from "../report/formats.mjs";
 import { configSchema } from "../engine/schema.mjs";
@@ -94,19 +94,25 @@ export function main(argv) {
   }
 
   const baselinePath = join(args.root, CONFIG_DIR, BASELINE_FILE);
-  let run, baseline;
+  let run, baseline, floors;
   try {
     run = runChecks(args.root, { only: args.only });
     baseline = readBaseline(baselinePath);
+    floors = readFloors(baselinePath);
   } catch (e) {
     process.stderr.write(`tidemark: ${e instanceof ConfigError ? "" : "error: "}${e.message}\n`);
     return 2;
   }
   const { fresh, shrunk } = compare(run.findings, baseline, run.ran);
+  const fell = compareFloors(run.floors, floors, run.ran);
 
   if (args.command === "baseline") {
     const next = nextBaseline(run.findings, baseline, { acceptNew: args.acceptNew, ran: run.ran });
-    writeBaseline(baselinePath, next);
+    const nextFloor = nextFloors(run.floors, floors, { acceptNew: args.acceptNew, ran: run.ran });
+    writeBaseline(baselinePath, Object.keys(nextFloor).length ? { ...next, floors: nextFloor } : next);
+    if (fell.length && !args.acceptNew) {
+      process.stdout.write(`tidemark: ${fell.length} count(s) fell below their floor and were NOT lowered (use --accept-new)\n`);
+    }
     const before = baseline ? baseline.size : 0;
     process.stdout.write(`tidemark: baseline ${baseline ? `${before} -> ` : "created with "}${Object.keys(next.entries).length} entries` +
       `${baseline && fresh.length && !args.acceptNew ? `; ${fresh.length} new finding(s) NOT recorded (use --accept-new)` : ""}\n`);
@@ -114,7 +120,9 @@ export function main(argv) {
   }
 
   const gating = args.command === "check";
-  const view = { root: args.root, findings: run.findings, waived: run.waived, ran: run.ran, fresh, shrunk, files: run.files.length, gating, version: VERSION };
+  // A count that fell is not a finding in a file; it is shown, and gates, like one.
+  const view = { root: args.root, findings: [...run.findings, ...fell], waived: run.waived, ran: run.ran,
+    fresh: [...fresh, ...fell], shrunk, files: run.files.length, gating, version: VERSION };
   emit(args, formats[args.format](view));
-  return gating && fresh.length ? 1 : 0;
+  return gating && view.fresh.length ? 1 : 0;
 }

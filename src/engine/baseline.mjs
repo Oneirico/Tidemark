@@ -8,6 +8,12 @@
 // key whose count rose or whose measure grew. The baseline may only fall:
 // rewriting it keeps, per key, the smaller of then and now — unless the
 // caller explicitly accepts new debt, which a reviewer then sees in the diff.
+//
+// FLOORS are the other direction (#18): a count that may not FALL — a test
+// file's number of tests. A check reports them as measurements, not findings;
+// the baseline keeps the highest seen, and a run whose count is below it gets
+// a finding. Rewriting raises a floor automatically; lowering one takes
+// `--accept-new`, the same reviewed step as raising the mark.
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
@@ -76,8 +82,11 @@ export function nextBaseline(findings, baseline, { acceptNew = false, ran = null
   }
   for (const [k, t] of [...now].sort(([a], [b]) => a.localeCompare(b))) {
     const was = baseline?.get(k);
+    // Some findings may not be accepted wholesale (a hidden bidi character, #19):
+    // only a reasoned waiver on the line clears them.
+    const acceptable = !was && acceptNew ? t.findings.filter((f) => !f.noAccept).length : t.n;
     if (!baseline || acceptNew) {
-      entries[k] = clean({ n: t.n, m: t.m });
+      if (acceptable) entries[k] = clean({ n: acceptable, m: t.m });
     } else if (was) {
       entries[k] = clean({ n: Math.min(was.n, t.n), m: minDefined(was.m, t.m) });
     }
@@ -92,4 +101,43 @@ const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !=
 export function writeBaseline(path, data) {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, JSON.stringify(data, null, 2) + "\n");
+}
+
+const checkOf = (k) => k.split("|")[0];
+
+export function readFloors(path) {
+  if (!existsSync(path)) return null;
+  return new Map(Object.entries(JSON.parse(readFileSync(path, "utf8")).floors ?? {}));
+}
+
+/** Findings for every floor the run fell below — a missing measurement counts as 0. */
+export function compareFloors(now, was, ran = null) {
+  const fell = [];
+  for (const [k, floor] of was ?? []) {
+    if (ran && !ran.includes(checkOf(k))) continue;
+    const value = now.get(k) ?? 0;
+    if (value >= floor) continue;
+    const [check, file, ...rest] = k.split("|");
+    fell.push({
+      check, rule: "fell", file, line: 0, key: rest.join("|"), severity: "medium", scope: "runtime", baseline: "new",
+      message: `${rest.join("|")} fell from ${floor} to ${value} — what was removed, and why? (\`tidemark baseline --accept-new\` records it, in a reviewed diff)`,
+    });
+  }
+  return fell;
+}
+
+/** Floors to write: each rises to what it is now; one falls only with `acceptNew`. */
+export function nextFloors(now, was, { acceptNew = false, ran = null } = {}) {
+  const out = {};
+  for (const [k, floor] of was ?? []) {
+    if (ran && !ran.includes(checkOf(k))) out[k] = floor;
+  }
+  for (const [k, value] of now) {
+    const floor = was?.get(k);
+    out[k] = acceptNew || floor === undefined ? value : Math.max(floor, value);
+  }
+  for (const [k, floor] of was ?? []) {
+    if (!(k in out) && !acceptNew) out[k] = floor; // a vanished file keeps its floor until accepted
+  }
+  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
 }

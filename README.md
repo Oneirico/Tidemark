@@ -52,9 +52,18 @@ Exit codes: `0` clean · `1` above the mark · `2` usage or config error.
 | `size` | Files over 400 code lines (any language); Python functions over 80 — growth of an over-limit file fails | Refactor; reduce coupling |
 | `error-handling` | `except Exception`, handlers that swallow (`pass`, empty `catch {}`) — a documented one counts lower | Fail loudly, fail closed |
 | `layers` | Imports that cross a boundary *you* declare | Functional core / imperative shell; loose coupling |
+| `calls` | A call (`fetch(`, `prisma.`, `os.environ`) made outside the files *you* allow it in | Decouple from third parties; one place per concern |
+| `hidden-unicode` | Bidirectional overrides, Unicode tag characters and zero-width characters — in code and in the files agents load as instructions (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/**`) | Trojan Source (CVE-2021-42574); prompt injection |
+| `test-count` | A test file's number of tests falling — a test deleted to get to green | Implement TDD; automate test checks |
 
 Findings under tooling paths (`dev/`, `scripts/`, `infra/`, …) drop one
 severity: they run on an operator's box, not in the product.
+
+Two checks bend the ratchet. `test-count` keeps a **floor** per test file: the
+count may rise freely (the floor follows it on `baseline`), and a fall fails
+until `baseline --accept-new` records it in a reviewed diff. And a high
+`hidden-unicode` finding is never recorded by `--accept-new`: remove the
+character, or waive the line with a reason.
 
 ## Configure it
 
