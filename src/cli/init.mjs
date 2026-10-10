@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CONFIG_DIR, CONFIG_FILE, BASELINE_FILE } from "../engine/config.mjs";
 import { runChecks } from "../engine/run.mjs";
-import { nextBaseline, writeBaseline } from "../engine/baseline.mjs";
+import { nextBaseline, writeBaseline, nextFloors } from "../engine/baseline.mjs";
 import { SCHEMA_ID } from "../engine/schema.mjs";
 import { CHECKS } from "../checks/index.mjs";
 import { suggestOwnDomains } from "../checks/config-in-code/rules.mjs";
@@ -29,7 +29,8 @@ export function init(root, { ownDomains = [], force = false } = {}) {
   writeFileSync(configPath, JSON.stringify(starterConfig(ownDomains), null, 2) + "\n");
   const run = runChecks(root);
   const baseline = nextBaseline(run.findings, null, { ran: run.ran });
-  writeBaseline(join(root, CONFIG_DIR, BASELINE_FILE), baseline);
+  const floors = nextFloors(run.floors, null);
+  writeBaseline(join(root, CONFIG_DIR, BASELINE_FILE), Object.keys(floors).length ? { ...baseline, floors } : baseline);
 
   const lines = [`tidemark: wrote ${CONFIG_DIR}/${CONFIG_FILE} and ${CONFIG_DIR}/${BASELINE_FILE} (${run.files.length} files read)`];
   for (const id of run.ran.filter((c) => c !== "waivers")) {

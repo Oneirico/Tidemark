@@ -5,6 +5,28 @@ to that version. An entry under **Adopters must** means CI goes red until the
 step is taken. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions: [docs/releasing.md](docs/releasing.md).
 
+## [Unreleased]
+
+### Added
+- `hidden-unicode` (#19): bidirectional overrides and Unicode tag characters
+  (high) and zero-width characters (medium; low inside a string), in source
+  and in agent instruction files. High findings cannot be recorded by
+  `--accept-new`.
+- `calls` (#17): a call pattern allowed only in the files a repository names.
+- `test-count` (#18): a test file's number of tests is a floor in the
+  baseline — it may rise, a fall fails until accepted. Baselines gain an
+  optional `floors` section (additive; older baselines read as having none).
+
+### Fixed
+- A JS template literal nesting another inside `${…}` ended early, flipping
+  string state for the rest of the file — every check read those lines wrong.
+
+### Adopters must
+- Run `tidemark report` and baseline the new checks' findings
+  (`tidemark baseline --accept-new` records them, except high
+  `hidden-unicode` findings, which need fixing or a reasoned waiver), then
+  `tidemark baseline` once to record the test-count floors.
+
 ## [0.2.0] — 2026-10-10
 
 Adoption-ready.

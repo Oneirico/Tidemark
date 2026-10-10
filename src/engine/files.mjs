@@ -43,6 +43,33 @@ function* walk(root, dir) {
 
 const toPosix = (p) => p.split(sep).join("/");
 
+function* walkAll(root, dir) {
+  let entries;
+  try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+  for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) { if (!isAlwaysSkipped(e.name) || e.name === ".github") yield* walkAll(root, p); }
+    else if (e.isFile()) yield p;
+  }
+}
+
+/** Text files of any extension matching `globs` (and not excluded): { rel, raw }. */
+export function collectText(root, config, globs) {
+  const out = [];
+  for (const abs of walkAll(root, root)) {
+    const rel = toPosix(relative(root, abs));
+    if (!matchesAny(rel, globs) || matchesAny(rel, config.exclude) || LANG[extname(abs)]) continue;
+    if (statSync(abs).size > MAX_BYTES) continue;
+    try {
+      out.push({ rel, raw: readFileSync(abs, "utf8").split("\n") });
+    } catch (e) {
+      // A file the run may not read is skipped, as git would skip it; anything else is a real failure.
+      if (e.code !== "EACCES" && e.code !== "EPERM") throw e;
+    }
+  }
+  return out;
+}
+
 /** Every source file under `root` the config does not exclude, with what checks need to know. */
 export function collectFiles(root, config) {
   const files = [];

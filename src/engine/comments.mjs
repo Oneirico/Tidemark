@@ -62,8 +62,36 @@ function startsString(src, i, s) {
   return q ? { q, multiline: s.multiline.includes(q) } : null;
 }
 
+/**
+ * Index just past a JS template literal whose body starts at `from`. A `${…}`
+ * is code and may hold strings and templates of its own — a nested backtick
+ * must not end the outer one, or every line after it flips (found on a real
+ * `${cols.map((c) => `| ${c} |`)}`).
+ */
+function templateEnd(src, from) {
+  for (let j = from; j < src.length; j++) {
+    if (src[j] === "\\") { j++; continue; }
+    if (src[j] === "`") return j + 1;
+    if (src[j] === "$" && src[j + 1] === "{") j = expressionEnd(src, j + 2) - 1;
+  }
+  return src.length;
+}
+
+function expressionEnd(src, from) {
+  let depth = 1;
+  for (let j = from; j < src.length; j++) {
+    const c = src[j];
+    if (c === "`") { j = templateEnd(src, j + 1) - 1; continue; }
+    if (c === '"' || c === "'") { j = stringEnd(src, j + 1, c, false) - 1; continue; }
+    if (c === "{") depth++;
+    else if (c === "}" && --depth === 0) return j + 1;
+  }
+  return src.length;
+}
+
 /** Index of the end of a string opened by `q` at `from` (just past the closing quote). */
 function stringEnd(src, from, q, multiline) {
+  if (q === "`") return templateEnd(src, from);
   for (let j = from; j < src.length; j++) {
     if (src[j] === "\\") { j++; continue; }
     if (src[j] === "\n" && !multiline) return j; // unterminated: stop at the line
