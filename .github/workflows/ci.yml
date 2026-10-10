@@ -1,11 +1,3 @@
-# TO INSTALL: move this file to .github/workflows/ci.yml. It is parked here because
-# the session that wrote it could not create workflow files (no `workflow` scope).
-#
-# Tidemark's own gate: its tests, then Tidemark run on itself.
-#
-# Runs on the the self-hosted runners' pool (another repository, `self-hosted-arm64`), where Oneirico's
-# private repositories run without hosted minutes. The runners' job-started
-# hook must admit this repository (the runner image `ONEIRICO_ALLOWED_REPOS`).
 name: ci
 
 on:
