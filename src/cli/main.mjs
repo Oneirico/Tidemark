@@ -1,0 +1,98 @@
+// tidemark <command> [options]
+//
+//   check      Gate: fail (exit 1) on any finding above the mark — new since
+//              the baseline, or a measured one that grew. The default command.
+//   report     The same run, never failing: every finding, new ones tagged.
+//   baseline   Lower the mark to what is left. Shrink-only; `--accept-new`
+//              raises it, which the baseline's diff shows a reviewer.
+//              With no baseline yet, records everything (adoption).
+//   checks     List the checks.
+//
+// Options: --root <dir> (default: cwd) · --format text|json|sarif ·
+//          --output <file> · --only <id,id> · --accept-new
+//
+// Exit: 0 clean · 1 findings above the mark · 2 usage or config error.
+import { readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { runChecks } from "../engine/run.mjs";
+import { CONFIG_DIR, BASELINE_FILE, ConfigError } from "../engine/config.mjs";
+import { readBaseline, compare, nextBaseline, writeBaseline } from "../engine/baseline.mjs";
+import { CHECKS } from "../checks/index.mjs";
+import * as formats from "../report/formats.mjs";
+
+const COMMANDS = new Set(["check", "report", "baseline", "checks", "help"]);
+const VERSION = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
+
+export class UsageError extends Error {}
+
+export function parseArgs(argv) {
+  const a = { command: "check", root: process.cwd(), format: "text", output: null, only: null, acceptNew: false };
+  const rest = [...argv];
+  if (rest[0] && !rest[0].startsWith("-")) a.command = rest.shift();
+  if (!COMMANDS.has(a.command)) throw new UsageError(`unknown command "${a.command}"`);
+  const value = (flag) => {
+    const v = rest.shift();
+    if (v === undefined || v.startsWith("--")) throw new UsageError(`${flag} needs a value`);
+    return v;
+  };
+  while (rest.length) {
+    const flag = rest.shift();
+    if (flag === "--root") a.root = resolve(value(flag));
+    else if (flag === "--format") a.format = value(flag);
+    else if (flag === "--output") a.output = value(flag);
+    else if (flag === "--only") a.only = value(flag).split(",");
+    else if (flag === "--accept-new") a.acceptNew = true;
+    else if (flag === "--version") a.command = "version";
+    else throw new UsageError(`unknown option "${flag}"`);
+  }
+  if (!["text", "json", "sarif"].includes(a.format)) throw new UsageError(`--format must be text, json or sarif`);
+  return a;
+}
+
+function listChecks() {
+  return CHECKS.map((c) => `${c.id.padEnd(16)} ${c.title}\n${" ".repeat(17)}${c.description}\n${" ".repeat(17)}practice: ${c.practice}`).join("\n\n") + "\n";
+}
+
+function emit(args, body) {
+  if (args.output) writeFileSync(args.output, body);
+  else process.stdout.write(body);
+}
+
+/** Runs the CLI; returns the exit code (the bin calls process.exit with it). */
+export function main(argv) {
+  let args;
+  try {
+    args = parseArgs(argv);
+  } catch (e) {
+    process.stderr.write(`tidemark: ${e.message}\n`);
+    return 2;
+  }
+  if (args.command === "help") { process.stdout.write(readFileSync(new URL(import.meta.url), "utf8").split("\nimport")[0].replace(/^\/\/ ?/gm, "") + "\n"); return 0; }
+  if (args.command === "version") { process.stdout.write(`${VERSION}\n`); return 0; }
+  if (args.command === "checks") { process.stdout.write(listChecks()); return 0; }
+
+  const baselinePath = join(args.root, CONFIG_DIR, BASELINE_FILE);
+  let run, baseline;
+  try {
+    run = runChecks(args.root, { only: args.only });
+    baseline = readBaseline(baselinePath);
+  } catch (e) {
+    process.stderr.write(`tidemark: ${e instanceof ConfigError ? "" : "error: "}${e.message}\n`);
+    return 2;
+  }
+  const { fresh, shrunk } = compare(run.findings, baseline, run.ran);
+
+  if (args.command === "baseline") {
+    const next = nextBaseline(run.findings, baseline, { acceptNew: args.acceptNew, ran: run.ran });
+    writeBaseline(baselinePath, next);
+    const before = baseline ? baseline.size : 0;
+    process.stdout.write(`tidemark: baseline ${baseline ? `${before} -> ` : "created with "}${Object.keys(next.entries).length} entries` +
+      `${baseline && fresh.length && !args.acceptNew ? `; ${fresh.length} new finding(s) NOT recorded (use --accept-new)` : ""}\n`);
+    return 0;
+  }
+
+  const gating = args.command === "check";
+  const view = { root: args.root, findings: run.findings, waived: run.waived, ran: run.ran, fresh, shrunk, files: run.files.length, gating, version: VERSION };
+  emit(args, formats[args.format](view));
+  return gating && fresh.length ? 1 : 0;
+}

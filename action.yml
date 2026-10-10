@@ -1,0 +1,42 @@
+# Composite action: run the Tidemark gate on the checked-out repository.
+#
+#   - uses: actions/checkout@v4
+#   - uses: Oneirico/tidemark@v0.1.0
+#     with:
+#       sarif: true
+#
+# Needs only Node on the runner (setup-node, or a runner image that has it).
+# Runs nothing from the scanned repository — it only reads files.
+name: Tidemark
+description: Ratcheting quality gate — fails on findings above the repository's recorded baseline.
+inputs:
+  root:
+    description: Directory to scan (default the workspace).
+    default: ${{ github.workspace }}
+  command:
+    description: check (gate) or report (never fails).
+    default: check
+  sarif:
+    description: Also write tidemark.sarif and upload it to code scanning.
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Tidemark
+      shell: bash
+      env:
+        TIDEMARK_ROOT: ${{ inputs.root }}
+        TIDEMARK_COMMAND: ${{ inputs.command }}
+      run: node "${{ github.action_path }}/bin/tidemark.mjs" "$TIDEMARK_COMMAND" --root "$TIDEMARK_ROOT"
+    - name: Tidemark SARIF
+      if: ${{ always() && inputs.sarif == 'true' }}
+      shell: bash
+      env:
+        TIDEMARK_ROOT: ${{ inputs.root }}
+      run: node "${{ github.action_path }}/bin/tidemark.mjs" report --root "$TIDEMARK_ROOT" --format sarif --output tidemark.sarif
+    - name: Upload SARIF
+      if: ${{ always() && inputs.sarif == 'true' }}
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: tidemark.sarif
+        category: tidemark
