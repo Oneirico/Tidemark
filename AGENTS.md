@@ -2,7 +2,8 @@
 
 A ratcheting quality gate other repositories run in their CI. Why and what:
 [docs/arch/adr-0001-tidemark.md](docs/arch/adr-0001-tidemark.md). Usage: [README.md](README.md).
-Order of work: [docs/roadmap.md](docs/roadmap.md) — the issues are the record.
+The work is the GitHub issues, viewed on the project board — there is no
+roadmap file to keep in step with them.
 
 ## Commands
 
@@ -48,8 +49,11 @@ with Tidemark's own `layers` check.
 ## Git
 
 - Work on a branch; PRs open as **drafts**; a human merges.
-- Work comes from an issue (`#N` in the commit and PR, `Closes #N` in the PR body);
-  every issue is a sub-issue of one epic, with a `P1`–`P3` label.
+- **The issue is the record.** Work comes from an issue (`#N` in the commit and
+  PR, `Closes #N` in the PR body). Every issue is a sub-issue of exactly one
+  `epic`, carries a `P1`–`P3` label for priority, and its phase (the release it
+  ships in) as its milestone. The project board is a view of those; never
+  restate them in a file.
 - Releases are tags `vX.Y.Z` on the merge commit; adopters pin them.
   Procedure and what a version promises: [docs/releasing.md](docs/releasing.md).
   A change adopters must act on goes under **Adopters must** in `CHANGELOG.md`.

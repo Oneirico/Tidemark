@@ -7,7 +7,7 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ## [0.2.0] — 2026-10-10
 
-Adoption-ready ([roadmap](docs/roadmap.md#v02--adoption-ready)).
+Adoption-ready.
 
 ### Added
 - `tidemark init` writes a starter config naming every check, records the
@@ -17,8 +17,8 @@ Adoption-ready ([roadmap](docs/roadmap.md#v02--adoption-ready)).
   the text report when a rule passes 10 % with at least 5 waivers (#11).
 - Full validation of `.tidemark/config.json` at every depth, and its JSON
   Schema: `tidemark schema`, `schema/config.schema.json` (#13).
-- The adoption guide, `docs/adopting.md` (#10); the roadmap; this changelog and
-  the release procedure (#14).
+- The adoption guide, `docs/adopting.md` (#10); this changelog and the
+  release procedure (#14).
 
 ### Fixed
 - Code-shape rules (`any`, `.only`, `.skip`, empty `catch`) no longer match

@@ -10,8 +10,9 @@ TypeScript/JavaScript, Python, Julia and shell, needs Node 20+, and has no
 dependencies.
 
 Why it exists: [ADR-0001](docs/arch/adr-0001-tidemark.md). Adopting it in a
-repository: [docs/adopting.md](docs/adopting.md). What comes next:
-[docs/roadmap.md](docs/roadmap.md). What changed: [CHANGELOG.md](CHANGELOG.md).
+repository: [docs/adopting.md](docs/adopting.md). What changed:
+[CHANGELOG.md](CHANGELOG.md). What comes next: the
+[issues](https://github.com/Oneirico/Tidemark/issues) — the record, viewed on the project board.
 
 ## Use it
 
