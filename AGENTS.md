@@ -2,6 +2,8 @@
 
 A ratcheting quality gate other repositories run in their CI. Why and what:
 [docs/arch/adr-0001-tidemark.md](docs/arch/adr-0001-tidemark.md). Usage: [README.md](README.md).
+The work is the GitHub issues, viewed on the project board — there is no
+roadmap file to keep in step with them.
 
 ## Commands
 
@@ -10,6 +12,7 @@ A ratcheting quality gate other repositories run in their CI. Why and what:
 | `npm test` | `node --test` over `test/*.test.mjs` |
 | `npm run check` | Tidemark gates itself against `.tidemark/baseline.json` |
 | `npm run precommit:check` | Both — run before every push |
+| `node bin/tidemark.mjs schema > schema/config.schema.json` | Regenerate the schema after changing a check's `settings` (a test fails when stale) |
 
 ## Layout
 
@@ -19,7 +22,7 @@ A ratcheting quality gate other repositories run in their CI. Why and what:
 | `src/cli/` | Arguments, commands, exit codes — the shell |
 | `src/report/` | text / JSON / SARIF |
 | `src/engine/` | Files, comment blanking, config, baseline, the run |
-| `src/checks/` | One module per check: `{ id, title, practice, description, run(ctx, settings) }` |
+| `src/checks/` | One module per check: `{ id, title, practice, description, settings, run(ctx, settings) }` — `settings` is the JSON Schema of its config |
 
 The dependency points one way: cli → report → engine → checks. A check is a
 pure function of the files it is given. `.tidemark/config.json` enforces this
@@ -46,4 +49,11 @@ with Tidemark's own `layers` check.
 ## Git
 
 - Work on a branch; PRs open as **drafts**; a human merges.
-- Releases are tags `vX.Y.Z`; adopters pin them.
+- **The issue is the record.** Work comes from an issue (`#N` in the commit and
+  PR, `Closes #N` in the PR body). Every issue is a sub-issue of exactly one
+  `epic`, carries a `P1`–`P3` label for priority, and its phase (the release it
+  ships in) as its milestone. The project board is a view of those; never
+  restate them in a file.
+- Releases are tags `vX.Y.Z` on the merge commit; adopters pin them.
+  Procedure and what a version promises: [docs/releasing.md](docs/releasing.md).
+  A change adopters must act on goes under **Adopters must** in `CHANGELOG.md`.

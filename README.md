@@ -9,14 +9,17 @@ hatches counted, layers kept apart, errors that fail loudly. It reads
 TypeScript/JavaScript, Python, Julia and shell, needs Node 20+, and has no
 dependencies.
 
-Why it exists, and what it will and won't become: [ADR-0001](docs/arch/adr-0001-tidemark.md).
+Why it exists: [ADR-0001](docs/arch/adr-0001-tidemark.md). Adopting it in a
+repository: [docs/adopting.md](docs/adopting.md). What changed:
+[CHANGELOG.md](CHANGELOG.md). What comes next: the
+[issues](https://github.com/Oneirico/Tidemark/issues) — the record, viewed on the project board.
 
 ## Use it
 
 ```bash
-npx github:Oneirico/tidemark#v0.1.1 report            # everything, never fails
-npx github:Oneirico/tidemark#v0.1.1 baseline          # adopt: record today's debt in .tidemark/baseline.json
-npx github:Oneirico/tidemark#v0.1.1 check             # the gate: exit 1 on anything above the mark
+npx github:Oneirico/tidemark#v0.2.0 report            # everything, never fails
+npx github:Oneirico/tidemark#v0.2.0 init              # adopt: starter config + today's debt in .tidemark/
+npx github:Oneirico/tidemark#v0.2.0 check             # the gate: exit 1 on anything above the mark
 ```
 
 | Command | Does |
@@ -24,7 +27,9 @@ npx github:Oneirico/tidemark#v0.1.1 check             # the gate: exit 1 on anyt
 | `check` (default) | Fails (exit 1) on a finding that is new since the baseline, or a measured one (a file's length) that grew |
 | `report` | Same run, never fails; new findings tagged |
 | `baseline` | Lowers the mark to what is left. Shrink-only; `--accept-new` raises it, visibly, in the baseline's diff |
+| `init` | Writes a starter `.tidemark/config.json` naming every check, records the first baseline, suggests your own domains. `--own-domain a.com,b.com`; `--force` to start over |
 | `checks` | Lists the checks and the practice each serves |
+| `schema` | Prints the config's JSON Schema (also at `schema/config.schema.json`) |
 
 Options: `--root <dir>` · `--format text|json|sarif` · `--output <file>` · `--only <id,id>`.
 Exit codes: `0` clean · `1` above the mark · `2` usage or config error.
@@ -32,7 +37,7 @@ Exit codes: `0` clean · `1` above the mark · `2` usage or config error.
 ### In CI
 
 ```yaml
-- uses: Oneirico/tidemark@v0.1.1       # pin a tag; let Dependabot move it
+- uses: Oneirico/tidemark@v0.2.0       # pin a tag; let Dependabot move it
   with:
     sarif: true                         # findings inline on the PR (needs code scanning)
 ```
@@ -77,7 +82,8 @@ never in Tidemark:
 
 `exclude`, `tests` and `tooling` extend the defaults; start a list with
 `"!defaults"` to replace them. Every check takes `exclude`; `false` switches a
-check off.
+check off. Every key is validated — a misspelt setting is an error naming its
+path, never a silent default. `"$schema"` gives your editor completion.
 
 ### Waivers
 
@@ -85,9 +91,11 @@ check off.
 except Exception:  # tidemark: allow error-handling the cache is optional; absence is normal
 ```
 
-`tidemark: allow <check> <reason>` on the line or the one above. The reason is
-required — a bare waiver is itself a finding. A linter's own suppression does
-not waive Tidemark; that comment is one of the things it counts.
+`tidemark: allow <check> <reason>` on the line, or alone on the line above.
+The reason is required — a bare waiver is itself a finding. A linter's own
+suppression does not waive Tidemark; that comment is one of the things it
+counts. The JSON report carries each rule's waiver rate; past ~10 % the text
+report warns that the rule, not the code, is probably wrong.
 
 ## Develop
 

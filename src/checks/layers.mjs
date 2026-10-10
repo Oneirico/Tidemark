@@ -69,6 +69,24 @@ export default {
   title: "Layers are kept apart",
   practice: "open-practices: follow-functional-core-imperative-shell, reduce-coupling-between-abstractions, refactoring-to-clean-architecture",
   description: "Imports that cross a layer boundary the repository declares in its config.",
+  settings: {
+    rules: {
+      type: "array",
+      items: {
+        type: "object",
+        required: ["files", "forbid"],
+        properties: {
+          name: { type: "string" },
+          files: { type: "array", items: { type: "string" }, description: "Globs: the files the rule governs." },
+          except: { type: "array", items: { type: "string" } },
+          forbid: { type: "array", items: { type: "string" }, description: "Regular expressions over the import specifier and its resolved path." },
+          match: { enum: ["both", "specifier", "path"] },
+          because: { type: "string" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
   run({ files }, settings) {
     const rules = compile(settings.rules ?? []);
     if (!rules.length) return [];
