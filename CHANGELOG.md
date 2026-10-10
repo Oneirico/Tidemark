@@ -5,6 +5,21 @@ to that version. An entry under **Adopters must** means CI goes red until the
 step is taken. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions: [docs/releasing.md](docs/releasing.md).
 
+## [Unreleased]
+
+### Added
+- `--import <tool.sarif>` (repeatable) on `check`, `report` and `baseline`:
+  any SARIF 2.1.0 log becomes findings of the check `sarif:<driver>`,
+  ratcheted like Tidemark's own (#23). Keys from `partialFingerprints`, else
+  the flagged line's text; severity from `security-severity`, else `level`.
+  Per-tool `severity`, `exclude` and `noAccept` in the config's new `sarif`
+  section. Waivers name the tool: `tidemark: allow sarif:gitleaks <reason>`.
+- Secret scanners' findings (gitleaks, trufflehog, detect-secrets) are never
+  recorded by `--accept-new` (#25).
+- The Action: `import` for other steps' SARIF; `osv` and `gitleaks` run those
+  tools at a caller-pinned version, refused unless the caller-given SHA-256
+  matches (#24, #25). `docs/wrapped-tools.md`.
+
 ## [0.3.0] — 2026-10-10
 
 More fitness functions — the checks a reviewer of agent-written code would

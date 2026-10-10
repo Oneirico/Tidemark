@@ -46,6 +46,7 @@ export function loadConfig(root) {
     tests: mergeList(DEFAULT_TEST_GLOBS, file.tests),
     tooling: mergeList(DEFAULT_TOOLING_GLOBS, file.tooling),
     checks: file.checks ?? {},
+    sarif: file.sarif ?? {},
   };
 }
 

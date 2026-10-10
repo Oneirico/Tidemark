@@ -14,7 +14,8 @@
 //
 // Options: --root <dir> (default: cwd) · --format text|json|sarif ·
 //          --output <file> · --only <id,id> · --accept-new ·
-//          --own-domain <a.com,b.com> · --force (init)
+//          --own-domain <a.com,b.com> · --force (init) ·
+//          --import <tool.sarif> (repeatable): another tool's findings, ratcheted
 //
 // Exit: 0 clean · 1 findings above the mark · 2 usage or config error.
 import { readFileSync, writeFileSync } from "node:fs";
@@ -33,7 +34,7 @@ const VERSION = JSON.parse(readFileSync(new URL("../../package.json", import.met
 export class UsageError extends Error {}
 
 export function parseArgs(argv) {
-  const a = { command: "check", root: process.cwd(), format: "text", output: null, only: null, acceptNew: false, ownDomains: [], force: false };
+  const a = { command: "check", root: process.cwd(), format: "text", output: null, only: null, acceptNew: false, ownDomains: [], force: false, imports: [] };
   const rest = [...argv];
   if (rest[0] && !rest[0].startsWith("-")) a.command = rest.shift();
   if (!COMMANDS.has(a.command)) throw new UsageError(`unknown command "${a.command}"`);
@@ -51,6 +52,7 @@ export function parseArgs(argv) {
     else if (flag === "--accept-new") a.acceptNew = true;
     else if (flag === "--own-domain") a.ownDomains = value(flag).split(",").map((d) => d.trim()).filter(Boolean);
     else if (flag === "--force") a.force = true;
+    else if (flag === "--import") a.imports.push(value(flag));
     else if (flag === "--version") a.command = "version";
     else throw new UsageError(`unknown option "${flag}"`);
   }
@@ -96,7 +98,7 @@ export function main(argv) {
   const baselinePath = join(args.root, CONFIG_DIR, BASELINE_FILE);
   let run, baseline, floors;
   try {
-    run = runChecks(args.root, { only: args.only });
+    run = runChecks(args.root, { only: args.only, imports: args.imports });
     baseline = readBaseline(baselinePath);
     floors = readFloors(baselinePath);
   } catch (e) {

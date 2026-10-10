@@ -3,10 +3,19 @@
 #   - uses: actions/checkout@v4
 #   - uses: Oneirico/tidemark@v0.3.0
 #     with:
-#       sarif: true
+#       sarif: true                      # findings inline on the PR (code scanning)
+#       osv: true                        # vulnerable dependencies (#24)
+#       osv-version: "X.Y.Z"             # a release of google/osv-scanner
+#       osv-sha256: "<sha256 of osv-scanner_linux_<arch> for that release>"
+#       gitleaks: true                   # secrets in the working tree (#25)
+#       gitleaks-version: "X.Y.Z"
+#       gitleaks-sha256: "<sha256 of gitleaks_X.Y.Z_linux_<x64|arm64>.tar.gz>"
 #
-# Needs only Node on the runner (setup-node, or a runner image that has it).
-# Runs nothing from the scanned repository — it only reads files.
+# Needs only Node on the runner. Nothing from the scanned repository is run:
+# Tidemark reads files, osv-scanner reads lockfiles, gitleaks reads the tree.
+# A wrapped tool is downloaded at the version the caller pins and refused
+# unless its SHA-256 matches — no default version, no unverified binary.
+# Any other tool's SARIF can be passed through `import`.
 name: Tidemark
 description: Ratcheting quality gate — fails on findings above the repository's recorded baseline.
 inputs:
@@ -19,21 +28,83 @@ inputs:
   sarif:
     description: Also write tidemark.sarif and upload it to code scanning.
     default: "false"
+  import:
+    description: Newline-separated paths of SARIF files other steps produced, ratcheted with Tidemark's own findings.
+    default: ""
+  osv:
+    description: Run osv-scanner over the lockfiles and ratchet its findings.
+    default: "false"
+  osv-version:
+    description: The osv-scanner release to download (required with osv).
+    default: ""
+  osv-sha256:
+    description: SHA-256 of osv-scanner_linux_<amd64|arm64> for that release and this runner (required with osv).
+    default: ""
+  gitleaks:
+    description: Run gitleaks over the working tree and ratchet its findings (never accepted wholesale).
+    default: "false"
+  gitleaks-version:
+    description: The gitleaks release to download (required with gitleaks).
+    default: ""
+  gitleaks-sha256:
+    description: SHA-256 of gitleaks_<version>_linux_<x64|arm64>.tar.gz for that release and this runner (required with gitleaks).
+    default: ""
 runs:
   using: composite
   steps:
+    - name: osv-scanner (pinned, verified)
+      if: ${{ inputs.osv == 'true' }}
+      shell: bash
+      env:
+        V: ${{ inputs.osv-version }}
+        SHA: ${{ inputs.osv-sha256 }}
+        TIDEMARK_ROOT: ${{ inputs.root }}
+      run: |
+        set -euo pipefail
+        [ -n "$V" ] && [ -n "$SHA" ] || { echo "::error::osv: true needs osv-version and osv-sha256"; exit 2; }
+        case "$(uname -m)" in x86_64) A=amd64;; aarch64|arm64) A=arm64;; *) echo "::error::unsupported arch $(uname -m)"; exit 2;; esac
+        BIN="$RUNNER_TEMP/osv-scanner"
+        curl -fsSL -o "$BIN" "https://github.com/google/osv-scanner/releases/download/v${V#v}/osv-scanner_linux_${A}"
+        echo "$SHA  $BIN" | sha256sum -c --quiet || { echo "::error::osv-scanner checksum mismatch — refusing to run it"; exit 2; }
+        chmod +x "$BIN"
+        rc=0; "$BIN" scan source -r --format sarif --output "$RUNNER_TEMP/osv.sarif" "$TIDEMARK_ROOT" || rc=$?
+        # 1 = vulnerabilities found (Tidemark judges those); anything else is the tool failing.
+        [ "$rc" -le 1 ] || { echo "::error::osv-scanner failed ($rc)"; exit "$rc"; }
+        echo "$RUNNER_TEMP/osv.sarif" >> "$RUNNER_TEMP/tidemark-imports"
+    - name: gitleaks (pinned, verified)
+      if: ${{ inputs.gitleaks == 'true' }}
+      shell: bash
+      env:
+        V: ${{ inputs.gitleaks-version }}
+        SHA: ${{ inputs.gitleaks-sha256 }}
+        TIDEMARK_ROOT: ${{ inputs.root }}
+      run: |
+        set -euo pipefail
+        [ -n "$V" ] && [ -n "$SHA" ] || { echo "::error::gitleaks: true needs gitleaks-version and gitleaks-sha256"; exit 2; }
+        case "$(uname -m)" in x86_64) A=x64;; aarch64|arm64) A=arm64;; *) echo "::error::unsupported arch $(uname -m)"; exit 2;; esac
+        TGZ="$RUNNER_TEMP/gitleaks.tar.gz"
+        curl -fsSL -o "$TGZ" "https://github.com/gitleaks/gitleaks/releases/download/v${V#v}/gitleaks_${V#v}_linux_${A}.tar.gz"
+        echo "$SHA  $TGZ" | sha256sum -c --quiet || { echo "::error::gitleaks checksum mismatch — refusing to run it"; exit 2; }
+        tar -xzf "$TGZ" -C "$RUNNER_TEMP" gitleaks
+        # --redact: the SARIF and the log must not carry the secret they report.
+        "$RUNNER_TEMP/gitleaks" dir "$TIDEMARK_ROOT" --no-banner --redact --exit-code 0 \
+          --report-format sarif --report-path "$RUNNER_TEMP/gitleaks.sarif"
+        echo "$RUNNER_TEMP/gitleaks.sarif" >> "$RUNNER_TEMP/tidemark-imports"
     - name: Tidemark
       shell: bash
       env:
         TIDEMARK_ROOT: ${{ inputs.root }}
         TIDEMARK_COMMAND: ${{ inputs.command }}
-      run: node "${{ github.action_path }}/bin/tidemark.mjs" "$TIDEMARK_COMMAND" --root "$TIDEMARK_ROOT"
-    - name: Tidemark SARIF
-      if: ${{ always() && inputs.sarif == 'true' }}
-      shell: bash
-      env:
-        TIDEMARK_ROOT: ${{ inputs.root }}
-      run: node "${{ github.action_path }}/bin/tidemark.mjs" report --root "$TIDEMARK_ROOT" --format sarif --output tidemark.sarif
+        TIDEMARK_IMPORT: ${{ inputs.import }}
+        TIDEMARK_SARIF: ${{ inputs.sarif }}
+      run: |
+        set -uo pipefail
+        args=()
+        while IFS= read -r f; do [ -n "$f" ] && args+=(--import "$f"); done < <(printf '%s\n' "$TIDEMARK_IMPORT"; cat "$RUNNER_TEMP/tidemark-imports" 2>/dev/null || true)
+        if [ "$TIDEMARK_SARIF" = "true" ]; then
+          node "${{ github.action_path }}/bin/tidemark.mjs" report --root "$TIDEMARK_ROOT" "${args[@]}" --format sarif --output tidemark.sarif
+        fi
+        node "${{ github.action_path }}/bin/tidemark.mjs" "$TIDEMARK_COMMAND" --root "$TIDEMARK_ROOT" "${args[@]}"
     - name: Upload SARIF
       if: ${{ always() && inputs.sarif == 'true' }}
       uses: github/codeql-action/upload-sarif@v3
