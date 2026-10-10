@@ -1,0 +1,34 @@
+{
+  "ownDomains": [],
+  "checks": {
+    "escape-hatches": {
+      "exclude": ["test/**"]
+    },
+    "env": {
+      "boundary": ["src/cli/**"]
+    },
+    "layers": {
+      "rules": [
+        {
+          "name": "checks know nothing of how they are run or shown",
+          "files": ["src/checks/**"],
+          "forbid": ["^src/(cli|report)/", "^node:child_process$"],
+          "because": "a check is a pure function of the files it is given; the CLI and the formats are the shell"
+        },
+        {
+          "name": "the engine never reaches up into the CLI or the formats",
+          "files": ["src/engine/**"],
+          "forbid": ["^src/(cli|report)/"],
+          "because": "the dependency points one way: cli -> report -> engine -> checks"
+        },
+        {
+          "name": "no runtime dependencies",
+          "files": ["src/**", "bin/**"],
+          "forbid": ["^(?!node:|\\.)"],
+          "match": "specifier",
+          "because": "Tidemark runs in other people's CI; every dependency is a supply-chain grant (ADR-0001 §3.5)"
+        }
+      ]
+    }
+  }
+}

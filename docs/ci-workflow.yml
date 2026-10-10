@@ -1,0 +1,26 @@
+# Tidemark's own gate: its tests, then Tidemark run on itself.
+#
+# Runs on the the self-hosted runners' pool (another repository, `self-hosted-arm64`), where Oneirico's
+# private repositories run without hosted minutes. The runners' job-started
+# hook must admit this repository (the runner image `ONEIRICO_ALLOWED_REPOS`).
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: self-hosted-arm64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm test
+      - run: node bin/tidemark.mjs check

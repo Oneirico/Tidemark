@@ -1,0 +1,22 @@
+{
+  "name": "tidemark",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Ratcheting quality gates for a codebase: configuration kept out of code, escape hatches counted, layers kept apart. Debt may only fall below the mark.",
+  "type": "module",
+  "bin": {
+    "tidemark": "bin/tidemark.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "bin",
+    "src"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "check": "node bin/tidemark.mjs check",
+    "precommit:check": "npm test && npm run check"
+  }
+}
