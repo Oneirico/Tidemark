@@ -5,6 +5,20 @@ to that version. An entry under **Adopters must** means CI goes red until the
 step is taken. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions: [docs/releasing.md](docs/releasing.md).
 
+## [Unreleased]
+
+### Added
+- `tidemark sweep --org <org>` (#28): reads every repository a GitHub App can
+  see and writes one JSON report per repository plus `index.json`. Static
+  only: a shallow clone, Tidemark reads it, the clone is deleted; nothing
+  from the repository is installed, built or run. A repository's own
+  `.tidemark/config.json` is honoured; one without it is marked not adopted.
+- The sweep refuses to start when the App's installation, or the token it
+  mints, holds anything beyond read-only `contents` and `metadata`, and asks
+  for exactly those two when it mints. The token is revoked at the end.
+- `docs/sweep-workflow.yml`: the nightly workflow, its key held by the
+  `sweep` environment (runs on main only).
+
 ## [0.4.0] — 2026-10-10
 
 Wrapped tools: adopt a maintained tool the day it reports 400 things.
