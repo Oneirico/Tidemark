@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/tidemark-logo-dark.svg">
+    <img src="docs/brand/tidemark-logo.svg" alt="Tidemark" width="420">
+  </picture>
+</p>
+
 # Tidemark
 
 Ratcheting quality gates for a codebase. Tidemark records the debt a
