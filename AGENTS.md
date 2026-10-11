@@ -22,9 +22,11 @@ roadmap file to keep in step with them.
 | `src/cli/` | Arguments, commands, exit codes — the shell |
 | `src/report/` | text / JSON / SARIF |
 | `src/engine/` | Files, comment blanking, config, baseline, the run |
+| `src/sweep/` | The fleet sweep (#28): the GitHub App, the shallow clone, one scan per repository. The only code that holds a credential, reaches the network or runs a process |
 | `src/checks/` | One module per check: `{ id, title, practice, description, settings, run(ctx, settings) }` — `settings` is the JSON Schema of its config |
 
-The dependency points one way: cli → report → engine → checks. A check is a
+The dependency points one way: cli → report → engine → checks; the sweep
+sits beside the CLI and nothing below it may import it. A check is a
 pure function of the files it is given. `.tidemark/config.json` enforces this
 with Tidemark's own `layers` check.
 

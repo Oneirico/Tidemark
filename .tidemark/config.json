@@ -34,6 +34,21 @@
           "because": "the dependency points one way: cli -> report -> engine -> checks"
         },
         {
+          "name": "only the sweep reaches the network, another repository or a process",
+          "files": [
+            "src/checks/**",
+            "src/engine/**",
+            "src/report/**",
+            "src/cli/**",
+            "bin/**"
+          ],
+          "forbid": [
+            "^src/sweep/(?!sweep(\\.mjs)?$)",
+            "^node:child_process$"
+          ],
+          "because": "a scan reads the files it is given; the sweep (#28) alone holds a credential, clones and runs git, and the CLI reaches it through one entry"
+        },
+        {
           "name": "no runtime dependencies",
           "files": [
             "src/**",
@@ -43,7 +58,22 @@
             "^(?!node:|\\.)"
           ],
           "match": "specifier",
-          "because": "Tidemark runs in other people's CI; every dependency is a supply-chain grant (ADR-0001 \u00a73.5)"
+          "because": "Tidemark runs in other people's CI; every dependency is a supply-chain grant (ADR-0001 §3.5)"
+        }
+      ]
+    },
+    "calls": {
+      "rules": [
+        {
+          "name": "HTTP only through the sweep's GitHub client",
+          "pattern": "\\bfetch\\b",
+          "allowedIn": [
+            "src/sweep/github.mjs"
+          ],
+          "languages": [
+            "js"
+          ],
+          "because": "one place holds the App's credential and talks to GitHub (#28)"
         }
       ]
     }

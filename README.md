@@ -37,6 +37,7 @@ npx github:Oneirico/tidemark#v0.4.0 check             # the gate: exit 1 on anyt
 | `init` | Writes a starter `.tidemark/config.json` naming every check, records the first baseline, suggests your own domains. `--own-domain a.com,b.com`; `--force` to start over |
 | `checks` | Lists the checks and the practice each serves |
 | `schema` | Prints the config's JSON Schema (also at `schema/config.schema.json`) |
+| `sweep` | Reads every repository a GitHub App can see, read-only, and writes one JSON report each: [docs/sweep.md](docs/sweep.md) |
 
 Options: `--root <dir>` · `--format text|json|sarif` · `--output <file>` · `--only <id,id>` ·
 `--import <tool.sarif>` (repeatable) — another tool's findings, ratcheted the same way ([docs/wrapped-tools.md](docs/wrapped-tools.md)).

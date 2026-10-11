@@ -1,0 +1,46 @@
+# The fleet sweep (#28). Lives at .github/workflows/sweep.yml — kept here
+# because the agent's push token cannot write workflows; move it in place.
+#
+# The App's key is a secret of the `sweep` environment, which admits runs on
+# main only: a branch or a pull request cannot reach it, even by editing this
+# file. The job has no other credential (checkout keeps none).
+name: sweep
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+    inputs:
+      repos:
+        description: Repository names, comma-separated (empty for every one the App can read)
+        default: ""
+permissions:
+  contents: read
+concurrency:
+  group: sweep
+  cancel-in-progress: false
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    environment: sweep
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Sweep (read-only; refuses if the App can do more)
+        env:
+          TIDEMARK_APP_ID: ${{ vars.TIDEMARK_APP_ID }}
+          TIDEMARK_APP_PRIVATE_KEY: ${{ secrets.TIDEMARK_APP_PRIVATE_KEY }}
+          ORG: ${{ github.repository_owner }}
+          REPOS: ${{ inputs.repos }}
+        run: node bin/tidemark.mjs sweep --org "$ORG" --out sweep-out ${REPOS:+--repos "$REPOS"}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sweep-${{ github.run_id }}
+          path: sweep-out
+          retention-days: 90
+          if-no-files-found: ignore
