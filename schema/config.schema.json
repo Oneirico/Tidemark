@@ -697,11 +697,38 @@
                   "items": {
                     "type": "string"
                   },
-                  "description": "Discriminator names that are not tags here, beside the defaults (key, code, platform)."
+                  "description": "Subject names that are not tags here, beside the defaults (key, code, platform)."
+                },
+                "arms": {
+                  "type": "number",
+                  "description": "Distinct tags one place must compare a subject with to be a branch site. Default 3."
+                },
+                "allow": {
+                  "type": "array",
+                  "description": "Vocabularies a convention here dispatches on by design (one exhaustive switch per owning component over its own event union): a vocabulary holding all of `tags` is not reported.",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "tags": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "because": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "tags",
+                      "because"
+                    ],
+                    "additionalProperties": false
+                  }
                 },
                 "grades": {
                   "type": "object",
-                  "description": "Branch sites and files a discriminator needs for each severity. Defaults: low 3 in 2 files, medium 6 in 3, high 12 in 6.",
+                  "description": "Sites and files a vocabulary needs for each severity. Defaults: low 3 in 2 files, medium 6 in 3, high 12 in 6.",
                   "properties": {
                     "low": {
                       "type": "object",

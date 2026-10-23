@@ -134,7 +134,16 @@ export default {
       { re: new RegExp(String.raw`${TAG_FIRST}\s*[!=]=\s*${SUBJECT}(?![\w(])`, "g"), pick: (m) => ({ subject: m[4], value: m[2] ?? m[3] }) },
     ],
     // `x.kind in ("a", "b")`: every literal in the tuple is a case.
-    within: { re: new RegExp(String.raw`(?<![\w.])${SUBJECT}\s+(?:not\s+)?in\s+[([{]([^)\]}\n]*)[)\]}]`, "g"), values: /["']([A-Za-z_][\w.:/-]{0,39})["']/g },
+    within: { re: new RegExp(String.raw`(?<![\w.])${SUBJECT}\s+(?:not\s+)?in\s+[([{]([^)\]}\n]*)[)\]}]`, "g"), pick: (m) => ({ subject: m[1], list: m[2] }), values: /["']([A-Za-z_][\w.:/-]{0,39})["']/g },
+    // `{"s3": 443, "sftp": 22}` — a per-member table.
+    table: {
+      open: /(?:[=(,:[]|\breturn)\s*\{/g,
+      key: /\s*(["'])([A-Za-z_][\w.:/-]{0,39})\1\s*:/y,
+      shapes: [
+        ["string", /\s*[rbuf]?["']/y], ["number", /\s*-?\d/y], ["regex", /\s*re\.compile\(/y], ["array", /\s*[[(]/y],
+        ["object", /\s*\{/y], ["function", /\s*lambda\b/y], ["bool", /\s*(?:True|False|None)\b/y],
+      ],
+    },
     switches: { head: new RegExp(String.raw`^([ \t]*)match\s+${SUBJECT}\s*:`, "gm"), subject: (m) => m[2], cases: new RegExp(String.raw`^[ \t]+case\s+${TAG_FIRST}`, "gm"), value: (m) => m[2] ?? m[3], blocks: "indent" },
     lookup: new RegExp(String.raw`[\w\])]\s*\[\s*${SUBJECT}\s*\]|\.get\(\s*${SUBJECT}\s*[,)]`, "g"),
     ignoreBefore: /\b(?:type|isinstance)\s*\(\s*$/,

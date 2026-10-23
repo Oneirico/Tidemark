@@ -30,13 +30,15 @@ versions: [docs/releasing.md](docs/releasing.md).
   declares. Survivors are `mutation/survived` findings in the same baseline.
   `--record` lowers the mark, and `check` leaves those entries alone.
   `docs/mutate.md`, and `docs/mutate-workflow.yml` for a weekly run.
-- `tag-dispatch` (#44): a discriminator (`kind`, `lang`, `state`) compared
-  with two or more tags in many functions across files, where an interface
-  would make a new variant one edit. Graded by spread (`grades`), keyed by the
-  discriminator and measured per file, so a new branch is growth. Table
-  lookups by the same tag are counted as the cure. `typeof`, environment
-  names, ALL_CAPS constants, one-letter locals and `ignore` (default `key`,
-  `code`, `platform`) are not tags.
+- `tag-dispatch` (#44): one closed vocabulary of tags switched on in many
+  files, where an interface would make a new member one edit. A branch site
+  compares one subject with 3+ tags (`arms`); sites are grouped by their tags,
+  not by the subject's name, and per-member tables keyed by the vocabulary
+  in several files count as sites (one table is the registry, credited).
+  Graded by spread (`grades`), keyed by the vocabulary's three commonest tags,
+  measured per file. `allow` names a sanctioned vocabulary with its reason;
+  `typeof`, environment names, constants, one-letter locals and `ignore`
+  (default `key`, `code`, `platform`) are not tags.
 - Language packs, `src/checks/lang/`: what each check needs to know about
   TS/JS, Python and Julia, behind one interface. A new language is one file.
 

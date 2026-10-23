@@ -130,6 +130,18 @@ export default {
       value: (m) => m[2] ?? m[3],
       blocks: "braces",
     },
+    // `["a", "b", "c"].includes(x.kind)`: every literal in the array is a case.
+    within: { re: new RegExp(String.raw`\[([^\]\n]*)\]\s*\.includes\(\s*${SUBJECT}\s*\)`, "g"), pick: (m) => ({ subject: m[2], list: m[1] }), values: /["'\x60]([A-Za-z_][\w.:/-]{0,39})["'\x60]/g },
+    // `{ s3: 443, sftp: 22 }` — a per-member table, where a value follows `=`, `(`, `,`, `:`, `?`, `[` or `return`.
+    // Its values are what each member maps to, all of one shape — `{ city: a.city, n: count(x) }` is a record.
+    table: {
+      open: /(?:[=(,?[]|(?<!\w\s*):|\breturn)\s*\{/g,
+      key: /\s*(?:(["'])([A-Za-z_][\w.:/-]{0,39})\1|([A-Za-z_$][\w$]*))\s*:(?!:)/y,
+      shapes: [
+        ["string", /\s*["'\x60]/y], ["number", /\s*-?\d/y], ["regex", /\s*(?:\/(?![/*])|new\s+RegExp\b)/y], ["array", /\s*\[/y],
+        ["object", /\s*\{/y], ["function", /\s*(?:(?:async\s*)?(?:\([^()]*\)|[\w$]+)\s*=>|function\b)/y], ["bool", /\s*(?:true|false|null)\b/y],
+      ],
+    },
     lookup: new RegExp(String.raw`[\w$\])]\s*\[\s*${SUBJECT}\s*\]|\.get\(\s*${SUBJECT}\s*\)`, "g"),
     ignoreBefore: /\btypeof\s*\(?\s*$|\binstanceof\s*$/,
     environment: /^(?:process\.env|import\.meta\.env)\b/,
