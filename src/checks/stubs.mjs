@@ -13,15 +13,13 @@
 //                    by convention and is left alone;
 //   placeholder      "lorem ipsum" in a runtime string — low.
 //
-// Runtime code only: tests and fixtures stub on purpose.
+// Runtime code only: tests and fixtures stub on purpose. What a language
+// writes for "not implemented", what is abstract, and what an empty body is
+// are its pack's `stubs` (src/lang/).
+import { packOf } from "../lang/index.mjs";
 
 const MARKER = /\b(TODO|FIXME|XXX|HACK)\b[:(\s]?(.*)$/;
 const SENSITIVE = /\b(auth\w*|secur\w*|validat\w*|sanitis\w*|sanitiz\w*|secret\w*|password\w*|token\w*|permission\w*|csrf|xss|inject\w*)\b/i;
-const NOT_IMPLEMENTED = {
-  py: /\braise\s+NotImplementedError\b/,
-  js: /\bthrow\s+new\s+Error\(\s*(["'`])\s*(?:not\s+implemented|todo|unimplemented)\b/i,
-  jl: /\berror\(\s*"\s*(?:not\s+implemented|todo|unimplemented)\b/i,
-};
 const PLACEHOLDER = /lorem\s+ipsum/i;
 
 // A marker is the first word of its comment — `// TODO: x`, `# FIXME(x)`, a
@@ -36,40 +34,6 @@ function markerAt(raw, code) {
   const commentStart = code.trimEnd().length;
   if (m.index < commentStart) return null; // in code or a string
   return ONLY_OPENER.test(raw.slice(commentStart, m.index)) ? m : null;
-}
-
-/** Whether the `def` on line `defLine` is decorated `@abstractmethod` — its own decorators only. */
-function isAbstract(structure, defLine) {
-  for (let j = defLine - 1; j >= 0 && /^\s*@/.test(structure[j]); j--) {
-    if (/@(?:abc\.)?abstractmethod\b/.test(structure[j])) return true;
-  }
-  return false;
-}
-
-/** The line of the `def` enclosing line `i` (nearest one above, less indented), or -1. */
-function enclosingDef(structure, i) {
-  const indent = structure[i].length - structure[i].trimStart().length;
-  for (let j = i - 1; j >= 0; j--) {
-    const m = /^(\s*)(?:async\s+)?def\s/.exec(structure[j]);
-    if (m && m[1].length < indent) return j;
-  }
-  return -1;
-}
-
-function pythonEmptyBodies(file) {
-  const out = [];
-  const s = file.structure;
-  s.forEach((l, i) => {
-    const m = /^(\s*)(?:async\s+)?def\s+(\w+)\s*\(.*\)\s*(?:->[^:]*)?:\s*(\S.*)?$/.exec(l);
-    if (!m) return;
-    const body = [];
-    if (m[3]) body.push(m[3]);
-    else for (let j = i + 1; j < s.length && (s[j].trim() === "" || s[j].length - s[j].trimStart().length > m[1].length); j++) if (s[j].trim()) body.push(s[j].trim());
-    if (body.length !== 1 || !/^(?:pass|return(?:\s+(?:None|\{\}|\[\]|""|''|0|False))?)$/.test(body[0])) return;
-    if (isAbstract(s, i) || /^__\w+__$/.test(m[2])) return;
-    out.push({ rule: "empty-body", severity: "low", line: i + 1, key: m[2], message: `${m[2]}() does nothing (\`${body[0]}\`) — finish it, or say why it is empty` });
-  });
-  return out;
 }
 
 export default {
@@ -89,8 +53,8 @@ export default {
             key: `${marker[1]}|${marker[2].trim().slice(0, 60)}`,
             message: `${marker[1]}${sensitive ? " on a security-relevant line" : ""}: ${marker[2].trim().slice(0, 100)}` });
         }
-        const ni = NOT_IMPLEMENTED[file.lang];
-        if (ni && ni.test(file.code[i] ?? "") && !(file.lang === "py" && isAbstract(file.structure, enclosingDef(file.structure, i)))) {
+        const stubs = packOf(file).stubs;
+        if (stubs?.notImplemented.test(file.code[i] ?? "") && !stubs.abstractAt?.(file.structure, i)) {
           out.push({ rule: "not-implemented", severity: "medium", file: file.rel, line: i + 1, key: (file.code[i] ?? "").trim().slice(0, 80),
             message: "not implemented — a caller reaching this fails at run time, not at review" });
         }
@@ -99,7 +63,7 @@ export default {
             message: "placeholder text in runtime code" });
         }
       });
-      if (file.lang === "py") for (const f of pythonEmptyBodies(file)) out.push({ ...f, file: file.rel });
+      for (const f of packOf(file).stubs?.emptyBodies?.(file) ?? []) out.push({ ...f, file: file.rel });
     }
     return out;
   },

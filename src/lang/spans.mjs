@@ -90,3 +90,17 @@ export function relativeModule(spec, fromRel) {
   if (!spec.startsWith("./") && !spec.startsWith("../")) return null;
   return posix.normalize(posix.join(dirname(fromRel), spec)).replace(/\.(?:[cm]?[jt]sx?)$/, "").replace(/\/index$/, "");
 }
+
+// Comment text the blanked copy dropped, on lines from..to — the author's "why".
+export function documented(file, from, to) {
+  for (let j = from; j <= to && j < file.raw.length; j++) {
+    if (file.raw[j].trim() !== file.code[j].trim()) return true;
+  }
+  return false;
+}
+
+export function nextCodeLine(code, i) {
+  for (let j = i + 1; j < code.length; j++) if (code[j].trim() !== "") return { text: code[j], at: j };
+  return null;
+}
+

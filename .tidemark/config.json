@@ -98,6 +98,17 @@
             "js"
           ],
           "because": "one place holds the App's credential and talks to GitHub (#28)"
+        },
+        {
+          "name": "only a language pack knows a language",
+          "pattern": "\\blang\\s*[!=]==?\\s*[\"'`]|[\"'`]\\s*[!=]==?\\s*(?:[\\w$]+\\.)?lang\\b|\\b[A-Z][A-Z0-9_]*\\[\\s*(?:[\\w$]+\\.)?lang\\s*\\]",
+          "allowedIn": [
+            "src/lang/**"
+          ],
+          "languages": [
+            "js"
+          ],
+          "because": "a check or the engine asks packOf(file) for a capability; comparing lang with a literal, or a table keyed by it, puts one language's knowledge outside its pack (#44, #45)"
         }
       ]
     }
