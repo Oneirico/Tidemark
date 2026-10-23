@@ -12,8 +12,11 @@
 //   syntax         { quotes, multiline, line, block, regex?, docstrings?,
 //                  special, lineCommentAt(src, i) }: what comments.mjs blanks
 //   functions(code, structure)  where functions begin and end: [{ name, line, end, lines }]
-//   env            { reads }: regexes whose group 1 names a variable read
 //   tests          { definitions, assertion?, bodies?(file) }: what a test is
+//   hatches        [{ kind, re, severity, what, code? }]: escape hatches
+//   env            { reads, defaults }: a variable read, and one with a fallback
+//   errors(file)   broad and swallowing handlers (error-handling)
+//   stubs          { notImplemented, abstractAt?, emptyBodies? } (stubs)
 //   statementEnd   the character that ends a statement outside brackets, besides a newline (";" in JS)
 //   code           { assertStart, assign, loop }: where assertions, assignments
 //                  and loops start (test-text.mjs)

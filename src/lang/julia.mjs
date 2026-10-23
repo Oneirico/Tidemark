@@ -3,6 +3,7 @@
 // dispatch on types; a chain of `x == :a` / `x === "b"` is what it replaces.
 import { indentOf, countIn, relativeModule } from "./spans.mjs";
 import functions from "./julia-functions.mjs";
+import errors from "./julia-errors.mjs";
 
 // A Julia test is an assertion macro; @testset only groups them.
 const DEFINITIONS = /@test(?:_throws|_logs|_warn|_nowarn|_broken|_skip)?\b(?!set)/g;
@@ -28,7 +29,18 @@ export default {
     lineCommentAt: (src, i) => (i === 0 || /[\s;(]/.test(src[i - 1])) && src[i + 1] !== "=",
   },
   functions,
-  env: { reads: [/ENV\[\s*"([A-Z][A-Z0-9_]*)"\s*\]/g, /(?:get|haskey)\(\s*ENV\s*,\s*"([A-Z][A-Z0-9_]*)"/g] },
+  errors,
+  stubs: { notImplemented: /\berror\(\s*"\s*(?:not\s+implemented|todo|unimplemented)\b/i },
+  // Ways to make a gate pass without satisfying it (escape-hatches); `code: true` matches the structure view.
+  hatches: [
+      { kind: "test-skip", re: /@test_skip\b/, code: true, severity: "low", what: "a test is skipped" },
+      { kind: "test-broken", re: /@test_broken\b/, code: true, severity: "low", what: "a test is marked broken" },
+  ],
+  // `reads`: group 1 names a variable read; `defaults`: a read with a fallback, the fallback in group `v` (config-in-code).
+  env: {
+    reads: [/ENV\[\s*"([A-Z][A-Z0-9_]*)"\s*\]/g, /(?:get|haskey)\(\s*ENV\s*,\s*"([A-Z][A-Z0-9_]*)"/g],
+    defaults: [/get\(\s*ENV\s*,\s*"([A-Z][A-Z0-9_]*)"\s*,\s*(")(?<v>[^"]*)"/g],
+  },
   tests: { definitions: DEFINITIONS },
   modules: { imports: (line) => [...line.matchAll(/^\s*(?:using|import)\s+([\w.]+)/g)].map((m) => m[1]), relative: relativeModule },
   statementEnd: null,

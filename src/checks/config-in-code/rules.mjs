@@ -1,6 +1,9 @@
 // What "configuration in code" looks like on one line. 12-factor III: config is
 // everything that is likely to vary between deploys. Each rule is a regex plus
 // a predicate so a reviewer can read what it catches without running it.
+// How each language reads an environment variable with a fallback is its
+// pack's `env.defaults` (src/lang/).
+import { packOf } from "../../lang/index.mjs";
 
 // Hosts that name no deploy: standards bodies, documentation, reserved names.
 const NOT_A_DEPLOY_HOST = new RegExp("(?:^|\\.)(?:" + [
@@ -26,18 +29,6 @@ const PLACEHOLDER = /^(?:__[A-Z0-9_]+__|<[^>]+>|changeme|change-me|x{4,}|\*+|red
 // A value built from something else — `$VAR`, `${x}`, `{host}`, `%s`, `<x>` — is a reference.
 const REFERENCE = /\$|\{[^}]*\}|%[sd]|<[^>]+>/;
 
-const ENV_DEFAULT = {
-  js: [
-    /process\.env\.([A-Z][A-Z0-9_]*)\s*(?:\?\?|\|\|)\s*(["'`])(?<v>[^"'`]*)\2/g,
-    /process\.env\[["']([A-Z][A-Z0-9_]*)["']\]\s*(?:\?\?|\|\|)\s*(["'`])(?<v>[^"'`]*)\2/g,
-  ],
-  py: [
-    /(?:os\.environ|(?<![\w.])environ)\.get\(\s*["']([A-Z][A-Z0-9_]*)["']\s*,\s*(["'])(?<v>[^"']*)\2/g,
-    /os\.getenv\(\s*["']([A-Z][A-Z0-9_]*)["']\s*,\s*(["'])(?<v>[^"']*)\2/g,
-  ],
-  jl: [/get\(\s*ENV\s*,\s*"([A-Z][A-Z0-9_]*)"\s*,\s*(")(?<v>[^"]*)"/g],
-  sh: [/\$\{([A-Z][A-Z0-9_]*):?-(["']?)(?<v>[^}"']*)\2\}/g],
-};
 
 // Code that branches on the NAME of an environment. 12-factor: per-deploy
 // values, not a code path per environment.
@@ -97,7 +88,7 @@ function credentials(line) {
 
 function envDefaults(line, lang) {
   const out = [];
-  for (const re of ENV_DEFAULT[lang] ?? []) {
+  for (const re of packOf(lang).env?.defaults ?? []) {
     for (const m of line.matchAll(re)) {
       const [name, v] = [m[1], m.groups.v];
       if (/(?:^|_)(?:ENV|ENVIRONMENT|STAGE)$/.test(name) && /^(?:dev|development|local|test)$/i.test(v)) {

@@ -3,6 +3,8 @@
 import { dirname, posix } from "node:path";
 import { indentOf, countIn } from "./spans.mjs";
 import functions from "./python-functions.mjs";
+import errors from "./python-errors.mjs";
+import { emptyBodies, isAbstract, enclosingDef } from "./python-stubs.mjs";
 
 const DEFINITIONS = /^\s*(?:async\s+)?def\s+test\w*\s*\(/g;
 const countTests = (lines) => countIn(lines, DEFINITIONS);
@@ -102,7 +104,31 @@ export default {
     lineCommentAt: (src, i) => (i === 0 || /[\s;(]/.test(src[i - 1])) && src[i + 1] !== "=",
   },
   functions,
-  env: { reads: [/os\.(?:environ\.get|getenv)\(\s*["']([A-Z][A-Z0-9_]*)["']/g, /environ\[["']([A-Z][A-Z0-9_]*)["']\]/g] },
+  errors,
+  stubs: {
+    notImplemented: /\braise\s+NotImplementedError\b/,
+    abstractAt: (structure, i) => isAbstract(structure, enclosingDef(structure, i)),
+    emptyBodies,
+  },
+  // Ways to make a gate pass without satisfying it (escape-hatches); `code: true` matches the structure view.
+  hatches: [
+      { kind: "noqa-bare", re: /#\s*noqa(?!\s*:)/i, severity: "medium", what: "bare `# noqa` silences every rule on the line" },
+      { kind: "noqa", re: /#\s*noqa\s*:/i, severity: "low", what: "`# noqa:` suppresses a lint rule" },
+      { kind: "type-ignore-bare", re: /#\s*type:\s*ignore(?!\[)/, severity: "medium", what: "bare `# type: ignore` silences every type error" },
+      { kind: "type-ignore", re: /#\s*type:\s*ignore\[/, severity: "low", what: "`# type: ignore[...]` suppresses a type error" },
+      { kind: "pyright-ignore", re: /#\s*pyright:\s*ignore/, severity: "low", what: "`# pyright: ignore` suppresses a type error" },
+      { kind: "no-cover", re: /#\s*pragma:\s*no\s*cover/, severity: "low", what: "`# pragma: no cover` hides code from coverage" },
+      { kind: "test-skip", re: /@(?:pytest\.mark\.skip|unittest\.skip)\b(?!if)|\bpytest\.skip\(/, severity: "low", what: "a test is skipped unconditionally" },
+      { kind: "test-xfail", re: /@pytest\.mark\.xfail\b/, severity: "low", what: "a test is expected to fail" },
+  ],
+  // `reads`: group 1 names a variable read; `defaults`: a read with a fallback, the fallback in group `v` (config-in-code).
+  env: {
+    reads: [/os\.(?:environ\.get|getenv)\(\s*["']([A-Z][A-Z0-9_]*)["']/g, /environ\[["']([A-Z][A-Z0-9_]*)["']\]/g],
+    defaults: [
+      /(?:os\.environ|(?<![\w.])environ)\.get\(\s*["']([A-Z][A-Z0-9_]*)["']\s*,\s*(["'])(?<v>[^"']*)\2/g,
+      /os\.getenv\(\s*["']([A-Z][A-Z0-9_]*)["']\s*,\s*(["'])(?<v>[^"']*)\2/g,
+    ],
+  },
   statementEnd: null,
   code: {
     assertStart: /^[ \t]*(?:assert\b|self\.assert\w+\s*\()/gm,

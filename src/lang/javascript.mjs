@@ -2,6 +2,7 @@
 // pack (index.mjs names the capabilities).
 import { statementEnd, closeParen, argEnd, countIn, relativeModule } from "./spans.mjs";
 import functions from "./javascript-functions.mjs";
+import errors from "./javascript-errors.mjs";
 
 // it(…), test(…), it.each(…)(…), test.concurrent(…) — not describe(): a group is not a test.
 const DEFINITIONS = /(?:^|[^\w.$])(?:it|test)(?:\.(?:each\s*(?:\([^)]*\)|`)|concurrent|serial|failing|skip|only|todo))*\s*\(/g;
@@ -72,7 +73,28 @@ export default {
     lineCommentAt: (src, i) => src[i - 1] !== ":", // `https://` is not a comment
   },
   functions,
-  env: { reads: [/process\.env\.([A-Z][A-Z0-9_]*)/g, /process\.env\[["']([A-Z][A-Z0-9_]*)["']\]/g, /import\.meta\.env\.([A-Z][A-Z0-9_]*)/g] },
+  errors,
+  stubs: { notImplemented: /\bthrow\s+new\s+Error\(\s*(["'`])\s*(?:not\s+implemented|todo|unimplemented)\b/i },
+  // Ways to make a gate pass without satisfying it (escape-hatches); `code: true` matches the structure view.
+  hatches: [
+      { kind: "eslint-disable-file", re: /\/\*\s*eslint-disable(?!-)(?:\s|\*\/)/, severity: "medium", what: "`eslint-disable` without `-next-line` switches rules off for the rest of the file" },
+      { kind: "eslint-disable", re: /eslint-disable-(?:next-)?line/, severity: "low", what: "`eslint-disable-line` suppresses a lint rule" },
+      { kind: "ts-nocheck", re: /@ts-nocheck/, severity: "high", what: "`@ts-nocheck` turns the type checker off for the file" },
+      { kind: "ts-ignore", re: /@ts-ignore/, severity: "medium", what: "`@ts-ignore` silences a type error, and keeps silencing it after it is fixed" },
+      { kind: "ts-expect-error", re: /@ts-expect-error/, severity: "low", what: "`@ts-expect-error` suppresses a type error" },
+      { kind: "any", re: /(?::\s*any\b(?![\w-])|\bas\s+any\b|<any>)/, code: true, severity: "low", what: "`any` opts out of the type system" },
+      { kind: "test-skip", re: /\b(?:it|test|describe)\.skip\(|\b(?:xit|xdescribe|xtest)\(|\{\s*skip:\s*true/, code: true, severity: "low", what: "a test is skipped" },
+      { kind: "test-only", re: /\b(?:it|test|describe)\.only\(/, code: true, severity: "high", what: "`.only` silently skips every other test in the file" },
+      { kind: "no-cover", re: /(?:istanbul|c8|v8)\s+ignore/, severity: "low", what: "code hidden from coverage" },
+  ],
+  // `reads`: group 1 names a variable read; `defaults`: a read with a fallback, the fallback in group `v` (config-in-code).
+  env: {
+    reads: [/process\.env\.([A-Z][A-Z0-9_]*)/g, /process\.env\[["']([A-Z][A-Z0-9_]*)["']\]/g, /import\.meta\.env\.([A-Z][A-Z0-9_]*)/g],
+    defaults: [
+      /process\.env\.([A-Z][A-Z0-9_]*)\s*(?:\?\?|\|\|)\s*(["'`])(?<v>[^"'`]*)\2/g,
+      /process\.env\[["']([A-Z][A-Z0-9_]*)["']\]\s*(?:\?\?|\|\|)\s*(["'`])(?<v>[^"'`]*)\2/g,
+    ],
+  },
   statementEnd: ";",
   code: {
     assertStart: /(?:^|[^\w.$])(?:assert(?:\.\w+)?|expect)\s*\(/g,
