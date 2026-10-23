@@ -1,7 +1,9 @@
 // Python, for the checks that know a language through a pack (index.mjs
 // names the capabilities).
 import { countTests } from "../test-count.mjs";
+import { posix } from "node:path";
 import { indentOf } from "../spans.mjs";
+import { resolveImport } from "../layers.mjs";
 
 /** The tests a decorator on line `i` applies to — one function, or a class's tests. */
 function decorated(s, i) {
@@ -32,6 +34,31 @@ function gated(file, t, at, line) {
     return s.filter((l) => new RegExp(`def\\s+test\\w*\\s*\\([^)]*\\b${m[2]}\\b`).test(l)).length || 1;
   }
   return countTests(s, "py"); // at module level: the whole file is skipped
+}
+
+/** Every `def test_…`: { name, line, body (structure view) }. */
+function bodies(file) {
+  const out = [];
+  const s = file.structure;
+  s.forEach((l, i) => {
+    const m = /^(\s*)(?:async\s+)?def\s+(test\w*)\s*\(/.exec(l);
+    if (!m) return;
+    let end = i + 1;
+    while (end < s.length && (s[end].trim() === "" || indentOf(s[end]) > m[1].length)) end++;
+    out.push({ name: m[2], line: i + 1, body: s.slice(i + 1, end).join("\n") });
+  });
+  return out;
+}
+
+/** A relative import as written; an absolute one against each of `roots`. */
+function resolve(spec, fromRel, roots = [], ids = new Set()) {
+  const rel = resolveImport(spec, fromRel, "py");
+  if (rel !== null) return ids.has(rel) ? rel : null;
+  for (const root of roots) {
+    const candidate = posix.join(root, spec.replace(/\./g, "/"));
+    if (ids.has(candidate)) return candidate;
+  }
+  return null;
 }
 
 // `__import__("m").NAME` is NAME, imported; `"X" in os.environ` reads X as `.get` does.
@@ -72,6 +99,10 @@ export default {
       return out;
     },
   },
+  tests: {
+    assertion: String.raw`\bassert\b|\bpytest\.(?:raises|warns|fail)\b|\bself\.assert\w*\s*\(|\.assert_\w+\s*\(|\bself\.fail\s*\(`,
+    bodies,
+  },
   equality: (as) => {
     const m = /^assert\s+(.+?)\s*==\s*(.+?)\s*(?:,\s*["f].*)?$/s.exec(as.code.trim());
     return m ? [m[1], m[2]] : null;
@@ -85,6 +116,9 @@ export default {
       return from ? [...base, ...from[2].split(",").filter((n) => n.trim()).map((n) => `${from[1]}.${n.trim().split(/\s+/)[0]}`)] : base;
     },
     tail: (spec) => spec.replace(/\./g, "/").replace(/^\/+/, ""),
+    // Module level only: an import inside a function or `if TYPE_CHECKING:` is how a cycle is broken.
+    isStatic: (line) => /^(?:from|import)\s/.test(line),
+    resolve,
   },
   mutate: {
     blockStart: /^(?:def|class|if|elif|else|for|while|with|try|except|finally|import|from|global|nonlocal|pass|break|continue|yield|async|await\s+\w+\s*$|@|#|\)|\]|\}|"""|''')/,

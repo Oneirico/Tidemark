@@ -19,9 +19,10 @@ import darkTests from "./dark-tests.mjs";
 import testTautology from "./test-tautology.mjs";
 import testSleeps from "./test-sleeps.mjs";
 import testOnlyCode from "./test-only-code.mjs";
+import tagDispatch from "./tag-dispatch.mjs";
 
 export const CHECKS = [
   configInCode, env, escapeHatches, size, errorHandling, layers, calls, cycles,
   hiddenUnicode, testCount, testAssertions, stubs, sourcePins, darkTests, testTautology, testSleeps,
-  testOnlyCode,
+  testOnlyCode, tagDispatch,
 ];

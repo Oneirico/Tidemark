@@ -25,6 +25,7 @@ roadmap file to keep in step with them.
 | `src/sweep/` | The fleet sweep (#28): the GitHub App, the shallow clone, one scan per repository. The only code that holds a credential or reaches the network |
 | `src/mutate/` | `tidemark mutate` (#42): plants bugs under pinned tests in a throwaway copy and runs the repository's own test command. With the sweep, the only code that runs a process |
 | `src/checks/` | One module per check: `{ id, title, practice, description, settings, run(ctx, settings) }` — `settings` is the JSON Schema of its config |
+| `src/checks/lang/` | One pack per language behind one interface (its header names the capabilities). A check asks `packOf(file)` for a capability and skips a language without it; it never compares `file.lang` with a literal — `tag-dispatch` enforces it (#44, #45) |
 
 The dependency points one way: cli → report → engine → checks; the sweep
 and mutate sit beside the CLI and nothing below it may import them. A check is a

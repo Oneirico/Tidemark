@@ -80,6 +80,7 @@ checksum it verifies; any other tool's SARIF goes in through `import`:
 | `test-tautology` | An expression asserted equal to itself, a constant to its own literal, a golden fixture the test rewrites when missing | Tests that can fail |
 | `test-sleeps` | Fixed sleeps in tests (`setTimeout` promises, `waitForTimeout`, `time.sleep`) | Wait for the condition |
 | `test-only-code` | Runtime modules that only tests import | Dead code kept alive by its suite |
+| `tag-dispatch` | The same tag branched on across files (`kind === "a"`, `switch (lang)`, `match`), graded by spread — low from 3 sites in 2 files, medium 6 in 3, high 12 in 6. Table lookups by the same tag are credited | Build on an interface; Replace Conditional with Polymorphism |
 
 Findings under tooling paths (`dev/`, `scripts/`, `infra/`, …) drop one
 severity: they run on an operator's box, not in the product.

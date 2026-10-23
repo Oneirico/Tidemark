@@ -674,6 +674,78 @@
               "additionalProperties": false
             }
           ]
+        },
+        "tag-dispatch": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch tag-dispatch off."
+            },
+            {
+              "type": "object",
+              "description": "Build on an interface, not on a tag",
+              "properties": {
+                "exclude": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Paths this check does not govern."
+                },
+                "ignore": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Discriminator names that are not tags here, beside the defaults (key, code, platform)."
+                },
+                "grades": {
+                  "type": "object",
+                  "description": "Branch sites and files a discriminator needs for each severity. Defaults: low 3 in 2 files, medium 6 in 3, high 12 in 6.",
+                  "properties": {
+                    "low": {
+                      "type": "object",
+                      "properties": {
+                        "sites": {
+                          "type": "number"
+                        },
+                        "files": {
+                          "type": "number"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "medium": {
+                      "type": "object",
+                      "properties": {
+                        "sites": {
+                          "type": "number"
+                        },
+                        "files": {
+                          "type": "number"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "high": {
+                      "type": "object",
+                      "properties": {
+                        "sites": {
+                          "type": "number"
+                        },
+                        "files": {
+                          "type": "number"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
         }
       },
       "additionalProperties": false

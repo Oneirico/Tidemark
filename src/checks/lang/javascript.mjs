@@ -2,6 +2,7 @@
 // pack (index.mjs names the capabilities).
 import { countTests } from "../test-count.mjs";
 import { statementEnd, closeParen, argEnd } from "../spans.mjs";
+import { resolveImport } from "../layers.mjs";
 
 // `const read = (p) =>` with an expression body, on its line or the next:
 // the function finder sees only braced bodies.
@@ -30,6 +31,24 @@ function equality(as, t, args) {
   const m = /^\s*\.(?:toBe|toEqual|toStrictEqual)\s*\(/.exec(t.structure.slice(actual.end + 1));
   if (!m) return null;
   return [actual.list[0], args(t, actual.end + m[0].length).list[0] ?? ""];
+}
+
+const TEST = /(?:^|[^\w.$])(?:it|test)(?:\.(?:each\s*(?:\([^)]*\)|`)|concurrent|serial|failing|only))*\s*\(/g;
+
+/** Every `it(…)` / `test(…)` with a body: { name, line, body (structure view) }. */
+function bodies(file) {
+  const text = file.structure.join("\n");
+  const code = file.code.join("\n");
+  const out = [];
+  for (const m of text.matchAll(TEST)) {
+    const open = m.index + m[0].length - 1;
+    const close = closeParen(text, open);
+    const args = text.slice(open + 1, close);
+    if (!/=>|function\b/.test(args)) continue; // `it.todo("x")`, `test("x")` — no body to judge
+    const name = (/^\s*(["'`])((?:\\.|(?!\1).)*)\1/.exec(code.slice(open + 1, close)) ?? [, , "<unnamed>"])[2];
+    out.push({ name, line: text.slice(0, m.index + m[0].length).split("\n").length, body: args });
+  }
+  return out;
 }
 
 const NONZERO = String.raw`(?!0\s*[,)])[\w$.]+`;
@@ -70,6 +89,11 @@ export default {
       return m ? [{ module: m[2], names: m[1].split(",").map((n) => n.trim().split(/\s+/)[0]) }] : [];
     },
   },
+  tests: {
+    assertion: String.raw`\b(?:expect|assert|should|t\.(?:equal|deepEqual|strictEqual|ok|is|not|true|false|throws|rejects|match|like|same|assert)\w*|sinon\.assert)\s*[.(]|\.should\b`,
+    bodies,
+    expressionArrows: true,
+  },
   equality,
   golden: { cond: /\bif\s*\([^\n]*!\s*(?:fs\.)?existsSync\(\s*([\w$.]+)/g, write: /\bwriteFile(?:Sync)?\s*\(/ },
   sleeps: [
@@ -81,6 +105,9 @@ export default {
     // `} from "./x"` closes an import spread over lines.
     specifiers: (line, base) => (base.length ? base : [...line.matchAll(/^\s*\}?\s*from\s*["']([^"']+)["']/g)].map((m) => m[1])),
     tail: (spec) => spec.replace(/^[@~#]\//, "").replace(/^\/+/, ""),
+    // Bound at load time: `import … from`, `export … from` — not `import type`, erased at compile time.
+    isStatic: (line) => /^\s*(?:import|export)\b/.test(line) && !/^\s*(?:import|export)\s+type\b/.test(line),
+    resolve: (spec, fromRel) => resolveImport(spec, fromRel, "js"),
   },
   mutate: {
     blockStart: /^(?:\}|\)|\]|<|\/[/*]|\*|import\b|export\s+(?:default\s+)?(?:function|class|interface|type|const\s+enum)\b|(?:const|let|var|function|class|interface|type|enum|case|default|else|if|for|while|do|switch|try|catch|finally|break|continue)\b)/,
