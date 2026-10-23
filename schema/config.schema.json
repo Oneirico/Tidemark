@@ -66,6 +66,60 @@
         "additionalProperties": false
       }
     },
+    "mutate": {
+      "type": "object",
+      "description": "How `tidemark mutate` runs one test file (#42). Read only by `mutate`; `check` never runs a process.",
+      "properties": {
+        "commands": {
+          "type": "array",
+          "description": "Per test path, the command that runs one test file; the first whose `tests` match is used.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "tests": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Test files this command runs."
+              },
+              "run": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The argv, no shell; {file} is the test file relative to cwd, e.g. [\"npx\", \"tsx\", \"--test\", \"{file}\"]."
+              },
+              "cwd": {
+                "type": "string",
+                "description": "Directory to run in, relative to the repository root. Default: the root."
+              },
+              "timeout": {
+                "type": "number",
+                "description": "Seconds before a run counts as killed (a hang is noticed). Default 300."
+              }
+            },
+            "required": [
+              "tests",
+              "run"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "max": {
+          "type": "number",
+          "description": "Mutants per run, at most. Default 100."
+        },
+        "link": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Directory names linked into the run's copy rather than copied, beside node_modules, .venv and the like."
+        }
+      },
+      "additionalProperties": false
+    },
     "checks": {
       "type": "object",
       "properties": {
@@ -491,6 +545,229 @@
                     "type": "string"
                   },
                   "description": "Paths this check does not govern."
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "source-pins": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch source-pins off."
+            },
+            {
+              "type": "object",
+              "description": "Tests call the code, not read it",
+              "properties": {
+                "exclude": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Paths this check does not govern."
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "dark-tests": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch dark-tests off."
+            },
+            {
+              "type": "object",
+              "description": "Tests run somewhere",
+              "properties": {
+                "exclude": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Paths this check does not govern."
+                },
+                "ci": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Files that set the environment tests run with: CI configuration and runner scripts. Extends the defaults (.github/workflows/** and other CI systems' files)."
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "test-tautology": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch test-tautology off."
+            },
+            {
+              "type": "object",
+              "description": "Tests can fail",
+              "properties": {
+                "exclude": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Paths this check does not govern."
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "test-sleeps": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch test-sleeps off."
+            },
+            {
+              "type": "object",
+              "description": "Tests wait for conditions, not for time",
+              "properties": {
+                "exclude": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Paths this check does not govern."
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "test-only-code": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch test-only-code off."
+            },
+            {
+              "type": "object",
+              "description": "Production code is used by production",
+              "properties": {
+                "exclude": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Paths this check does not govern."
+                },
+                "entries": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Runtime files run by something other than an import (a framework, a scheduler): never reported."
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "tag-dispatch": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch tag-dispatch off."
+            },
+            {
+              "type": "object",
+              "description": "Build on an interface, not on a tag",
+              "properties": {
+                "exclude": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Paths this check does not govern."
+                },
+                "ignore": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Subject names that are not tags here, beside the defaults (key, code, platform)."
+                },
+                "arms": {
+                  "type": "number",
+                  "description": "Distinct tags one place must compare a subject with to be a branch site. Default 3."
+                },
+                "allow": {
+                  "type": "array",
+                  "description": "Vocabularies a convention here dispatches on by design (one exhaustive switch per owning component over its own event union): a vocabulary holding all of `tags` is not reported.",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "tags": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "because": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "tags",
+                      "because"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "grades": {
+                  "type": "object",
+                  "description": "Sites and files a vocabulary needs for each severity. Defaults: low 3 in 2 files, medium 6 in 3, high 12 in 6.",
+                  "properties": {
+                    "low": {
+                      "type": "object",
+                      "properties": {
+                        "sites": {
+                          "type": "number"
+                        },
+                        "files": {
+                          "type": "number"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "medium": {
+                      "type": "object",
+                      "properties": {
+                        "sites": {
+                          "type": "number"
+                        },
+                        "files": {
+                          "type": "number"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "high": {
+                      "type": "object",
+                      "properties": {
+                        "sites": {
+                          "type": "number"
+                        },
+                        "files": {
+                          "type": "number"
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
                 }
               },
               "additionalProperties": false

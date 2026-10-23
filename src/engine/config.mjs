@@ -47,6 +47,7 @@ export function loadConfig(root) {
     tooling: mergeList(DEFAULT_TOOLING_GLOBS, file.tooling),
     checks: file.checks ?? {},
     sarif: file.sarif ?? {},
+    mutate: file.mutate ?? {},
   };
 }
 

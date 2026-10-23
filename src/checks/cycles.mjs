@@ -13,33 +13,19 @@
 // Each strongly connected component is ONE finding, keyed by its sorted
 // members, so the same cycle is the same finding however it is entered.
 // `level: "dir"` folds files into their directories first — module-level cycles.
-import { dirname, posix } from "node:path";
-import { importsOf, resolveImport } from "./layers.mjs";
+import { dirname } from "node:path";
+import { importsOf } from "./layers.mjs";
+import { packOf } from "./lang/index.mjs";
 
 const nodeId = (rel) => rel.replace(/\.(?:[cm]?[jt]sx?|py)$/, "").replace(/\/(?:index|__init__)$/, "");
-
-function isStatic(line, lang) {
-  if (lang === "js") return /^\s*(?:import|export)\b/.test(line) && !/^\s*(?:import|export)\s+type\b/.test(line);
-  if (lang === "py") return /^(?:from|import)\s/.test(line);
-  return false;
-}
-
-function pythonTarget(spec, file, roots, ids) {
-  const rel = resolveImport(spec, file.rel, "py");
-  if (rel !== null) return ids.has(rel) ? rel : null;
-  for (const root of roots) {
-    const candidate = posix.join(root, spec.replace(/\./g, "/"));
-    if (ids.has(candidate)) return candidate;
-  }
-  return null;
-}
 
 function edgesOf(file, roots, ids) {
   const out = new Set();
   file.code.forEach((line) => {
-    if (!isStatic(line, file.lang)) return;
+    const modules = packOf(file).modules;
+    if (!modules.isStatic(line)) return;
     for (const spec of importsOf(line, file.lang)) {
-      const target = file.lang === "py" ? pythonTarget(spec, file, roots, ids) : resolveImport(spec, file.rel, "js");
+      const target = modules.resolve(spec, file.rel, roots, ids);
       if (target && ids.has(target) && target !== nodeId(file.rel)) out.add(target);
     }
   });
@@ -99,7 +85,7 @@ export default {
     pythonRoots: { type: "array", items: { type: "string" }, description: "Directories absolute Python imports resolve against, e.g. \"src\"." },
   },
   run({ files }, settings) {
-    const source = files.filter((f) => !f.isTest && (f.lang === "js" || f.lang === "py"));
+    const source = files.filter((f) => !f.isTest && packOf(f).modules?.isStatic);
     const ids = new Set(source.map((f) => nodeId(f.rel)));
     const where = new Map(source.map((f) => [nodeId(f.rel), f.rel]));
     const graph = new Map(source.map((f) => [nodeId(f.rel), edgesOf(f, settings.pythonRoots ?? [], ids)]));

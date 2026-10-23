@@ -14,6 +14,9 @@
 //   sweep      Read every repository a GitHub App can see, read-only, one
 //              JSON report each: `sweep --org <org> [--out dir] [--repos a,b]`.
 //              Its own header (src/cli/sweep.mjs) names the credentials.
+//   mutate     Plant a bug under each test that pins source text, run that
+//              test file alone, ratchet the survivors (#42). Runs the
+//              repository's own test commands: src/cli/mutate.mjs.
 //
 // Options: --root <dir> (default: cwd) · --format text|json|sarif ·
 //          --output <file> · --only <id,id> · --accept-new ·
@@ -31,6 +34,7 @@ import * as formats from "../report/formats.mjs";
 import { configSchema } from "../engine/schema.mjs";
 import { init } from "./init.mjs";
 import { runSweep } from "./sweep.mjs";
+import { runMutate } from "./mutate.mjs";
 
 const COMMANDS = new Set(["check", "report", "baseline", "checks", "schema", "init", "help"]);
 const VERSION = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
@@ -76,6 +80,7 @@ function emit(args, body) {
 /** Runs the CLI; returns the exit code, or a promise of it for `sweep`. */
 export function main(argv) {
   if (argv[0] === "sweep") return runSweep(argv.slice(1));
+  if (argv[0] === "mutate") return runMutate(argv.slice(1));
   let args;
   try {
     args = parseArgs(argv);

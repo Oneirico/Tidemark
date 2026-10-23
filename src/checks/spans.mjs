@@ -1,0 +1,78 @@
+// Spans of a source file, on the two views `comments.mjs` gives. Positions
+// are the same in both views, so a span found on the structure view (string
+// contents blanked, brackets trustworthy) is read back from the code view
+// (string values kept). Knows no language: what differs is passed in.
+
+/** The file as one string per view, and the offset each line starts at. */
+export function texts(file) {
+  const code = file.code.join("\n");
+  const structure = file.structure.join("\n");
+  const starts = [0];
+  for (let i = 0; i < structure.length; i++) if (structure[i] === "\n") starts.push(i + 1);
+  return { code, structure, starts };
+}
+
+export const lineAt = (starts, offset) => {
+  let lo = 0, hi = starts.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (starts[mid] <= offset) lo = mid; else hi = mid - 1;
+  }
+  return lo + 1;
+};
+
+// A statement runs to its ender (`;` where the language has one) or a newline
+// outside brackets — a call split over lines is one statement, a block opened
+// by `{` on the line is not followed.
+const MAX_LINES = 30;
+
+/** The end offset of the statement starting at `from`, read on the structure view. */
+export function statementEnd(structure, from, ender = null) {
+  let depth = 0, lines = 0;
+  for (let k = from; k < structure.length; k++) {
+    const c = structure[k];
+    if (c === "(" || c === "[" || (c === "{" && depth > 0)) depth++;
+    else if (c === ")" || c === "]" || (c === "}" && depth > 0)) depth--;
+    else if (c === "{" && depth === 0) return k; // a block: the statement is its head
+    if (depth < 0) return k;
+    if (depth === 0 && c === ender) return k;
+    if (c === "\n" && (depth === 0 || ++lines > MAX_LINES)) return k;
+  }
+  return structure.length;
+}
+
+/** The `)` that closes the `(` at `open`. */
+export function closeParen(text, open) {
+  let depth = 0;
+  for (let k = open; k < text.length; k++) {
+    if (text[k] === "(") depth++;
+    else if (text[k] === ")" && --depth === 0) return k;
+  }
+  return text.length;
+}
+
+/** The end of an argument or option value starting at `from`: a `,`, `}` or `)` outside brackets. */
+export function argEnd(structure, from) {
+  let depth = 0;
+  for (let k = from; k < structure.length; k++) {
+    const c = structure[k];
+    if ("([{".includes(c)) depth++;
+    else if (")]}".includes(c) && --depth < 0) return k;
+    else if (depth === 0 && (c === "," || c === "\n" || c === ";")) return k;
+  }
+  return structure.length;
+}
+
+/** The `}` that closes the `{` at `open`, on the structure view. */
+export function closeBrace(structure, open) {
+  let depth = 0;
+  for (let k = open; k < structure.length; k++) {
+    if (structure[k] === "{") depth++;
+    else if (structure[k] === "}" && --depth === 0) return k;
+  }
+  return structure.length;
+}
+
+export const indentOf = (l) => l.length - l.trimStart().length;
+export const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export const mentions = (span, name) => new RegExp(`(?<![\\w$.])${escapeRe(name)}(?![\\w$])`).test(span);

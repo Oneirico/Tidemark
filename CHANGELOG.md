@@ -18,6 +18,36 @@ versions: [docs/releasing.md](docs/releasing.md).
   for exactly those two when it mints. The token is revoked at the end.
 - `docs/sweep-workflow.yml`: the nightly workflow, its key held by the
   `sweep` environment (runs on main only).
+- Hollow tests (#41, ADR-0002), five checks over TS/JS, Python and Julia:
+  `source-pins` (a test that asserts one production file's text contains
+  something, measured by its pins), `dark-tests` (tests skipped unless a
+  variable is set that no CI file names, measured by the tests gated;
+  `ci` lists runner scripts that set variables), `test-tautology`
+  (`self-equal`, `constant-echo`, `self-golden`), `test-sleeps`, and
+  `test-only-code` (`entries` exempts what a framework runs).
+- `tidemark mutate` (#42): plants a bug under each pinned test, in a throwaway
+  copy, and runs that test file alone with the command `mutate.commands`
+  declares. Survivors are `mutation/survived` findings in the same baseline.
+  `--record` lowers the mark, and `check` leaves those entries alone.
+  `docs/mutate.md`, and `docs/mutate-workflow.yml` for a weekly run.
+- `tag-dispatch` (#44): one closed vocabulary of tags switched on in many
+  files, where an interface would make a new member one edit. A branch site
+  compares one subject with 3+ tags (`arms`); sites are grouped by their tags,
+  not by the subject's name, and per-member tables keyed by the vocabulary
+  in several files count as sites (one table is the registry, credited).
+  Graded by spread (`grades`), keyed by the vocabulary's three commonest tags,
+  measured per file. `allow` names a sanctioned vocabulary with its reason;
+  `typeof`, environment names, constants, one-letter locals and `ignore`
+  (default `key`, `code`, `platform`) are not tags.
+- Language packs, `src/checks/lang/`: what each check needs to know about
+  TS/JS, Python and Julia, behind one interface. A new language is one file.
+
+### Adopters must
+- Re-baseline. The six new checks report the debt the code already has, and
+  every one of it is new on the first run. Run `tidemark report` and tune it
+  (`dark-tests.ci`, `test-only-code.entries`, `tag-dispatch.ignore`), then record with
+  `tidemark baseline --accept-new` in a reviewed diff. Switch a check off
+  (`"test-sleeps": false`) when you will not act on it this quarter.
 
 ## [0.4.0] — 2026-10-10
 

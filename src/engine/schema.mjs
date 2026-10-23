@@ -48,6 +48,30 @@ export function configSchema() {
           additionalProperties: false,
         },
       },
+      mutate: {
+        type: "object",
+        description: "How `tidemark mutate` runs one test file (#42). Read only by `mutate`; `check` never runs a process.",
+        properties: {
+          commands: {
+            type: "array",
+            description: "Per test path, the command that runs one test file; the first whose `tests` match is used.",
+            items: {
+              type: "object",
+              properties: {
+                tests: globs("Test files this command runs."),
+                run: { type: "array", items: { type: "string" }, description: "The argv, no shell; {file} is the test file relative to cwd, e.g. [\"npx\", \"tsx\", \"--test\", \"{file}\"]." },
+                cwd: { type: "string", description: "Directory to run in, relative to the repository root. Default: the root." },
+                timeout: { type: "number", description: "Seconds before a run counts as killed (a hang is noticed). Default 300." },
+              },
+              required: ["tests", "run"],
+              additionalProperties: false,
+            },
+          },
+          max: { type: "number", description: "Mutants per run, at most. Default 100." },
+          link: { type: "array", items: { type: "string" }, description: "Directory names linked into the run's copy rather than copied, beside node_modules, .venv and the like." },
+        },
+        additionalProperties: false,
+      },
       checks: {
         type: "object",
         properties: Object.fromEntries(CHECKS.map((c) => [c.id, checkSchema(c)])),

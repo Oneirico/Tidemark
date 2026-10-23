@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { repo } from "./helpers.mjs";
+import { CHECKS } from "../src/checks/index.mjs";
 
 const BIN = fileURLToPath(new URL("../bin/tidemark.mjs", import.meta.url));
 const run = (args) => spawnSync(process.execPath, [BIN, ...args], { encoding: "utf8" });
@@ -109,7 +110,7 @@ test("init writes a config naming every check and a baseline; check then passes 
   assert.match(r.stdout, /look like your own domains.*acme\.io/);
   const config = JSON.parse(readFileSync(join(root, ".tidemark/config.json"), "utf8"));
   assert.deepEqual(config.ownDomains, []);
-  assert.deepEqual(Object.keys(config.checks), ["config-in-code", "env", "escape-hatches", "size", "error-handling", "layers", "calls", "cycles", "hidden-unicode", "test-count", "test-assertions", "stubs"]);
+  assert.deepEqual(Object.keys(config.checks), CHECKS.map((c) => c.id));
   assert.equal(run(["check", "--root", root]).status, 0);
 });
 
