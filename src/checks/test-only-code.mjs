@@ -13,28 +13,21 @@
 import { posix } from "node:path";
 import { importsOf, resolveImport } from "./layers.mjs";
 import { matchesAny } from "../engine/glob.mjs";
+import { packOf } from "./lang/index.mjs";
 
 const nodeId = (rel) => rel.replace(/\.(?:[cm]?[jt]sx?|py)$/, "").replace(/\/(?:index|__init__)$/, "");
 const ENTRY = /^(?:index|main|__main__|__init__|cli|server|app|page|layout|route|loading|error|not-found|template|default|middleware|instrumentation|conftest|setup|manage|wsgi|asgi)$/;
 const runsItself = (file) => /^#!/.test(file.raw[0] ?? "") || file.raw.some((l) => /^if\s+__name__\s*==\s*["']__main__["']/.test(l));
 
-/**
- * What one import line names: the specifiers, `pkg.mod` for `from pkg import
- * mod`, and the `} from "./x"` that closes an import spread over lines.
- */
-function specifiers(line, lang) {
-  const specs = importsOf(line, lang);
-  if (lang === "js" && !specs.length) for (const m of line.matchAll(/^\s*\}?\s*from\s*["']([^"']+)["']/g)) specs.push(m[1]);
-  const from = lang === "py" ? /^\s*from\s+([\w.]+)\s+import\s+\(?([\w\s,]+)/.exec(line) : null;
-  if (from) for (const n of from[2].split(",")) if (n.trim()) specs.push(`${from[1]}.${n.trim().split(/\s+/)[0]}`);
-  return specs;
-}
+/** What one import line names, with the pack's additions (`modules.specifiers`). */
+const specifiers = (line, file) => packOf(file).modules.specifiers(line, importsOf(line, file.lang));
 
 /** The repository module `spec` names, from `fromRel`: { id, tail }. */
-function target(spec, fromRel, lang, ids, byTail) {
-  const rel = resolveImport(spec, fromRel, lang);
+function target(spec, file, ids, byTail) {
+  const fromRel = file.rel;
+  const rel = resolveImport(spec, fromRel, file.lang);
   if (rel !== null) return { id: ids.has(rel) ? rel : null, tail: rel.split("/").pop() };
-  const tail = (lang === "py" ? spec.replace(/\./g, "/") : spec.replace(/^[@~#]\//, "")).replace(/^\/+/, "");
+  const tail = packOf(file).modules.tail(spec);
   const name = tail.split("/").pop();
   let best = null, bestShared = -1;
   for (const id of byTail.get(name) ?? []) {
@@ -55,7 +48,7 @@ export default {
     entries: { type: "array", items: { type: "string" }, description: "Runtime files run by something other than an import (a framework, a scheduler): never reported." },
   },
   run({ files }, settings) {
-    const code = files.filter((f) => f.lang === "js" || f.lang === "py");
+    const code = files.filter((f) => packOf(f).modules);
     const ids = new Set(code.map((f) => nodeId(f.rel)));
     const byTail = new Map();
     for (const id of ids) { const n = id.split("/").pop(); (byTail.get(n) ?? byTail.set(n, []).get(n)).push(id); }
@@ -63,8 +56,8 @@ export default {
     const mentioned = new Set(); // last path segments any runtime import names
     for (const file of code) {
       for (const line of file.code) {
-        for (const spec of specifiers(line, file.lang)) {
-          const { id, tail } = target(spec, file.rel, file.lang, ids, byTail);
+        for (const spec of specifiers(line, file)) {
+          const { id, tail } = target(spec, file, ids, byTail);
           if (!file.isTest) mentioned.add(tail);
           if (!id || id === nodeId(file.rel)) continue;
           const u = usedBy.get(id) ?? usedBy.set(id, { tests: new Set(), runtime: false }).get(id);

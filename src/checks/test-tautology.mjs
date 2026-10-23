@@ -12,6 +12,7 @@
 // An expected value computed by the code's own rule is the same defect in
 // general, and needs a reader to see it (ADR-0002 §2.1).
 import { texts, assertions, lineAt } from "./test-text.mjs";
+import { packOf } from "./lang/index.mjs";
 
 /** Top-level arguments of the call whose `(` is at `open` (code-view slices), and where the call ends. */
 function args(t, open) {
@@ -30,31 +31,8 @@ const norm = (s) => s.replace(/\s+/g, "");
 const CONSTANT = /^(?:[\w$]+\.)?[A-Z][A-Z0-9_]{2,}$/; // `MAX`, `mod.MAX` — not `row.totals.USD`, which is data
 const LITERAL = /^(?:-?[\d_]+(?:\.[\d_]+)?|(["'`])(?:(?!\1)[^\\]|\\.)*\1|true|false|True|False)$/;
 
-/** The two sides of an equality assertion, or null. */
-function sides(as, t, lang) {
-  if (lang === "js") {
-    const eq = /^assert\.(?:equal|strictEqual|deepEqual|deepStrictEqual)\s*\(/.exec(as.code);
-    if (eq) return args(t, as.at + eq[0].length - 1).list.slice(0, 2);
-    const ex = /^expect\s*\(/.exec(as.code);
-    if (!ex) return null;
-    const actual = args(t, as.at + ex[0].length - 1);
-    const m = /^\s*\.(?:toBe|toEqual|toStrictEqual)\s*\(/.exec(t.structure.slice(actual.end + 1));
-    if (!m) return null;
-    return [actual.list[0], args(t, actual.end + m[0].length).list[0] ?? ""];
-  }
-  const m = (lang === "py" ? /^assert\s+(.+?)\s*==\s*(.+?)\s*(?:,\s*["f].*)?$/s : /^@test\s+(.+?)\s*==\s*(.+?)\s*$/s).exec(as.code.trim());
-  return m ? [m[1], m[2]] : null;
-}
-
-// Writes the expected file when it is absent: `if (!existsSync(F)) writeFileSync(F, …)`.
-const GOLDEN = {
-  js: { cond: /\bif\s*\([^\n]*!\s*(?:fs\.)?existsSync\(\s*([\w$.]+)/g, write: /\bwriteFile(?:Sync)?\s*\(/ },
-  py: { cond: /\bif\s+[^\n]*\bnot\s+(?:os\.path\.exists\(\s*)?([\w.]+?)(?:\.exists\(\)|\))/g, write: /\.write_(?:text|bytes)\s*\(|\bjson\.dump\s*\(|\bopen\([^)]*["'][wa]/ },
-  jl: { cond: /\bif\s+[^\n]*!\s*isfile\(\s*([\w.]+)/g, write: /\bwrite\s*\(/ },
-};
-
 function goldens(file, t) {
-  const g = GOLDEN[file.lang];
+  const g = packOf(file).golden;
   const out = [];
   // On the structure view: a fixture's source quoted in a string is not code.
   for (const m of t.structure.matchAll(g.cond)) {
@@ -73,10 +51,11 @@ export default {
   run({ files }) {
     const out = [];
     for (const file of files) {
-      if (!file.isTest || !GOLDEN[file.lang]) continue;
+      const pack = packOf(file);
+      if (!file.isTest || !pack.golden || !pack.equality) continue;
       const t = texts(file);
       for (const as of assertions(file, t)) {
-        const pair = sides(as, t, file.lang);
+        const pair = pack.equality(as, t, args);
         if (!pair || pair.length < 2) continue;
         const [a, b] = pair.map((s) => s.trim());
         if (a && norm(a) === norm(b)) {

@@ -6,17 +6,7 @@
 // A zero-length wait (`asyncio.sleep(0)`, `setTimeout(r, 0)`) yields a turn of
 // the event loop; it is not a sleep.
 import { texts, lineAt } from "./test-text.mjs";
-
-const NONZERO = String.raw`(?!0\s*[,)])[\w$.]+`;
-const SLEEPS = {
-  js: [
-    new RegExp(String.raw`new\s+Promise\s*\(\s*\(?\s*([\w$]+)\s*\)?\s*=>\s*setTimeout\(\s*\1\s*,\s*(${NONZERO})\s*\)`, "g"),
-    new RegExp(String.raw`\b(?:waitForTimeout|sleep|delay)\s*\(\s*(${NONZERO})\s*\)`, "g"),
-    new RegExp(String.raw`\bawait\s+setTimeout\s*\(\s*(${NONZERO})\s*[,)]`, "g"),
-  ],
-  py: [new RegExp(String.raw`\b(?:time\.sleep|asyncio\.sleep|sleep)\s*\(\s*(${NONZERO})\s*\)`, "g")],
-  jl: [new RegExp(String.raw`\bsleep\s*\(\s*(${NONZERO})\s*\)`, "g")],
-};
+import { packOf } from "./lang/index.mjs";
 
 export default {
   id: "test-sleeps",
@@ -26,9 +16,10 @@ export default {
   run({ files }) {
     const out = [];
     for (const file of files) {
-      if (!file.isTest || !SLEEPS[file.lang]) continue;
+      const sleeps = packOf(file).sleeps;
+      if (!file.isTest || !sleeps) continue;
       const t = texts(file);
-      for (const re of SLEEPS[file.lang]) {
+      for (const re of sleeps) {
         for (const m of t.structure.matchAll(re)) {
           const what = t.code.slice(m.index, m.index + m[0].length).replace(/\s+/g, " ");
           out.push({ rule: "fixed-sleep", severity: "low", file: file.rel, line: lineAt(t.starts, m.index), key: what,

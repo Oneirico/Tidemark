@@ -12,6 +12,9 @@
 //            the gate's answer thrown away;
 //   flip     one ordinary operator turned: `===`/`!==`, `>`/`>=`, `&&`/`||`,
 //            `true`/`false`, `ASC`/`DESC` — the pin may see this one.
+//
+// How a statement is wrapped is the language pack's (`mutate` capability).
+import { packOf } from "../checks/lang/index.mjs";
 
 /** The runs of plain text in a regular expression's source, unescaped: `a\\(b\\);\\s*c` → ["a(b);", "c"]. */
 export function plainRuns(source) {
@@ -49,12 +52,6 @@ export function fragments(assertion, literal) {
   return [...new Set(out)].sort((a, b) => b.length - a.length);
 }
 
-const BLOCK_START = {
-  js: /^(?:\}|\)|\]|<|\/[/*]|\*|import\b|export\s+(?:default\s+)?(?:function|class|interface|type|const\s+enum)\b|(?:const|let|var|function|class|interface|type|enum|case|default|else|if|for|while|do|switch|try|catch|finally|break|continue)\b)/,
-  py: /^(?:def|class|if|elif|else|for|while|with|try|except|finally|import|from|global|nonlocal|pass|break|continue|yield|async|await\s+\w+\s*$|@|#|\)|\]|\}|"""|''')/,
-  jl: /^(?:function|macro|module|struct|mutable|abstract|if|elseif|else|for|while|let|begin|try|catch|finally|end|using|import|export|const|#|@)/,
-};
-
 /** Whether brackets close on the line: a statement that continues onto the next cannot be wrapped. */
 const balanced = (s) => {
   let d = 0;
@@ -68,19 +65,17 @@ const wholeStatement = (line, structure) => {
   return at >= 0 && structure[at] === line[at] && balanced(structure);
 };
 
-function guard(line, lang) {
+function guard(line, mutate) {
   const indent = line.match(/^\s*/)[0], body = line.trim();
-  if (!body || BLOCK_START[lang].test(body)) return null;
-  if (lang === "js") return body.endsWith(";") ? `${indent}if (false) ${body}` : null;
-  if (lang === "py") return /[:,\\]$/.test(body) || /^\w+\s*:/.test(body) ? null : `${indent}if False: ${body}`;
-  if (lang === "jl") return /[,\\]$/.test(body) ? null : `${indent}false && (${body})`;
-  return null;
+  if (!body || mutate.blockStart.test(body)) return null;
+  return mutate.guard(indent, body);
 }
 
-function discard(line, lang) {
-  const m = (lang === "js" ? /^(\s*)([\w$.]+)\s*=\s*([^=].*?);\s*$/ : /^(\s*)([\w.]+)\s*=\s*([^=].*?)\s*$/).exec(line);
-  if (!m || !new RegExp(`(?<![\\w$.])${m[2].replace(/[.$]/g, "\\$&")}(?![\\w$])`).test(m[3])) return null;
-  return lang === "js" ? `${m[1]}void (${m[3]});` : `${m[1]}${m[3]}`;
+/** `x = gate(x)` → the call alone: only a re-assignment, so nothing after it is left undefined. */
+function discard(line, mutate) {
+  const d = mutate.discard(line);
+  if (!d || !new RegExp(`(?<![\\w$.])${d.name.replace(/[.$]/g, "\\$&")}(?![\\w$])`).test(d.rhs)) return null;
+  return d.text;
 }
 
 const FLIPS = [
@@ -110,10 +105,11 @@ function flip(line) {
  */
 export function mutantsOf(line, lang, structure = line) {
   const out = [];
-  if (wholeStatement(line, structure)) {
-    const g = guard(line, lang);
+  const mutate = packOf(lang).mutate;
+  if (mutate && wholeStatement(line, structure)) {
+    const g = guard(line, mutate);
     if (g) out.push({ op: "guard", text: g });
-    const d = discard(line, lang);
+    const d = discard(line, mutate);
     if (d) out.push({ op: "discard", text: d });
   }
   const f = flip(line);

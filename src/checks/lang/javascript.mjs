@@ -1,0 +1,110 @@
+// TypeScript and JavaScript, for the checks that know a language through a
+// pack (index.mjs names the capabilities).
+import { countTests } from "../test-count.mjs";
+import { statementEnd, closeParen, argEnd } from "../spans.mjs";
+
+// `const read = (p) =>` with an expression body, on its line or the next:
+// the function finder sees only braced bodies.
+const ARROW = /(?:const|let)\s+([A-Za-z_$][\w$]*)\s*(?::[^=\n]+)?=\s*(?:async\s*)?(?:\([^()]*\)|[A-Za-z_$][\w$]*)\s*(?::\s*[^=\n]+?)?=>\s*/g;
+
+/** How many tests a `skip:` at `at` holds back — the enclosing test, or every test in a `describe`. */
+function gated(file, t, at) {
+  const calls = [...t.structure.slice(0, at).matchAll(/(?:^|[^\w.$])(test|it|describe|suite)(?:\.\w+)*\s*\(/g)];
+  for (let i = calls.length - 1; i >= 0; i--) {
+    const open = calls[i].index + calls[i][0].length - 1;
+    const close = closeParen(t.structure, open);
+    if (close < at) continue;
+    if (calls[i][1] === "test" || calls[i][1] === "it") return 1;
+    return countTests(t.structure.slice(open, close).split("\n"), "js") || 1;
+  }
+  return 1;
+}
+
+/** The two sides of `assert.equal(a, b)` / `expect(a).toBe(b)`; `args` splits a call's arguments. */
+function equality(as, t, args) {
+  const eq = /^assert\.(?:equal|strictEqual|deepEqual|deepStrictEqual)\s*\(/.exec(as.code);
+  if (eq) return args(t, as.at + eq[0].length - 1).list.slice(0, 2);
+  const ex = /^expect\s*\(/.exec(as.code);
+  if (!ex) return null;
+  const actual = args(t, as.at + ex[0].length - 1);
+  const m = /^\s*\.(?:toBe|toEqual|toStrictEqual)\s*\(/.exec(t.structure.slice(actual.end + 1));
+  if (!m) return null;
+  return [actual.list[0], args(t, actual.end + m[0].length).list[0] ?? ""];
+}
+
+const NONZERO = String.raw`(?!0\s*[,)])[\w$.]+`;
+const SUBJECT = String.raw`((?:[A-Za-z_$][\w$]*\??\.)*[A-Za-z_$][\w$]*)`;
+// A tag: a short identifier-like string, or an enum member (`SyntaxKind.Identifier`). `q` is its quote's group.
+const TAG = (q) => String.raw`(?:(["'\x60])([A-Za-z_][\w.:/-]{0,39})` + `\\${q}` + String.raw`|([A-Z]\w*\.[A-Za-z_]\w*))`;
+
+export default {
+  id: "js",
+  statementEnd: ";",
+  code: {
+    assertStart: /(?:^|[^\w.$])(?:assert(?:\.\w+)?|expect)\s*\(/g,
+    assign: /(?:^|[;{}\n])[ \t]*(?:export\s+)?(?:const|let|var)?\s*([A-Za-z_$][\w$]*)\s*(?::[^=\n;]+)?=(?![=>])/g,
+    loop: /\bfor\s*\(\s*(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s+of\s+/g,
+  },
+  reads: {
+    read: /\breadFile(?:Sync)?\s*\(/,
+    negated: /\bdoesNotMatch\b|\bnot(?:Strict|Deep)*Equal\b|\.not\.|(?<![\w$])!\s*[\w$./\\]|,\s*false\s*\)|\btoBe\(\s*false\s*\)|\btoBeFalsy\b|===?\s*-1\b/,
+    expressionFunctions(t) {
+      const out = [];
+      for (const m of t.structure.matchAll(ARROW)) {
+        const from = m.index + m[0].length;
+        if (t.structure[from] !== "{") out.push({ name: m[1], body: t.code.slice(from, statementEnd(t.structure, from, ";")) });
+      }
+      return out;
+    },
+  },
+  gates: {
+    sites: [
+      { re: /\bskip\s*:\s*/g, end: argEnd },
+      { re: /\.skipIf\s*\(\s*/g, end: argEnd },
+      { re: /\bif\s*\((?=[^\n]*\)\s*\{?\s*(?:return\s+)?\w+\.skip\()/g, end: (s, from) => s.indexOf("\n", from) },
+    ],
+    envMark: (expr, name, mark) => expr.replace(new RegExp(`process\\.env(?:\\.${name}\\b|\\[["']${name}["']\\])|import\\.meta\\.env\\.${name}\\b`, "g"), mark + name),
+    gated,
+    imports(line) {
+      const m = /\bimport\s*\{([^}]*)\}\s*from\s*["']([^"']+)["']/.exec(line);
+      return m ? [{ module: m[2], names: m[1].split(",").map((n) => n.trim().split(/\s+/)[0]) }] : [];
+    },
+  },
+  equality,
+  golden: { cond: /\bif\s*\([^\n]*!\s*(?:fs\.)?existsSync\(\s*([\w$.]+)/g, write: /\bwriteFile(?:Sync)?\s*\(/ },
+  sleeps: [
+    new RegExp(String.raw`new\s+Promise\s*\(\s*\(?\s*([\w$]+)\s*\)?\s*=>\s*setTimeout\(\s*\1\s*,\s*(${NONZERO})\s*\)`, "g"),
+    new RegExp(String.raw`\b(?:waitForTimeout|sleep|delay)\s*\(\s*(${NONZERO})\s*\)`, "g"),
+    new RegExp(String.raw`\bawait\s+setTimeout\s*\(\s*(${NONZERO})\s*[,)]`, "g"),
+  ],
+  modules: {
+    // `} from "./x"` closes an import spread over lines.
+    specifiers: (line, base) => (base.length ? base : [...line.matchAll(/^\s*\}?\s*from\s*["']([^"']+)["']/g)].map((m) => m[1])),
+    tail: (spec) => spec.replace(/^[@~#]\//, "").replace(/^\/+/, ""),
+  },
+  mutate: {
+    blockStart: /^(?:\}|\)|\]|<|\/[/*]|\*|import\b|export\s+(?:default\s+)?(?:function|class|interface|type|const\s+enum)\b|(?:const|let|var|function|class|interface|type|enum|case|default|else|if|for|while|do|switch|try|catch|finally|break|continue)\b)/,
+    guard: (indent, body) => (body.endsWith(";") ? `${indent}if (false) ${body}` : null),
+    discard(line) {
+      const m = /^(\s*)([\w$.]+)\s*=\s*([^=].*?);\s*$/.exec(line);
+      return m && { indent: m[1], name: m[2], rhs: m[3], text: `${m[1]}void (${m[3]});` };
+    },
+  },
+  dispatch: {
+    // On the code view: `x.kind === "a"`, `"a" !== x.kind`, `node.kind === SyntaxKind.Identifier`.
+    compare: [
+      { re: new RegExp(String.raw`(?<![\w$.])${SUBJECT}\s*[!=]==?\s*${TAG(2)}`, "g"), pick: (m) => ({ subject: m[1], value: m[3] ?? m[4] }) },
+      { re: new RegExp(String.raw`${TAG(1)}\s*[!=]==?\s*${SUBJECT}(?![\w$(])`, "g"), pick: (m) => ({ subject: m[4], value: m[2] ?? m[3] }) },
+    ],
+    switches: {
+      head: new RegExp(String.raw`\bswitch\s*\(\s*${SUBJECT}\s*\)\s*\{`, "g"),
+      subject: (m) => m[1],
+      cases: new RegExp(String.raw`\bcase\s+${TAG(1)}\s*:`, "g"),
+      value: (m) => m[2] ?? m[3],
+      blocks: "braces",
+    },
+    lookup: new RegExp(String.raw`[\w$\])]\s*\[\s*${SUBJECT}\s*\]|\.get\(\s*${SUBJECT}\s*\)`, "g"),
+    ignoreBefore: /\btypeof\s*\(?\s*$|\binstanceof\s*$/,
+    environment: /^(?:process\.env|import\.meta\.env)\b/,
+  },
+};
