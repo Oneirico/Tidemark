@@ -14,8 +14,8 @@
 // on their own when they live in the test file: a local function whose body
 // asserts (`const refused = async (…) => { … assert.match(…) }`) is an
 // assertion wherever a test calls it, as is one that calls such a helper.
-import { FINDERS } from "./functions.mjs";
-import { packOf } from "./lang/index.mjs";
+import { functionsOf } from "./functions.mjs";
+import { packOf } from "../lang/index.mjs";
 
 const TRIVIAL = /\.(?:toBeDefined|toBeTruthy|toBeInstanceOf)\(\s*[\w.]*\s*\)|\bassert\s+True\b|\bassert\.ok\(\s*true\s*\)|\bexpect\(\s*true\s*\)/g;
 
@@ -24,7 +24,7 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** The assertion pattern for a file: the language's own, configured helpers, and local helpers that assert. */
 function assertionPattern(file, base) {
-  const fns = FINDERS[file.lang](file.code, file.structure)
+  const fns = functionsOf(file)
     .filter((f) => f.name !== "<anonymous>" && !/^test/.test(f.name))
     .map((f) => ({ name: f.name, body: file.structure.slice(f.line - 1, f.end).join("\n") }));
   // Expression-bodied arrows have no braces for the finder: `const named = (…) => assert.ok(…)`.
@@ -58,7 +58,7 @@ export default {
     const out = [];
     for (const file of files) {
       const tests = packOf(file).tests;
-      if (!file.isTest || !tests) continue;
+      if (!file.isTest || !tests?.bodies) continue;
       const assert = assertionPattern(file, [tests.assertion, ...extra]);
       for (const t of tests.bodies(file)) {
         const all = t.body.match(assert) ?? [];

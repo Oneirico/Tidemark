@@ -1,10 +1,10 @@
 // What the hollow-test checks (#41) share: a test file read as statements,
 // assertions and loops. Where each starts is the language pack's
 // (`lang/index.mjs`, capability `code`); how far it runs is `spans.mjs`'.
-import { packOf } from "./lang/index.mjs";
-import { texts, lineAt, statementEnd } from "./spans.mjs";
+import { packOf } from "../lang/index.mjs";
+import { texts, lineAt, statementEnd } from "../lang/spans.mjs";
 
-export { texts, lineAt, statementEnd, escapeRe, mentions } from "./spans.mjs";
+export { texts, lineAt, statementEnd, escapeRe, mentions } from "../lang/spans.mjs";
 
 const CODE_EXT = /\.(?:[cm]?[jt]sx?|py|jl|sh)$/;
 const NOTHING = /$^/g;

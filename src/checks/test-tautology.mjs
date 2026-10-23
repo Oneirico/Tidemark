@@ -12,7 +12,7 @@
 // An expected value computed by the code's own rule is the same defect in
 // general, and needs a reader to see it (ADR-0002 §2.1).
 import { texts, assertions, lineAt } from "./test-text.mjs";
-import { packOf } from "./lang/index.mjs";
+import { packOf } from "../lang/index.mjs";
 
 /** Top-level arguments of the call whose `(` is at `open` (code-view slices), and where the call ends. */
 function args(t, open) {

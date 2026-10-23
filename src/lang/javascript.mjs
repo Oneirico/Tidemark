@@ -1,8 +1,15 @@
 // TypeScript and JavaScript, for the checks that know a language through a
 // pack (index.mjs names the capabilities).
-import { countTests } from "../test-count.mjs";
-import { statementEnd, closeParen, argEnd } from "../spans.mjs";
-import { resolveImport } from "../layers.mjs";
+import { statementEnd, closeParen, argEnd, countIn, relativeModule } from "./spans.mjs";
+import functions from "./javascript-functions.mjs";
+
+// it(…), test(…), it.each(…)(…), test.concurrent(…) — not describe(): a group is not a test.
+const DEFINITIONS = /(?:^|[^\w.$])(?:it|test)(?:\.(?:each\s*(?:\([^)]*\)|`)|concurrent|serial|failing|skip|only|todo))*\s*\(/g;
+const IMPORTS = [
+  /\bimport\s+(?:type\s+)?(?:[\w*{}\s,$]+\s+from\s+)?["']([^"']+)["']/g,
+  /\bexport\s+(?:type\s+)?[\w*{}\s,$]+\s+from\s+["']([^"']+)["']/g,
+  /\b(?:require|import)\(\s*["']([^"']+)["']\s*\)/g,
+];
 
 // `const read = (p) =>` with an expression body, on its line or the next:
 // the function finder sees only braced bodies.
@@ -16,7 +23,7 @@ function gated(file, t, at) {
     const close = closeParen(t.structure, open);
     if (close < at) continue;
     if (calls[i][1] === "test" || calls[i][1] === "it") return 1;
-    return countTests(t.structure.slice(open, close).split("\n"), "js") || 1;
+    return countIn(t.structure.slice(open, close).split("\n"), DEFINITIONS) || 1;
   }
   return 1;
 }
@@ -58,6 +65,14 @@ const TAG = (q) => String.raw`(?:(["'\x60])([A-Za-z_][\w.:/-]{0,39})` + `\\${q}`
 
 export default {
   id: "js",
+  extensions: [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts"],
+  // `special`: the characters that can start a comment, string or regex (comments.mjs).
+  syntax: {
+    quotes: ["`", '"', "'"], multiline: ["`"], line: "//", block: ["/*", "*/"], regex: true, special: /[`"'/]/g,
+    lineCommentAt: (src, i) => src[i - 1] !== ":", // `https://` is not a comment
+  },
+  functions,
+  env: { reads: [/process\.env\.([A-Z][A-Z0-9_]*)/g, /process\.env\[["']([A-Z][A-Z0-9_]*)["']\]/g, /import\.meta\.env\.([A-Z][A-Z0-9_]*)/g] },
   statementEnd: ";",
   code: {
     assertStart: /(?:^|[^\w.$])(?:assert(?:\.\w+)?|expect)\s*\(/g,
@@ -90,6 +105,7 @@ export default {
     },
   },
   tests: {
+    definitions: DEFINITIONS,
     assertion: String.raw`\b(?:expect|assert|should|t\.(?:equal|deepEqual|strictEqual|ok|is|not|true|false|throws|rejects|match|like|same|assert)\w*|sinon\.assert)\s*[.(]|\.should\b`,
     bodies,
     expressionArrows: true,
@@ -102,12 +118,14 @@ export default {
     new RegExp(String.raw`\bawait\s+setTimeout\s*\(\s*(${NONZERO})\s*[,)]`, "g"),
   ],
   modules: {
+    imports: (line) => IMPORTS.flatMap((re) => [...line.matchAll(re)].map((m) => m[1])),
+    relative: relativeModule,
     // `} from "./x"` closes an import spread over lines.
     specifiers: (line, base) => (base.length ? base : [...line.matchAll(/^\s*\}?\s*from\s*["']([^"']+)["']/g)].map((m) => m[1])),
     tail: (spec) => spec.replace(/^[@~#]\//, "").replace(/^\/+/, ""),
     // Bound at load time: `import … from`, `export … from` — not `import type`, erased at compile time.
     isStatic: (line) => /^\s*(?:import|export)\b/.test(line) && !/^\s*(?:import|export)\s+type\b/.test(line),
-    resolve: (spec, fromRel) => resolveImport(spec, fromRel, "js"),
+    resolve: (spec, fromRel) => relativeModule(spec, fromRel),
   },
   mutate: {
     blockStart: /^(?:\}|\)|\]|<|\/[/*]|\*|import\b|export\s+(?:default\s+)?(?:function|class|interface|type|const\s+enum)\b|(?:const|let|var|function|class|interface|type|enum|case|default|else|if|for|while|do|switch|try|catch|finally|break|continue)\b)/,

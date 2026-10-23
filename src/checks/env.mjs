@@ -9,13 +9,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { matchesAny } from "../engine/glob.mjs";
+import { packOf } from "../lang/index.mjs";
 
-const READS = {
-  js: [/process\.env\.([A-Z][A-Z0-9_]*)/g, /process\.env\[["']([A-Z][A-Z0-9_]*)["']\]/g, /import\.meta\.env\.([A-Z][A-Z0-9_]*)/g],
-  py: [/os\.(?:environ\.get|getenv)\(\s*["']([A-Z][A-Z0-9_]*)["']/g, /environ\[["']([A-Z][A-Z0-9_]*)["']\]/g],
-  jl: [/ENV\[\s*"([A-Z][A-Z0-9_]*)"\s*\]/g, /(?:get|haskey)\(\s*ENV\s*,\s*"([A-Z][A-Z0-9_]*)"/g],
-  sh: [],
-};
 
 // Read by every process of the platform; never configuration the app declares.
 const PLATFORM = new Set([
@@ -26,7 +21,7 @@ const EXAMPLE_NAMES = [".env.example", ".env.sample", ".env.template"];
 
 export function envReads(line, lang) {
   const names = [];
-  for (const re of READS[lang] ?? []) for (const m of line.matchAll(re)) names.push(m[1]);
+  for (const re of packOf(lang).env?.reads ?? []) for (const m of line.matchAll(re)) names.push(m[1]);
   return names;
 }
 

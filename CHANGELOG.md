@@ -39,8 +39,11 @@ versions: [docs/releasing.md](docs/releasing.md).
   measured per file. `allow` names a sanctioned vocabulary with its reason;
   `typeof`, environment names, constants, one-letter locals and `ignore`
   (default `key`, `code`, `platform`) are not tags.
-- Language packs, `src/checks/lang/`: what each check needs to know about
-  TS/JS, Python and Julia, behind one interface. A new language is one file.
+- Language packs, `src/lang/` (#44, #45): everything Tidemark knows about
+  TS/JS, Python, Julia and shell — extensions, comment syntax, function
+  finders, imports, tests, and what each check needs — behind one interface.
+  The engine and the checks ask a file's pack; a new language is one file.
+  No finding, key or count changes.
 
 ### Adopters must
 - Re-baseline. The six new checks report the debt the code already has, and

@@ -2,6 +2,7 @@
 // are the same in both views, so a span found on the structure view (string
 // contents blanked, brackets trustworthy) is read back from the code view
 // (string values kept). Knows no language: what differs is passed in.
+import { dirname, posix } from "node:path";
 
 /** The file as one string per view, and the offset each line starts at. */
 export function texts(file) {
@@ -76,3 +77,16 @@ export function closeBrace(structure, open) {
 export const indentOf = (l) => l.length - l.trimStart().length;
 export const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export const mentions = (span, name) => new RegExp(`(?<![\\w$.])${escapeRe(name)}(?![\\w$])`).test(span);
+
+/** How many times `re` (global) matches across `lines`. */
+export function countIn(lines, re) {
+  let n = 0;
+  for (const line of lines) n += (line.match(re) ?? []).length;
+  return n;
+}
+
+/** A `./` or `../` import as a repository path (extension and `/index` dropped); null otherwise. */
+export function relativeModule(spec, fromRel) {
+  if (!spec.startsWith("./") && !spec.startsWith("../")) return null;
+  return posix.normalize(posix.join(dirname(fromRel), spec)).replace(/\.(?:[cm]?[jt]sx?)$/, "").replace(/\/index$/, "");
+}

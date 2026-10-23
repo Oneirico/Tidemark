@@ -25,9 +25,9 @@ roadmap file to keep in step with them.
 | `src/sweep/` | The fleet sweep (#28): the GitHub App, the shallow clone, one scan per repository. The only code that holds a credential or reaches the network |
 | `src/mutate/` | `tidemark mutate` (#42): plants bugs under pinned tests in a throwaway copy and runs the repository's own test command. With the sweep, the only code that runs a process |
 | `src/checks/` | One module per check: `{ id, title, practice, description, settings, run(ctx, settings) }` — `settings` is the JSON Schema of its config |
-| `src/checks/lang/` | One pack per language behind one interface (its header names the capabilities). A check asks `packOf(file)` for a capability and skips a language without it; it never compares `file.lang` with a literal — `tag-dispatch` enforces it (#44, #45) |
+| `src/lang/` | One pack per language behind one interface (`index.mjs` names the capabilities): extensions, comment syntax, function finders, imports, tests, and what each check needs. The engine and every check ask `packOf(file)` and skip a language without the capability; nothing else compares `lang` with a literal (#44, #45). The bottom layer: it imports nothing of Tidemark's |
 
-The dependency points one way: cli → report → engine → checks; the sweep
+The dependency points one way: cli → report → engine → checks → lang; the sweep
 and mutate sit beside the CLI and nothing below it may import them. A check is a
 pure function of the files it is given. `.tidemark/config.json` enforces this
 with Tidemark's own `layers` check.

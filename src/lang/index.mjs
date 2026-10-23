@@ -1,11 +1,19 @@
-// Language packs: what a check needs to know about one language, behind one
-// interface. A check asks the file's pack for a capability and skips the file
-// when its language has none. It does not branch on `file.lang` itself
-// (#44, the rule `tag-dispatch` enforces), so a language is added in one file.
+// Language packs: what Tidemark needs to know about one language, behind one
+// interface — the engine (which files, how comments and strings are blanked)
+// and every check alike. A caller asks the file's pack for a capability and
+// skips the file when its language has none; nothing outside this directory
+// compares `lang` with a literal (#44, #45). A language is added in one file.
+// The bottom layer: it imports nothing of Tidemark's but itself.
 //
 // Every capability is optional. Regular expressions run on the structure view
 // (string contents blanked) unless a member says otherwise.
 //
+//   id, extensions the language's name in findings, and the files that are it
+//   syntax         { quotes, multiline, line, block, regex?, docstrings?,
+//                  special, lineCommentAt(src, i) }: what comments.mjs blanks
+//   functions(code, structure)  where functions begin and end: [{ name, line, end, lines }]
+//   env            { reads }: regexes whose group 1 names a variable read
+//   tests          { definitions, assertion?, bodies?(file) }: what a test is
 //   statementEnd   the character that ends a statement outside brackets, besides a newline (";" in JS)
 //   code           { assertStart, assign, loop }: where assertions, assignments
 //                  and loops start (test-text.mjs)
@@ -19,8 +27,9 @@
 //   golden         { cond, write }: a test that writes its expected file when
 //                  it is missing (test-tautology)
 //   sleeps         [regex]: fixed waits (test-sleeps)
-//   modules        { specifiers(line), tail(spec) }: what an import names, and
-//                  how a non-relative one maps to a path (test-only-code)
+//   modules        { imports(line), relative(spec, fromRel), specifiers?,
+//                  tail?, isStatic?, resolve? }: what an import names, the
+//                  path a relative one is, and the graph checks' extras
 //   mutate         { blockStart, guard(indent, body), discard(line) } (operators.mjs)
 //   dispatch       { compare, cases, lookup, ignoreSubject }: comparisons of a
 //                  subject with a tag literal, the cases of a switch/match, and
@@ -28,8 +37,12 @@
 import javascript from "./javascript.mjs";
 import python from "./python.mjs";
 import julia from "./julia.mjs";
+import shell from "./shell.mjs";
 
-export const LANGS = { js: javascript, py: python, jl: julia };
+export const LANGS = Object.fromEntries([javascript, python, julia, shell].map((p) => [p.id, p]));
+
+/** File extension -> language id, from every pack's `extensions`. */
+export const EXTENSIONS = Object.fromEntries(Object.values(LANGS).flatMap((p) => (p.extensions ?? []).map((x) => [x, p.id])));
 
 const NONE = Object.freeze({});
 

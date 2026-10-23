@@ -14,20 +14,14 @@
 // recognised by what precedes them, so `/["']/` opens no string. Not a
 // tokenizer: the error, where there is one, is toward keeping code.
 
-// `special`: the characters that can start a comment, string or regex. The
-// scanner copies everything between them in one slice (#12 doubled the cost
-// of a run when it went character by character).
-const SYNTAX = {
-  js: { quotes: ["`", '"', "'"], multiline: ["`"], line: "//", block: ["/*", "*/"], regex: true, special: /[`"'/]/g },
-  py: { quotes: ['"""', "'''", '"', "'"], multiline: ['"""', "'''"], line: "#", block: null, docstrings: true, special: /["'#]/g },
-  jl: { quotes: ['"""', '"'], multiline: ['"""'], line: "#", block: ["#=", "=#"], special: /["#]/g },
-  sh: { quotes: ['"', "'"], multiline: [], line: "#", block: null, special: /["'#]/g },
-};
+// What a language's comments, strings and regexes look like is its pack's
+// `syntax` (src/lang/). `special` there: the characters that can start one.
+// The scanner copies everything between them in one slice (#12 doubled the
+// cost of a run when it went character by character).
+import { packOf } from "../lang/index.mjs";
 
 // A `/` starts a regex literal when what precedes it cannot end an expression.
 const REGEX_AFTER = /(?:^|[(,=:[!&|?{};+\-*%<>~^]|\breturn|\btypeof|\bcase|\bdo|\belse)\s*$/;
-// `#` opens a comment only at the start of a word: not `$#`, `${#x}` or `a#b`.
-const hashStartsComment = (src, i) => i === 0 || /[\s;(]/.test(src[i - 1]);
 
 function lineStart(src, i) {
   const nl = src.lastIndexOf("\n", i - 1);
@@ -50,11 +44,10 @@ function regexEnd(src, i) {
 
 const blank = (s) => s.replace(/[^\n]/g, " ");
 
-function startsComment(src, i, lang, s) {
+function startsComment(src, i, s) {
   if (s.block && src.startsWith(s.block[0], i)) return { close: s.block[1] };
   if (!src.startsWith(s.line, i)) return null;
-  if (lang === "js") return src[i - 1] === ":" ? null : { close: "\n" };
-  return hashStartsComment(src, i) && src[i + 1] !== "=" ? { close: "\n" } : null;
+  return s.lineCommentAt(src, i) ? { close: "\n" } : null;
 }
 
 function startsString(src, i, s) {
@@ -102,7 +95,7 @@ function stringEnd(src, from, q, multiline) {
 
 /** Scan a whole file. Returns { code, structure } — arrays of lines. */
 export function scanSource(src, lang) {
-  const s = SYNTAX[lang];
+  const s = packOf(lang).syntax;
   if (!s) {
     const lines = src.split("\n");
     return { code: lines, structure: lines };
@@ -116,7 +109,7 @@ export function scanSource(src, lang) {
     const next = s.special.exec(src);
     const at = next ? next.index : src.length;
     if (at > i) { both(src.slice(i, at)); i = at; continue; }
-    const comment = startsComment(src, i, lang, s);
+    const comment = startsComment(src, i, s);
     if (comment) {
       const end = comment.close === "\n" ? src.indexOf("\n", i) : src.indexOf(comment.close, i + 2);
       const stop = end < 0 ? src.length : comment.close === "\n" ? end : end + comment.close.length;

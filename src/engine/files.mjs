@@ -5,11 +5,10 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, extname, basename, sep } from "node:path";
 import { scanSource } from "./comments.mjs";
 import { matchesAny } from "./glob.mjs";
+import { EXTENSIONS } from "../lang/index.mjs";
 
-export const LANG = {
-  ".ts": "js", ".tsx": "js", ".js": "js", ".jsx": "js", ".mjs": "js", ".cjs": "js", ".mts": "js", ".cts": "js",
-  ".py": "py", ".jl": "jl", ".sh": "sh", ".bash": "sh",
-};
+// Extension -> language: the language packs' (src/lang/).
+export const LANG = EXTENSIONS;
 
 // Never authored source: dependencies, build output, caches, virtualenvs.
 const ALWAYS_SKIPPED_DIRS = new Set([

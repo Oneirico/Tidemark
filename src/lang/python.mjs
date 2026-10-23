@@ -1,9 +1,32 @@
 // Python, for the checks that know a language through a pack (index.mjs
 // names the capabilities).
-import { countTests } from "../test-count.mjs";
-import { posix } from "node:path";
-import { indentOf } from "../spans.mjs";
-import { resolveImport } from "../layers.mjs";
+import { dirname, posix } from "node:path";
+import { indentOf, countIn } from "./spans.mjs";
+import functions from "./python-functions.mjs";
+
+const DEFINITIONS = /^\s*(?:async\s+)?def\s+test\w*\s*\(/g;
+const countTests = (lines) => countIn(lines, DEFINITIONS);
+
+/** `from .a import x`, `import a, b.c`: the modules a line names. */
+function imports(line) {
+  const out = [];
+  for (const re of [/^\s*from\s+(\.*[\w.]*)\s+import\b/g, /^\s*import\s+([\w.]+(?:\s*,\s*[\w.]+)*)/g]) {
+    for (const m of line.matchAll(re)) {
+      if (/^\s*import\s/.test(line)) out.push(...m[1].split(",").map((s) => s.trim()));
+      else out.push(m[1]);
+    }
+  }
+  return out;
+}
+
+/** `.a.b` from `pkg/m.py` is `pkg/a/b`; each further dot climbs one directory. */
+function relative(spec, fromRel) {
+  if (!spec.startsWith(".")) return null;
+  const dots = spec.match(/^\.+/)[0].length;
+  let dir = dirname(fromRel);
+  for (let i = 1; i < dots; i++) dir = dirname(dir);
+  return posix.join(dir, spec.slice(dots).replace(/\./g, "/"));
+}
 
 /** The tests a decorator on line `i` applies to — one function, or a class's tests. */
 function decorated(s, i) {
@@ -12,7 +35,7 @@ function decorated(s, i) {
   if (!/^\s*class\b/.test(s[j] ?? "")) return 1;
   let end = j + 1;
   while (end < s.length && (s[end].trim() === "" || indentOf(s[end]) > indentOf(s[j]))) end++;
-  return countTests(s.slice(j, end), "py");
+  return countTests(s.slice(j, end));
 }
 
 /**
@@ -23,7 +46,7 @@ function decorated(s, i) {
  */
 function gated(file, t, at, line) {
   const s = file.structure, i = line - 1;
-  if (/^pytestmark\b/.test(s[i])) return countTests(s, "py");
+  if (/^pytestmark\b/.test(s[i])) return countTests(s);
   if (/^\s*@/.test(s[i])) return decorated(s, i);
   const mark = /^\s*(\w+)\s*=/.exec(s[i]);
   if (mark) return s.reduce((n, l, k) => n + (new RegExp(`^\\s*@${mark[1]}\\b`).test(l) ? decorated(s, k) : 0), 0);
@@ -33,7 +56,7 @@ function gated(file, t, at, line) {
     if (m[2].startsWith("test")) return 1;
     return s.filter((l) => new RegExp(`def\\s+test\\w*\\s*\\([^)]*\\b${m[2]}\\b`).test(l)).length || 1;
   }
-  return countTests(s, "py"); // at module level: the whole file is skipped
+  return countTests(s); // at module level: the whole file is skipped
 }
 
 /** Every `def test_…`: { name, line, body (structure view) }. */
@@ -52,7 +75,7 @@ function bodies(file) {
 
 /** A relative import as written; an absolute one against each of `roots`. */
 function resolve(spec, fromRel, roots = [], ids = new Set()) {
-  const rel = resolveImport(spec, fromRel, "py");
+  const rel = relative(spec, fromRel);
   if (rel !== null) return ids.has(rel) ? rel : null;
   for (const root of roots) {
     const candidate = posix.join(root, spec.replace(/\./g, "/"));
@@ -73,6 +96,13 @@ const TAG_FIRST = String.raw`(?:[rbu]?(["'])([A-Za-z_][\w.:/-]{0,39})\1|([A-Z]\w
 
 export default {
   id: "py",
+  extensions: [".py"],
+  syntax: {
+    quotes: ['"""', "'''", '"', "'"], multiline: ['"""', "'''"], line: "#", block: null, docstrings: true, special: /["'#]/g,
+    lineCommentAt: (src, i) => (i === 0 || /[\s;(]/.test(src[i - 1])) && src[i + 1] !== "=",
+  },
+  functions,
+  env: { reads: [/os\.(?:environ\.get|getenv)\(\s*["']([A-Z][A-Z0-9_]*)["']/g, /environ\[["']([A-Z][A-Z0-9_]*)["']\]/g] },
   statementEnd: null,
   code: {
     assertStart: /^[ \t]*(?:assert\b|self\.assert\w+\s*\()/gm,
@@ -100,6 +130,7 @@ export default {
     },
   },
   tests: {
+    definitions: DEFINITIONS,
     assertion: String.raw`\bassert\b|\bpytest\.(?:raises|warns|fail)\b|\bself\.assert\w*\s*\(|\.assert_\w+\s*\(|\bself\.fail\s*\(`,
     bodies,
   },
@@ -110,6 +141,8 @@ export default {
   golden: { cond: /\bif\s+[^\n]*\bnot\s+(?:os\.path\.exists\(\s*)?([\w.]+?)(?:\.exists\(\)|\))/g, write: /\.write_(?:text|bytes)\s*\(|\bjson\.dump\s*\(|\bopen\([^)]*["'][wa]/ },
   sleeps: [new RegExp(String.raw`\b(?:time\.sleep|asyncio\.sleep|sleep)\s*\(\s*(${NONZERO})\s*\)`, "g")],
   modules: {
+    imports,
+    relative,
     // `from pkg import mod` may import a module, not a name: name `pkg.mod` too.
     specifiers(line, base) {
       const from = /^\s*from\s+([\w.]+)\s+import\s+\(?([\w\s,]+)/.exec(line);

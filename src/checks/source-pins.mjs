@@ -18,9 +18,9 @@
 // One measured finding per test file and target: the pins are the measure,
 // so a new pin on an already-pinned file is growth.
 import { posix } from "node:path";
-import { FINDERS } from "./functions.mjs";
+import { functionsOf } from "./functions.mjs";
 import { texts, assertions, assignments, loops, sourcePaths, mentions, escapeRe } from "./test-text.mjs";
-import { packOf } from "./lang/index.mjs";
+import { packOf } from "../lang/index.mjs";
 import { matchesAny } from "../engine/glob.mjs";
 
 // Text handed to a parser is read for its structure — an AST walk is a
@@ -35,7 +35,7 @@ const derives = (rhs, name) => {
 };
 
 function localFunctions(file, t) {
-  const fns = (FINDERS[file.lang]?.(file.code, file.structure) ?? [])
+  const fns = functionsOf(file)
     .filter((f) => f.name !== "<anonymous>" && !/^test/i.test(f.name))
     .map((f) => ({ name: f.name, body: file.code.slice(f.line - 1, f.end).join("\n") }));
   return [...fns, ...(packOf(file).reads.expressionFunctions?.(t) ?? [])];
