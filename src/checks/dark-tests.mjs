@@ -14,7 +14,7 @@
 // the number of tests behind it.
 import { envReads } from "./env.mjs";
 import { texts, assignments, lineAt, mentions, escapeRe } from "./test-text.mjs";
-import { packOf } from "./lang/index.mjs";
+import { packOf } from "../lang/index.mjs";
 import { matchesAny } from "../engine/glob.mjs";
 
 const DEFAULT_CI = [".github/workflows/**", ".gitlab-ci.yml", ".circleci/**", "Jenkinsfile", "azure-pipelines.yml", ".buildkite/**"];

@@ -13,8 +13,9 @@
 // Matched on the structure view: a pattern in a comment or inside a string
 // is not a call.
 import { matchesAny } from "../engine/glob.mjs";
+import { LANGS } from "../lang/index.mjs";
 
-const LANGUAGES = ["js", "py", "jl", "sh"];
+const LANGUAGES = Object.keys(LANGS);
 
 function compile(rules) {
   return rules.map((r, n) => ({ ...r, name: r.name ?? `rule ${n + 1}`, re: new RegExp(r.pattern, "g") }));

@@ -6,7 +6,7 @@
 // A zero-length wait (`asyncio.sleep(0)`, `setTimeout(r, 0)`) yields a turn of
 // the event loop; it is not a sleep.
 import { texts, lineAt } from "./test-text.mjs";
-import { packOf } from "./lang/index.mjs";
+import { packOf } from "../lang/index.mjs";
 
 export default {
   id: "test-sleeps",

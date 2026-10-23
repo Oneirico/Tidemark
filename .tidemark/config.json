@@ -13,6 +13,17 @@
     "layers": {
       "rules": [
         {
+          "name": "the language packs are the bottom layer",
+          "files": [
+            "src/lang/**"
+          ],
+          "forbid": [
+            "^src/(?!lang/)",
+            "^\\.\\./"
+          ],
+          "because": "the engine and every check read a language through its pack (#45); a pack that imported a check or the engine would make the dependency circular"
+        },
+        {
           "name": "checks know nothing of how they are run or shown",
           "files": [
             "src/checks/**"

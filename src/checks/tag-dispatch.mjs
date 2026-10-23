@@ -29,9 +29,9 @@
 // comparison, a switch, a table and a lookup is its pack's (`lang/index.mjs`,
 // capability `dispatch`). One finding per file, keyed by the vocabulary's
 // three most common tags, measured by that file's sites, graded on the spread.
-import { FINDERS } from "./functions.mjs";
-import { packOf } from "./lang/index.mjs";
-import { texts, lineAt, closeBrace, indentOf } from "./spans.mjs";
+import { functionsOf } from "./functions.mjs";
+import { packOf } from "../lang/index.mjs";
+import { texts, lineAt, closeBrace, indentOf } from "../lang/spans.mjs";
 
 const DEFAULT_IGNORE = ["key", "code", "platform"];
 const DEFAULT_GRADES = { low: { sites: 3, files: 2 }, medium: { sites: 6, files: 3 }, high: { sites: 12, files: 6 } };
@@ -39,7 +39,7 @@ const lastName = (subject) => subject.replace(/\?/g, "").split(".").pop();
 
 /** Where each comparison sits: the innermost function holding the line, or the top level. */
 function scopes(file) {
-  const fns = (FINDERS[file.lang]?.(file.code, file.structure) ?? []).map((f, i) => ({ i, from: f.line, to: f.end, span: f.end - f.line }));
+  const fns = functionsOf(file).map((f, i) => ({ i, from: f.line, to: f.end, span: f.end - f.line }));
   return (line) => fns.filter((f) => f.from <= line && line <= f.to).sort((a, b) => a.span - b.span)[0]?.i ?? "top";
 }
 

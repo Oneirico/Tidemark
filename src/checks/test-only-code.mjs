@@ -13,7 +13,7 @@
 import { posix } from "node:path";
 import { importsOf, resolveImport } from "./layers.mjs";
 import { matchesAny } from "../engine/glob.mjs";
-import { packOf } from "./lang/index.mjs";
+import { packOf } from "../lang/index.mjs";
 
 const nodeId = (rel) => rel.replace(/\.(?:[cm]?[jt]sx?|py)$/, "").replace(/\/(?:index|__init__)$/, "");
 const ENTRY = /^(?:index|main|__main__|__init__|cli|server|app|page|layout|route|loading|error|not-found|template|default|middleware|instrumentation|conftest|setup|manage|wsgi|asgi)$/;
@@ -48,7 +48,7 @@ export default {
     entries: { type: "array", items: { type: "string" }, description: "Runtime files run by something other than an import (a framework, a scheduler): never reported." },
   },
   run({ files }, settings) {
-    const code = files.filter((f) => packOf(f).modules);
+    const code = files.filter((f) => packOf(f).modules?.specifiers);
     const ids = new Set(code.map((f) => nodeId(f.rel)));
     const byTail = new Map();
     for (const id of ids) { const n = id.split("/").pop(); (byTail.get(n) ?? byTail.set(n, []).get(n)).push(id); }

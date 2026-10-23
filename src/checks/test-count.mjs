@@ -8,20 +8,13 @@
 // Counted statically on the structure view (a test inside a string is not a
 // test), once per definition — a parametrised test is one.
 
-const DEFINITIONS = {
-  // it(…), test(…), it.each(…)(…), test.concurrent(…) — not describe(): a group is not a test.
-  js: /(?:^|[^\w.$])(?:it|test)(?:\.(?:each\s*(?:\([^)]*\)|`)|concurrent|serial|failing|skip|only|todo))*\s*\(/g,
-  py: /^\s*(?:async\s+)?def\s+test\w*\s*\(/g,
-  // A Julia test is an assertion macro; @testset only groups them.
-  jl: /@test(?:_throws|_logs|_warn|_nowarn|_broken|_skip)?\b(?!set)/g,
-};
+// What a test definition is, per language, is the pack's `tests.definitions`.
+import { packOf } from "../lang/index.mjs";
+import { countIn } from "../lang/spans.mjs";
 
 export function countTests(structure, lang) {
-  const re = DEFINITIONS[lang];
-  if (!re) return 0;
-  let n = 0;
-  for (const line of structure) n += (line.match(re) ?? []).length;
-  return n;
+  const re = packOf(lang).tests?.definitions;
+  return re ? countIn(structure, re) : 0;
 }
 
 export default {
@@ -32,7 +25,7 @@ export default {
   run({ files }) {
     const out = [];
     for (const file of files) {
-      if (!file.isTest || !DEFINITIONS[file.lang]) continue;
+      if (!file.isTest || !packOf(file).tests?.definitions) continue;
       // A helper or fixture with no tests has nothing to lose; no floor for it.
       const value = countTests(file.structure, file.lang);
       if (value) out.push({ floor: true, file: file.rel, key: "tests", value });

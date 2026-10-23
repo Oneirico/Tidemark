@@ -14,7 +14,7 @@
 //            `true`/`false`, `ASC`/`DESC` — the pin may see this one.
 //
 // How a statement is wrapped is the language pack's (`mutate` capability).
-import { packOf } from "../checks/lang/index.mjs";
+import { packOf } from "../lang/index.mjs";
 
 /** The runs of plain text in a regular expression's source, unescaped: `a\\(b\\);\\s*c` → ["a(b);", "c"]. */
 export function plainRuns(source) {

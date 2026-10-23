@@ -1,15 +1,18 @@
 // Julia, for the checks that know a language through a pack (index.mjs
 // names the capabilities). Julia's own answer to tag dispatch is multiple
 // dispatch on types; a chain of `x == :a` / `x === "b"` is what it replaces.
-import { countTests } from "../test-count.mjs";
-import { indentOf } from "../spans.mjs";
+import { indentOf, countIn, relativeModule } from "./spans.mjs";
+import functions from "./julia-functions.mjs";
+
+// A Julia test is an assertion macro; @testset only groups them.
+const DEFINITIONS = /@test(?:_throws|_logs|_warn|_nowarn|_broken|_skip)?\b(?!set)/g;
 
 /** The `@test`s inside the `if` on line `line`, up to its `end`. */
 function gated(file, t, at, line) {
   const s = file.structure, i = line - 1;
   let end = i + 1;
   while (end < s.length && !(indentOf(s[end]) <= indentOf(s[i]) && /^\s*(?:end|else|elseif)\b/.test(s[end]))) end++;
-  return countTests(s.slice(i + 1, end), "jl");
+  return countIn(s.slice(i + 1, end), DEFINITIONS);
 }
 
 const NONZERO = String.raw`(?!0\s*[,)])[\w$.]+`;
@@ -19,6 +22,15 @@ const TAG = String.raw`(?::([A-Za-z_]\w*)|"([A-Za-z_][\w.:/-]{0,39})")`;
 
 export default {
   id: "jl",
+  extensions: [".jl"],
+  syntax: {
+    quotes: ['"""', '"'], multiline: ['"""'], line: "#", block: ["#=", "=#"], special: /["#]/g,
+    lineCommentAt: (src, i) => (i === 0 || /[\s;(]/.test(src[i - 1])) && src[i + 1] !== "=",
+  },
+  functions,
+  env: { reads: [/ENV\[\s*"([A-Z][A-Z0-9_]*)"\s*\]/g, /(?:get|haskey)\(\s*ENV\s*,\s*"([A-Z][A-Z0-9_]*)"/g] },
+  tests: { definitions: DEFINITIONS },
+  modules: { imports: (line) => [...line.matchAll(/^\s*(?:using|import)\s+([\w.]+)/g)].map((m) => m[1]), relative: relativeModule },
   statementEnd: null,
   code: {
     assertStart: /@test\b/g,

@@ -3,7 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { findings } from "./helpers.mjs";
 import { scanSource } from "../src/engine/comments.mjs";
-import { jsFunctions, juliaFunctions } from "../src/checks/functions.mjs";
+import jsFunctions from "../src/lang/javascript-functions.mjs";
+import juliaFunctions from "../src/lang/julia-functions.mjs";
 
 const fnsOf = (src, lang) => {
   const v = scanSource(src, lang);

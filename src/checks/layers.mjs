@@ -14,44 +14,14 @@
 // resolves to (repository-relative, extension dropped) — so `../db` and
 // `src/db` are the same thing to a rule. A rule about packages rather than
 // paths (`"match": "specifier"`) tests the specifier alone.
-import { dirname, posix } from "node:path";
 import { matchesAny } from "../engine/glob.mjs";
+import { packOf } from "../lang/index.mjs";
 
-const IMPORTS = {
-  js: [
-    /\bimport\s+(?:type\s+)?(?:[\w*{}\s,$]+\s+from\s+)?["']([^"']+)["']/g,
-    /\bexport\s+(?:type\s+)?[\w*{}\s,$]+\s+from\s+["']([^"']+)["']/g,
-    /\b(?:require|import)\(\s*["']([^"']+)["']\s*\)/g,
-  ],
-  py: [/^\s*from\s+(\.*[\w.]*)\s+import\b/g, /^\s*import\s+([\w.]+(?:\s*,\s*[\w.]+)*)/g],
-  jl: [/^\s*(?:using|import)\s+([\w.]+)/g],
-  sh: [/^\s*(?:source|\.)\s+["']?([^\s"']+)/g],
-};
-
-export function importsOf(line, lang) {
-  const out = [];
-  for (const re of IMPORTS[lang] ?? []) {
-    for (const m of line.matchAll(re)) {
-      if (lang === "py" && /^\s*import\s/.test(line)) out.push(...m[1].split(",").map((s) => s.trim()));
-      else out.push(m[1]);
-    }
-  }
-  return out;
-}
+/** The modules one line imports — the language pack's `modules.imports`. */
+export const importsOf = (line, lang) => packOf(lang).modules?.imports(line) ?? [];
 
 /** A relative import as a repository path (extension and `/index` dropped); null for a package. */
-export function resolveImport(spec, fileRel, lang) {
-  if (lang === "py" && spec.startsWith(".")) {
-    const dots = spec.match(/^\.+/)[0].length;
-    let dir = dirname(fileRel);
-    for (let i = 1; i < dots; i++) dir = dirname(dir);
-    return posix.join(dir, spec.slice(dots).replace(/\./g, "/"));
-  }
-  if (spec.startsWith("./") || spec.startsWith("../")) {
-    return posix.normalize(posix.join(dirname(fileRel), spec)).replace(/\.(?:[cm]?[jt]sx?)$/, "").replace(/\/index$/, "");
-  }
-  return null;
-}
+export const resolveImport = (spec, fileRel, lang) => packOf(lang).modules?.relative(spec, fileRel) ?? null;
 
 function compile(rules) {
   return rules.map((r, n) => {

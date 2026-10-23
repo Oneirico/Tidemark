@@ -7,7 +7,7 @@
 //
 // Both are measured findings: the baseline records the size, and a file or
 // function that was already too big fails again when it GROWS.
-import { FINDERS } from "./functions.mjs";
+import { functionsOf } from "./functions.mjs";
 
 const DEFAULTS = { maxFileLines: 400, maxFunctionLines: 80 };
 
@@ -32,9 +32,7 @@ export default {
         out.push({ rule: "file", severity: "medium", file: file.rel, line: 1, key: "file", measure: n,
           message: `${n} code lines (limit ${maxFileLines})` });
       }
-      const find = FINDERS[file.lang];
-      if (!find) continue;
-      for (const fn of find(file.code, file.structure)) {
+      for (const fn of functionsOf(file)) {
         if (fn.lines <= maxFunctionLines) continue;
         out.push({ rule: "function", severity: "medium", file: file.rel, line: fn.line, key: fn.name, measure: fn.lines,
           message: `${fn.name}() is ${fn.lines} code lines (limit ${maxFunctionLines})` });

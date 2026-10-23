@@ -15,7 +15,7 @@
 // `level: "dir"` folds files into their directories first — module-level cycles.
 import { dirname } from "node:path";
 import { importsOf } from "./layers.mjs";
-import { packOf } from "./lang/index.mjs";
+import { packOf } from "../lang/index.mjs";
 
 const nodeId = (rel) => rel.replace(/\.(?:[cm]?[jt]sx?|py)$/, "").replace(/\/(?:index|__init__)$/, "");
 
