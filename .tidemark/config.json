@@ -34,7 +34,7 @@
           "because": "the dependency points one way: cli -> report -> engine -> checks"
         },
         {
-          "name": "only the sweep reaches the network, another repository or a process",
+          "name": "only the sweep reaches the network or another repository, and only it and mutate run a process",
           "files": [
             "src/checks/**",
             "src/engine/**",
@@ -44,9 +44,22 @@
           ],
           "forbid": [
             "^src/sweep/(?!sweep(\\.mjs)?$)",
+            "^src/mutate/(?!mutate(\\.mjs)?$)",
             "^node:child_process$"
           ],
-          "because": "a scan reads the files it is given; the sweep (#28) alone holds a credential, clones and runs git, and the CLI reaches it through one entry"
+          "because": "a scan reads the files it is given; the sweep (#28) alone holds a credential, clones and runs git, and mutate (#42) alone runs a repository's own tests \u2014 the CLI reaches each through one entry"
+        },
+        {
+          "name": "mutate runs tests, never reaches the network",
+          "files": [
+            "src/mutate/**"
+          ],
+          "forbid": [
+            "^src/sweep/",
+            "^src/cli/",
+            "^node:(?:https?|http2|net|tls|dgram|dns)$"
+          ],
+          "because": "it executes the repository's own test command in a throwaway copy (#42, ADR-0002 \u00a72.3); a mutant run has no business with a credential or a socket"
         },
         {
           "name": "no runtime dependencies",
@@ -58,7 +71,7 @@
             "^(?!node:|\\.)"
           ],
           "match": "specifier",
-          "because": "Tidemark runs in other people's CI; every dependency is a supply-chain grant (ADR-0001 §3.5)"
+          "because": "Tidemark runs in other people's CI; every dependency is a supply-chain grant (ADR-0001 \u00a73.5)"
         }
       ]
     },

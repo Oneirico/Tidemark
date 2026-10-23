@@ -18,6 +18,25 @@ versions: [docs/releasing.md](docs/releasing.md).
   for exactly those two when it mints. The token is revoked at the end.
 - `docs/sweep-workflow.yml`: the nightly workflow, its key held by the
   `sweep` environment (runs on main only).
+- Hollow tests (#41, ADR-0002), five checks over TS/JS, Python and Julia:
+  `source-pins` (a test that asserts one production file's text contains
+  something, measured by its pins), `dark-tests` (tests skipped unless a
+  variable is set that no CI file names, measured by the tests gated;
+  `ci` lists runner scripts that set variables), `test-tautology`
+  (`self-equal`, `constant-echo`, `self-golden`), `test-sleeps`, and
+  `test-only-code` (`entries` exempts what a framework runs).
+- `tidemark mutate` (#42): plants a bug under each pinned test, in a throwaway
+  copy, and runs that test file alone with the command `mutate.commands`
+  declares. Survivors are `mutation/survived` findings in the same baseline.
+  `--record` lowers the mark, and `check` leaves those entries alone.
+  `docs/mutate.md`, and `docs/mutate-workflow.yml` for a weekly run.
+
+### Adopters must
+- Re-baseline. The five new checks report the debt the suite already has, and
+  every one of it is new on the first run. Run `tidemark report` and tune it
+  (`dark-tests.ci`, `test-only-code.entries`), then record with
+  `tidemark baseline --accept-new` in a reviewed diff. Switch a check off
+  (`"test-sleeps": false`) when you will not act on it this quarter.
 
 ## [0.4.0] — 2026-10-10
 

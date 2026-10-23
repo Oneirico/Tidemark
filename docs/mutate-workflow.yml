@@ -1,0 +1,50 @@
+# Tidemark's targeted mutation run (#42), for an ADOPTING repository: copy it
+# to .github/workflows/tidemark-mutate.yml there, pin the tag, and install
+# what that repository's tests need in the "Install" step.
+#
+# Weekly, on the repository's own runners, never per pull request (ADR-0002
+# §2.2). Read-only: it plants bugs in a throwaway copy, never in the checkout,
+# and commits nothing. A red run means a new surviving mutant, which is a
+# report to act on. Lower the mark with `tidemark mutate --record` in a pull
+# request.
+name: tidemark-mutate
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: Test globs, comma-separated (empty for every pinned test)
+        default: ""
+permissions:
+  contents: read
+concurrency:
+  group: tidemark-mutate
+  cancel-in-progress: false
+jobs:
+  mutate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: npm ci   # and `uv sync`, `julia --project -e 'using Pkg; Pkg.instantiate()'` … as the tests need
+      - name: Mutate the pinned tests
+        env:
+          TESTS: ${{ inputs.tests }}
+        run: npx --yes github:Oneirico/tidemark#vX.Y.Z mutate --format json --output tidemark-mutate.json ${TESTS:+--tests "$TESTS"}
+      - name: Summary
+        if: always()
+        run: node -e 'const r=require("./tidemark-mutate.json");const s=r.summary;console.log(`killed ${s.killed}, survived ${s.survived}, survival ${Math.round(s.survivalRate*100)} %, new ${r.fresh}`)' >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tidemark-mutate-${{ github.run_id }}
+          path: tidemark-mutate.json
+          retention-days: 90
+          if-no-files-found: ignore

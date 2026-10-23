@@ -14,8 +14,14 @@ import testCount from "./test-count.mjs";
 import testAssertions from "./test-assertions.mjs";
 import cycles from "./cycles.mjs";
 import stubs from "./stubs.mjs";
+import sourcePins from "./source-pins.mjs";
+import darkTests from "./dark-tests.mjs";
+import testTautology from "./test-tautology.mjs";
+import testSleeps from "./test-sleeps.mjs";
+import testOnlyCode from "./test-only-code.mjs";
 
 export const CHECKS = [
   configInCode, env, escapeHatches, size, errorHandling, layers, calls, cycles,
-  hiddenUnicode, testCount, testAssertions, stubs,
+  hiddenUnicode, testCount, testAssertions, stubs, sourcePins, darkTests, testTautology, testSleeps,
+  testOnlyCode,
 ];

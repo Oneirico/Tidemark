@@ -38,6 +38,7 @@ npx github:Oneirico/tidemark#v0.4.0 check             # the gate: exit 1 on anyt
 | `checks` | Lists the checks and the practice each serves |
 | `schema` | Prints the config's JSON Schema (also at `schema/config.schema.json`) |
 | `sweep` | Reads every repository a GitHub App can see, read-only, and writes one JSON report each: [docs/sweep.md](docs/sweep.md) |
+| `mutate` | Plants a bug under each test that pins source text, runs that test file alone in a throwaway copy, and ratchets the survivors. Runs your own test commands, on a schedule: [docs/mutate.md](docs/mutate.md) |
 
 Options: `--root <dir>` · `--format text|json|sarif` · `--output <file>` · `--only <id,id>` ·
 `--import <tool.sarif>` (repeatable) — another tool's findings, ratcheted the same way ([docs/wrapped-tools.md](docs/wrapped-tools.md)).
@@ -74,9 +75,17 @@ checksum it verifies; any other tool's SARIF goes in through `import`:
 | `test-count` | A test file's number of tests falling — a test deleted to get to green | Implement TDD; automate test checks |
 | `test-assertions` | Tests that assert nothing, or only what cannot fail (`toBeDefined()`, `assert True`) | Consistent testing strategy |
 | `stubs` | TODO/FIXME left in runtime code (medium beside auth or validation), not-implemented raises, empty bodies | Decisions deferred into production |
+| `source-pins` | A test that reads one production file as text and asserts it *contains* something — it passes when the line becomes conditional. Bans (`doesNotMatch`) and walks over a whole tree are guardrails and pass | Test behaviour, not spelling ([ADR-0002](docs/arch/adr-0002-hollow-tests.md)) |
+| `dark-tests` | Tests skipped unless an environment variable is set that no CI file names — they run nowhere | Automate test checks |
+| `test-tautology` | An expression asserted equal to itself, a constant to its own literal, a golden fixture the test rewrites when missing | Tests that can fail |
+| `test-sleeps` | Fixed sleeps in tests (`setTimeout` promises, `waitForTimeout`, `time.sleep`) | Wait for the condition |
+| `test-only-code` | Runtime modules that only tests import | Dead code kept alive by its suite |
 
 Findings under tooling paths (`dev/`, `scripts/`, `infra/`, …) drop one
 severity: they run on an operator's box, not in the product.
+
+`source-pins` and `dark-tests` are measured: a new pin on an already-pinned
+file, or a new test behind an unset variable, is growth and fails.
 
 Two checks bend the ratchet. `test-count` keeps a **floor** per test file: the
 count may rise freely (the floor follows it on `baseline`), and a fall fails
