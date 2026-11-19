@@ -87,6 +87,7 @@ export default {
       description: "Globs of non-source files agents load as instructions. Replaces the default list.",
     },
   },
+  perFile: true,
   run({ files, textFiles }, settings) {
     const out = [];
     for (const file of files) out.push(...scan(file, true));

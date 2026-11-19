@@ -42,6 +42,19 @@ npx github:Oneirico/tidemark#v0.4.0 check             # the gate: exit 1 on anyt
 
 Options: `--root <dir>` · `--format text|json|sarif` · `--output <file>` · `--only <id,id>` ·
 `--import <tool.sarif>` (repeatable) — another tool's findings, ratcheted the same way ([docs/wrapped-tools.md](docs/wrapped-tools.md)).
+
+For a feature built over several pull requests, and for an agent while it edits:
+
+| Option (`check`, `report`) | Judges |
+|---|---|
+| `--base <commit>` | Against the mark *as it stood at that commit* — Tidemark's findings on that tree, by today's config — not the baseline file. Catches what a feature adds a little per story: a file growing into a God Class, a copied helper, a new cycle. Imported tools are judged against the baseline file as committed then. `report` and the JSON also list the **hotspots**: the files changed in most commits since, with their size and complexity |
+| `--changed` | Only the files that differ from `HEAD` (or from `--base`), tracked or new, with the checks that read one file at a time — fast enough for an edit hook. Short text: one line per thing to fix |
+
+Both read the repository's history with git's object reads only (nothing in
+the working tree is diffed, so no filter or hook of the repository runs) and
+judge only what git tracks or would track: an ignored build output is not in
+any commit. The JSON says what was judged against: `"mark": { "kind": "commit", "commit", "ref" }`
+or `{ "kind": "baseline", "path" }`.
 Exit codes: `0` clean · `1` above the mark · `2` usage or config error.
 
 ### In CI

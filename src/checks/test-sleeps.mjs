@@ -13,6 +13,7 @@ export default {
   title: "Tests wait for conditions, not for time",
   practice: "open-practices: build-consistent-testing-strategy; a fixed sleep is a race the test usually wins",
   description: "Fixed sleeps in tests: setTimeout promises, sleep(), waitForTimeout(), time.sleep().",
+  perFile: true,
   run({ files }) {
     const out = [];
     for (const file of files) {

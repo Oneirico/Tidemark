@@ -41,6 +41,7 @@ export default {
   title: "No scaffolding left in runtime code",
   practice: "Decisions deferred into production; generated code says \"later\" a lot",
   description: "TODO/FIXME markers, not-implemented raises, empty Python bodies and placeholder text in runtime code.",
+  perFile: true,
   run({ files }) {
     const out = [];
     for (const file of files) {

@@ -6,6 +6,7 @@ export default {
   practice: "12-factor III (Config); open-practices: separate-config-from-code",
   description:
     "Endpoints, credentials and environment names written into code, and env reads that silently fall back to a deploy-specific value.",
+  perFile: true,
   run({ files, config }) {
     const classify = makeClassifier(config.ownDomains);
     const out = [];
