@@ -118,3 +118,50 @@ test("an OpenSSF Scorecard log imports: one finding per failing check, keyed sta
     "sarif:scorecard:TokenPermissionsID:high", "sarif:scorecard:PinnedDependenciesID:medium",
   ]);
 });
+
+// jscpd v5's SARIF as its reporter writes it (rust/crates/cpd-reporter/src/sarif.rs):
+// paths relative to an absolute scan root named as %SRCROOT%, and a content hash
+// of the clone pair as the fingerprint.
+function jscpdLog(root, line) {
+  const loc = (uri, startLine) => ({ physicalLocation: { artifactLocation: { uri, uriBaseId: "%SRCROOT%", index: 0 },
+    region: { startLine, startColumn: 1, endLine: startLine + 6, endColumn: 2 } } });
+  return { version: "2.1.0", runs: [{
+    tool: { driver: { name: "jscpd", version: "5.4.3", rules: [{ id: "jscpd/duplicate-code", defaultConfiguration: { level: "warning" } }] } },
+    originalUriBaseIds: { "%SRCROOT%": { uri: `file://${root}/` } },
+    results: [{ ruleId: "jscpd/duplicate-code", level: "warning",
+      message: { text: `Duplicated code block (64 tokens), duplicated at [src/b.ts:1](0)` },
+      locations: [loc("src/a.ts", line)], relatedLocations: [{ id: 0, ...loc("src/b.ts", 1) }],
+      partialFingerprints: { "jscpdCloneHash/v1": "9f2c4e1a7b3d5f60" } }],
+  }] };
+}
+
+test("jscpd's clones ratchet: the key is the clone's content hash, so a line added above it changes nothing (#50)", () => {
+  const root = repo({ "src/a.ts": "export function a() {}\n", "src/b.ts": "export function b() {}\n" });
+  const first = withLog(root, "jscpd.sarif", jscpdLog(root, 1));
+  const r = run(["report", "--root", root, "--import", first, "--format", "json"]);
+  const [f] = JSON.parse(r.stdout).findings.filter((x) => x.check === "sarif:jscpd");
+  assert.deepEqual([f.rule, f.file, f.line, f.key], ["jscpd/duplicate-code", "src/a.ts", 1, "9f2c4e1a7b3d5f60"]);
+  run(["baseline", "--root", root, "--import", first]);
+  const moved = withLog(root, "jscpd2.sarif", jscpdLog(root, 4));
+  assert.equal(run(["check", "--root", root, "--import", moved]).status, 0);
+});
+
+test("the Action's jscpd step refuses a download whose SHA-256 is not the pinned one (#50)", (t) => {
+  const yml = readFileSync(fileURLToPath(new URL("../action.yml", import.meta.url)), "utf8");
+  const step = yml.split("    - name: ").find((s) => s.startsWith("jscpd"));
+  const script = step.split("run: |\n")[1].split("\n").map((l) => l.replace(/^ {8}/, "")).join("\n");
+  const hasSha = spawnSync("sh", ["-c", "command -v sha256sum"]).status === 0;
+  const dir = repo({
+    // A stand-in download: whatever it is, its hash is not the pinned one.
+    "bin/curl": '#!/bin/sh\nwhile [ "$1" != "-o" ]; do shift; done\necho not-jscpd > "$2"\n',
+    // macOS has shasum, not sha256sum; Linux runners have the real one.
+    ...(hasSha ? {} : { "bin/sha256sum": '#!/bin/sh\nexec shasum -a 256 "$@"\n' }),
+  });
+  spawnSync("sh", ["-c", `chmod +x "${dir}"/bin/*`]);
+  const path = `${join(dir, "bin")}:${process.env.PATH}`;
+  const r = spawnSync("bash", ["-c", script], { encoding: "utf8",
+    env: { PATH: path, RUNNER_TEMP: dir, V: "5.4.3", SHA: "0".repeat(64), EXTRA: "", TIDEMARK_ROOT: dir } });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stdout, /checksum mismatch — refusing to run it/);
+  t.diagnostic(hasSha ? "sha256sum" : "shasum stand-in");
+});
