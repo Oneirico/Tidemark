@@ -45,8 +45,19 @@ versions: [docs/releasing.md](docs/releasing.md).
   The engine and the checks ask a file's pack; a new language is one file.
   No finding, key or count changes.
 
+- `complexity` (#49): how tangled each function is, in TS/JS, Python and
+  Julia — `cyclomatic` (over `maxComplexity`, 15, Lizard's default),
+  `nesting` (control blocks over `maxNesting`, 4, ESLint's `max-depth`),
+  `bumpy-road` (more than `maxBumps`, 1, of a function's top-level
+  statements nested `bumpDepth`, 2, deep), `parameters` (over
+  `maxParameters`, 5) and `conditional` (one `if`/`while` condition with
+  over `maxConditionOperators`, 2, boolean operators). A nested function is
+  measured on its own. Measured and keyed by the function's name. Tests are
+  skipped unless `tests: true`. The function finders now also give each
+  function's parameter count and, for TS/JS, its body's offsets.
+
 ### Adopters must
-- Re-baseline. The six new checks report the debt the code already has, and
+- Re-baseline. The seven new checks report the debt the code already has, and
   every one of it is new on the first run. Run `tidemark report` and tune it
   (`dark-tests.ci`, `test-only-code.entries`, `tag-dispatch.ignore`), then record with
   `tidemark baseline --accept-new` in a reviewed diff. Switch a check off

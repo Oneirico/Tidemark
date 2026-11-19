@@ -104,3 +104,20 @@ export function nextCodeLine(code, i) {
   return null;
 }
 
+
+/**
+ * Top-level comma-separated items between `from` and `to` (exclusive) — a
+ * destructured `{ a, b }` is one. `angles`: `<…>` brackets too (TS generics).
+ */
+export function countItems(text, from, to, angles = false) {
+  const opens = angles ? "([{<" : "([{", closes = angles ? ")]}>" : ")]}";
+  let depth = 0, items = 0, seen = false;
+  for (let k = from; k < to; k++) {
+    const c = text[k];
+    if (opens.includes(c)) depth++;
+    else if (closes.includes(c) && !(c === ">" && text[k - 1] === "=")) depth--;
+    if (depth === 0 && c === ",") { if (seen) items++; seen = false; }
+    else if (!/\s/.test(c)) seen = true;
+  }
+  return items + (seen ? 1 : 0);
+}

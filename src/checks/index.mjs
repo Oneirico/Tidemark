@@ -6,6 +6,7 @@ import configInCode from "./config-in-code/index.mjs";
 import env from "./env.mjs";
 import escapeHatches from "./escape-hatches.mjs";
 import size from "./size.mjs";
+import complexity from "./complexity.mjs";
 import errorHandling from "./error-handling.mjs";
 import layers from "./layers.mjs";
 import calls from "./calls.mjs";
@@ -22,7 +23,7 @@ import testOnlyCode from "./test-only-code.mjs";
 import tagDispatch from "./tag-dispatch.mjs";
 
 export const CHECKS = [
-  configInCode, env, escapeHatches, size, errorHandling, layers, calls, cycles,
+  configInCode, env, escapeHatches, size, complexity, errorHandling, layers, calls, cycles,
   hiddenUnicode, testCount, testAssertions, stubs, sourcePins, darkTests, testTautology, testSleeps,
   testOnlyCode, tagDispatch,
 ];

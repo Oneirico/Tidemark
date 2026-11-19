@@ -3,6 +3,7 @@
 // dispatch on types; a chain of `x == :a` / `x === "b"` is what it replaces.
 import { indentOf, countIn, relativeModule } from "./spans.mjs";
 import functions from "./julia-functions.mjs";
+import health from "./julia-health.mjs";
 import errors from "./julia-errors.mjs";
 
 // A Julia test is an assertion macro; @testset only groups them.
@@ -29,6 +30,7 @@ export default {
     lineCommentAt: (src, i) => (i === 0 || /[\s;(]/.test(src[i - 1])) && src[i + 1] !== "=",
   },
   functions,
+  health,
   errors,
   stubs: { notImplemented: /\berror\(\s*"\s*(?:not\s+implemented|todo|unimplemented)\b/i },
   // Ways to make a gate pass without satisfying it (escape-hatches); `code: true` matches the structure view.

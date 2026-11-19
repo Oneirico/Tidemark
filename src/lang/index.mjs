@@ -11,7 +11,14 @@
 //   id, extensions the language's name in findings, and the files that are it
 //   syntax         { quotes, multiline, line, block, regex?, docstrings?,
 //                  special, lineCommentAt(src, i) }: what comments.mjs blanks
-//   functions(code, structure)  where functions begin and end: [{ name, line, end, lines }]
+//   functions(code, structure)  where functions begin and end: [{ name, line,
+//                  end, lines, params, open?, close? }] — `open`/`close` the
+//                  body's offsets in the joined structure view, where a line
+//                  span is not exact (a callback on its caller's line)
+//   health         { decisions, booleans, depths(body), conditions(body) }:
+//                  decision points and boolean operators (global regexes),
+//                  control-block nesting per line, and the conditions of
+//                  branches and loops, on one function's body (complexity)
 //   tests          { definitions, assertion?, bodies?(file) }: what a test is
 //   hatches        [{ kind, re, severity, what, code? }]: escape hatches
 //   env            { reads, defaults }: a variable read, and one with a fallback
