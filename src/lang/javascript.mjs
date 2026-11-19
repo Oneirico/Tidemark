@@ -2,6 +2,7 @@
 // pack (index.mjs names the capabilities).
 import { statementEnd, closeParen, argEnd, countIn, relativeModule } from "./spans.mjs";
 import functions from "./javascript-functions.mjs";
+import health from "./javascript-health.mjs";
 import errors from "./javascript-errors.mjs";
 
 // it(…), test(…), it.each(…)(…), test.concurrent(…) — not describe(): a group is not a test.
@@ -73,6 +74,7 @@ export default {
     lineCommentAt: (src, i) => src[i - 1] !== ":", // `https://` is not a comment
   },
   functions,
+  health,
   errors,
   stubs: { notImplemented: /\bthrow\s+new\s+Error\(\s*(["'`])\s*(?:not\s+implemented|todo|unimplemented)\b/i },
   // Ways to make a gate pass without satisfying it (escape-hatches); `code: true` matches the structure view.

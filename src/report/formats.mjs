@@ -52,9 +52,25 @@ function hotspotText(hotspots, mark) {
   return lines;
 }
 
+/** The run in a few lines: what was read, how many, what the mark is, and whether it failed. */
+function footer({ findings, ran, fresh, shrunk, files, gating, waived, mark }) {
+  const c = counts(findings);
+  const lines = [
+    `\ntidemark: ${files} files, checks: ${ran.filter((id) => id !== "waivers").join(", ")}`,
+    `  ${findings.length} findings (high ${c.high}, medium ${c.medium}, low ${c.low}); ${fresh.length} above the mark; ${totalWaived(waived)} waived`,
+    ...suspectRules(findings, waived),
+  ];
+  const atCommit = mark?.kind === "commit";
+  if (atCommit) lines.push(`  judged against ${against(mark)}, not the baseline file`);
+  if (shrunk.length) lines.push(atCommit ? `  ${shrunk.length} entries of that mark are gone or smaller — debt paid down since then`
+    : `  ${shrunk.length} baseline entries fell — run \`tidemark baseline\` to lower the mark`);
+  if (gating && fresh.length) lines.push(`  FAIL: ${fresh.length} new finding(s). Fix them, or waive one with \`tidemark: allow <check> <reason>\`.`);
+  return lines;
+}
+
 export function text(view) {
   if (view.changed) return changedText(view);
-  const { findings, ran, fresh, shrunk, files, gating, waived, mark, hotspots } = view;
+  const { findings, fresh, gating, mark, hotspots } = view;
   const lines = [];
   const show = gating ? fresh : findings;
   const byCheck = new Map();
@@ -70,19 +86,8 @@ export function text(view) {
       lines.push(`  ${f.severity.padEnd(6)} ${f.rule.padEnd(18)} ${where}  ${f.message}${tag}`);
     }
   }
-  const c = counts(findings);
   if (!gating) lines.push(...hotspotText(hotspots, mark));
-  lines.push(
-    `\ntidemark: ${files} files, checks: ${ran.filter((c) => c !== "waivers").join(", ")}`,
-    `  ${findings.length} findings (high ${c.high}, medium ${c.medium}, low ${c.low}); ${fresh.length} above the mark; ${totalWaived(waived)} waived`,
-  );
-  lines.push(...suspectRules(findings, waived));
-  if (mark?.kind === "commit") lines.push(`  judged against ${against(mark)}, not the baseline file`);
-  if (shrunk.length && mark?.kind === "commit") lines.push(`  ${shrunk.length} entries of that mark are gone or smaller — debt paid down since then`);
-  else if (shrunk.length) lines.push(`  ${shrunk.length} baseline entries fell — run \`tidemark baseline\` to lower the mark`);
-  if (gating && fresh.length) {
-    lines.push(`  FAIL: ${fresh.length} new finding(s). Fix them, or waive one with \`tidemark: allow <check> <reason>\`.`);
-  }
+  lines.push(...footer(view));
   return lines.join("\n").replace(/^\n/, "") + "\n";
 }
 

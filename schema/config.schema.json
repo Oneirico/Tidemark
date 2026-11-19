@@ -253,6 +253,62 @@
             }
           ]
         },
+        "complexity": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch complexity off."
+            },
+            {
+              "type": "object",
+              "description": "Functions stay simple enough to change safely",
+              "properties": {
+                "exclude": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Paths this check does not govern."
+                },
+                "maxComplexity": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Cyclomatic complexity a function may have: 1 + its decision points (default 15)."
+                },
+                "maxNesting": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Control blocks a function may nest (default 4)."
+                },
+                "maxBumps": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Separately nested chunks a function may have (default 1)."
+                },
+                "bumpDepth": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "How deep a chunk must nest to count as a bump (default 2)."
+                },
+                "maxParameters": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Parameters a function may take (self and cls are not counted) (default 5)."
+                },
+                "maxConditionOperators": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Boolean operators one if/while condition may have (default 2)."
+                },
+                "tests": {
+                  "type": "boolean",
+                  "description": "Measure test files too (default false): for a repository that is mostly tests."
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
         "error-handling": {
           "anyOf": [
             {

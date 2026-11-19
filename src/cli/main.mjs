@@ -53,6 +53,23 @@ const VERSION = JSON.parse(readFileSync(new URL("../../package.json", import.met
 
 export class UsageError extends Error {}
 
+// Each option: what it sets on the arguments; `value()` takes the next word.
+const list = (v) => v.split(",").map((d) => d.trim()).filter(Boolean);
+const FLAGS = {
+  "--root": (a, value) => { a.root = resolve(value()); },
+  "--format": (a, value) => { a.format = value(); },
+  "--output": (a, value) => { a.output = value(); },
+  "--only": (a, value) => { a.only = value().split(","); },
+  "--accept-new": (a) => { a.acceptNew = true; },
+  "--own-domain": (a, value) => { a.ownDomains = list(value()); },
+  "--force": (a) => { a.force = true; },
+  "--import": (a, value) => { a.imports.push(value()); },
+  "--base": (a, value) => { a.base = value(); },
+  "--changed": (a) => { a.changed = true; },
+  "--agent-hooks": (a) => { a.agentHooks = true; },
+  "--version": (a) => { a.command = "version"; },
+};
+
 export function parseArgs(argv) {
   const a = { command: "check", root: process.cwd(), format: "text", output: null, only: null, acceptNew: false, ownDomains: [], force: false, imports: [], base: null, changed: false, agentHooks: false };
   const rest = [...argv];
@@ -65,19 +82,9 @@ export function parseArgs(argv) {
   };
   while (rest.length) {
     const flag = rest.shift();
-    if (flag === "--root") a.root = resolve(value(flag));
-    else if (flag === "--format") a.format = value(flag);
-    else if (flag === "--output") a.output = value(flag);
-    else if (flag === "--only") a.only = value(flag).split(",");
-    else if (flag === "--accept-new") a.acceptNew = true;
-    else if (flag === "--own-domain") a.ownDomains = value(flag).split(",").map((d) => d.trim()).filter(Boolean);
-    else if (flag === "--force") a.force = true;
-    else if (flag === "--import") a.imports.push(value(flag));
-    else if (flag === "--base") a.base = value(flag);
-    else if (flag === "--changed") a.changed = true;
-    else if (flag === "--agent-hooks") a.agentHooks = true;
-    else if (flag === "--version") a.command = "version";
-    else throw new UsageError(`unknown option "${flag}"`);
+    const set = FLAGS[flag];
+    if (!set) throw new UsageError(`unknown option "${flag}"`);
+    set(a, () => value(flag));
   }
   if (!["text", "json", "sarif"].includes(a.format)) throw new UsageError(`--format must be text, json or sarif`);
   // A commit or an edit is a way to judge, never a way to write the mark.
@@ -93,6 +100,30 @@ function emit(args, body) {
   if (args.output !== null) writeFileSync(args.output, body);
   else process.stdout.write(body);
 }
+
+// A config or git problem is the user's to fix and says so itself; anything else is Tidemark's.
+const errorText = (e) => `tidemark: ${e instanceof ConfigError || e instanceof GitError ? "" : "error: "}${e.message}\n`;
+
+function runInit(args) {
+  try {
+    const r = args.agentHooks ? writeAgentHooks(args.root, runnerFor(args.root, VERSION), { force: args.force })
+      : init(args.root, { ownDomains: args.ownDomains, force: args.force });
+    if (r.out) process.stdout.write(r.out);
+    if (r.err) process.stderr.write(r.err);
+    return r.code;
+  } catch (e) {
+    process.stderr.write(errorText(e));
+    return 2;
+  }
+}
+
+// The commands that print something fixed, or set a repository up: no run, no mark.
+const SIMPLE = {
+  help: () => process.stdout.write(readFileSync(new URL(import.meta.url), "utf8").split("\nimport")[0].replace(/^\/\/ ?/gm, "") + "\n"),
+  version: () => process.stdout.write(`${VERSION}\n`),
+  checks: () => process.stdout.write(listChecks()),
+  schema: () => process.stdout.write(JSON.stringify(configSchema(), null, 2) + "\n"),
+};
 
 /**
  * Runs the CLI; returns the exit code, or a promise of it for `sweep`.
@@ -111,30 +142,15 @@ export function main(argv, { output = null } = {}) {
     return 2;
   }
   if (output !== null) args.output = output;
-  if (args.command === "help") { process.stdout.write(readFileSync(new URL(import.meta.url), "utf8").split("\nimport")[0].replace(/^\/\/ ?/gm, "") + "\n"); return 0; }
-  if (args.command === "version") { process.stdout.write(`${VERSION}\n`); return 0; }
-  if (args.command === "checks") { process.stdout.write(listChecks()); return 0; }
-  if (args.command === "schema") { process.stdout.write(JSON.stringify(configSchema(), null, 2) + "\n"); return 0; }
-
-  if (args.command === "init") {
-    try {
-      const r = args.agentHooks ? writeAgentHooks(args.root, runnerFor(args.root, VERSION), { force: args.force })
-        : init(args.root, { ownDomains: args.ownDomains, force: args.force });
-      if (r.out) process.stdout.write(r.out);
-      if (r.err) process.stderr.write(r.err);
-      return r.code;
-    } catch (e) {
-      process.stderr.write(`tidemark: ${e instanceof ConfigError ? "" : "error: "}${e.message}\n`);
-      return 2;
-    }
-  }
+  if (SIMPLE[args.command]) { SIMPLE[args.command](); return 0; }
+  if (args.command === "init") return runInit(args);
 
   const baselinePath = join(args.root, CONFIG_DIR, BASELINE_FILE);
   let j;
   try {
     j = judge(args, baselinePath);
   } catch (e) {
-    process.stderr.write(`tidemark: ${e instanceof ConfigError || e instanceof GitError ? "" : "error: "}${e.message}\n`);
+    process.stderr.write(errorText(e));
     return 2;
   }
   const { run, mark, floors } = j;

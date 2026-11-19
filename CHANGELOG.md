@@ -45,6 +45,16 @@ versions: [docs/releasing.md](docs/releasing.md).
   The engine and the checks ask a file's pack; a new language is one file.
   No finding, key or count changes.
 
+- `complexity` (#49): how tangled each function is, in TS/JS, Python and
+  Julia — `cyclomatic` (over `maxComplexity`, 15, Lizard's default),
+  `nesting` (control blocks over `maxNesting`, 4, ESLint's `max-depth`),
+  `bumpy-road` (more than `maxBumps`, 1, of a function's top-level
+  statements nested `bumpDepth`, 2, deep), `parameters` (over
+  `maxParameters`, 5) and `conditional` (one `if`/`while` condition with
+  over `maxConditionOperators`, 2, boolean operators). A nested function is
+  measured on its own. Measured and keyed by the function's name. Tests are
+  skipped unless `tests: true`. The function finders now also give each
+  function's parameter count and, for TS/JS, its body's offsets.
 - `check --base <commit>` and `report --base <commit>` (#51): judge the
   working tree against the mark as it stood at that commit — Tidemark's
   findings on that commit's tree, judged by today's config — instead of
@@ -64,7 +74,7 @@ versions: [docs/releasing.md](docs/releasing.md).
   working-tree diff, so no clean filter, fsmonitor or hook of the scanned
   repository runs — and judge only the files git tracks or would track.
 - A check may declare `perFile: true`: its findings for a file depend on that
-  file alone. Thirteen checks do.
+  file alone. Fourteen checks do.
 - The Action's `jscpd: true` (#50): duplicated code, found by jscpd v5's
   self-contained binary at the version the caller pins (`jscpd-version`)
   and refused unless its SHA-256 matches (`jscpd-sha256`), like osv-scanner
@@ -86,7 +96,7 @@ versions: [docs/releasing.md](docs/releasing.md).
   start, and posts both to the delivery portal's `POST /api/evidence`.
 
 ### Adopters must
-- Re-baseline. The six new checks report the debt the code already has, and
+- Re-baseline. The seven new checks report the debt the code already has, and
   every one of it is new on the first run. Run `tidemark report` and tune it
   (`dark-tests.ci`, `test-only-code.entries`, `tag-dispatch.ignore`), then record with
   `tidemark baseline --accept-new` in a reviewed diff. Switch a check off

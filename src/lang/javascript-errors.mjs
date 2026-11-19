@@ -16,9 +16,10 @@ export default function javascript(file) {
   code.forEach((line, i) => {
     const next = nextCodeLine(code, i);
     const multiLineEmpty = /\bcatch\s*(?:\([^)]*\))?\s*\{\s*$/.test(line) && next && /^\s*\}/.test(next.text);
-    if (JS_EMPTY_CATCH.test(line) || multiLineEmpty || JS_EMPTY_PROMISE_CATCH.test(line) || JS_PROMISE_TO_VALUE.test(line)) {
-      const why = documented(file, i, multiLineEmpty ? next.at : i) ||
-        (!JS_EMPTY_CATCH.test(line) && !multiLineEmpty && !JS_EMPTY_PROMISE_CATCH.test(line));
+    // An empty handler discards the error; a promise mapped to a value at least says what it becomes.
+    const empty = JS_EMPTY_CATCH.test(line) || multiLineEmpty || JS_EMPTY_PROMISE_CATCH.test(line);
+    if (empty || JS_PROMISE_TO_VALUE.test(line)) {
+      const why = documented(file, i, multiLineEmpty ? next.at : i) || !empty;
       out.push({ rule: "swallowed", severity: why ? "low" : "medium", line: i + 1, key: line.trim().replace(/\s+/g, " ").slice(0, 80),
         message: "an empty catch: the error is discarded without a trace" });
     }

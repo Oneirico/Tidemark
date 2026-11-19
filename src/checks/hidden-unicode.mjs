@@ -29,6 +29,9 @@ export const DEFAULT_INSTRUCTION_FILES = [
 
 const hex = (c) => `U+${c.toString(16).toUpperCase().padStart(4, "0")}`;
 
+// A byte-order mark at the very start of a file is an encoding marker, not hidden text.
+const isLeadingBom = (cp, atFileStart, col) => cp === 0xfeff && atFileStart && col === 0;
+
 /** Hidden characters on one line: [{ kind, severity, cp, col }]. `col` counts UTF-16 units, as editors do. */
 export function hiddenOn(line, { atFileStart = false } = {}) {
   const out = [];
@@ -37,7 +40,7 @@ export function hiddenOn(line, { atFileStart = false } = {}) {
     const cp = ch.codePointAt(0);
     if (cp >= 0x180e) {
       const cls = CLASSES.find((k) => k.test(cp));
-      if (cls && !(cp === 0xfeff && atFileStart && col === 0)) out.push({ kind: cls.kind, severity: cls.severity, cp, col });
+      if (cls && !isLeadingBom(cp, atFileStart, col)) out.push({ kind: cls.kind, severity: cls.severity, cp, col });
     }
     col += ch.length;
   }

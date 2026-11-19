@@ -43,6 +43,19 @@ function goldens(file, t) {
   return out;
 }
 
+/** What an equality assertion's two sides say when it cannot fail: { rule, severity, key, message }, or null. */
+function tautology(pair) {
+  if (!pair || pair.length < 2) return null;
+  const [a, b] = pair.map((s) => s.trim());
+  if (a && norm(a) === norm(b)) {
+    return { rule: "self-equal", severity: "low", key: norm(a), message: `${a.slice(0, 60)} is asserted equal to itself — it cannot fail` };
+  }
+  const [name, lit] = CONSTANT.test(a) && LITERAL.test(b) ? [a, b] : CONSTANT.test(b) && LITERAL.test(a) ? [b, a] : [];
+  if (!name) return null;
+  return { rule: "constant-echo", severity: "low", key: name,
+    message: `${name} is asserted equal to its own value, ${lit.slice(0, 40)} — a second copy, not a check of anything that reads it` };
+}
+
 export default {
   id: "test-tautology",
   title: "Tests can fail",
@@ -56,17 +69,8 @@ export default {
       if (!file.isTest || !pack.golden || !pack.equality) continue;
       const t = texts(file);
       for (const as of assertions(file, t)) {
-        const pair = pack.equality(as, t, args);
-        if (!pair || pair.length < 2) continue;
-        const [a, b] = pair.map((s) => s.trim());
-        if (a && norm(a) === norm(b)) {
-          out.push({ rule: "self-equal", severity: "low", file: file.rel, line: as.line, key: norm(a),
-            message: `${a.slice(0, 60)} is asserted equal to itself — it cannot fail` });
-        } else {
-          const [name, lit] = CONSTANT.test(a) && LITERAL.test(b) ? [a, b] : CONSTANT.test(b) && LITERAL.test(a) ? [b, a] : [];
-          if (name) out.push({ rule: "constant-echo", severity: "low", file: file.rel, line: as.line, key: name,
-            message: `${name} is asserted equal to its own value, ${lit.slice(0, 40)} — a second copy, not a check of anything that reads it` });
-        }
+        const f = tautology(pack.equality(as, t, args));
+        if (f) out.push({ ...f, file: file.rel, line: as.line });
       }
       for (const g of goldens(file, t)) {
         out.push({ rule: "self-golden", severity: "medium", file: file.rel, line: g.line, key: g.key,

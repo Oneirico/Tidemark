@@ -72,9 +72,37 @@ function text(report) {
   return lines.join("\n") + "\n";
 }
 
+const fail = (message) => {
+  process.stderr.write(`tidemark: ${message}\n`);
+  return 2;
+};
+const emitTo = (args, body) => (args.output ? writeFileSync(args.output, body) : process.stdout.write(body));
+
+function planText(planned) {
+  return planned.mutants.map((m) => `  ${m.op.padEnd(10)} ${m.target}:${m.line}  ← ${m.test}\n      ${m.text.trim()}`).join("\n") +
+    `\n${planned.mutants.length} of ${planned.planned} mutants\n`;
+}
+
+// A survivor's baseline key, the same whether or not it survived this time.
+const keyOf = (m) => findingKey(survivorFindings([{ ...m, result: "survived" }])[0]);
+
+function record(baselinePath, baseline, findings, ran, acceptNew) {
+  const executed = new Set(ran.mutants.map(keyOf));
+  const next = recorded(baseline, findings, executed, acceptNew);
+  const floors = readFloors(baselinePath);
+  writeBaseline(baselinePath, floors?.size ? { ...next, floors: Object.fromEntries(floors) } : next);
+}
+
+function reportOf(args, planned, ran, fresh) {
+  const freshKeys = new Set(fresh.map(findingKey));
+  const mutants = ran.mutants.map((m) => (m.result === "survived" ? { ...m, baseline: freshKeys.has(keyOf(m)) ? "new" : "unchanged" } : m));
+  return { tool: "tidemark", command: "mutate", root: args.root, planned: planned.planned, mutants, skipped: ran.skipped,
+    summary: summary(ran.mutants, ran.skipped), fresh: args.record && args.acceptNew ? 0 : fresh.length };
+}
+
 export function runMutate(argv) {
   let args;
-  try { args = parse(argv); } catch (e) { process.stderr.write(`tidemark: ${e.message}\n`); return 2; }
+  try { args = parse(argv); } catch (e) { return fail(e.message); }
   const baselinePath = join(args.root, CONFIG_DIR, BASELINE_FILE);
   let planned, baseline;
   try {
@@ -82,36 +110,22 @@ export function runMutate(argv) {
     const all = plan(args.root, { only: args.tests, max: Infinity });
     planned = { ...all, mutants: all.mutants.slice(0, args.max ?? all.config.mutate.max ?? DEFAULT_MAX) };
   } catch (e) {
-    process.stderr.write(`tidemark: ${e instanceof ConfigError ? "" : "error: "}${e.message}\n`);
-    return 2;
+    return fail(`${e instanceof ConfigError ? "" : "error: "}${e.message}`);
   }
   if (args.plan) {
-    const body = args.format === "json" ? JSON.stringify(planned.mutants, null, 2) + "\n"
-      : planned.mutants.map((m) => `  ${m.op.padEnd(10)} ${m.target}:${m.line}  ← ${m.test}\n      ${m.text.trim()}`).join("\n") + `\n${planned.mutants.length} of ${planned.planned} mutants\n`;
-    if (args.output) writeFileSync(args.output, body); else process.stdout.write(body);
+    emitTo(args, args.format === "json" ? JSON.stringify(planned.mutants, null, 2) + "\n" : planText(planned));
     return 0;
   }
   let ran;
   try {
     ran = execute(args.root, planned, { log: (m) => process.stderr.write(`${m}\n`) });
   } catch (e) {
-    process.stderr.write(`tidemark: mutate stopped: ${e.message}\n`);
-    return 2;
+    return fail(`mutate stopped: ${e.message}`);
   }
   const findings = survivorFindings(ran.mutants);
   const { fresh } = compare(findings, baseline, ["mutation"]);
-  if (args.record) {
-    const executed = new Set(ran.mutants.map((m) => findingKey(survivorFindings([{ ...m, result: "survived" }])[0])));
-    const next = recorded(baseline, findings, executed, args.acceptNew);
-    const floors = readFloors(baselinePath);
-    writeBaseline(baselinePath, floors?.size ? { ...next, floors: Object.fromEntries(floors) } : next);
-  }
-  const freshKeys = new Set(fresh.map(findingKey));
-  const keyOf = (m) => findingKey(survivorFindings([{ ...m, result: "survived" }])[0]);
-  const mutants = ran.mutants.map((m) => (m.result === "survived" ? { ...m, baseline: freshKeys.has(keyOf(m)) ? "new" : "unchanged" } : m));
-  const report = { tool: "tidemark", command: "mutate", root: args.root, planned: planned.planned, mutants, skipped: ran.skipped,
-    summary: summary(ran.mutants, ran.skipped), fresh: args.record && args.acceptNew ? 0 : fresh.length };
-  const body = args.format === "json" ? JSON.stringify(report, null, 2) + "\n" : text(report);
-  if (args.output) writeFileSync(args.output, body); else process.stdout.write(body);
+  if (args.record) record(baselinePath, baseline, findings, ran, args.acceptNew);
+  const report = reportOf(args, planned, ran, fresh);
+  emitTo(args, args.format === "json" ? JSON.stringify(report, null, 2) + "\n" : text(report));
   return report.fresh ? 1 : 0;
 }

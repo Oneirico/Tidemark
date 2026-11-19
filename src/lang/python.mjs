@@ -3,6 +3,7 @@
 import { dirname, posix } from "node:path";
 import { indentOf, countIn } from "./spans.mjs";
 import functions from "./python-functions.mjs";
+import health from "./python-health.mjs";
 import errors from "./python-errors.mjs";
 import { emptyBodies, isAbstract, enclosingDef } from "./python-stubs.mjs";
 
@@ -104,6 +105,7 @@ export default {
     lineCommentAt: (src, i) => (i === 0 || /[\s;(]/.test(src[i - 1])) && src[i + 1] !== "=",
   },
   functions,
+  health,
   errors,
   stubs: {
     notImplemented: /\braise\s+NotImplementedError\b/,
