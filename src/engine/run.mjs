@@ -76,27 +76,40 @@ export function waiverRates(findings, waived) {
   return rows;
 }
 
-/** Run every enabled check over `root`. Returns { config, files, findings, waived, ran, floors }. */
-export function runChecks(root, { only, imports = [] } = {}) {
-  const config = loadConfig(root);
-  const files = collectFiles(root, config);
+/**
+ * Run every enabled check over `root`. Returns { config, files, findings, waived, ran, floors }.
+ *
+ * `config`: judge with this config instead of root's own — a commit's tree is
+ * judged by today's rules (#51). `changed`: a predicate on a path; only the
+ * checks that read one file at a time (`perFile`) run, given only those files,
+ * and only findings in them are kept — what makes an edit hook fast (#52).
+ * A check that needs the whole repository (cycles, tag-dispatch) is left to
+ * the full run, and `skipped` names it. `within`: a predicate on a path; the
+ * run reads only those files (what git tracks, when judging against a commit).
+ */
+export function runChecks(root, { only, imports = [], config: given, changed = null, within = null } = {}) {
+  const config = given ?? loadConfig(root);
+  const files = within ? collectFiles(root, config).filter((f) => within(f.rel)) : collectFiles(root, config);
   const byRel = new Map(files.map((f) => [f.rel, f]));
   // Files beyond source code a check names by glob (agent instruction files, #19).
   const textFiles = (globs) => collectText(root, config, globs);
   const ctx = { root, config, files, textFiles };
+  const narrow = changed && { ...ctx, files: files.filter((f) => changed(f.rel)), textFiles: (globs) => textFiles(globs).filter((f) => changed(f.rel)) };
   const findings = [];
   const floors = new Map(); // "check|file|key" -> value: counts that may not fall (#18)
-  const ran = [];
+  const ran = [], skipped = [];
   for (const check of CHECKS) {
     if (only && !only.includes(check.id)) continue;
     const settings = checkSettings(config, check.id);
     if (settings === false) continue;
+    if (changed && !check.perFile) { skipped.push(check.id); continue; }
     ran.push(check.id);
     // Every check takes `exclude`: paths this repository has decided the check
     // does not govern (a test suite's own fixtures of the thing being tested).
     const excluded = settings.exclude ?? [];
-    for (const f of check.run(ctx, settings)) {
+    for (const f of check.run(narrow || ctx, settings)) {
       if (excluded.length && matchesAny(f.file, excluded)) continue;
+      if (changed && !changed(f.file)) continue;
       if (f.floor) { floors.set(`${check.id}|${f.file}|${f.key}`, f.value); continue; }
       const file = byRel.get(f.file);
       const scope = f.scope ?? file?.scope ?? "runtime";
@@ -110,6 +123,7 @@ export function runChecks(root, { only, imports = [] } = {}) {
     // Tooling paths drop one severity, as for Tidemark's own findings — except a
     // secret, which leaks the same from a dev script as from the product.
     for (const f of imported.findings) {
+      if (changed && !changed(f.file)) continue;
       const tooling = matchesAny(f.file, config.tooling);
       findings.push({ ...f, scope: tooling ? "tooling" : "runtime", severity: tooling && !f.noAccept ? DOWN[f.severity] : f.severity });
     }
@@ -117,5 +131,5 @@ export function runChecks(root, { only, imports = [] } = {}) {
   }
   const { kept, waived } = applyWaivers(root, findings, byRel);
   ran.push("waivers"); // the engine's own rule: always runs, so its baseline entries are always judged
-  return { config, files, findings: kept, waived, ran, floors };
+  return { config, files, findings: kept, waived, ran, floors, skipped };
 }

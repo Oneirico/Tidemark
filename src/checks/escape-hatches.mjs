@@ -36,6 +36,7 @@ export default {
       description: "Hatch kinds this repository does not count.",
     },
   },
+  perFile: true,
   run({ files }, settings) {
     const ignoreKinds = new Set(settings.ignore ?? []);
     const out = [];

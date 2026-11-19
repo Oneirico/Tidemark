@@ -45,6 +45,26 @@ versions: [docs/releasing.md](docs/releasing.md).
   The engine and the checks ask a file's pack; a new language is one file.
   No finding, key or count changes.
 
+- `check --base <commit>` and `report --base <commit>` (#51): judge the
+  working tree against the mark as it stood at that commit — Tidemark's
+  findings on that commit's tree, judged by today's config — instead of
+  `.tidemark/baseline.json`. For a feature built over several pull requests:
+  each story's PR is also judged against where the feature began. Imported
+  tools are judged against the baseline file as committed at that commit.
+  The JSON's new `mark` field says which mark a run used. `baseline` refuses
+  `--base`. The flag name is stable: CI recipes call it.
+- `--changed` (#52): only the files that differ from `HEAD` (or `--base`),
+  tracked or new, with the checks that read one file at a time; the checks
+  that need the whole repository are named and left to the full run. Short
+  text output for an agent's edit hook (0.3 s on a 300-file repository).
+- Hotspots (#53, part of #31): with `--base`, `report` and the JSON list the
+  ten files changed in most commits since, with their code lines and their
+  `size` and `complexity` findings. Report only; the exit code is unchanged.
+- `--base` and `--changed` read git with object reads only — never a
+  working-tree diff, so no clean filter, fsmonitor or hook of the scanned
+  repository runs — and judge only the files git tracks or would track.
+- A check may declare `perFile: true`: its findings for a file depend on that
+  file alone. Thirteen checks do.
 - The Action's `jscpd: true` (#50): duplicated code, found by jscpd v5's
   self-contained binary at the version the caller pins (`jscpd-version`)
   and refused unless its SHA-256 matches (`jscpd-sha256`), like osv-scanner

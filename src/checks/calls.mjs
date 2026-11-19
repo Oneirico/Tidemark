@@ -44,6 +44,7 @@ export default {
       },
     },
   },
+  perFile: true,
   run({ files }, settings) {
     const rules = compile(settings.rules ?? []);
     if (!rules.length) return [];

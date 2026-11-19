@@ -56,6 +56,7 @@ export default {
   settings: {
     boundary: { type: "array", items: { type: "string" }, description: "The files where configuration enters the system; an env read anywhere else is a finding." },
   },
+  perFile: true,
   run({ root, files }, settings) {
     declaredCache.clear();
     const boundary = settings.boundary ?? null;

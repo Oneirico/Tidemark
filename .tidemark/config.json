@@ -45,7 +45,7 @@
           "because": "the dependency points one way: cli -> report -> engine -> checks"
         },
         {
-          "name": "only the sweep reaches the network or another repository, and only it and mutate run a process",
+          "name": "only the sweep reaches the network or another repository, and only it, mutate and the read-only git reader run a process",
           "files": [
             "src/checks/**",
             "src/engine/**",
@@ -58,7 +58,32 @@
             "^src/mutate/(?!mutate(\\.mjs)?$)",
             "^node:child_process$"
           ],
-          "because": "a scan reads the files it is given; the sweep (#28) alone holds a credential, clones and runs git, and mutate (#42) alone runs a repository's own tests \u2014 the CLI reaches each through one entry"
+          "because": "a scan reads the files it is given; the sweep (#28) alone holds a credential, clones and runs git, mutate (#42) alone runs a repository's own tests, and src/git (#51) alone reads a repository's history \u2014 the CLI reaches each through one entry"
+        },
+        {
+          "name": "the git reader only reads objects, never the network or the shell",
+          "files": [
+            "src/git/**"
+          ],
+          "forbid": [
+            "^src/(?!git/)",
+            "^\\.\\./",
+            "^node:(?:https?|http2|net|tls|dgram|dns)$"
+          ],
+          "because": "it runs git's object reads (rev-parse, ls-tree, cat-file, log) in the scanned repository and nothing else (#51); the engine and the checks never see a process"
+        },
+        {
+          "name": "nothing below the CLI reaches the git reader",
+          "files": [
+            "src/checks/**",
+            "src/engine/**",
+            "src/report/**",
+            "src/lang/**"
+          ],
+          "forbid": [
+            "^src/git/"
+          ],
+          "because": "a check is a pure function of the files it is given; which tree those files come from is the CLI's business (#51)"
         },
         {
           "name": "mutate runs tests, never reaches the network",
