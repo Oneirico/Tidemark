@@ -22,6 +22,7 @@ export default {
     maxFileLines: { type: "integer", minimum: 1, description: "Code lines a file may have (default 400)." },
     maxFunctionLines: { type: "integer", minimum: 1, description: "Code lines a function may have (default 80)." },
   },
+  perFile: true,
   run({ files }, settings) {
     const { maxFileLines, maxFunctionLines } = { ...DEFAULTS, ...settings };
     const out = [];

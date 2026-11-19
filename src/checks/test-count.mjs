@@ -22,6 +22,7 @@ export default {
   title: "Tests are not quietly removed",
   practice: "open-practices: implement-tdd, automate-test-coverage-checks; generated code passes by changing the test",
   description: "Each test file's count of test definitions is a floor: it may rise, and a fall fails until recorded.",
+  perFile: true,
   run({ files }) {
     const out = [];
     for (const file of files) {

@@ -22,7 +22,39 @@ function counts(findings) {
   return c;
 }
 
-export function text({ findings, ran, fresh, shrunk, files, gating, waived }) {
+const short = (sha) => sha.slice(0, 10);
+const against = (mark) => (mark?.kind === "commit" ? `the mark at ${short(mark.commit)} (${mark.ref})` : "the baseline");
+
+/**
+ * For an agent's edit hook (#52): one line per finding in the changed files,
+ * worst first, each saying what to do — or one line when there is nothing.
+ */
+function changedText({ findings, fresh, gating, changed, mark }) {
+  const show = [...(gating ? fresh : findings)].sort(order);
+  const scope = `${changed.files} changed file${changed.files === 1 ? "" : "s"}, against ${against(mark)}`;
+  // The whole-repository checks are the full run's, and the agent should know they did not run.
+  const rest = changed.skipped.length ? `; ${changed.skipped.join(", ")} run in the full check` : "";
+  if (!show.length) return `tidemark: clean — ${scope}${rest}\n`;
+  const lines = [`tidemark: ${show.length} to fix in ${scope}:`];
+  for (const f of show) lines.push(`  ${f.line ? `${f.file}:${f.line}` : f.file}  ${f.message}  [${f.check}/${f.rule}]`);
+  if (gating) lines.push("Fix these before going on; a deliberate exception takes `tidemark: allow <check> <reason>` on the line.");
+  if (rest) lines.push(`(${rest.slice(2)})`);
+  return lines.join("\n") + "\n";
+}
+
+function hotspotText(hotspots, mark) {
+  if (!hotspots?.length) return [];
+  const lines = [`\nhotspots since ${short(mark.commit)} (${mark.ref}) — the files changed in most commits; report only`];
+  for (const h of hotspots) {
+    const smells = h.findings.map((f) => `${f.check}/${f.rule} ${f.key}${f.measure === undefined ? "" : ` ${f.measure}`}`).join(", ");
+    lines.push(`  ${String(h.commits).padStart(3)} commits  ${String(h.lines).padStart(5)} lines  ${h.file}${h.test ? " (test)" : ""}${smells ? `  — ${smells}` : ""}`);
+  }
+  return lines;
+}
+
+export function text(view) {
+  if (view.changed) return changedText(view);
+  const { findings, ran, fresh, shrunk, files, gating, waived, mark, hotspots } = view;
   const lines = [];
   const show = gating ? fresh : findings;
   const byCheck = new Map();
@@ -39,22 +71,25 @@ export function text({ findings, ran, fresh, shrunk, files, gating, waived }) {
     }
   }
   const c = counts(findings);
+  if (!gating) lines.push(...hotspotText(hotspots, mark));
   lines.push(
     `\ntidemark: ${files} files, checks: ${ran.filter((c) => c !== "waivers").join(", ")}`,
     `  ${findings.length} findings (high ${c.high}, medium ${c.medium}, low ${c.low}); ${fresh.length} above the mark; ${totalWaived(waived)} waived`,
   );
   lines.push(...suspectRules(findings, waived));
-  if (shrunk.length) lines.push(`  ${shrunk.length} baseline entries fell — run \`tidemark baseline\` to lower the mark`);
+  if (mark?.kind === "commit") lines.push(`  judged against ${against(mark)}, not the baseline file`);
+  if (shrunk.length && mark?.kind === "commit") lines.push(`  ${shrunk.length} entries of that mark are gone or smaller — debt paid down since then`);
+  else if (shrunk.length) lines.push(`  ${shrunk.length} baseline entries fell — run \`tidemark baseline\` to lower the mark`);
   if (gating && fresh.length) {
     lines.push(`  FAIL: ${fresh.length} new finding(s). Fix them, or waive one with \`tidemark: allow <check> <reason>\`.`);
   }
   return lines.join("\n").replace(/^\n/, "") + "\n";
 }
 
-export function json({ root, findings, ran, fresh, shrunk, files, waived }) {
+export function json({ root, findings, ran, fresh, shrunk, files, waived, mark, changed, hotspots }) {
   const byCheck = {};
   for (const id of ran) byCheck[id] = { ...counts(findings.filter((f) => f.check === id)), new: fresh.filter((f) => f.check === id).length };
-  return JSON.stringify({ tool: "tidemark", root, files, checks: byCheck, totals: { ...counts(findings), new: fresh.length },
+  return JSON.stringify({ tool: "tidemark", root, files, mark, ...(changed ? { changed } : {}), ...(hotspots ? { hotspots } : {}), checks: byCheck, totals: { ...counts(findings), new: fresh.length },
     waived: totalWaived(waived), rules: waiverRates(findings, waived), baselineFell: shrunk.length, findings: [...findings].sort(order) }, null, 2) + "\n";
 }
 

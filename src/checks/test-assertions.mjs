@@ -53,6 +53,7 @@ export default {
       description: "Regular expressions naming helpers that assert on a test's behalf, e.g. \"expectSnapshot\".",
     },
   },
+  perFile: true,
   run({ files }, settings) {
     const extra = (settings.assertions ?? []).map((a) => `\\b(?:${a})\\s*\\(`);
     const out = [];

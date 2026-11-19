@@ -19,6 +19,7 @@ export default {
   title: "Errors fail loudly",
   practice: "Fail closed; open-practices: treat-broken-builds-like-outages (in code: never hide a failure)",
   description: "Broad exception handlers and handlers that swallow the error.",
+  perFile: true,
   run({ files }) {
     const out = [];
     for (const file of files) {

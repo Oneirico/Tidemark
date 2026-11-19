@@ -48,6 +48,7 @@ export default {
   title: "Tests can fail",
   practice: "open-practices: implement-tdd; a test whose expected value is the code's own output proves nothing",
   description: "Assertions of an expression against itself, of a constant against its own literal, and golden fixtures a test regenerates when missing.",
+  perFile: true,
   run({ files }) {
     const out = [];
     for (const file of files) {

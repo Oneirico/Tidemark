@@ -23,7 +23,8 @@ roadmap file to keep in step with them.
 | `src/report/` | text / JSON / SARIF |
 | `src/engine/` | Files, comment blanking, config, baseline, the run |
 | `src/sweep/` | The fleet sweep (#28): the GitHub App, the shallow clone, one scan per repository. The only code that holds a credential or reaches the network |
-| `src/mutate/` | `tidemark mutate` (#42): plants bugs under pinned tests in a throwaway copy and runs the repository's own test command. With the sweep, the only code that runs a process |
+| `src/mutate/` | `tidemark mutate` (#42): plants bugs under pinned tests in a throwaway copy and runs the repository's own test command. With the sweep and `src/git/`, the only code that runs a process |
+| `src/git/` | Read-only git for `--base`, `--changed` and hotspots (#51–#53): object reads only (`rev-parse`, `ls-tree`, `cat-file`, `log`, `ls-files`), never a working-tree diff, with the settings that could run a program switched off. Reached only from the CLI |
 | `src/checks/` | One module per check: `{ id, title, practice, description, settings, run(ctx, settings) }` — `settings` is the JSON Schema of its config |
 | `src/lang/` | One pack per language behind one interface (`index.mjs` names the capabilities): extensions, comment syntax, function finders, imports, tests, and what each check needs. The engine and every check ask `packOf(file)` and skip a language without the capability; nothing else compares `lang` with a literal or keys a table by it (#44, #45; the `calls` rule in `.tidemark/config.json` enforces it). The bottom layer: it imports nothing of Tidemark's |
 
