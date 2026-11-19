@@ -17,10 +17,14 @@
 //   mutate     Plant a bug under each test that pins source text, run that
 //              test file alone, ratchet the survivors (#42). Runs the
 //              repository's own test commands: src/cli/mutate.mjs.
+//   hook       `hook edit` / `hook stop`: Claude Code's hooks (#54) — the
+//              changed files after an edit, the full check before stopping;
+//              exit 2 hands the findings to the agent. `init --agent-hooks`
+//              writes them into .claude/settings.json: src/cli/hook.mjs.
 //
 // Options: --root <dir> (default: cwd) · --format text|json|sarif ·
 //          --output <file> · --only <id,id> · --accept-new ·
-//          --own-domain <a.com,b.com> · --force (init) ·
+//          --own-domain <a.com,b.com> · --force (init) · --agent-hooks (init) ·
 //          --import <tool.sarif> (repeatable): another tool's findings, ratcheted ·
 //          --base <commit> (check, report): judge against the mark as it stood
 //            at that commit — its tree's findings, by today's config — not the
@@ -41,6 +45,7 @@ import { init } from "./init.mjs";
 import { runSweep } from "./sweep.mjs";
 import { runMutate } from "./mutate.mjs";
 import { markAt, scopeOf, inFiles, hotspots } from "./base.mjs";
+import { runHook, writeAgentHooks, runnerFor } from "./hook.mjs";
 import { GitError } from "../git/git.mjs";
 
 const COMMANDS = new Set(["check", "report", "baseline", "checks", "schema", "init", "help"]);
@@ -61,11 +66,12 @@ const FLAGS = {
   "--import": (a, value) => { a.imports.push(value()); },
   "--base": (a, value) => { a.base = value(); },
   "--changed": (a) => { a.changed = true; },
+  "--agent-hooks": (a) => { a.agentHooks = true; },
   "--version": (a) => { a.command = "version"; },
 };
 
 export function parseArgs(argv) {
-  const a = { command: "check", root: process.cwd(), format: "text", output: null, only: null, acceptNew: false, ownDomains: [], force: false, imports: [], base: null, changed: false };
+  const a = { command: "check", root: process.cwd(), format: "text", output: null, only: null, acceptNew: false, ownDomains: [], force: false, imports: [], base: null, changed: false, agentHooks: false };
   const rest = [...argv];
   if (rest[0] && !rest[0].startsWith("-")) a.command = rest.shift();
   if (!COMMANDS.has(a.command)) throw new UsageError(`unknown command "${a.command}"`);
@@ -91,7 +97,7 @@ function listChecks() {
 }
 
 function emit(args, body) {
-  if (args.output) writeFileSync(args.output, body);
+  if (args.output !== null) writeFileSync(args.output, body);
   else process.stdout.write(body);
 }
 
@@ -100,7 +106,8 @@ const errorText = (e) => `tidemark: ${e instanceof ConfigError || e instanceof G
 
 function runInit(args) {
   try {
-    const r = init(args.root, { ownDomains: args.ownDomains, force: args.force });
+    const r = args.agentHooks ? writeAgentHooks(args.root, runnerFor(args.root, VERSION), { force: args.force })
+      : init(args.root, { ownDomains: args.ownDomains, force: args.force });
     if (r.out) process.stdout.write(r.out);
     if (r.err) process.stderr.write(r.err);
     return r.code;
@@ -118,10 +125,15 @@ const SIMPLE = {
   schema: () => process.stdout.write(JSON.stringify(configSchema(), null, 2) + "\n"),
 };
 
-/** Runs the CLI; returns the exit code, or a promise of it for `sweep`. */
-export function main(argv) {
+/**
+ * Runs the CLI; returns the exit code, or a promise of it for `sweep`.
+ * `output`: where the report goes instead of stdout (a file descriptor) — the
+ * agent hooks write it to stderr, which is what Claude Code hands the agent.
+ */
+export function main(argv, { output = null } = {}) {
   if (argv[0] === "sweep") return runSweep(argv.slice(1));
   if (argv[0] === "mutate") return runMutate(argv.slice(1));
+  if (argv[0] === "hook") return runHook(argv.slice(1), main);
   let args;
   try {
     args = parseArgs(argv);
@@ -129,6 +141,7 @@ export function main(argv) {
     process.stderr.write(`tidemark: ${e.message}\n`);
     return 2;
   }
+  if (output !== null) args.output = output;
   if (SIMPLE[args.command]) { SIMPLE[args.command](); return 0; }
   if (args.command === "init") return runInit(args);
 

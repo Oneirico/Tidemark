@@ -82,6 +82,19 @@ versions: [docs/releasing.md](docs/releasing.md).
   of the clone's text. `jscpd-args` passes options. Off by default; nothing
   changes for a repository that does not switch it on.
 
+- `tidemark hook edit` and `hook stop` (#54): Claude Code hooks. After an
+  edit, `check --changed`; before the agent stops, the full `check`, and
+  `check --base $TIDEMARK_BASE` when that is set. Above the mark → exit 2,
+  the findings on stderr for the agent; a second stop is let through. A
+  Tidemark that cannot run exits 1 (shown to the person, not the agent).
+- `tidemark init --agent-hooks [--force]`: merges those hooks into
+  `.claude/settings.json`, keeping every other setting; idempotent.
+- JSON `summary`: one sentence of at most 500 characters — how many findings
+  are above the mark and the worst by name — for a portal's evidence.
+- `docs/adopting.md` §7: the code-health loop — the hooks, and a CI job that
+  judges a story against its merge base with main and against the feature's
+  start, and posts both to the delivery portal's `POST /api/evidence`.
+
 ### Adopters must
 - Re-baseline. The seven new checks report the debt the code already has, and
   every one of it is new on the first run. Run `tidemark report` and tune it
