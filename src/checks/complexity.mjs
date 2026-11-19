@@ -107,6 +107,7 @@ export default {
     maxConditionOperators: LIMIT("Boolean operators one if/while condition may have", 2),
     tests: { type: "boolean", description: "Measure test files too (default false): for a repository that is mostly tests." },
   },
+  perFile: true,
   run({ files }, settings) {
     const limits = { ...DEFAULTS, ...settings };
     const out = [];
