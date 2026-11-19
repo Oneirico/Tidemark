@@ -45,6 +45,13 @@ versions: [docs/releasing.md](docs/releasing.md).
   The engine and the checks ask a file's pack; a new language is one file.
   No finding, key or count changes.
 
+- The Action's `jscpd: true` (#50): duplicated code, found by jscpd v5's
+  self-contained binary at the version the caller pins (`jscpd-version`)
+  and refused unless its SHA-256 matches (`jscpd-sha256`), like osv-scanner
+  and gitleaks. Its SARIF is imported as `sarif:jscpd`, keyed by jscpd's hash
+  of the clone's text. `jscpd-args` passes options. Off by default; nothing
+  changes for a repository that does not switch it on.
+
 ### Adopters must
 - Re-baseline. The six new checks report the debt the code already has, and
   every one of it is new on the first run. Run `tidemark report` and tune it

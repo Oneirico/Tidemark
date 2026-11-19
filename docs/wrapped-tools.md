@@ -29,9 +29,9 @@ Per tool, in `.tidemark/config.json`:
 Waive one result like any finding: `tidemark: allow sarif:<driver> <reason>`
 on its line, or alone on the line above.
 
-## In the Action: osv-scanner and gitleaks
+## In the Action: osv-scanner, gitleaks and jscpd
 
-The Action can run two tools itself. It downloads **the release you pin** and
+The Action can run three tools itself. It downloads **the release you pin** and
 refuses to run it unless **the SHA-256 you give** matches — there is no default
 version, so nothing unverified ever runs in your CI.
 
@@ -44,6 +44,9 @@ version, so nothing unverified ever runs in your CI.
     gitleaks: true
     gitleaks-version: "X.Y.Z"
     gitleaks-sha256: "…"       # of gitleaks_X.Y.Z_linux_<x64|arm64>.tar.gz
+    jscpd: true
+    jscpd-version: "X.Y.Z"     # v5 or later
+    jscpd-sha256: "…"          # of jscpd-linux-<x64|arm64>-gnu.tar.gz
 ```
 
 Finding the checksums — from each project's own release, once, when you pin:
@@ -53,6 +56,8 @@ V=X.Y.Z   # osv-scanner
 curl -sL "https://github.com/google/osv-scanner/releases/download/v$V/osv-scanner_SHA256SUMS" | grep 'linux_arm64$'
 V=X.Y.Z   # gitleaks
 curl -sL "https://github.com/gitleaks/gitleaks/releases/download/v$V/gitleaks_${V}_checksums.txt" | grep 'linux_arm64'
+V=X.Y.Z   # jscpd
+curl -sL "https://github.com/kucherenko/jscpd/releases/download/v$V/checksums.txt" | grep 'linux-arm64-gnu'
 ```
 
 Read the published list; don't compute the hash of a download you just made —
@@ -78,6 +83,37 @@ A secret scanner's findings are **never recorded by `--accept-new`**: a
 baselined secret is still a leaked secret. Remove it (and rotate it), or — for
 a value that is not a secret, such as a documented example key or a public
 site key — waive the line with a reason.
+
+### jscpd — duplicated code (#50)
+
+Copy and paste is the drift an agent adds most easily: it writes the helper it
+needs again rather than finding the one the last story wrote. jscpd finds
+duplicated blocks across 200+ languages. Since v5 it is one self-contained
+binary (no Node.js, no npm dependencies) with its own SARIF reporter, so
+Tidemark reads its output as it is — no converter.
+
+It reads the tree and writes a report; it runs nothing from the repository.
+The Action always ignores what Tidemark never reads as source
+(`node_modules`, `dist`, `build`, `coverage`, `.venv`, `vendor`, `.next`,
+`*.min.js`); pass anything else through `jscpd-args`, one option per line:
+
+```yaml
+    jscpd-args: |
+      --min-tokens 70
+      --ignore **/generated/**
+```
+
+`--min-tokens` (default 50) and `--min-lines` (default 5) set how big a clone
+must be. Raise them if the first report is mostly small, harmless repeats. A
+`.jscpd.json` at the root is read too.
+
+Each clone becomes one finding of `sarif:jscpd`, rule `jscpd/duplicate-code`.
+It sits on the first copy, and its message names where the other copy is. The
+key is jscpd's own hash of the two copies' text (`jscpdCloneHash/v1`), so
+adding a line above a clone does not make it new, while editing one copy
+does: a copy that has started to diverge is a new decision. Waive one with
+`tidemark: allow sarif:jscpd <reason>` on its first line (or alone above it),
+for example for generated code you cannot exclude by path.
 
 ### Semgrep — Tidemark's rule pack (#26)
 
