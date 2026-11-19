@@ -76,6 +76,32 @@ export function waiverRates(findings, waived) {
   return rows;
 }
 
+/** One check's output, sorted into `findings` and `floors`, its `exclude` applied and tooling downgraded. */
+function collect(check, out, settings, byRel, { findings, floors }) {
+  // Every check takes `exclude`: paths this repository has decided the check
+  // does not govern (a test suite's own fixtures of the thing being tested).
+  const excluded = settings.exclude ?? [];
+  for (const f of out) {
+    if (excluded.length && matchesAny(f.file, excluded)) continue;
+    if (f.floor) { floors.set(`${check.id}|${f.file}|${f.key}`, f.value); continue; }
+    const scope = f.scope ?? byRel.get(f.file)?.scope ?? "runtime";
+    findings.push({ check: check.id, ...f, scope, severity: scope === "tooling" ? DOWN[f.severity] : f.severity });
+  }
+}
+
+/** Imported tools' findings (#23), each tool its own check; returns the drivers read. */
+function imported(root, imports, config, findings) {
+  if (!imports.length) return [];
+  const read = importSarif(root, imports, config);
+  // Tooling paths drop one severity, as for Tidemark's own findings — except a
+  // secret, which leaks the same from a dev script as from the product.
+  for (const f of read.findings) {
+    const tooling = matchesAny(f.file, config.tooling);
+    findings.push({ ...f, scope: tooling ? "tooling" : "runtime", severity: tooling && !f.noAccept ? DOWN[f.severity] : f.severity });
+  }
+  return read.drivers;
+}
+
 /** Run every enabled check over `root`. Returns { config, files, findings, waived, ran, floors }. */
 export function runChecks(root, { only, imports = [] } = {}) {
   const config = loadConfig(root);
@@ -84,38 +110,16 @@ export function runChecks(root, { only, imports = [] } = {}) {
   // Files beyond source code a check names by glob (agent instruction files, #19).
   const textFiles = (globs) => collectText(root, config, globs);
   const ctx = { root, config, files, textFiles };
-  const findings = [];
-  const floors = new Map(); // "check|file|key" -> value: counts that may not fall (#18)
+  const acc = { findings: [], floors: new Map() }; // floors: "check|file|key" -> a count that may not fall (#18)
   const ran = [];
   for (const check of CHECKS) {
-    if (only && !only.includes(check.id)) continue;
-    const settings = checkSettings(config, check.id);
+    const settings = only && !only.includes(check.id) ? false : checkSettings(config, check.id);
     if (settings === false) continue;
     ran.push(check.id);
-    // Every check takes `exclude`: paths this repository has decided the check
-    // does not govern (a test suite's own fixtures of the thing being tested).
-    const excluded = settings.exclude ?? [];
-    for (const f of check.run(ctx, settings)) {
-      if (excluded.length && matchesAny(f.file, excluded)) continue;
-      if (f.floor) { floors.set(`${check.id}|${f.file}|${f.key}`, f.value); continue; }
-      const file = byRel.get(f.file);
-      const scope = f.scope ?? file?.scope ?? "runtime";
-      const severity = scope === "tooling" ? DOWN[f.severity] : f.severity;
-      findings.push({ check: check.id, ...f, scope, severity });
-    }
+    collect(check, check.run(ctx, settings), settings, byRel, acc);
   }
-  // Imported tools' findings (#23) are ratcheted alongside, each tool its own check.
-  if (imports.length) {
-    const imported = importSarif(root, imports, config);
-    // Tooling paths drop one severity, as for Tidemark's own findings — except a
-    // secret, which leaks the same from a dev script as from the product.
-    for (const f of imported.findings) {
-      const tooling = matchesAny(f.file, config.tooling);
-      findings.push({ ...f, scope: tooling ? "tooling" : "runtime", severity: tooling && !f.noAccept ? DOWN[f.severity] : f.severity });
-    }
-    ran.push(...imported.drivers);
-  }
-  const { kept, waived } = applyWaivers(root, findings, byRel);
+  ran.push(...imported(root, imports, config, acc.findings));
+  const { kept, waived } = applyWaivers(root, acc.findings, byRel);
   ran.push("waivers"); // the engine's own rule: always runs, so its baseline entries are always judged
-  return { config, files, findings: kept, waived, ran, floors };
+  return { config, files, findings: kept, waived, ran, floors: acc.floors };
 }

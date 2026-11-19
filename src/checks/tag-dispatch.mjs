@@ -43,14 +43,16 @@ function scopes(file) {
   return (line) => fns.filter((f) => f.from <= line && line <= f.to).sort((a, b) => a.span - b.span)[0]?.i ?? "top";
 }
 
-/** A tag compared in code (not inside a string), with what it is compared to. */
-function accept(d, t, at, subject, value, ignore) {
+// A one-letter name is a loop's local and an ALL_CAPS one a constant: neither
+// is a discriminator anyone else shares.
+const sharedName = (name, ignore) => !ignore.has(name) && name.length >= 2 && !/^[A-Z0-9_]+$/.test(name);
+
+/** A tag compared in code (not inside a string), with what it is compared to. `on`: { d, t, ignore }. */
+function accept({ d, t, ignore }, at, subject, value) {
   if (t.structure[at] !== t.code[at] || d.ignoreBefore?.test(t.code.slice(Math.max(0, at - 14), at))) return null;
-  if (d.environment?.test(subject)) return null;
+  if (d.environment?.test(subject) || value === undefined) return null;
   const name = lastName(subject);
-  // A one-letter name is a loop's local, not a discriminator anyone else shares.
-  if (ignore.has(name) || name.length < 2 || /^[A-Z0-9_]+$/.test(name) || value === undefined) return null;
-  return name;
+  return sharedName(name, ignore) ? name : null;
 }
 
 /** The end of a switch's body: its braces, or the lines indented under its head. */
@@ -63,26 +65,35 @@ function bodyEnd(t, m, blocks) {
 }
 
 /** Every comparison of a subject with a tag in one file: [{ name, value, line }]. */
+// The three shapes a comparison takes, each calling add(at, subject, value).
+function compared(t, d, add) {
+  for (const c of d.compare ?? []) for (const m of t.code.matchAll(c.re)) { const p = c.pick(m); add(m.index + m[0].indexOf(p.subject), p.subject, p.value); }
+}
+
+function switched(t, s, add) {
+  for (const m of t.code.matchAll(s.head)) {
+    const subject = s.subject(m);
+    const body = t.code.slice(m.index, bodyEnd(t, m, s.blocks));
+    for (const c of body.matchAll(s.cases)) add(m.index + m[0].indexOf(subject), subject, s.value(c));
+  }
+}
+
+function listed(t, w, add) {
+  for (const m of t.code.matchAll(w.re)) {
+    const { subject, list } = w.pick(m);
+    for (const v of list.matchAll(w.values)) add(m.index + m[0].indexOf(subject), subject, v[1]);
+  }
+}
+
 function comparisons(file, t, d, ignore) {
   const out = [];
   const add = (at, subject, value) => {
-    const name = accept(d, t, at, subject, value, ignore);
+    const name = accept({ d, t, ignore }, at, subject, value);
     if (name) out.push({ name, value, line: lineAt(t.starts, at) });
   };
-  for (const c of d.compare ?? []) for (const m of t.code.matchAll(c.re)) { const p = c.pick(m); add(m.index + m[0].indexOf(p.subject), p.subject, p.value); }
-  if (d.switches) {
-    for (const m of t.code.matchAll(d.switches.head)) {
-      const subject = d.switches.subject(m);
-      const body = t.code.slice(m.index, bodyEnd(t, m, d.switches.blocks));
-      for (const c of body.matchAll(d.switches.cases)) add(m.index + m[0].indexOf(subject), subject, d.switches.value(c));
-    }
-  }
-  if (d.within) {
-    for (const m of t.code.matchAll(d.within.re)) {
-      const { subject, list } = d.within.pick(m);
-      for (const v of list.matchAll(d.within.values)) add(m.index + m[0].indexOf(subject), subject, v[1]);
-    }
-  }
+  compared(t, d, add);
+  if (d.switches) switched(t, d.switches, add);
+  if (d.within) listed(t, d.within, add);
   return out;
 }
 
@@ -213,6 +224,36 @@ function report(group, registry, lookupCount, grades) {
   }));
 }
 
+/** Every file's branch sites, weak sites, tables and lookups, gathered once. */
+function gather(files, ignore, arms) {
+  const all = { sites: [], weak: [], tables: [], lookups: new Map() };
+  for (const file of files) {
+    if (file.isTest || !packOf(file).dispatch) continue;
+    const r = sitesIn(file, ignore, arms);
+    all.sites.push(...r.sites);
+    all.weak.push(...r.weak);
+    all.tables.push(...r.tables);
+    for (const [n, k] of r.lookups) all.lookups.set(n, (all.lookups.get(n) ?? 0) + k);
+  }
+  return all;
+}
+
+/** One vocabulary's findings, or none when nobody branches on it or it is allowed. */
+function judgeGroup(group, all, allowed, grades) {
+  const branches = group.filter((s) => s.form === "branch");
+  const tags = new Set(group.flatMap((s) => [...s.values]));
+  // A vocabulary nobody branches on is data (a family of records), not dispatch.
+  const joined = all.weak.filter((w) => [...w.values].every((v) => tags.has(v)));
+  if (!branches.length && !joined.length) return [];
+  if (allowed.some((a) => [...a].every((v) => tags.has(v)))) return [];
+  // Tables keyed by this vocabulary, one per file (rows of one matrix are one table): one is its registry; several are its knowledge scattered.
+  const keyed = [...new Map(group.filter((s) => s.form === "table").map((x) => [x.file, x])).values()];
+  const scattered = new Set(keyed.map((x) => x.file)).size > 1;
+  const counted = [...branches, ...joined, ...(scattered ? keyed : [])];
+  const lookupCount = [...new Set(counted.map((s) => s.name))].reduce((n, name) => n + (all.lookups.get(name) ?? 0), 0);
+  return report(counted, scattered ? null : keyed[0], lookupCount, grades);
+}
+
 export default {
   id: "tag-dispatch",
   title: "Build on an interface, not on a tag",
@@ -243,33 +284,8 @@ export default {
   run({ files }, settings) {
     const ignore = new Set([...DEFAULT_IGNORE, ...(settings.ignore ?? [])]);
     const grades = Object.fromEntries(Object.entries(DEFAULT_GRADES).map(([g, v]) => [g, { ...v, ...settings.grades?.[g] }]));
-    const arms = settings.arms ?? 3;
     const allowed = (settings.allow ?? []).map((a) => new Set(a.tags));
-    const sites = [], weak = [], found = [];
-    const lookupsBy = new Map();
-    for (const file of files) {
-      if (file.isTest || !packOf(file).dispatch) continue;
-      const r = sitesIn(file, ignore, arms);
-      sites.push(...r.sites);
-      weak.push(...r.weak);
-      found.push(...r.tables);
-      for (const [n, k] of r.lookups) lookupsBy.set(n, (lookupsBy.get(n) ?? 0) + k);
-    }
-    const out = [];
-    for (const group of clusters([...sites, ...found])) {
-      const branches = group.filter((s) => s.form === "branch");
-      const tags = new Set(group.flatMap((s) => [...s.values]));
-      // A vocabulary nobody branches on is data (a family of records), not dispatch.
-      const joined = weak.filter((w) => [...w.values].every((v) => tags.has(v)));
-      if (!branches.length && !joined.length) continue;
-      if (allowed.some((a) => [...a].every((v) => tags.has(v)))) continue;
-      // Tables keyed by this vocabulary, one per file (rows of one matrix are one table): one is its registry; several are its knowledge scattered.
-      const keyed = [...new Map(group.filter((s) => s.form === "table").map((x) => [x.file, x])).values()];
-      const scattered = new Set(keyed.map((x) => x.file)).size > 1;
-      const counted = [...branches, ...joined, ...(scattered ? keyed : [])];
-      const lookupCount = [...new Set(counted.map((s) => s.name))].reduce((n, name) => n + (lookupsBy.get(name) ?? 0), 0);
-      out.push(...report(counted, scattered ? null : keyed[0], lookupCount, grades));
-    }
-    return out;
+    const all = gather(files, ignore, settings.arms ?? 3);
+    return clusters([...all.sites, ...all.tables]).flatMap((group) => judgeGroup(group, all, allowed, grades));
   },
 };

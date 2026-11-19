@@ -66,10 +66,15 @@ export function compare(findings, baseline, ran = null) {
   const shrunk = [];
   for (const [k, was] of baseline ?? []) {
     if (ran && !ran.includes(k.split("|")[0])) continue; // a check this run skipped
-    const t = now.get(k);
-    if (!t || t.n < was.n || (typeof was.m === "number" && typeof t.m === "number" && t.m < was.m)) shrunk.push(k);
+    if (fell(was, now.get(k))) shrunk.push(k);
   }
   return { fresh, shrunk };
+}
+
+/** An entry that is gone, holds fewer findings, or measures less than it did. */
+function fell(was, t) {
+  if (!t || t.n < was.n) return true;
+  return typeof was.m === "number" && typeof t.m === "number" && t.m < was.m;
 }
 
 /** The baseline to write: shrink-only unless `acceptNew`; an absent baseline records everything. */

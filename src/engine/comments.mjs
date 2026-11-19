@@ -93,6 +93,38 @@ function stringEnd(src, from, q, multiline) {
   return src.length;
 }
 
+// Each reader looks at what starts at `i` and, when it is its kind, returns
+// the token's two views and where it ends: { code, shape, end }.
+
+function commentAt(src, i, s) {
+  const comment = startsComment(src, i, s);
+  if (!comment) return null;
+  const end = comment.close === "\n" ? src.indexOf("\n", i) : src.indexOf(comment.close, i + 2);
+  const stop = end < 0 ? src.length : comment.close === "\n" ? end : end + comment.close.length;
+  const text = blank(src.slice(i, stop));
+  return { code: text, shape: text, end: stop };
+}
+
+function regexAt(src, i, s) {
+  if (!s.regex || src[i] !== "/" || !REGEX_AFTER.test(src.slice(lineStart(src, i), i))) return null;
+  const end = regexEnd(src, i);
+  if (end < 0) return null;
+  const text = src.slice(i, end);
+  return { code: text, shape: "/" + blank(text.slice(1, -1)) + "/", end };
+}
+
+function stringAt(src, i, s) {
+  const str = startsString(src, i, s);
+  if (!str) return null;
+  const end = stringEnd(src, i + str.q.length, str.q, str.multiline);
+  const text = src.slice(i, end);
+  const isDoc = s.docstrings && str.multiline && /^\s*[rRbBuUfF]{0,2}$/.test(src.slice(lineStart(src, i), i));
+  if (isDoc) return { code: blank(text), shape: blank(text), end };
+  const closed = text.endsWith(str.q) && text.length >= 2 * str.q.length;
+  const inner = text.slice(str.q.length, closed ? -str.q.length : undefined);
+  return { code: text, shape: str.q + blank(inner) + (closed ? str.q : ""), end };
+}
+
 /** Scan a whole file. Returns { code, structure } — arrays of lines. */
 export function scanSource(src, lang) {
   const s = packOf(lang).syntax;
@@ -102,44 +134,17 @@ export function scanSource(src, lang) {
   }
   const code = [];
   const shape = [];
-  const both = (t) => { code.push(t); shape.push(t); };
   let i = 0;
   while (i < src.length) {
     s.special.lastIndex = i;
     const next = s.special.exec(src);
     const at = next ? next.index : src.length;
-    if (at > i) { both(src.slice(i, at)); i = at; continue; }
-    const comment = startsComment(src, i, s);
-    if (comment) {
-      const end = comment.close === "\n" ? src.indexOf("\n", i) : src.indexOf(comment.close, i + 2);
-      const stop = end < 0 ? src.length : comment.close === "\n" ? end : end + comment.close.length;
-      both(blank(src.slice(i, stop)));
-      i = stop;
-      continue;
-    }
-    if (s.regex && src[i] === "/" && REGEX_AFTER.test(src.slice(lineStart(src, i), i))) {
-      const end = regexEnd(src, i);
-      if (end > 0) {
-        const text = src.slice(i, end);
-        code.push(text); shape.push("/" + blank(text.slice(1, -1)) + "/"); i = end;
-        continue;
-      }
-    }
-    const str = startsString(src, i, s);
-    if (str) {
-      const end = stringEnd(src, i + str.q.length, str.q, str.multiline);
-      const text = src.slice(i, end);
-      const isDoc = s.docstrings && str.multiline && /^\s*[rRbBuUfF]{0,2}$/.test(src.slice(lineStart(src, i), i));
-      if (isDoc) both(blank(text));
-      else {
-        const closed = text.endsWith(str.q) && text.length >= 2 * str.q.length;
-        const inner = text.slice(str.q.length, closed ? -str.q.length : undefined);
-        code.push(text); shape.push(str.q + blank(inner) + (closed ? str.q : ""));
-      }
-      i = end;
-      continue;
-    }
-    both(src[i]); i++;
+    // Plain code up to the next character that could start a comment, string or regex: one slice.
+    const t = at > i ? { code: src.slice(i, at), shape: src.slice(i, at), end: at }
+      : commentAt(src, i, s) ?? regexAt(src, i, s) ?? stringAt(src, i, s) ?? { code: src[i], shape: src[i], end: i + 1 };
+    code.push(t.code);
+    shape.push(t.shape);
+    i = t.end;
   }
   return { code: code.join("").split("\n"), structure: shape.join("").split("\n") };
 }

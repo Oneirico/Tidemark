@@ -77,6 +77,28 @@ function emit(args, body) {
   else process.stdout.write(body);
 }
 
+const errorText = (e) => `tidemark: ${e instanceof ConfigError ? "" : "error: "}${e.message}\n`;
+
+function runInit(args) {
+  try {
+    const r = init(args.root, { ownDomains: args.ownDomains, force: args.force });
+    if (r.out) process.stdout.write(r.out);
+    if (r.err) process.stderr.write(r.err);
+    return r.code;
+  } catch (e) {
+    process.stderr.write(errorText(e));
+    return 2;
+  }
+}
+
+// The commands that print something fixed, or set a repository up: no run, no mark.
+const SIMPLE = {
+  help: () => process.stdout.write(readFileSync(new URL(import.meta.url), "utf8").split("\nimport")[0].replace(/^\/\/ ?/gm, "") + "\n"),
+  version: () => process.stdout.write(`${VERSION}\n`),
+  checks: () => process.stdout.write(listChecks()),
+  schema: () => process.stdout.write(JSON.stringify(configSchema(), null, 2) + "\n"),
+};
+
 /** Runs the CLI; returns the exit code, or a promise of it for `sweep`. */
 export function main(argv) {
   if (argv[0] === "sweep") return runSweep(argv.slice(1));
@@ -88,22 +110,8 @@ export function main(argv) {
     process.stderr.write(`tidemark: ${e.message}\n`);
     return 2;
   }
-  if (args.command === "help") { process.stdout.write(readFileSync(new URL(import.meta.url), "utf8").split("\nimport")[0].replace(/^\/\/ ?/gm, "") + "\n"); return 0; }
-  if (args.command === "version") { process.stdout.write(`${VERSION}\n`); return 0; }
-  if (args.command === "checks") { process.stdout.write(listChecks()); return 0; }
-  if (args.command === "schema") { process.stdout.write(JSON.stringify(configSchema(), null, 2) + "\n"); return 0; }
-
-  if (args.command === "init") {
-    try {
-      const r = init(args.root, { ownDomains: args.ownDomains, force: args.force });
-      if (r.out) process.stdout.write(r.out);
-      if (r.err) process.stderr.write(r.err);
-      return r.code;
-    } catch (e) {
-      process.stderr.write(`tidemark: ${e instanceof ConfigError ? "" : "error: "}${e.message}\n`);
-      return 2;
-    }
-  }
+  if (SIMPLE[args.command]) { SIMPLE[args.command](); return 0; }
+  if (args.command === "init") return runInit(args);
 
   const baselinePath = join(args.root, CONFIG_DIR, BASELINE_FILE);
   let run, baseline, floors;
@@ -112,24 +120,12 @@ export function main(argv) {
     baseline = readBaseline(baselinePath);
     floors = readFloors(baselinePath);
   } catch (e) {
-    process.stderr.write(`tidemark: ${e instanceof ConfigError ? "" : "error: "}${e.message}\n`);
+    process.stderr.write(errorText(e));
     return 2;
   }
   const { fresh, shrunk } = compare(run.findings, baseline, run.ran);
   const fell = compareFloors(run.floors, floors, run.ran);
-
-  if (args.command === "baseline") {
-    const next = nextBaseline(run.findings, baseline, { acceptNew: args.acceptNew, ran: run.ran });
-    const nextFloor = nextFloors(run.floors, floors, { acceptNew: args.acceptNew, ran: run.ran });
-    writeBaseline(baselinePath, Object.keys(nextFloor).length ? { ...next, floors: nextFloor } : next);
-    if (fell.length && !args.acceptNew) {
-      process.stdout.write(`tidemark: ${fell.length} count(s) fell below their floor and were NOT lowered (use --accept-new)\n`);
-    }
-    const before = baseline ? baseline.size : 0;
-    process.stdout.write(`tidemark: baseline ${baseline ? `${before} -> ` : "created with "}${Object.keys(next.entries).length} entries` +
-      `${baseline && fresh.length && !args.acceptNew ? `; ${fresh.length} new finding(s) NOT recorded (use --accept-new)` : ""}\n`);
-    return 0;
-  }
+  if (args.command === "baseline") return writeMark(args, baselinePath, { run, mark: baseline, floors, fresh, fell });
 
   const gating = args.command === "check";
   // A count that fell is not a finding in a file; it is shown, and gates, like one.
@@ -137,4 +133,17 @@ export function main(argv) {
     fresh: [...fresh, ...fell], shrunk, files: run.files.length, gating, version: VERSION };
   emit(args, formats[args.format](view));
   return gating && view.fresh.length ? 1 : 0;
+}
+
+function writeMark(args, baselinePath, { run, mark: baseline, floors, fresh, fell }) {
+  const next = nextBaseline(run.findings, baseline, { acceptNew: args.acceptNew, ran: run.ran });
+  const nextFloor = nextFloors(run.floors, floors, { acceptNew: args.acceptNew, ran: run.ran });
+  writeBaseline(baselinePath, Object.keys(nextFloor).length ? { ...next, floors: nextFloor } : next);
+  if (fell.length && !args.acceptNew) {
+    process.stdout.write(`tidemark: ${fell.length} count(s) fell below their floor and were NOT lowered (use --accept-new)\n`);
+  }
+  const before = baseline ? baseline.size : 0;
+  process.stdout.write(`tidemark: baseline ${baseline ? `${before} -> ` : "created with "}${Object.keys(next.entries).length} entries` +
+    `${baseline && fresh.length && !args.acceptNew ? `; ${fresh.length} new finding(s) NOT recorded (use --accept-new)` : ""}\n`);
+  return 0;
 }

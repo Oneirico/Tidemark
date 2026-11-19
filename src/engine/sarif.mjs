@@ -62,32 +62,47 @@ function ruleIndex(run) {
   return rules;
 }
 
+const driverOf = (run) => String(run.tool?.driver?.name ?? "unknown").toLowerCase().replace(/\s+/g, "-");
+
+/** Where a result points: its file relative to root (through the run's uriBaseIds) and line. */
+function locationOf(root, r, bases) {
+  const loc = r.locations?.[0]?.physicalLocation ?? {};
+  const baseUri = bases[loc.artifactLocation?.uriBaseId]?.uri;
+  const base = baseUri ? (baseUri.startsWith("file:") ? fileURLToPath(baseUri) : baseUri) : root;
+  return { file: toRel(root, loc.artifactLocation?.uri, base) ?? "(no file)", line: loc.region?.startLine ?? 0 };
+}
+
+function severityOf(r, rule, ruleId, settings) {
+  return settings.severity?.[ruleId]
+    ?? fromSecuritySeverity(rule?.properties?.["security-severity"] ?? r.properties?.["security-severity"])
+    ?? LEVEL[r.level ?? rule?.defaultConfiguration?.level ?? "warning"] ?? "medium";
+}
+
+/** The fingerprint when there is one, else the flagged line's text, else the message. */
+function keyOf(root, r, { file, line }, lines) {
+  const fingerprints = Object.entries(r.partialFingerprints ?? {}).sort(([a], [b]) => a.localeCompare(b));
+  if (fingerprints.length) return fingerprints[0][1];
+  return sourceLine(root, file, line, lines) || (r.message?.text ?? "").slice(0, 160);
+}
+
 /** Findings from one SARIF document, relative to `root`. `settings` is config.sarif[driver]. */
 export function sarifFindings(root, doc, settingsFor = () => ({})) {
   if (doc?.version !== "2.1.0" || !Array.isArray(doc.runs)) throw new SarifError("not a SARIF 2.1.0 log");
   const out = [];
   const lines = new Map();
   for (const run of doc.runs) {
-    const driver = String(run.tool?.driver?.name ?? "unknown").toLowerCase().replace(/\s+/g, "-");
+    const driver = driverOf(run);
     const settings = settingsFor(driver);
     const rules = ruleIndex(run);
     const bases = run.originalUriBaseIds ?? {};
     for (const r of run.results ?? []) {
       const rawId = r.ruleId ?? r.rule?.id ?? "result";
       const ruleId = stableRuleId(rawId);
-      const loc = r.locations?.[0]?.physicalLocation ?? {};
-      const baseUri = bases[loc.artifactLocation?.uriBaseId]?.uri;
-      const base = baseUri ? (baseUri.startsWith("file:") ? fileURLToPath(baseUri) : baseUri) : root;
-      const file = toRel(root, loc.artifactLocation?.uri, base) ?? "(no file)";
-      const line = loc.region?.startLine ?? 0;
+      const at = locationOf(root, r, bases);
       const rule = rules.get(rawId) ?? rules.get(ruleId);
-      const severity = settings.severity?.[ruleId]
-        ?? fromSecuritySeverity(rule?.properties?.["security-severity"] ?? r.properties?.["security-severity"])
-        ?? LEVEL[r.level ?? rule?.defaultConfiguration?.level ?? "warning"] ?? "medium";
-      const fingerprints = Object.entries(r.partialFingerprints ?? {}).sort(([a], [b]) => a.localeCompare(b));
-      const key = fingerprints.length ? fingerprints[0][1] : sourceLine(root, file, line, lines) || (r.message?.text ?? "").slice(0, 160);
       out.push({
-        check: `sarif:${driver}`, rule: ruleId, severity, file, line, key, scope: "runtime",
+        check: `sarif:${driver}`, rule: ruleId, severity: severityOf(r, rule, ruleId, settings), ...at,
+        key: keyOf(root, r, at, lines), scope: "runtime",
         noAccept: settings.noAccept ?? NO_ACCEPT.test(driver),
         message: (r.message?.text ?? rule?.shortDescription?.text ?? ruleId).split("\n")[0].slice(0, 300),
       });
@@ -113,7 +128,7 @@ export function importSarif(root, paths, config) {
         drivers.add(f.check);
         findings.push(f);
       }
-      for (const run of doc.runs) drivers.add(`sarif:${String(run.tool?.driver?.name ?? "unknown").toLowerCase().replace(/\s+/g, "-")}`);
+      for (const run of doc.runs) drivers.add(`sarif:${driverOf(run)}`);
     } catch (e) {
       throw new SarifError(`--import ${p}: ${e.message}`);
     }

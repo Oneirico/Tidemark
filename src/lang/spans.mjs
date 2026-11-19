@@ -28,16 +28,24 @@ export const lineAt = (starts, offset) => {
 const MAX_LINES = 30;
 
 /** The end offset of the statement starting at `from`, read on the structure view. */
+// How a character moves the bracket depth: +1, -1, 0, or null for a `{` at
+// depth 0, which opens a block — the statement is its head.
+function step(c, depth) {
+  if (c === "{" || c === "}") return depth === 0 ? (c === "{" ? null : 0) : c === "{" ? 1 : -1;
+  return "([".includes(c) ? 1 : ")]".includes(c) ? -1 : 0;
+}
+
 export function statementEnd(structure, from, ender = null) {
   let depth = 0, lines = 0;
   for (let k = from; k < structure.length; k++) {
     const c = structure[k];
-    if (c === "(" || c === "[" || (c === "{" && depth > 0)) depth++;
-    else if (c === ")" || c === "]" || (c === "}" && depth > 0)) depth--;
-    else if (c === "{" && depth === 0) return k; // a block: the statement is its head
-    if (depth < 0) return k;
-    if (depth === 0 && c === ender) return k;
-    if (c === "\n" && (depth === 0 || ++lines > MAX_LINES)) return k;
+    const d = step(c, depth);
+    if (d === null) return k;
+    depth += d;
+    if (depth < 0 || (depth === 0 && c === ender)) return k;
+    const newline = c === "\n";
+    if (newline && depth === 0) return k;
+    if (newline && ++lines > MAX_LINES) return k;
   }
   return structure.length;
 }
@@ -59,7 +67,7 @@ export function argEnd(structure, from) {
     const c = structure[k];
     if ("([{".includes(c)) depth++;
     else if (")]}".includes(c) && --depth < 0) return k;
-    else if (depth === 0 && (c === "," || c === "\n" || c === ";")) return k;
+    else if (depth === 0 && ",\n;".includes(c)) return k;
   }
   return structure.length;
 }

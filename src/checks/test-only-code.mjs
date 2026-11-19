@@ -39,6 +39,39 @@ function target(spec, file, ids, byTail) {
   return { id: best, tail: name };
 }
 
+/**
+ * Who imports each module: usedBy id -> { tests: Set, runtime: bool }, and
+ * `mentioned`, the last path segments any runtime import names.
+ */
+function imports(code) {
+  const ids = new Set(code.map((f) => nodeId(f.rel)));
+  const byTail = new Map();
+  for (const id of ids) { const n = id.split("/").pop(); (byTail.get(n) ?? byTail.set(n, []).get(n)).push(id); }
+  const usedBy = new Map();
+  const mentioned = new Set();
+  for (const file of code) {
+    for (const line of file.code) {
+      for (const spec of specifiers(line, file)) {
+        const { id, tail } = target(spec, file, ids, byTail);
+        if (!file.isTest) mentioned.add(tail);
+        if (!id || id === nodeId(file.rel)) continue;
+        const u = usedBy.get(id) ?? usedBy.set(id, { tests: new Set(), runtime: false }).get(id);
+        if (file.isTest) u.tests.add(file.rel); else u.runtime = true;
+      }
+    }
+  }
+  return { usedBy, mentioned };
+}
+
+/** A runtime module that only tests import — not an entry point, not run by name, not running itself. */
+function onlyTested(file, u, mentioned, settings) {
+  if (file.isTest || file.scope === "tooling" || matchesAny(file.rel, settings.entries ?? [])) return false;
+  if (!u || u.runtime || !u.tests.size) return false;
+  const name = posix.basename(file.rel).replace(/\.[^.]+$/, "");
+  if (ENTRY.test(name) || mentioned.has(nodeId(file.rel).split("/").pop())) return false;
+  return !runsItself(file);
+}
+
 export default {
   id: "test-only-code",
   title: "Production code is used by production",
@@ -49,29 +82,11 @@ export default {
   },
   run({ files }, settings) {
     const code = files.filter((f) => packOf(f).modules?.specifiers);
-    const ids = new Set(code.map((f) => nodeId(f.rel)));
-    const byTail = new Map();
-    for (const id of ids) { const n = id.split("/").pop(); (byTail.get(n) ?? byTail.set(n, []).get(n)).push(id); }
-    const usedBy = new Map(); // id -> { tests: Set, runtime: bool }
-    const mentioned = new Set(); // last path segments any runtime import names
-    for (const file of code) {
-      for (const line of file.code) {
-        for (const spec of specifiers(line, file)) {
-          const { id, tail } = target(spec, file, ids, byTail);
-          if (!file.isTest) mentioned.add(tail);
-          if (!id || id === nodeId(file.rel)) continue;
-          const u = usedBy.get(id) ?? usedBy.set(id, { tests: new Set(), runtime: false }).get(id);
-          if (file.isTest) u.tests.add(file.rel); else u.runtime = true;
-        }
-      }
-    }
+    const { usedBy, mentioned } = imports(code);
     const out = [];
     for (const file of code) {
-      if (file.isTest || file.scope === "tooling" || matchesAny(file.rel, settings.entries ?? [])) continue;
-      const id = nodeId(file.rel);
-      const name = posix.basename(file.rel).replace(/\.[^.]+$/, "");
-      const u = usedBy.get(id);
-      if (!u || u.runtime || !u.tests.size || ENTRY.test(name) || mentioned.has(id.split("/").pop()) || runsItself(file)) continue;
+      const u = usedBy.get(nodeId(file.rel));
+      if (!onlyTested(file, u, mentioned, settings)) continue;
       const tests = [...u.tests].sort();
       out.push({
         rule: "test-only", severity: "low", file: file.rel, line: 0, key: "test-only",
