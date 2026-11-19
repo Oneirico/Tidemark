@@ -11,9 +11,12 @@
 #       gitleaks: true                   # secrets in the working tree (#25)
 #       gitleaks-version: "X.Y.Z"
 #       gitleaks-sha256: "<sha256 of gitleaks_X.Y.Z_linux_<x64|arm64>.tar.gz>"
+#       jscpd: true                      # duplicated code (#50)
+#       jscpd-version: "X.Y.Z"           # a v5 release of kucherenko/jscpd
+#       jscpd-sha256: "<sha256 of jscpd-linux-<x64|arm64>-gnu.tar.gz>"
 #
 # Needs only Node on the runner. Nothing from the scanned repository is run:
-# Tidemark reads files, osv-scanner reads lockfiles, gitleaks reads the tree.
+# Tidemark reads files, osv-scanner reads lockfiles, gitleaks and jscpd read the tree.
 # A wrapped tool is downloaded at the version the caller pins and refused
 # unless its SHA-256 matches — no default version, no unverified binary.
 # Any other tool's SARIF can be passed through `import`.
@@ -55,6 +58,18 @@ inputs:
     default: ""
   gitleaks-sha256:
     description: SHA-256 of gitleaks_<version>_linux_<x64|arm64>.tar.gz for that release and this runner (required with gitleaks).
+    default: ""
+  jscpd:
+    description: Run jscpd (v5, the self-contained binary) over the tree and ratchet the duplicated blocks it finds.
+    default: "false"
+  jscpd-version:
+    description: The jscpd release to download (required with jscpd; v5 or later).
+    default: ""
+  jscpd-sha256:
+    description: SHA-256 of jscpd-linux-<x64|arm64>-gnu.tar.gz for that release and this runner (required with jscpd).
+    default: ""
+  jscpd-args:
+    description: Newline-separated extra jscpd options (e.g. --min-tokens 70). Paths Tidemark never reads (node_modules, dist, build, …) are always ignored.
     default: ""
 runs:
   using: composite
@@ -114,6 +129,30 @@ runs:
         "$RUNNER_TEMP/gitleaks" dir "$TIDEMARK_ROOT" --no-banner --redact --exit-code 0 \
           --report-format sarif --report-path "$RUNNER_TEMP/gitleaks.sarif"
         echo "$RUNNER_TEMP/gitleaks.sarif" >> "$RUNNER_TEMP/tidemark-imports"
+    - name: jscpd (pinned, verified)
+      if: ${{ inputs.jscpd == 'true' }}
+      shell: bash
+      env:
+        V: ${{ inputs.jscpd-version }}
+        SHA: ${{ inputs.jscpd-sha256 }}
+        EXTRA: ${{ inputs.jscpd-args }}
+        TIDEMARK_ROOT: ${{ inputs.root }}
+      run: |
+        set -euo pipefail
+        [ -n "$V" ] && [ -n "$SHA" ] || { echo "::error::jscpd: true needs jscpd-version and jscpd-sha256"; exit 2; }
+        case "$(uname -m)" in x86_64) A=x64;; aarch64|arm64) A=arm64;; *) echo "::error::unsupported arch $(uname -m)"; exit 2;; esac
+        TGZ="$RUNNER_TEMP/jscpd.tar.gz"
+        curl -fsSL -o "$TGZ" "https://github.com/kucherenko/jscpd/releases/download/v${V#v}/jscpd-linux-${A}-gnu.tar.gz"
+        echo "$SHA  $TGZ" | sha256sum -c --quiet || { echo "::error::jscpd checksum mismatch — refusing to run it"; exit 2; }
+        tar -xzf "$TGZ" -C "$RUNNER_TEMP" jscpd
+        extra=()
+        while IFS= read -r a; do [ -n "$a" ] && { read -ra words <<< "$a"; extra+=("${words[@]}"); }; done <<< "$EXTRA"
+        # The directories Tidemark never reads as source; a clone in a build output is not debt.
+        ignore="**/node_modules/**,**/.git/**,**/dist/**,**/build/**,**/out/**,**/coverage/**,**/.venv/**,**/venv/**,**/vendor/**,**/.next/**,**/*.min.js"
+        # An absolute scan root: jscpd then names it as a file:// base in the SARIF, which Tidemark resolves.
+        "$RUNNER_TEMP/jscpd" "$(cd "$TIDEMARK_ROOT" && pwd)" --silent --ignore "$ignore" "${extra[@]}" \
+          --reporters sarif --output "$RUNNER_TEMP/jscpd-out"
+        echo "$RUNNER_TEMP/jscpd-out/jscpd-report.sarif" >> "$RUNNER_TEMP/tidemark-imports"
     - name: Tidemark
       shell: bash
       env:
