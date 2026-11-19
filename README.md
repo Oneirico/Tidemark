@@ -36,6 +36,7 @@ npx github:Oneirico/tidemark#v0.4.0 check             # the gate: exit 1 on anyt
 | `baseline` | Lowers the mark to what is left. Shrink-only; `--accept-new` raises it, visibly, in the baseline's diff |
 | `init` | Writes a starter `.tidemark/config.json` naming every check, records the first baseline, suggests your own domains. `--own-domain a.com,b.com`; `--force` to start over |
 | `checks` | Lists the checks and the practice each serves |
+| `hook edit` / `hook stop` | Claude Code's hooks: the changed files after each edit, the full check before the agent stops; exit 2 hands the findings to the agent. `init --agent-hooks` writes them into `.claude/settings.json`: [docs/adopting.md §7](docs/adopting.md#7-the-code-health-loop-an-agent-a-story-a-feature) |
 | `schema` | Prints the config's JSON Schema (also at `schema/config.schema.json`) |
 | `sweep` | Reads every repository a GitHub App can see, read-only, and writes one JSON report each: [docs/sweep.md](docs/sweep.md) |
 | `mutate` | Plants a bug under each test that pins source text, runs that test file alone in a throwaway copy, and ratchets the survivors. Runs your own test commands, on a schedule: [docs/mutate.md](docs/mutate.md) |

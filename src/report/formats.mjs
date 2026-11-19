@@ -86,10 +86,29 @@ export function text(view) {
   return lines.join("\n").replace(/^\n/, "") + "\n";
 }
 
+// One sentence for a person or a portal (the delivery portal's evidence `summary`, at
+// most 500 characters): how many are above the mark, and the worst by name.
+const SUMMARY_MAX = 500;
+export function summary({ findings, fresh, mark }) {
+  const vs = against(mark);
+  if (!fresh.length) return `Nothing above ${vs} (${findings.length} finding${findings.length === 1 ? "" : "s"}, all already there).`;
+  const head = `${fresh.length} finding${fresh.length === 1 ? "" : "s"} above ${vs}: `;
+  const parts = [...fresh].sort(order).map((f) => `${f.check}/${f.rule} ${f.key} in ${f.file}`);
+  let text = head;
+  for (const [i, p] of parts.entries()) {
+    const more = parts.length - i - 1;
+    const next = `${i ? "; " : ""}${p}`;
+    const tail = more ? `; and ${more} more.` : ".";
+    if ((text + next + tail).length > SUMMARY_MAX) return `${text}${i ? "; " : ""}and ${parts.length - i} more.`.slice(0, SUMMARY_MAX);
+    text += next;
+  }
+  return text + ".";
+}
+
 export function json({ root, findings, ran, fresh, shrunk, files, waived, mark, changed, hotspots }) {
   const byCheck = {};
   for (const id of ran) byCheck[id] = { ...counts(findings.filter((f) => f.check === id)), new: fresh.filter((f) => f.check === id).length };
-  return JSON.stringify({ tool: "tidemark", root, files, mark, ...(changed ? { changed } : {}), ...(hotspots ? { hotspots } : {}), checks: byCheck, totals: { ...counts(findings), new: fresh.length },
+  return JSON.stringify({ tool: "tidemark", root, files, mark, summary: summary({ findings, fresh, mark }), ...(changed ? { changed } : {}), ...(hotspots ? { hotspots } : {}), checks: byCheck, totals: { ...counts(findings), new: fresh.length },
     waived: totalWaived(waived), rules: waiverRates(findings, waived), baselineFell: shrunk.length, findings: [...findings].sort(order) }, null, 2) + "\n";
 }
 

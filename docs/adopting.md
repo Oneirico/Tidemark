@@ -104,3 +104,162 @@ jobs:
 - **the baseline's size over time** — it should only fall;
 - **the waiver rate per rule** — above ~10 % means the rule, not the code, is
   wrong (ADR-0001 §5).
+
+## 7. The code-health loop: an agent, a story, a feature
+
+Agents break hard-to-read code about twice as often as healthy code, and they
+fix most of what they are shown while they are still working. So Tidemark
+gives the feedback at three points: after each edit, before the agent says it
+is done, and on the pull request. The pull request is judged twice when it is
+one story of a larger feature: against where it left main, and against where
+the feature began. The second catches drift that no single story shows, such
+as a file growing a little in every story, a helper copied twice, or a cycle
+closed by the last story.
+
+### In the agent: Claude Code hooks
+
+```bash
+npx github:Oneirico/tidemark#v0.5.0 init --agent-hooks
+```
+
+writes, or merges into, `.claude/settings.json`. Other hooks and settings are
+kept, and running it again changes nothing:
+
+```json
+{
+  "hooks": {
+    "PostToolUse": [
+      { "matcher": "Edit|MultiEdit|Write|NotebookEdit",
+        "hooks": [{ "type": "command", "command": "npx --yes github:Oneirico/tidemark#v0.5.0 hook edit", "timeout": 60 }] }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "npx --yes github:Oneirico/tidemark#v0.5.0 hook stop", "timeout": 300 }] }
+    ]
+  }
+}
+```
+
+| Hook | Runs | When something is above the mark |
+|---|---|---|
+| `hook edit` (after every edit) | `check --changed`: the files that differ from `HEAD`, with the checks that read one file at a time — a third of a second on a 300-file repository | Exits 2. Claude Code hands stderr to the agent: one line per thing to fix, with what to do |
+| `hook stop` (before the agent finishes) | The full `check`, and `check --base $TIDEMARK_BASE` when that is set (the feature's start commit) | Exits 2 once: the agent goes back and fixes it. A second stop is let through, with the findings left for you to decide |
+
+If Tidemark itself cannot run (a broken config, not a git repository), the
+hook exits 1. Claude Code shows that to you, not to the agent, so the agent
+is not stuck in a loop over something it cannot fix.
+
+**Make it fast.** `npx github:…` resolves the release on every call. In a
+repository with a `package.json`, pin Tidemark as a dev dependency
+(`"tidemark": "github:Oneirico/tidemark#v0.5.0"`), and `init --agent-hooks`
+then writes `npx --no-install tidemark hook …`. Commit `.claude/settings.json`
+so every session in the repository gets the hooks.
+
+### In CI: the story and the feature, reported to the delivery portal
+
+For a product built through the delivery portal (its recipe:
+`portal/docs/ci-code-health.md` in the the delivery portal repository). Each pull
+request posts two results to the portal's `POST /api/evidence`: `code health
+(story)` on the story and `code health (feature)` on the need. When the need's
+last story merges, the portal dispatches the same workflow for the final
+feature check. The pull request's text names the story, the need and the
+feature's start commit (`codeHealth.baseCommit` in the work package), one per
+line:
+
+```text
+Story: S-123
+Need: N-45
+Feature-Base: 3f2a9c1e…
+```
+
+```yaml
+# .github/workflows/code-health.yml
+name: Code health (the delivery portal)
+on:
+  pull_request:
+  workflow_dispatch:        # the portal's final feature check
+    inputs:
+      base: { description: "Commit the feature started from", required: true }
+      head: { description: "Commit to check (main after the last merge)", required: true }
+      need: { description: "The portal's need id", required: true }
+permissions:
+  contents: read
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    env:
+      TIDEMARK: npx --yes github:Oneirico/tidemark#v0.5.0   # the first release with --base
+      # Untrusted text: only read through the patterns below, never run.
+      PR_BODY: ${{ github.event.pull_request.body }}
+      BASE_REF: ${{ github.base_ref }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0    # --base reads the commits it compares
+          ref: ${{ inputs.head || github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Who this is about
+        env:
+          IN_NEED: ${{ inputs.need }}
+          IN_BASE: ${{ inputs.base }}
+        run: |
+          # Every value is checked against its shape before it reaches GITHUB_ENV.
+          ident() { printf '%s\n' "$1" | grep -xE '[A-Za-z0-9_-]{1,64}' | head -1; }
+          sha() { printf '%s\n' "$1" | grep -xE '[0-9a-f]{7,64}' | head -1; }
+          field() { printf '%s\n' "$PR_BODY" | tr -d '\r' | sed -nE "s/^$1: *([^ ]+) *$/\\1/p" | head -1; }
+          echo "STORY=$(ident "$(field Story)")" >> "$GITHUB_ENV"
+          echo "NEED=$(ident "${IN_NEED:-$(field Need)}")" >> "$GITHUB_ENV"
+          echo "FEATURE_BASE=$(sha "${IN_BASE:-$(field Feature-Base)}")" >> "$GITHUB_ENV"
+      - name: Story — what this pull request adds, against where it left main
+        if: github.event_name == 'pull_request'
+        run: |
+          # The merge base, not origin/main: what main fixed since is not this story's debt.
+          base=$(git merge-base "origin/$BASE_REF" HEAD)
+          rc=0; $TIDEMARK check --base "$base" --format json --output story.json || rc=$?
+          [ "$rc" -le 1 ]   # 1 = findings (reported below); 2 = Tidemark could not run
+      - name: Feature — against where the feature began
+        if: env.FEATURE_BASE != ''
+        run: |
+          rc=0; $TIDEMARK check --base "$FEATURE_BASE" --format json --output feature.json || rc=$?
+          [ "$rc" -le 1 ]
+      - uses: actions/upload-artifact@v4
+        with: { name: code-health, path: "*.json", if-no-files-found: ignore }
+      - name: Report to the portal
+        env:
+          PORTAL_URL: ${{ secrets.PORTAL_URL }}
+          PORTAL_TOKEN: ${{ secrets.PORTAL_TOKEN }}   # scope read+drafts+evidence
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          item() {  # target-key target-id check-name report.json
+            jq -c --arg k "$1" --arg id "$2" --arg check "$3" --arg link "$RUN_URL" --arg at "$at" '{
+              ($k): $id, kind: "quality", source: "tidemark", check: $check,
+              result: (if .totals.new == 0 then "PASS" else "FAIL" end),
+              summary: .summary[0:500], link: $link, at: $at }' "$4"
+          }
+          items=()
+          [ -n "$STORY" ] && [ -f story.json ] && items+=("$(item storyId "$STORY" "code health (story)" story.json)")
+          [ -n "$NEED" ] && [ -f feature.json ] && items+=("$(item needId "$NEED" "code health (feature)" feature.json)")
+          [ ${#items[@]} -eq 0 ] && exit 0
+          printf '%s\n' "${items[@]}" | jq -s '{ items: . }' |
+            curl -fsS -X POST "$PORTAL_URL/api/evidence" -H "authorization: Bearer $PORTAL_TOKEN" \
+              -H "content-type: application/json" --data-binary @-
+      - name: The gate
+        run: |
+          for f in story.json feature.json; do
+            [ -f "$f" ] && ! jq -e '.totals.new == 0' "$f" >/dev/null && { echo "::error::$f: $(jq -r .summary "$f")"; exit 1; }
+          done; true
+```
+
+What the JSON gives the portal:
+
+| Field | Is |
+|---|---|
+| `totals.new` | The findings above the mark: 0 is PASS |
+| `summary` | One sentence of at most 500 characters: how many, and the worst by name (`complexity/cyclomatic whatsNext in server/…`) |
+| `mark` | What the run was judged against: `{ "kind": "commit", "commit", "ref" }` |
+| `hotspots` | With `--base`: the files changed in most commits since, with their size and complexity, for whoever plans the cleanup |
+
+The `Oneirico/tidemark` Action stays the repository's plain gate against its
+committed baseline (section 4). This job adds the story and feature view
+beside it.
