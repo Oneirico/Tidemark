@@ -162,7 +162,7 @@ export function main(argv, { output = null } = {}) {
   // A count that fell is not a finding in a file; it is shown, and gates, like one.
   const view = { root: args.root, findings: [...run.findings, ...fell], waived: run.waived, ran: run.ran,
     fresh: [...fresh, ...fell], shrunk, files: run.files.length, gating, version: VERSION,
-    mark: j.describe, changed: j.changed, hotspots: j.hotspots };
+    mark: j.describe, changed: j.changed, hotspots: j.hotspots, health: run.health };
   emit(args, formats[args.format](view));
   return gating && view.fresh.length ? 1 : 0;
 }
