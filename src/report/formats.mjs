@@ -2,6 +2,7 @@
 // GitHub code scanning (findings land inline on the pull request).
 import { CHECKS } from "../checks/index.mjs";
 import { SEVERITIES, waiverRates } from "../engine/run.mjs";
+import { lowest } from "../engine/health.mjs";
 
 // A rule needs a few waivers before its rate says anything.
 const SUSPECT = { rate: 0.1, minWaived: 5 };
@@ -52,6 +53,19 @@ function hotspotText(hotspots, mark) {
   return lines;
 }
 
+// The few least healthy functions, each with what costs it most (#59).
+const LOWEST = 5;
+function healthText(health) {
+  if (!health) return [];
+  const worst = lowest(health, LOWEST).filter((f) => f.score < 10);
+  const lines = [`\nhealth (${health.model}): mean ${health.mean} over ${health.functions} functions; report only`];
+  for (const f of worst) {
+    const why = f.deductions.map((d) => `${d.rule} ${d.measure}/${d.limit} −${d.points}`).join(", ");
+    lines.push(`  ${f.score.toFixed(1).padStart(4)}  ${f.file}:${f.line} ${f.key}()  — ${why}`);
+  }
+  return lines;
+}
+
 /** The run in a few lines: what was read, how many, what the mark is, and whether it failed. */
 function footer({ findings, ran, fresh, shrunk, files, gating, waived, mark }) {
   const c = counts(findings);
@@ -86,7 +100,7 @@ export function text(view) {
       lines.push(`  ${f.severity.padEnd(6)} ${f.rule.padEnd(18)} ${where}  ${f.message}${tag}`);
     }
   }
-  if (!gating) lines.push(...hotspotText(hotspots, mark));
+  if (!gating) lines.push(...hotspotText(hotspots, mark), ...healthText(view.health));
   lines.push(...footer(view));
   return lines.join("\n").replace(/^\n/, "") + "\n";
 }
@@ -110,11 +124,12 @@ export function summary({ findings, fresh, mark }) {
   return text + ".";
 }
 
-export function json({ root, findings, ran, fresh, shrunk, files, waived, mark, changed, hotspots }) {
+export function json({ root, findings, ran, fresh, shrunk, files, waived, mark, changed, hotspots, health }) {
   const byCheck = {};
   for (const id of ran) byCheck[id] = { ...counts(findings.filter((f) => f.check === id)), new: fresh.filter((f) => f.check === id).length };
   return JSON.stringify({ tool: "tidemark", root, files, mark, summary: summary({ findings, fresh, mark }), ...(changed ? { changed } : {}), ...(hotspots ? { hotspots } : {}), checks: byCheck, totals: { ...counts(findings), new: fresh.length },
-    waived: totalWaived(waived), rules: waiverRates(findings, waived), baselineFell: shrunk.length, findings: [...findings].sort(order) }, null, 2) + "\n";
+    waived: totalWaived(waived), rules: waiverRates(findings, waived), baselineFell: shrunk.length, findings: [...findings].sort(order),
+    ...(health ? { health } : {}) }, null, 2) + "\n";
 }
 
 const LEVEL = { high: "error", medium: "warning", low: "note" };

@@ -14,6 +14,9 @@
 // A nested function is measured on its own: its body is blanked out of the
 // one around it. Every rule is measured and keyed by the function's name, so
 // a function already over a limit fails again when it gets worse.
+//
+// Every function's measures, over a limit or not, also go out as a
+// `measured` record — not a finding — for the health score (#59).
 import { functionsOf } from "./functions.mjs";
 import { packOf } from "../lang/index.mjs";
 import { texts, lineAt } from "../lang/spans.mjs";
@@ -91,6 +94,13 @@ function findingsOf(file, fn, m, limits) {
   return out;
 }
 
+/** The measures the health score reads (src/engine/health.mjs); the worst condition stands for them all. */
+const measuredOf = (file, fn, m) => ({
+  measured: true, file: file.rel, key: fn.name, line: fn.line,
+  measures: { complexity: m.complexity, nesting: m.nesting, bumps: m.bumps, params: m.params,
+    conditionOperators: Math.max(0, ...m.conditions.map((c) => c.operators)), lines: fn.lines },
+});
+
 const LIMIT = (what, dflt) => ({ type: "integer", minimum: 1, description: `${what} (default ${dflt}).` });
 
 export default {
@@ -119,7 +129,8 @@ export default {
       const { structure, starts } = texts(file);
       const all = spans(fns, starts, structure.length);
       for (const s of all) {
-        out.push(...findingsOf(file, s.fn, measure(health, ownBody(structure, s, all), s, starts, limits), limits));
+        const m = measure(health, ownBody(structure, s, all), s, starts, limits);
+        out.push(...findingsOf(file, s.fn, m, limits), measuredOf(file, s.fn, m));
       }
     }
     return out;

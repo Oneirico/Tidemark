@@ -94,6 +94,15 @@ versions: [docs/releasing.md](docs/releasing.md).
 - `docs/adopting.md` §7: the code-health loop — the hooks, and a CI job that
   judges a story against its merge base with main and against the feature's
   start, and posts both to the delivery portal's `POST /api/evidence`.
+- The health score (#59): one open, explained number per function, 1.0 to
+  10.0, model `tidemark/health@1` ([docs/health.md](docs/health.md)). 10
+  under every limit; each measure over its `complexity`/`size` limit deducts
+  `weight × (1 + log2(measure / limit))`; floor 1. Each score lists its
+  deductions; per file the minimum and the code-line-weighted mean, per
+  repository that mean. In `report --format json` as `health`, and the five
+  lowest at the end of the `report` text. Report-only: no finding, no
+  baseline entry, no gate. A change to the formula bumps the model version
+  and is listed here.
 
 ### Adopters must
 - Re-baseline. The seven new checks report the debt the code already has, and

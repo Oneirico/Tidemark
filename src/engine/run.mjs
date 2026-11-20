@@ -5,6 +5,7 @@ import { collectFiles, collectText } from "./files.mjs";
 import { matchesAny } from "./glob.mjs";
 import { CHECKS } from "../checks/index.mjs";
 import { importSarif } from "./sarif.mjs";
+import { healthOf } from "./health.mjs";
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
@@ -80,7 +81,7 @@ export function waiverRates(findings, waived) {
  * One check's output, sorted into `findings` and `floors`: its `exclude`
  * applied, findings outside `changed` files dropped, tooling downgraded.
  */
-function collect(check, out, { settings, byRel, changed }, { findings, floors }) {
+function collect(check, out, { settings, byRel, changed }, { findings, floors, measured }) {
   // Every check takes `exclude`: paths this repository has decided the check
   // does not govern (a test suite's own fixtures of the thing being tested).
   const excluded = settings.exclude ?? [];
@@ -88,6 +89,7 @@ function collect(check, out, { settings, byRel, changed }, { findings, floors })
     if (excluded.length && matchesAny(f.file, excluded)) continue;
     if (changed && !changed(f.file)) continue;
     if (f.floor) { floors.set(`${check.id}|${f.file}|${f.key}`, f.value); continue; }
+    if (f.measured) { measured.push(f); continue; }
     const scope = f.scope ?? byRel.get(f.file)?.scope ?? "runtime";
     findings.push({ check: check.id, ...f, scope, severity: scope === "tooling" ? DOWN[f.severity] : f.severity });
   }
@@ -116,7 +118,8 @@ function contextOf(root, config, files, changed) {
 }
 
 /**
- * Run every enabled check over `root`. Returns { config, files, findings, waived, ran, floors, skipped }.
+ * Run every enabled check over `root`. Returns { config, files, findings, waived, ran, floors, skipped, health }.
+ * `health`: every function's score (#59), or null when `complexity` did not run.
  *
  * `config`: judge with this config instead of root's own — a commit's tree is
  * judged by today's rules (#51). `changed`: a predicate on a path; only the
@@ -131,7 +134,7 @@ export function runChecks(root, { only, imports = [], config: given, changed = n
   const files = within ? collectFiles(root, config).filter((f) => within(f.rel)) : collectFiles(root, config);
   const byRel = new Map(files.map((f) => [f.rel, f]));
   const ctx = contextOf(root, config, files, changed);
-  const acc = { findings: [], floors: new Map() }; // floors: "check|file|key" -> a count that may not fall (#18)
+  const acc = { findings: [], floors: new Map(), measured: [] }; // floors: "check|file|key" -> a count that may not fall (#18)
   const ran = [], skipped = [];
   for (const check of CHECKS) {
     const settings = only && !only.includes(check.id) ? false : checkSettings(config, check.id);
@@ -143,5 +146,5 @@ export function runChecks(root, { only, imports = [], config: given, changed = n
   ran.push(...imported(root, { imports, config, changed }, acc.findings));
   const { kept, waived } = applyWaivers(root, acc.findings, byRel);
   ran.push("waivers"); // the engine's own rule: always runs, so its baseline entries are always judged
-  return { config, files, findings: kept, waived, ran, floors: acc.floors, skipped };
+  return { config, files, findings: kept, waived, ran, floors: acc.floors, skipped, health: healthOf(acc.measured, config) };
 }
