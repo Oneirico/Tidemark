@@ -28,7 +28,7 @@ fn run_with(files: &[(String, String)], settings: serde_json::Value) -> Vec<Find
         .into_iter()
         .filter_map(|o| match o {
             Output::Finding(f) => Some(f),
-            Output::Floor { .. } => None,
+            _ => None,
         })
         .collect()
 }

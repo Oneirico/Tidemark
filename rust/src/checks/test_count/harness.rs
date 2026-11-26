@@ -26,7 +26,7 @@ pub fn findings(check: &dyn Check, settings: serde_json::Value, files: &[(&str, 
         .into_iter()
         .filter_map(|o| match o {
             Output::Finding(f) => Some(f),
-            Output::Floor { .. } => None,
+            _ => None,
         })
         .collect()
 }

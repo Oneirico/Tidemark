@@ -38,6 +38,33 @@ pub enum Output {
         key: String,
         value: u64,
     },
+    /// What one function measures, over a limit or not: read by the health
+    /// score (#59), never a finding, never baselined, waived or gating.
+    Measured {
+        file: String,
+        /// The function's name, as its findings are keyed.
+        key: String,
+        /// 1-based; for navigation only.
+        line: u32,
+        measures: Measures,
+    },
+}
+
+/// A function's measures, as `complexity` takes them and the health score reads them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Measures {
+    /// 1 + decision points.
+    pub complexity: u64,
+    /// The deepest control block.
+    pub nesting: u64,
+    /// Outermost control blocks that nest `bumpDepth` deep.
+    pub bumps: u64,
+    pub params: u64,
+    /// Boolean operators in the worst `if`/`while` condition; 0 with none.
+    pub condition_operators: u64,
+    /// Code lines, nested functions' included.
+    pub lines: u64,
 }
 
 pub trait Check: Sync {

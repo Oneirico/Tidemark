@@ -136,6 +136,7 @@ pub(super) fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         mark,
         changed,
         hotspots: hot.as_deref(),
+        health: run.health.as_ref(),
     };
     let body = render(args.format, &view);
     Ok((u8::from(gating && findings.iter().any(Finding::is_new)), Some(body)))

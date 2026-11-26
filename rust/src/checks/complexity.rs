@@ -13,13 +13,16 @@
 //!
 //! Every rule is measured and keyed by the function's name, so a function
 //! already over a limit fails again when it gets worse.
+//!
+//! Every function's measures, over a limit or not, also go out as a
+//! `Measured` record — not a finding — for the health score (#59).
 use serde_json::{Map, Value};
 
 use super::context::{Ctx, SourceFile};
 use super::fields::integer;
 use super::finding::{Finding, Severity};
 use super::size::{Setting, limit, validate_settings};
-use super::{Check, Output};
+use super::{Check, Measures, Output};
 
 mod measure;
 
@@ -96,10 +99,11 @@ impl Check for Complexity {
         for file in ctx.files.iter().filter(|f| tests || !f.is_test) {
             let (Some(functions), Some(health)) = (file.pack.caps.functions, file.pack.caps.health) else { continue };
             for m in measures(file, functions, health) {
-                out.extend(findings(file, &m, &limits));
+                out.extend(findings(file, &m, &limits).into_iter().map(Output::Finding));
+                out.push(measured(file, &m, limits.bump_depth));
             }
         }
-        out.into_iter().map(Output::Finding).collect()
+        out
     }
 }
 
@@ -146,6 +150,19 @@ fn findings(file: &SourceFile, m: &Measure, limits: &Limits) -> Vec<Finding> {
         at("conditional", Severity::Low, n, message, line);
     }
     out
+}
+
+/// The measures the health score reads; the worst condition stands for them all.
+fn measured(file: &SourceFile, m: &Measure, bump_depth: u64) -> Output {
+    let measures = Measures {
+        complexity: m.complexity,
+        nesting: m.nesting,
+        bumps: bumps(m, bump_depth),
+        params: m.params,
+        condition_operators: m.conditions.iter().map(|(_, n)| *n).max().unwrap_or(0),
+        lines: m.lines,
+    };
+    Output::Measured { file: file.rel.clone(), key: m.name.clone(), line: m.line, measures }
 }
 
 /// The outermost control blocks that nest `depth` deep or more.

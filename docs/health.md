@@ -14,7 +14,7 @@ wants one number per repository.
 ## The measures
 
 Per function, in every language whose pack has `health` (TS/JS, Python,
-Julia), measured as `complexity` measures them — a nested function on its
+Julia, Rust), measured as `complexity` measures them — a nested function on its
 own, its body blanked out of the one around it:
 
 | Rule | Measure | Limit (setting, default) | Weight |

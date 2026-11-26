@@ -6,7 +6,7 @@ fn floors(files: &[(&str, &str)]) -> Vec<(String, String, u64)> {
         .into_iter()
         .filter_map(|o| match o {
             Output::Floor { file, key, value } => Some((file, key, value)),
-            Output::Finding(_) => None,
+            _ => None,
         })
         .collect()
 }
