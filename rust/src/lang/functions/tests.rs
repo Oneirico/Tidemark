@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use super::*;
-use crate::lang::{JAVASCRIPT, JULIA, PYTHON, pack_of, parse};
+use crate::lang::{JAVASCRIPT, JULIA, PYTHON, RUST, pack_of, parse};
 
 /// (name, first line 1-based, last line 1-based, params) of each function.
 fn found(path: &str, text: &str) -> Vec<(String, usize, usize, usize)> {
@@ -94,7 +94,22 @@ fn a_pack_without_the_capability_finds_none() {
 
 #[test]
 fn each_pack_with_functions_has_them() {
-    for pack in [&JAVASCRIPT, &PYTHON, &JULIA] {
+    for pack in [&JAVASCRIPT, &PYTHON, &JULIA, &RUST] {
         assert!(pack.caps.functions.is_some(), "{}", pack.id);
     }
+}
+
+#[test]
+fn rust_names_a_method_by_its_type_and_skips_signatures() {
+    let text = "impl<T> Check for Size<T> {\n    fn run(&self, a: u8, b: &str) -> u8 {\n        1\n    }\n}\ntrait T {\n    fn d(&self) {}\n    fn s(&self);\n}\nfn f() {\n    let c = |x, y| x + y;\n}\nmod m {\n    fn g() {}\n}\n";
+    assert_eq!(
+        found("a.rs", text),
+        vec![
+            f("Size::run", 2, 4, 2),
+            f("T::d", 7, 7, 0),
+            f("f", 10, 12, 0),
+            f(ANONYMOUS, 11, 11, 2),
+            f("g", 14, 14, 0),
+        ]
+    );
 }

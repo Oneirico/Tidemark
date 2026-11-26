@@ -26,6 +26,7 @@ const ALWAYS_SKIPPED_DIRS: &[&str] = &[
     ".ruff_cache",
     "vendor",
     "site-packages",
+    "target",
 ];
 
 fn always_skipped(name: &str) -> bool {

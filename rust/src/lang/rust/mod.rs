@@ -1,0 +1,37 @@
+//! Rust.
+use tree_sitter::{Language, Node};
+
+use super::{Caps, Pack};
+
+mod dispatch;
+mod functions;
+mod gates;
+mod health;
+mod modules;
+mod testing;
+mod text;
+
+pub static RUST: Pack = Pack {
+    id: "rust",
+    extensions: &[".rs"],
+    grammar,
+    comment,
+    caps: Caps {
+        functions: functions::CAP,
+        health: health::CAP,
+        modules: modules::CAP,
+        text: text::CAP,
+        testing: testing::CAP,
+        dispatch: dispatch::CAP,
+        gates: gates::CAP,
+    },
+};
+
+/// Doc comments too: `///` and `//!` are prose, not code.
+fn comment(node: &Node) -> bool {
+    matches!(node.kind(), "line_comment" | "block_comment")
+}
+
+pub(super) fn grammar(ext: &str) -> Option<Language> {
+    (ext == ".rs").then(|| tree_sitter_rust::LANGUAGE.into())
+}
