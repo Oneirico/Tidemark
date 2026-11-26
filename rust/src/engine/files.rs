@@ -1,12 +1,230 @@
-//! STUB (engine-files agent). Which files a run looks at, read once.
-use std::path::Path;
+//! Which files a run looks at, read once: every check shares the result.
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 
 use crate::checks::context::SourceFile;
+use crate::checks::finding::Scope;
 use crate::engine::Error;
 use crate::engine::config::Config;
+use crate::engine::glob::matches_any;
+use crate::lang;
+
+// Never authored source: dependencies, build output, caches, virtualenvs.
+const ALWAYS_SKIPPED_DIRS: &[&str] = &[
+    "node_modules", ".git", "dist", "build", "out", "coverage", ".turbo", ".venv", "venv",
+    "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "vendor", "site-packages",
+];
+
+// A file this large is generated or bundled, not something a person maintains line by line.
+const MAX_BYTES: u64 = 1024 * 1024;
+
+fn always_skipped(name: &str) -> bool {
+    ALWAYS_SKIPPED_DIRS.contains(&name) || name.starts_with(".next")
+}
+
+/// A file the run may not read is skipped, as git would skip it; any other
+/// failure is real and the run must not pretend it saw the file.
+fn denied(e: &std::io::Error) -> bool {
+    e.kind() == ErrorKind::PermissionDenied
+}
+
+fn io_error(path: &Path, e: &std::io::Error) -> Error {
+    Error::Io(format!("{}: {e}", path.display()))
+}
 
 /// Every source file under `root` that a pack reads and the config does not
 /// exclude, sorted by `rel`.
-pub fn collect_files(_root: &Path, _config: &Config) -> Result<Vec<SourceFile>, Error> {
-    Ok(Vec::new())
+pub fn collect_files(root: &Path, config: &Config) -> Result<Vec<SourceFile>, Error> {
+    let mut found = Vec::new();
+    walk(root, "", &mut found)?;
+    let mut files = Vec::new();
+    for (abs, rel) in found {
+        if matches_any(&rel, &config.exclude) {
+            continue;
+        }
+        let Some(pack) = lang::pack_of(&rel) else { continue };
+        let Some(text) = read_source(&abs)? else { continue };
+        let is_test = matches_any(&rel, &config.tests);
+        let scope = if matches_any(&rel, &config.tooling) { Scope::Tooling } else { Scope::Runtime };
+        files.push(SourceFile::new(abs, rel, pack, is_test, scope, text));
+    }
+    // The walk is sorted per directory; `a-b/x` and `a/x` sort differently as
+    // whole paths, and the contract is the whole path.
+    files.sort_by(|a, b| a.rel.cmp(&b.rel));
+    Ok(files)
+}
+
+/// Collect `(abs, rel)` of every file a pack reads under `dir`. Symlinks are
+/// not followed, to a directory or a file: a link can point out of the
+/// repository, and what it points at is not the repository's code.
+fn walk(dir: &Path, prefix: &str, out: &mut Vec<(PathBuf, String)>) -> Result<(), Error> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if denied(&e) => return Ok(()),
+        Err(e) => return Err(io_error(dir, &e)),
+    };
+    let mut list = Vec::new();
+    for entry in entries {
+        list.push(entry.map_err(|e| io_error(dir, &e))?);
+    }
+    list.sort_by_key(std::fs::DirEntry::file_name);
+    for entry in list {
+        // A name that is not UTF-8 cannot be written as a finding's path.
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else { continue };
+        let rel = if prefix.is_empty() { name.clone() } else { format!("{prefix}/{name}") };
+        let kind = entry.file_type().map_err(|e| io_error(&entry.path(), &e))?;
+        if kind.is_dir() && !always_skipped(&name) {
+            walk(&entry.path(), &rel, out)?;
+        } else if kind.is_file() && lang::pack_of(&name).is_some() {
+            out.push((entry.path(), rel));
+        }
+    }
+    Ok(())
+}
+
+/// The file's text, or None when it is too large, not UTF-8, or not ours to read.
+fn read_source(abs: &Path) -> Result<Option<String>, Error> {
+    let size = match std::fs::metadata(abs) {
+        Ok(meta) => meta.len(),
+        Err(e) if denied(&e) => return Ok(None),
+        Err(e) => return Err(io_error(abs, &e)),
+    };
+    if size > MAX_BYTES {
+        return Ok(None);
+    }
+    match std::fs::read(abs) {
+        // Not text: a check that read it would be guessing at what it says.
+        Ok(bytes) => Ok(String::from_utf8(bytes).ok()),
+        Err(e) if denied(&e) => Ok(None),
+        Err(e) => Err(io_error(abs, &e)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::config::load_config;
+
+    struct Repo(PathBuf);
+    impl Drop for Repo {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn repo(files: &[(&str, &[u8])]) -> Repo {
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let root = std::env::temp_dir().join(format!("tidemark-files-{}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for (rel, bytes) in files {
+            let path = root.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, bytes).unwrap();
+        }
+        std::fs::create_dir_all(&root).unwrap();
+        Repo(root)
+    }
+
+    fn rels(root: &Path) -> Vec<String> {
+        let config = load_config(root).unwrap();
+        collect_files(root, &config).unwrap().into_iter().map(|f| f.rel).collect()
+    }
+
+    #[test]
+    fn dependencies_and_build_output_are_skipped_their_neighbours_are_not() {
+        let r = repo(&[
+            ("src/a.ts", b"1"),
+            ("node_modules/x/y.js", b"1"),
+            ("pkg/node_modules/z.js", b"1"),
+            ("node_modules_extra/k.js", b"1"),
+            (".next/n.js", b"1"),
+            (".next-cache/n.js", b"1"),
+            ("nextjs/n.js", b"1"),
+            ("dist/d.js", b"1"),
+            ("README.md", b"1"),
+        ]);
+        assert_eq!(rels(&r.0), ["nextjs/n.js", "node_modules_extra/k.js", "src/a.ts"]);
+    }
+
+    #[test]
+    fn sorted_by_the_whole_path_with_forward_slashes() {
+        let r = repo(&[("a/x.ts", b"1"), ("a-b/x.ts", b"1"), ("a/b/c/d.ts", b"1"), ("z.ts", b"1")]);
+        assert_eq!(rels(&r.0), ["a-b/x.ts", "a/b/c/d.ts", "a/x.ts", "z.ts"]);
+    }
+
+    #[test]
+    fn a_file_over_one_mebibyte_is_skipped_one_at_the_limit_is_read() {
+        let at = vec![b'a'; 1024 * 1024];
+        let over = vec![b'a'; 1024 * 1024 + 1];
+        let r = repo(&[("at.js", &at), ("over.js", &over)]);
+        assert_eq!(rels(&r.0), ["at.js"]);
+    }
+
+    #[test]
+    fn a_file_that_is_not_utf8_is_skipped() {
+        let r = repo(&[("bad.js", b"const a = \"\xff\xfe\";"), ("good.js", "const a = \"é\";".as_bytes())]);
+        assert_eq!(rels(&r.0), ["good.js"]);
+    }
+
+    #[test]
+    fn config_excludes_tests_and_tooling_are_applied() {
+        let r = repo(&[
+            (".tidemark/config.json", br#"{"exclude": ["gen/**"], "tooling": ["ops/**"]}"#),
+            ("gen/g.ts", b"1"),
+            ("docs/d.ts", b"1"),
+            ("types/t.d.ts", b"1"),
+            ("src/a.ts", b"1"),
+            ("src/a.test.ts", b"1"),
+            ("test/h.mjs", b"1"),
+            ("scripts/s.ts", b"1"),
+            ("ops/o.ts", b"1"),
+        ]);
+        let config = load_config(&r.0).unwrap();
+        let files = collect_files(&r.0, &config).unwrap();
+        let seen: Vec<(&str, bool, Scope)> = files.iter().map(|f| (f.rel.as_str(), f.is_test, f.scope)).collect();
+        assert_eq!(
+            seen,
+            [
+                ("ops/o.ts", false, Scope::Tooling),
+                ("scripts/s.ts", false, Scope::Tooling),
+                ("src/a.test.ts", true, Scope::Runtime),
+                ("src/a.ts", false, Scope::Runtime),
+                ("test/h.mjs", true, Scope::Runtime),
+            ]
+        );
+        let a = files.iter().find(|f| f.rel == "src/a.ts").unwrap();
+        assert_eq!((a.abs.clone(), a.text.as_str()), (r.0.join("src/a.ts"), "1"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlinks_are_not_followed() {
+        let outside = repo(&[("secret.ts", b"1")]);
+        let r = repo(&[("src/a.ts", b"1")]);
+        std::os::unix::fs::symlink(&outside.0, r.0.join("linked")).unwrap();
+        std::os::unix::fs::symlink(outside.0.join("secret.ts"), r.0.join("file.ts")).unwrap();
+        assert_eq!(rels(&r.0), ["src/a.ts"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_the_run_may_not_read_is_skipped() {
+        use std::os::unix::fs::PermissionsExt;
+        let r = repo(&[("locked.ts", b"1"), ("open.ts", b"1")]);
+        let locked = r.0.join("locked.ts");
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        // Root reads it regardless; then there is nothing to show.
+        if std::fs::read(&locked).is_err() {
+            assert_eq!(rels(&r.0), ["open.ts"]);
+        }
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o644)).unwrap();
+    }
+
+    #[test]
+    fn a_missing_root_is_an_error_not_an_empty_run() {
+        let root = std::env::temp_dir().join(format!("tidemark-files-missing-{}", std::process::id()));
+        let config = load_config(&root).unwrap();
+        assert!(matches!(collect_files(&root, &config), Err(Error::Io(_))));
+    }
 }
