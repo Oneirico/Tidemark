@@ -9,9 +9,10 @@ roadmap file to keep in step with them.
 
 | Command | Purpose |
 |---|---|
-| `npm test` | `node --test` over `test/*.test.mjs` |
-| `npm run check` | Tidemark gates itself against `.tidemark/baseline.json` |
-| `npm run precommit:check` | Both — run before every push |
+| `npm test` | `node --test` over `test/*.test.mjs` — the frozen JavaScript, until ADR-0003 step 5 deletes it |
+| `cd rust && cargo test` | The Rust rebuild's tests; `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` as in CI |
+| `npm run check` | The Rust binary gates Tidemark itself against `.tidemark/baseline.json` (the JavaScript under `src/` is excluded) |
+| `npm run precommit:check` | All three — run before every push |
 | `node bin/tidemark.mjs schema > schema/config.schema.json` | Regenerate the schema after changing a check's `settings` (a test fails when stale) |
 
 ## Layout

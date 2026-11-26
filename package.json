@@ -18,8 +18,8 @@
   ],
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "check": "node bin/tidemark.mjs check",
+    "check": "cargo run --quiet --release --manifest-path rust/Cargo.toml -- check",
     "test:semgrep": "semgrep --test --metrics=off rules/semgrep",
-    "precommit:check": "npm test && npm run check"
+    "precommit:check": "npm test && (cd rust && cargo test --quiet) && npm run check"
   }
 }
