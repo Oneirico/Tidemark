@@ -20,9 +20,9 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::checks::finding::{Finding, Severity};
+use crate::checks::glob::matches_any;
 use crate::engine::Error;
 use crate::engine::config::{Config, SarifSettings};
-use crate::engine::glob::matches_any;
 
 pub struct Imported {
     pub findings: Vec<Finding>,
