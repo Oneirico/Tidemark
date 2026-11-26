@@ -1,0 +1,96 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+
+import { cargoVersion, changelogSection, releaseActionYml, releaseCommit, sha256sums } from "../scripts/release-cut.mjs";
+
+const A = "a".repeat(64);
+const B = "b".repeat(64);
+
+test("cargoVersion reads [package], not a dependency's version", () => {
+  const toml = '[package]\nname = "tidemark"\nversion = "0.5.0"\n\n[dependencies]\nx = { version = "9.9.9" }\n';
+  assert.equal(cargoVersion(toml), "0.5.0");
+  assert.equal(cargoVersion('[dependencies]\nversion = "1.0.0"\n'), null);
+});
+
+test("changelogSection is the version's section alone, and null for a version it lacks", () => {
+  const log = "# Changelog\n\n## [0.5.0] — 2026-11-26\n\n### Added\n- a\n\n## [0.4.0] — 2026-10-01\n\n- old\n";
+  assert.equal(changelogSection(log, "0.5.0"), "### Added\n- a\n");
+  assert.equal(changelogSection(log, "0.4.0"), "- old\n");
+  assert.equal(changelogSection(log, "0.5.1"), null);
+  // A heading that only starts the same is not the version's.
+  assert.equal(changelogSection("## [0.5.10]\n- x\n", "0.5.1"), null);
+});
+
+const YML = '      env:\n        TIDEMARK_VERSION: ""\n        TIDEMARK_SHA256: ""\n        SOURCE: x\n';
+
+test("releaseActionYml fills the version and one SHA-256 line per binary, at the env's indent", () => {
+  const out = releaseActionYml(YML, "0.5.0", `${A}  tidemark-aarch64-apple-darwin\n${B}  tidemark-aarch64-unknown-linux-gnu\n`);
+  assert.equal(
+    out,
+    '      env:\n        TIDEMARK_VERSION: "0.5.0"\n        TIDEMARK_SHA256: |\n' +
+      `          ${A}  tidemark-aarch64-apple-darwin\n          ${B}  tidemark-aarch64-unknown-linux-gnu\n        SOURCE: x\n`,
+  );
+});
+
+test("releaseActionYml refuses an action.yml that already names a release", () => {
+  const released = YML.replace('VERSION: ""', 'VERSION: "0.4.0"');
+  assert.throws(() => releaseActionYml(released, "0.5.0", `${A}  tidemark-x\n`), /no empty TIDEMARK_VERSION/);
+});
+
+test("releaseActionYml refuses sums that are not SHA256SUMS lines", () => {
+  assert.throws(() => releaseActionYml(YML, "0.5.0", `${A} tidemark-x\n`), /not SHA256SUMS/);
+  assert.throws(() => releaseActionYml(YML, "0.5.0", `${A}  evil\n`), /not SHA256SUMS/);
+});
+
+test("the filled action.yml is what install-tidemark.sh reads: the asset's SHA-256, and no other", () => {
+  const out = releaseActionYml(YML, "0.5.0", `${A}  tidemark-aarch64-apple-darwin\n${B}  tidemark-aarch64-unknown-linux-gnu\n`);
+  // The block scalar's value, as the runner hands it to the step's env.
+  const value = out.split("\n").filter((l) => l.startsWith("          ")).map((l) => l.trim()).join("\n") + "\n";
+  const pick = (asset) =>
+    execFileSync("awk", ["-v", `a=${asset}`, "$2 == a { print $1 }"], { input: value, encoding: "utf8" }).trim();
+  assert.equal(pick("tidemark-aarch64-unknown-linux-gnu"), B);
+  assert.equal(pick("tidemark-x86_64-unknown-linux-gnu"), "");
+});
+
+test("sha256sums lists the tidemark-* files, sorted, as sha256sum writes them", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "sums-"));
+  writeFileSync(path.join(dir, "tidemark-b"), "b");
+  writeFileSync(path.join(dir, "tidemark-a"), "a");
+  writeFileSync(path.join(dir, "notes.md"), "not an asset");
+  const sums = sha256sums(dir);
+  assert.equal(
+    sums,
+    "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb  tidemark-a\n" +
+      "3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d  tidemark-b\n",
+  );
+});
+
+test("releaseCommit adds one commit on the base changing only action.yml, and moves no branch", () => {
+  const repo = mkdtempSync(path.join(tmpdir(), "cut-"));
+  const g = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" }).trim();
+  g("init", "-q", "-b", "main");
+  g("config", "user.email", "t@example.invalid");
+  g("config", "user.name", "t");
+  writeFileSync(path.join(repo, "action.yml"), YML);
+  writeFileSync(path.join(repo, "README.md"), "x\n");
+  g("add", ".");
+  g("commit", "-q", "-m", "base");
+  const base = g("rev-parse", "HEAD");
+  const work = mkdtempSync(path.join(tmpdir(), "cut-work-"));
+  const cwd = process.cwd();
+  process.chdir(repo);
+  try {
+    const commit = releaseCommit(base, "0.5.0", `${A}  tidemark-aarch64-unknown-linux-gnu\n`, work);
+    assert.equal(g("rev-parse", `${commit}^`), base);
+    assert.equal(g("diff", "--name-only", base, commit), "action.yml");
+    assert.match(g("show", `${commit}:action.yml`), /TIDEMARK_VERSION: "0.5.0"/);
+    assert.equal(g("rev-parse", "HEAD"), base);
+    assert.equal(g("status", "--porcelain"), "");
+  } finally {
+    process.chdir(cwd);
+  }
+});

@@ -16,21 +16,55 @@ changelog entry.
 
 ## Steps
 
-1. In the release PR: set `version` in `rust/Cargo.toml`, move the
-   changelog's `unreleased` heading to the date, update the pins in
-   `README.md` and `action.yml`, and fill the install step's
-   `TIDEMARK_VERSION` and `TIDEMARK_SHA256` in `action.yml` with the version
-   and each binary's SHA-256 (`tidemark-<target>`, one line each). How the
-   binaries are built is not this repository's; the Action refuses any binary
-   whose SHA-256 is not the one committed here, so build them before this PR
-   and publish those same files on the tag's release.
-2. Merge.
-3. Tag the **merge commit** — never a commit on the branch — and push the tag:
-   ```bash
-   git checkout main && git pull
-   git tag -a vX.Y.Z -m "Tidemark vX.Y.Z" && git push origin vX.Y.Z
-   ```
-4. Publish a GitHub release from the tag with the changelog section as its
-   notes, and the binaries named in step 1 as its assets.
+A person releases; an agent never does (`.claude/hooks/no-releases.mjs`).
 
-`tidemark --version` on the tagged commit must print `X.Y.Z`.
+1. **The release PR.** It sets `version` in `rust/Cargo.toml`, moves the
+   changelog's `unreleased` heading to the date, and updates the pins in
+   `README.md`. It leaves `action.yml`'s `TIDEMARK_VERSION` and
+   `TIDEMARK_SHA256` empty: on `main` they always are. Merge it, and wait for
+   `ci` to pass on the merge commit.
+2. **The cut**, from a clean checkout with `gh` signed in:
+   ```bash
+   node scripts/release-cut.mjs X.Y.Z --dry-run
+   ```
+   ```bash
+   node scripts/release-cut.mjs X.Y.Z
+   ```
+   It gates `origin/main`, reading only. The checks:
+   - the version is `rust/Cargo.toml`'s;
+   - the changelog has its section;
+   - `action.yml` names no release;
+   - no tag `vX.Y.Z` exists;
+   - `ci` passed on the commit.
+
+   Then it builds, commits, and asks before it publishes:
+   - **Build.** It dispatches `release-build` (`.github/workflows/release-build.yml`)
+     on the the self-hosted runners runners, waits for it, and downloads the binary. A binary is
+     refused unless its SHA-256 matches the run's own and it says it is
+     `X.Y.Z`.
+   - **Commit.** It makes one commit on top of `origin/main` with git
+     plumbing. Only `action.yml` changes: `TIDEMARK_VERSION` and one
+     `TIDEMARK_SHA256` line per binary are filled in. `main` does not move.
+     That commit's only name is the tag.
+   - **Confirm.** It asks you to type the version.
+   - **Publish.** It tags the commit (annotated) and pushes only the tag. Then
+     it writes the GitHub release: the changelog section as its notes, and the
+     binaries and `SHA256SUMS` as its assets.
+
+   `--dry-run` stops before the tag, so nothing is pushed or published. It
+   prints the commit and a folder holding the binaries and notes.
+   `--run <id>` uses an earlier `release-build` run of the same commit instead
+   of dispatching one.
+
+`tidemark --version` from each asset must print `X.Y.Z`, and the Action
+refuses any asset whose SHA-256 is not the one committed at the tag.
+
+## Platforms
+
+CI builds `aarch64-unknown-linux-gnu` on the self-hosted runners only, with no GitHub-hosted
+runners. The runner image has only a native gcc, which the grammars' C needs.
+Another target needs a cross toolchain in the runner image's runner image first.
+
+- `--local-mac` adds `aarch64-apple-darwin`, built on the person's Apple
+  silicon Mac from the same commit's tree (not the working tree), `--locked`.
+- Every other platform installs with `source: true`.

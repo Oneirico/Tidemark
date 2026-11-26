@@ -32,6 +32,7 @@ binary. Paths below are under `rust/src/`.
 | `mutate/` | `tidemark mutate` (#42): plants bugs under pinned tests in a throwaway copy and runs the repository's own test command, each in a process group of its own |
 | `rust/vendor/` | Patched copies of the TypeScript and Bash grammars; each `TIDEMARK.md` says what was patched and when to drop it |
 | `src/sweep/` (repository root) | The fleet sweep (#28), a Node script around the binary (ADR-0003 §2.3): the GitHub App, the shallow clone, then the binary's `report` once per repository with the credentials kept out of its environment. The only code that holds a credential or reaches the network; imports only `node:` and itself |
+| `scripts/release-cut.mjs` (repository root) | The release command (#72): gates `origin/main`, takes the binary `release-build.yml` built on the self-hosted runners, commits its SHA-256 into `action.yml` on no branch, tags it and writes the release. A person runs it; `.claude/hooks/no-releases.mjs` stops an agent tagging or releasing. Node built-ins only |
 
 The dependency points one way: cli → report → engine → checks → lang; `git` and
 `mutate` sit beside the CLI and nothing below it may reach them; only they run
