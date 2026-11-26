@@ -1,0 +1,162 @@
+name: release
+
+# The binaries the action runs (ADR-0003 §2.5), each built natively on a runner
+# of its own OS and architecture (§4), --locked, with the toolchain
+# rust/rust-toolchain.toml pins. Asset names are the ones
+# .github/scripts/install-tidemark.sh downloads: tidemark-<target>.
+#
+#   workflow_dispatch on main   the candidate: builds the four binaries and
+#                               writes the block of checksums to commit in
+#                               action.yml. Publishes nothing.
+#   push of a vX.Y.Z tag        builds them again, refuses any whose SHA-256 is
+#                               not the one action.yml names at the tag, and
+#                               publishes them on the tag's release with their
+#                               checksums.
+#
+# Why two builds, and the order of tag and checksums: docs/releasing.md.
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-24.04
+            rustup: 20a06e644b0d9bd2fbdbfd52d42540bdde820ea7df86e92e533c073da0cdd43c
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-24.04-arm
+            rustup: e3853c5a252fca15252d07cb23a1bdd9377a8c6f3efa01531109281ae47f841c
+          - target: aarch64-apple-darwin
+            runner: macos-15
+            rustup: 20ef5516c31b1ac2290084199ba77dbbcaa1406c45c1d978ca68558ef5964ef5
+          - target: x86_64-apple-darwin
+            runner: macos-15-intel
+            rustup: 9c331076f62b4d0edeae63d9d1c9442d5fe39b37b05025ec8d41c5ed35486496
+    runs-on: ${{ matrix.runner }}
+    env:
+      # Our own rustup, by version and checksum, whatever the runner image has;
+      # fixed paths, so the candidate and the tag build the same bytes.
+      RUSTUP_HOME: ${{ github.workspace }}/../rustup
+      CARGO_HOME: ${{ github.workspace }}/../cargo
+      ASSET: tidemark-${{ matrix.target }}
+      TAGGED: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: The version is rust/Cargo.toml's, and the tag's
+        run: |
+          set -eu
+          v=$(sed -n 's/^version = "\(.*\)"$/\1/p' rust/Cargo.toml | head -n 1)
+          [ -n "$v" ] || { echo "::error::no version in rust/Cargo.toml"; exit 1; }
+          if [ "$TAGGED" = true ]; then
+            [ "$GITHUB_REF_NAME" = "v$v" ] || { echo "::error::tag $GITHUB_REF_NAME, but rust/Cargo.toml says $v"; exit 1; }
+            named=$(sed -n 's/^ *TIDEMARK_VERSION: "\(.*\)"$/\1/p' action.yml)
+            [ "$named" = "$v" ] || { echo "::error::action.yml names release \"$named\", the tag is v$v — commit the checksums first (docs/releasing.md)"; exit 1; }
+          fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+      - name: Install rustup
+        run: |
+          set -eu
+          curl -fsSL --proto '=https' -o rustup-init "https://static.rust-lang.org/rustup/archive/1.28.2/${{ matrix.target }}/rustup-init"
+          echo "${{ matrix.rustup }}  rustup-init" | shasum -a 256 --check
+          chmod +x rustup-init && ./rustup-init -y --no-modify-path --profile minimal --default-toolchain none && rm rustup-init
+          echo "$CARGO_HOME/bin" >> "$GITHUB_PATH"
+      - run: rustup show active-toolchain || rustup toolchain install
+        working-directory: rust
+      - run: cargo build --locked --release
+        working-directory: rust
+      - name: It reports its version
+        run: |
+          set -eu
+          ran=$(rust/target/release/tidemark --version)
+          [ "$ran" = "$VERSION" ] || { echo "::error::tidemark --version prints \"$ran\", expected $VERSION"; exit 1; }
+      - name: Name it for its platform, with its checksum
+        run: |
+          set -eu
+          mkdir dist
+          cp rust/target/release/tidemark "dist/$ASSET"
+          cd dist && shasum -a 256 "$ASSET" > "$ASSET.sha256"
+          cat "$ASSET.sha256"
+      - name: It is the binary action.yml names
+        if: env.TAGGED == 'true'
+        run: |
+          set -eu
+          want=$(grep -Eo "[0-9a-f]{64}  $ASSET\$" action.yml | cut -d ' ' -f 1)
+          got=$(cut -d ' ' -f 1 "dist/$ASSET.sha256")
+          [ -n "$want" ] || { echo "::error::action.yml names no checksum for $ASSET"; exit 1; }
+          [ "$got" = "$want" ] || { echo "::error::$ASSET rebuilt as $got, but action.yml names $want — the build did not reproduce; nothing is published (docs/releasing.md)"; exit 1; }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ env.ASSET }}
+          path: dist/
+          if-no-files-found: error
+
+  checksums:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: dist
+          merge-multiple: true
+      - name: The block to commit in action.yml
+        working-directory: dist
+        run: |
+          set -eu
+          sha256sum --check --strict ./*.sha256
+          cat ./*.sha256 | sort -k 2 > SHA256SUMS
+          [ "$(wc -l < SHA256SUMS)" -eq 4 ] || { echo "::error::expected four binaries"; exit 1; }
+          {
+            echo '### Checksums for action.yml'
+            echo
+            echo '```yaml'
+            echo "        TIDEMARK_SHA256: |"
+            sed 's/^/          /' SHA256SUMS
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: SHA256SUMS
+          path: dist/SHA256SUMS
+          if-no-files-found: error
+
+  publish:
+    needs: checksums
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: dist
+          merge-multiple: true
+      - name: The changelog's section is the notes
+        run: |
+          set -eu
+          v=${GITHUB_REF_NAME#v}
+          awk -v h="## [$v]" 'index($0, h) == 1 { on = 1; next } on && /^## \[/ { exit } on' CHANGELOG.md > notes.md
+          [ -s notes.md ] || { echo "::error::CHANGELOG.md has no \"## [$v]\" section"; exit 1; }
+      - name: Publish on the tag's release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          (cd dist && sha256sum --check --strict SHA256SUMS)
+          ls -l dist
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Tidemark $GITHUB_REF_NAME" --notes-file notes.md dist/*

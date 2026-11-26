@@ -1,0 +1,77 @@
+#!/bin/sh
+# The action's install step: put a `tidemark` on disk, refused unless it is the
+# one this ref of the action names, and give its path in $GITHUB_OUTPUT.
+#
+#   default      download release v$TIDEMARK_VERSION's binary for this runner
+#                and refuse it unless its SHA-256 is the one $TIDEMARK_SHA256
+#                lists for it. Both are committed in action.yml at the ref the
+#                caller pinned, not read from the release: a replaced asset is
+#                refused (docs/releasing.md).
+#   SOURCE=true  build it from the action's own checkout ($GITHUB_ACTION_PATH),
+#                --locked, with rustup pinned by checksum and the toolchain
+#                rust/rust-toolchain.toml names. The same ref the caller pinned,
+#                so nothing is trusted that the default does not trust.
+set -eu
+
+fail() { echo "::error::$1"; exit 2; }
+
+case "$(uname -s)/$(uname -m)" in
+  Linux/x86_64) target=x86_64-unknown-linux-gnu; rustup_sha=20a06e644b0d9bd2fbdbfd52d42540bdde820ea7df86e92e533c073da0cdd43c ;;
+  Linux/aarch64 | Linux/arm64) target=aarch64-unknown-linux-gnu; rustup_sha=e3853c5a252fca15252d07cb23a1bdd9377a8c6f3efa01531109281ae47f841c ;;
+  Darwin/arm64) target=aarch64-apple-darwin; rustup_sha=20ef5516c31b1ac2290084199ba77dbbcaa1406c45c1d978ca68558ef5964ef5 ;;
+  Darwin/x86_64) target=x86_64-apple-darwin; rustup_sha=9c331076f62b4d0edeae63d9d1c9442d5fe39b37b05025ec8d41c5ed35486496 ;;
+  *) fail "tidemark has no build for $(uname -s) $(uname -m)" ;;
+esac
+
+sha256_of() {
+  if command -v sha256sum > /dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1
+}
+
+bin="$RUNNER_TEMP/tidemark-bin"
+mkdir -p "$bin"
+
+if [ "${SOURCE:-false}" = true ]; then
+  if ! command -v cargo > /dev/null; then
+    export RUSTUP_HOME="$RUNNER_TEMP/rustup" CARGO_HOME="$RUNNER_TEMP/cargo"
+    # tidemark: allow config-in-code the URL is the pin: rustup by version, refused below unless its checksum matches
+    curl -fsSL --proto '=https' -o "$RUNNER_TEMP/rustup-init" "https://static.rust-lang.org/rustup/archive/1.28.2/$target/rustup-init"
+    [ "$(sha256_of "$RUNNER_TEMP/rustup-init")" = "$rustup_sha" ] || fail "rustup-init checksum mismatch — refusing to run it"
+    chmod +x "$RUNNER_TEMP/rustup-init"
+    "$RUNNER_TEMP/rustup-init" -y --no-modify-path --profile minimal --default-toolchain none
+    rm "$RUNNER_TEMP/rustup-init"
+    PATH="$CARGO_HOME/bin:$PATH"
+  fi
+  cd "$GITHUB_ACTION_PATH/rust"
+  rustup show active-toolchain > /dev/null 2>&1 || rustup toolchain install
+  cargo build --locked --release --quiet --target-dir "$RUNNER_TEMP/tidemark-target"
+  cp "$RUNNER_TEMP/tidemark-target/release/tidemark" "$bin/tidemark"
+else
+  version=${TIDEMARK_VERSION:-}
+  asset="tidemark-$target"
+  want=$(printf '%s\n' "${TIDEMARK_SHA256:-}" | awk -v a="$asset" '$2 == a { print $1 }')
+  if [ -z "$version" ] || ! printf '%s\n' "$want" | grep -Eqx '[0-9a-f]{64}'; then
+    fail "this ref of the action names no released binary for $target: pin a release tag (vX.Y.Z), or set source: true"
+  fi
+  # A composite action is not always told its own repository; its folder says it: …/_actions/<owner>/<repo>/<ref>.
+  repository=${REPOSITORY:-}
+  if [ -z "$repository" ]; then
+    case "$GITHUB_ACTION_PATH" in
+      */_actions/*/*/*) repository=$(printf '%s\n' "$GITHUB_ACTION_PATH" | sed 's|.*/_actions/\([^/]*\)/\([^/]*\)/.*|\1/\2|') ;;
+    esac
+  fi
+  [ -n "$repository" ] || fail "the action's repository is not known; use it as owner/repo@vX.Y.Z"
+  # The URL only says where to look; the checksum above decides what runs.
+  curl -fsSL --proto '=https' --retry 3 -o "$bin/$asset" "https://github.com/$repository/releases/download/v$version/$asset"
+  got=$(sha256_of "$bin/$asset")
+  if [ "$got" != "$want" ]; then
+    rm -f "$bin/$asset"
+    fail "tidemark checksum mismatch for $asset v$version (got $got, the action names $want) — refusing to run it"
+  fi
+  mv "$bin/$asset" "$bin/tidemark"
+  chmod +x "$bin/tidemark"
+  ran=$("$bin/tidemark" --version) || fail "tidemark --version failed"
+  [ "$ran" = "$version" ] || fail "the binary says it is $ran, the action names $version"
+fi
+
+echo "tidemark $("$bin/tidemark" --version) at $bin/tidemark"
+echo "path=$bin/tidemark" >> "$GITHUB_OUTPUT"
