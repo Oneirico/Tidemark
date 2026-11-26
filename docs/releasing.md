@@ -39,22 +39,26 @@ A person releases; an agent never does (`.claude/hooks/no-releases.mjs`).
 
    Then it builds, commits, and asks before it publishes:
    - **Build.** It dispatches `release-build` (`.github/workflows/release-build.yml`)
-     on the the self-hosted runners runners, waits for it, and downloads the binary. A binary is
-     refused unless its SHA-256 matches the run's own and it says it is
+     on the the self-hosted runners runners and waits for it. The run attaches the binary to a
+     **draft** release of `vX.Y.Z`, replacing any earlier draft. A draft makes
+     no tag, only people with write access can see it, and its assets do not
+     count against the Actions storage quota that every private repository
+     shares. The cut downloads the binary from the draft. It refuses a binary
+     unless its SHA-256 matches the one the run wrote and it says it is
      `X.Y.Z`.
    - **Commit.** It makes one commit on top of `origin/main` with git
      plumbing. Only `action.yml` changes: `TIDEMARK_VERSION` and one
      `TIDEMARK_SHA256` line per binary are filled in. `main` does not move.
      That commit's only name is the tag.
    - **Confirm.** It asks you to type the version.
-   - **Publish.** It tags the commit (annotated) and pushes only the tag. Then
-     it writes the GitHub release: the changelog section as its notes, and the
-     binaries and `SHA256SUMS` as its assets.
+   - **Publish.** It tags the commit (annotated) and pushes only the tag.
+     Then it publishes the draft, with the changelog section as its notes and
+     the other binaries and `SHA256SUMS` added.
 
-   `--dry-run` stops before the tag, so nothing is pushed or published. It
-   prints the commit and a folder holding the binaries and notes.
-   `--run <id>` uses an earlier `release-build` run of the same commit instead
-   of dispatching one.
+   `--dry-run` stops before the tag, so nothing is pushed or published; the
+   draft stays. It prints the commit and a folder holding the binaries and
+   notes. `--run <id>` uses the draft an earlier `release-build` run of the
+   same commit wrote, instead of dispatching a new one.
 
 `tidemark --version` from each asset must print `X.Y.Z`, and the Action
 refuses any asset whose SHA-256 is not the one committed at the tag.

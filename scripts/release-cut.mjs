@@ -4,20 +4,20 @@
 //
 //   node scripts/release-cut.mjs X.Y.Z               # gate, build, commit, tag, release
 //   node scripts/release-cut.mjs X.Y.Z --dry-run     # everything up to the tag; writes nothing
-//   node scripts/release-cut.mjs X.Y.Z --run <id>    # use that release-build run's binary
+//   node scripts/release-cut.mjs X.Y.Z --run <id>    # use the draft that release-build run wrote
 //   node scripts/release-cut.mjs X.Y.Z --local-mac   # also build aarch64-apple-darwin here
 //
 // 1. Gates origin/main, reading only: rust/Cargo.toml says X.Y.Z, the changelog
 //    has its section, action.yml names no release yet, no tag vX.Y.Z exists, and
 //    ci.yml passed on that commit.
 // 2. Builds: dispatches release-build.yml (the self-hosted runners) for that commit, waits, and
-//    downloads its binary, refused unless its SHA-256 matches the one the run
-//    wrote and it says it is X.Y.Z.
+//    downloads the binary it attached to the draft release of vX.Y.Z, refused
+//    unless its SHA-256 matches the one the run wrote and it says it is X.Y.Z.
 // 3. Makes ONE commit on top of origin/main with git plumbing (no checkout, no
 //    branch): action.yml's TIDEMARK_VERSION and TIDEMARK_SHA256 filled, nothing
 //    else. main does not change; the tag is the only name the commit has.
-// 4. Tags it (annotated), pushes only the tag, and writes the GitHub release:
-//    the changelog section as notes, the binaries and SHA256SUMS as assets.
+// 4. Tags it (annotated), pushes only the tag, then publishes the draft: the
+//    changelog section as notes, the other binaries and SHA256SUMS added.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -126,15 +126,34 @@ async function buildRun(base, id) {
   return fail(`no release-build run for ${base.slice(0, 7)} appeared: did main move? Re-run the cut`);
 }
 
-/** The binary `run` built for `target`, in `assets`, checked against its .sha256. */
-function download(runId, target, work, assets) {
-  const dir = path.join(work, target);
-  gh("run", "download", runId, "--name", `tidemark-${target}`, "--dir", dir);
-  const asset = `tidemark-${target}`;
-  const want = readFileSync(path.join(dir, `${asset}.sha256`), "utf8").split(/\s+/)[0];
-  copyFileSync(path.join(dir, asset), path.join(assets, asset));
+/** The draft release of `tag` that release-build run `runId` wrote for `base`, as its body says. */
+export function draftOf(releases, tag, runId, base) {
+  const mine = releases.filter((r) => r.tag_name === tag);
+  if (mine.some((r) => !r.draft)) fail(`${tag} is already released`);
+  const draft = mine.find((r) => (r.body ?? "").replace(/\r\n/g, "\n").startsWith(`release-build run ${runId} from ${base}\n`));
+  return draft ?? fail(`no draft release of ${tag} from release-build run ${runId} on ${base.slice(0, 7)}`);
+}
+
+/** The SHA-256 a draft's body names for `asset`; null if it names none. */
+export function draftSha(body, asset) {
+  const lines = (body ?? "").split(/\r?\n/).map((l) => /^([0-9a-f]{64}) {2}(\S+)$/.exec(l));
+  return lines.find((m) => m?.[2] === asset)?.[1] ?? null;
+}
+
+/** The Linux binary from the draft run `runId` attached, checked against the SHA-256 it wrote; the draft's id. */
+function fromDraft(repo, version, base, runId, assets) {
+  const releases = JSON.parse(gh("api", "--paginate", "--slurp", `repos/${repo}/releases?per_page=100`)).flat();
+  const draft = draftOf(releases, `v${version}`, runId, base);
+  const asset = `tidemark-${LINUX}`;
+  const meta = draft.assets.find((a) => a.name === asset) ?? fail(`the draft has no ${asset}`);
+  const bytes = spawnSync("gh", ["api", "-H", "Accept: application/octet-stream", `repos/${repo}/releases/assets/${meta.id}`], { maxBuffer: 1 << 28 });
+  if (bytes.status !== 0) fail(`downloading ${asset} failed:\n${bytes.stderr}`);
+  writeFileSync(path.join(assets, asset), bytes.stdout, { mode: 0o755 });
+  const want = draftSha(draft.body, asset);
   const got = sha256sums(assets).split("\n").find((l) => l.endsWith(`  ${asset}`))?.split(" ")[0];
-  if (got !== want) fail(`${asset}: the run says ${want}, the download is ${got}`);
+  if (!want || got !== want) fail(`${asset}: the draft says ${want}, the download is ${got}`);
+  console.log(`build: ${asset} from draft release ${draft.id}, ${got}`);
+  return draft.id;
 }
 
 /** aarch64-apple-darwin built here, from `base`'s tree (not the working tree). */
@@ -183,8 +202,8 @@ export function releaseCommit(base, version, sums, work) {
   return commit;
 }
 
-/** Step 4: a person types the version, then the tag and the release are written. */
-async function publish(version, commit, notesFile, assets) {
+/** Step 4: a person types the version; then the tag, and the draft is published as the release. */
+async function publish({ repo, version, commit, notesFile, assets, draftId }) {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   const typed = await rl.question(`Tag v${version} at ${commit.slice(0, 7)}, push the tag and publish? Type ${version}: `);
   rl.close();
@@ -192,8 +211,15 @@ async function publish(version, commit, notesFile, assets) {
   const tag = `v${version}`;
   git("tag", "-a", tag, "-m", `Tidemark ${tag}`, commit);
   git("push", "origin", `refs/tags/${tag}`);
-  const files = readdirSync(assets).map((f) => path.join(assets, f));
-  gh("release", "create", tag, "--verify-tag", "--title", `Tidemark ${tag}`, "--notes-file", notesFile, ...files);
+  // The tag exists before the draft is published, so GitHub makes none of its own.
+  const pushed = git("ls-remote", "origin", `refs/tags/${tag}^{}`).split(/\s+/)[0];
+  if (pushed !== commit) fail(`origin's ${tag} is ${pushed}, not ${commit}; the draft is left unpublished`);
+  for (const f of readdirSync(assets).filter((f) => f !== `tidemark-${LINUX}`)) {
+    const url = `https://uploads.github.com/repos/${repo}/releases/${draftId}/assets?name=${f}`;
+    gh("api", "-X", "POST", "-H", "Content-Type: application/octet-stream", url, "--input", path.join(assets, f));
+  }
+  gh("api", "-X", "PATCH", `repos/${repo}/releases/${draftId}`, "-f", `tag_name=${tag}`, "-f", `name=Tidemark ${tag}`,
+    "-F", `body=@${notesFile}`, "-F", "draft=false", "-f", "make_latest=true");
   console.log(`released ${tag}: ${gh("release", "view", tag, "--json", "url", "-q", ".url")}`);
 }
 
@@ -208,7 +234,8 @@ async function main() {
   const work = mkdtempSync(path.join(tmpdir(), `tidemark-release-${version}-`));
   const assets = path.join(work, "assets");
   mkdirSync(assets);
-  download(await buildRun(base, values.run), LINUX, work, assets);
+  const repo = gh("repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner");
+  const draftId = fromDraft(repo, version, base, await buildRun(base, values.run), assets);
   if (values["local-mac"]) buildMac(base, work, assets);
   checkAssets(assets, version);
   const sums = sha256sums(assets);
@@ -218,7 +245,7 @@ async function main() {
   const commit = releaseCommit(base, version, sums, work);
   console.log(`commit: ${commit} on ${base.slice(0, 7)}\n\n${sums}\nassets and notes: ${work}`);
   if (values["dry-run"]) return console.log("dry run: nothing tagged, pushed or published");
-  await publish(version, commit, notesFile, assets);
+  await publish({ repo, version, commit, notesFile, assets, draftId });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

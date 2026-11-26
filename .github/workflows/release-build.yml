@@ -12,7 +12,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  # To write the draft release; the job runs only on main, from a dispatch.
+  contents: write
 
 jobs:
   build:
@@ -51,10 +52,9 @@ jobs:
             echo
             echo "Needs ${glibc:-no glibc symbol versions}."
           } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tidemark-${{ env.TARGET }}
-          path: out/
-          if-no-files-found: error
-          # The cut downloads it within minutes; nothing keeps it longer.
-          retention-days: 3
+      - name: Attach it to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' rust/Cargo.toml | head -n 1) \
+            sh .github/scripts/release-draft.sh "out/tidemark-$TARGET" "tidemark-$TARGET"
