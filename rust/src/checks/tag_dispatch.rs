@@ -1,9 +1,133 @@
-//! `tag-dispatch`: not yet rebuilt (#61, step 2). The JavaScript at
-//! src/checks/ is the reference for what it finds (ADR-0003 §2.6).
+//! `tag-dispatch` (#44): code that branches on a tag — `file.lang === "py"`,
+//! `switch (node.kind)`, `match view.kind:` — where it could call an
+//! interface. One branch is not the fault; one closed vocabulary switched on
+//! in many files is: every new member is an edit in each of them, and the one
+//! that is missed fails quietly (shotgun surgery; Replace Conditional with
+//! Polymorphism). Graded by spread, because spread is the cost.
+//!
+//! - A branch site is a function (or a file's top level) comparing one
+//!   subject with `arms` (default 3) or more distinct tags.
+//! - Sites join into a vocabulary by their tags, not their subject's name:
+//!   "kind" names dozens of unrelated unions, and one union is reached as
+//!   `a.kind`, `kind` and `start` alike. Two sites join when they share three
+//!   tags, or two with Jaccard ≥ 0.5.
+//! - A literal table keyed by a vocabulary that is also branched on joins by
+//!   Jaccard ≥ 0.5 alone, so one wide table does not bridge vocabularies. One
+//!   table is the registry — the cure, credited; tables in several files are
+//!   the knowledge about one member spread across them, and each is a site.
+//! - Lookups (`PACKS[file.lang]`) are credited, never graded.
+//!
+//! What a language calls a comparison, a switch, a table and a lookup is its
+//! pack's (capability `dispatch`). Tests are not read. One finding per file,
+//! keyed by the vocabulary's three most common tags, measured by that file's
+//! sites, graded on the spread.
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::Deserialize;
+
 use super::context::Ctx;
+use super::finding::{Finding, Severity};
 use super::{Check, Output};
 
+mod sites;
+#[cfg(test)]
+mod tests;
+
+use sites::{Form, Site};
+
 pub struct TagDispatch;
+
+/// Not tags by default: the keyboard's `key` and `code`, and `platform`.
+const DEFAULT_IGNORE: [&str; 3] = ["key", "code", "platform"];
+const DEFAULT_ARMS: usize = 3;
+/// Sites and files a vocabulary needs for each severity, most severe first.
+const DEFAULT_GRADES: [(Severity, Grade); 3] = [
+    (Severity::High, Grade { sites: Some(12), files: Some(6) }),
+    (Severity::Medium, Grade { sites: Some(6), files: Some(3) }),
+    (Severity::Low, Grade { sites: Some(3), files: Some(2) }),
+];
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct Settings {
+    #[serde(default)]
+    ignore: Vec<String>,
+    arms: Option<usize>,
+    #[serde(default)]
+    allow: Vec<Allow>,
+    #[serde(default)]
+    grades: Grades,
+}
+
+/// A vocabulary dispatched on by design, and why.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Allow {
+    tags: BTreeSet<String>,
+    because: String,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct Grades {
+    low: Option<Grade>,
+    medium: Option<Grade>,
+    high: Option<Grade>,
+}
+
+#[derive(Deserialize, Clone, Copy, Default)]
+#[serde(deny_unknown_fields)]
+struct Grade {
+    sites: Option<usize>,
+    files: Option<usize>,
+}
+
+fn settings(map: &serde_json::Map<String, serde_json::Value>) -> Result<Settings, String> {
+    let s: Settings = serde_json::from_value(serde_json::Value::Object(map.clone())).map_err(|e| e.to_string())?;
+    if s.arms.is_some_and(|a| a < 2) {
+        return Err("arms: a branch takes at least 2 tags".to_owned());
+    }
+    // An empty `tags` is a subset of every vocabulary: it would allow them all.
+    if let Some(a) = s.allow.iter().find(|a| a.tags.is_empty() || a.because.trim().is_empty()) {
+        let what = if a.tags.is_empty() { "tags" } else { "because" };
+        return Err(format!("allow: every entry needs its {what}"));
+    }
+    Ok(s)
+}
+
+/// The run's settings, with the defaults filled in.
+struct Rules {
+    ignore: BTreeSet<String>,
+    arms: usize,
+    allowed: Vec<BTreeSet<String>>,
+    grades: [(Severity, usize, usize); 3],
+}
+
+impl Rules {
+    fn of(s: Settings) -> Rules {
+        let given = |sev| match sev {
+            Severity::High => s.grades.high,
+            Severity::Medium => s.grades.medium,
+            Severity::Low => s.grades.low,
+        };
+        let grades = DEFAULT_GRADES.map(|(sev, d)| {
+            let g = given(sev).unwrap_or_default();
+            (sev, g.sites.or(d.sites).unwrap_or(0), g.files.or(d.files).unwrap_or(0))
+        });
+        let mut ignore: BTreeSet<String> = DEFAULT_IGNORE.iter().map(|s| (*s).to_owned()).collect();
+        ignore.extend(s.ignore);
+        Rules {
+            ignore,
+            arms: s.arms.unwrap_or(DEFAULT_ARMS),
+            allowed: s.allow.into_iter().map(|a| a.tags).collect(),
+            grades,
+        }
+    }
+
+    fn grade(&self, sites: usize, files: usize) -> Option<Severity> {
+        self.grades.iter().find(|(_, s, f)| sites >= *s && files >= *f).map(|(sev, ..)| *sev)
+    }
+}
 
 impl Check for TagDispatch {
     fn id(&self) -> &'static str {
@@ -18,13 +142,177 @@ impl Check for TagDispatch {
     fn per_file(&self) -> bool {
         false
     }
-    fn validate(&self, settings: &serde_json::Map<String, serde_json::Value>) -> Result<(), String> {
-        match settings.keys().next() {
-            Some(key) => Err(format!("{key}: unknown setting")),
-            None => Ok(()),
+    fn validate(&self, map: &serde_json::Map<String, serde_json::Value>) -> Result<(), String> {
+        settings(map).map(|_| ())
+    }
+    fn run(&self, ctx: &Ctx, map: &serde_json::Map<String, serde_json::Value>) -> Vec<Output> {
+        // The engine validated the settings; were it not to, the defaults hold.
+        let rules = Rules::of(settings(map).unwrap_or_default());
+        let all = gather(ctx, &rules);
+        let candidates: Vec<&Site> = all.sites.iter().chain(&all.tables).collect();
+        clusters(&candidates).iter().flat_map(|group| judge(group, &all, &rules)).map(Output::Finding).collect()
+    }
+}
+
+/// Every file's sites, weak sites, tables and lookups, gathered once.
+#[derive(Default)]
+struct All {
+    sites: Vec<Site>,
+    weak: Vec<Site>,
+    tables: Vec<Site>,
+    lookups: BTreeMap<String, usize>,
+}
+
+fn gather(ctx: &Ctx, rules: &Rules) -> All {
+    let mut all = All::default();
+    for file in ctx.files.iter().filter(|f| !f.is_test) {
+        let Some(d) = file.pack.caps.dispatch else { continue };
+        let found = sites::sites_in(file, d, &rules.ignore, rules.arms);
+        all.sites.extend(found.sites);
+        all.weak.extend(found.weak);
+        all.tables.extend(found.tables);
+        for (name, n) in found.lookups {
+            *all.lookups.entry(name).or_insert(0) += n;
         }
     }
-    fn run(&self, _ctx: &Ctx, _settings: &serde_json::Map<String, serde_json::Value>) -> Vec<Output> {
-        Vec::new()
+    all
+}
+
+/// The tags two sites share, and whether that is half their union or more
+/// (Jaccard ≥ 0.5), in whole numbers.
+fn shared(a: &BTreeSet<String>, b: &BTreeSet<String>) -> (usize, bool) {
+    let common = a.intersection(b).count();
+    let union = a.len().saturating_add(b.len()).saturating_sub(common);
+    (common, common > 0 && common.saturating_mul(2) >= union)
+}
+
+/// One vocabulary: three tags in common, or two with Jaccard ≥ 0.5 — one
+/// common word ("refused", "table") does not join two unions. A table joins
+/// by Jaccard alone: a twenty-key entity table shares three keys with many
+/// small vocabularies, and must not bridge them into one.
+fn joins(a: &Site, b: &Site) -> bool {
+    let (common, half) = shared(&a.values, &b.values);
+    if a.form == Form::Table || b.form == Form::Table {
+        return half;
     }
+    common >= 3 || (common >= 2 && half)
+}
+
+fn root(parent: &[usize], mut i: usize) -> usize {
+    while let Some(&p) = parent.get(i).filter(|&&p| p != i) {
+        i = p;
+    }
+    i
+}
+
+/// Sites joined into vocabularies, each in the order its sites were found.
+fn clusters<'a>(sites: &[&'a Site]) -> Vec<Vec<&'a Site>> {
+    let mut parent: Vec<usize> = (0..sites.len()).collect();
+    for (i, a) in sites.iter().enumerate() {
+        for (j, b) in sites.iter().enumerate().skip(i.saturating_add(1)) {
+            if joins(a, b) {
+                let (ri, rj) = (root(&parent, i), root(&parent, j));
+                if let Some(p) = parent.get_mut(rj) {
+                    *p = ri;
+                }
+            }
+        }
+    }
+    let mut groups: Vec<(usize, Vec<&Site>)> = Vec::new();
+    for (i, site) in sites.iter().enumerate() {
+        let r = root(&parent, i);
+        match groups.iter_mut().find(|(g, _)| *g == r) {
+            Some((_, members)) => members.push(site),
+            None => groups.push((r, vec![site])),
+        }
+    }
+    groups.into_iter().map(|(_, members)| members).collect()
+}
+
+/// One vocabulary's findings, or none when nobody branches on it or it is allowed.
+fn judge(group: &[&Site], all: &All, rules: &Rules) -> Vec<Finding> {
+    let branches: Vec<&Site> = group.iter().copied().filter(|s| s.form == Form::Branch).collect();
+    let tags: BTreeSet<&String> = group.iter().flat_map(|s| &s.values).collect();
+    let joined: Vec<&Site> = all.weak.iter().filter(|w| w.values.iter().all(|v| tags.contains(v))).collect();
+    // A vocabulary nobody branches on is data (a family of records), not dispatch.
+    if branches.is_empty() && joined.is_empty() {
+        return Vec::new();
+    }
+    if rules.allowed.iter().any(|a| a.iter().all(|v| tags.contains(v))) {
+        return Vec::new();
+    }
+    // Tables keyed by this vocabulary, one per file (rows of one matrix are
+    // one table): one is its registry; several are its knowledge scattered.
+    let mut keyed: Vec<&Site> = Vec::new();
+    for t in group.iter().copied().filter(|s| s.form == Form::Table) {
+        if !keyed.iter().any(|k| k.file == t.file) {
+            keyed.push(t);
+        }
+    }
+    let scattered = keyed.len() > 1;
+    let mut counted: Vec<&Site> = branches.into_iter().chain(joined).collect();
+    if scattered {
+        counted.extend(&keyed);
+    }
+    // Only subjects are looked up: a table has no name to be indexed by.
+    let names: BTreeSet<&str> = counted.iter().filter(|s| s.form == Form::Branch).map(|s| s.name.as_str()).collect();
+    let lookups = names.iter().map(|n| all.lookups.get(*n).copied().unwrap_or(0)).sum();
+    let registry = if scattered { None } else { keyed.first().copied() };
+    report(&counted, registry, lookups, rules)
+}
+
+/// The tags of a vocabulary, most used first.
+fn tags_of(group: &[&Site]) -> Vec<String> {
+    let mut freq: BTreeMap<&str, usize> = BTreeMap::new();
+    for v in group.iter().flat_map(|s| &s.values) {
+        *freq.entry(v).or_insert(0) += 1;
+    }
+    let mut tags: Vec<(&str, usize)> = freq.into_iter().collect();
+    tags.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+    tags.into_iter().map(|(t, _)| t.to_owned()).collect()
+}
+
+/// The findings for one vocabulary: one per file holding its sites.
+fn report(group: &[&Site], registry: Option<&Site>, lookups: usize, rules: &Rules) -> Vec<Finding> {
+    let mut files: Vec<(&str, Vec<&Site>)> = Vec::new();
+    for s in group {
+        match files.iter_mut().find(|(f, _)| *f == s.file) {
+            Some((_, here)) => here.push(s),
+            None => files.push((&s.file, vec![s])),
+        }
+    }
+    let Some(severity) = rules.grade(group.len(), files.len()) else { return Vec::new() };
+    let tags = tags_of(group);
+    let mut top: Vec<&str> = tags.iter().take(3).map(String::as_str).collect();
+    top.sort_unstable();
+    let key = top.join("|");
+    let subjects: BTreeSet<&str> = group.iter().filter(|s| s.form == Form::Branch).map(|s| s.name.as_str()).collect();
+    let subjects = subjects.into_iter().collect::<Vec<_>>();
+    let shown = tags.iter().take(5).map(String::as_str).collect::<Vec<_>>().join(", ");
+    let more = if tags.len() > 5 { ", …" } else { "" };
+    let by = if subjects.is_empty() { "tables".to_owned() } else { subjects.join(", ") };
+    let table_count = group.iter().filter(|s| s.form == Form::Table).count();
+    let tables = if table_count > 0 { format!("; {table_count} of them per-member tables") } else { String::new() };
+    let cure = match registry {
+        Some(r) => format!("the table at {}:{} already holds it — route these through it", r.file, r.line),
+        None if lookups > 0 => format!(
+            "{lookups} lookup(s) by {} already dispatch through a table — route these through it",
+            subjects.join("/")
+        ),
+        None => "an interface (a table of handlers, a method per member) makes a new member one edit".to_owned(),
+    };
+    let (total, spread) = (group.len(), files.len());
+    files
+        .into_iter()
+        .map(|(file, here)| {
+            let line = here.iter().map(|s| s.line).min().unwrap_or(0);
+            let message = format!(
+                "{{{shown}{more}}} is dispatched on in {total} places across {spread} files ({} here; by {by}{tables}) — {cure}",
+                here.len()
+            );
+            let mut f = Finding::new("tag-dispatch", "branch", severity, file, line, &key, &message);
+            f.measure = u64::try_from(here.len()).ok();
+            f
+        })
+        .collect()
 }
