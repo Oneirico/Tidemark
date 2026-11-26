@@ -7,10 +7,16 @@ repository the size of a few thousand files.
 The order matters: tune first, baseline second. A baseline recorded before the
 config is right preserves noise forever.
 
+Every command below is the `tidemark` binary: install a release on your
+machine as the [README](../README.md#use-it) shows (download, check it against
+`action.yml` at the tag), and in CI let the Action install it. This guide is
+for v0.5.0, the first release of the binary, and later; the releases up to
+v0.4.0 were the JavaScript version, run with `npx github:Oneirico/tidemark#v0.4.0`.
+
 ## 1. Look before you record
 
 ```bash
-npx github:Oneirico/tidemark#v0.4.0 report > tidemark-report.txt
+tidemark report > tidemark-report.txt
 ```
 
 `report` never fails and writes nothing. Read it by check, highest severity
@@ -43,7 +49,7 @@ review. A rule nobody believes in becomes a waiver habit.
 ## 3. Record the mark
 
 ```bash
-npx github:Oneirico/tidemark#v0.4.0 init --own-domain example.com
+tidemark init --own-domain example.com
 ```
 
 `init` writes `.tidemark/config.json` (every check listed, `$schema` for your
@@ -68,22 +74,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - uses: Oneirico/tidemark@v0.4.0
+      - uses: Oneirico/tidemark@vX.Y.Z    # v0.5.0 or later; needs no Node, no Rust
 ```
 
 - **While Tidemark is private**, another repository can use the Action only
   if Tidemark allows it: *Settings → Actions → General → Access →
-  "Accessible from repositories in the Oneirico organization"*. The `npx
-  github:` form needs the job's token to read Tidemark, too.
+  "Accessible from repositories in the Oneirico organization"*. Its release
+  assets cannot be downloaded without a token that can read Tidemark, so a
+  job without one sets `source: true`, and the Action builds the binary from
+  its own checkout (a few minutes, `--locked`).
 - **Pin a tag**, and let Dependabot move it (`package-ecosystem:
   github-actions`). Read the changelog's *Adopters must* before merging its PR.
 - **SARIF** (`with: { sarif: true }`) puts findings inline on the pull request,
   but needs GitHub code scanning — on a private repository that means GitHub
   Advanced Security. Without it, the text output in the job log is the report.
-- Add it to the local gate too (`npm run tidemark` or your `precommit:check`),
-  so the failure is found before the push.
+- Add `tidemark check` to the local gate too (your `precommit:check` or
+  equivalent), so the failure is found before the push.
 
 ## 5. Living with it
 
@@ -119,7 +125,7 @@ closed by the last story.
 ### In the agent: Claude Code hooks
 
 ```bash
-npx github:Oneirico/tidemark#v0.5.0 init --agent-hooks
+tidemark init --agent-hooks
 ```
 
 writes, or merges into, `.claude/settings.json`. Other hooks and settings are
@@ -130,10 +136,10 @@ kept, and running it again changes nothing:
   "hooks": {
     "PostToolUse": [
       { "matcher": "Edit|MultiEdit|Write|NotebookEdit",
-        "hooks": [{ "type": "command", "command": "npx --yes github:Oneirico/tidemark#v0.5.0 hook edit", "timeout": 60 }] }
+        "hooks": [{ "type": "command", "command": "tidemark hook edit", "timeout": 60 }] }
     ],
     "Stop": [
-      { "hooks": [{ "type": "command", "command": "npx --yes github:Oneirico/tidemark#v0.5.0 hook stop", "timeout": 300 }] }
+      { "hooks": [{ "type": "command", "command": "tidemark hook stop", "timeout": 300 }] }
     ]
   }
 }
@@ -148,11 +154,15 @@ If Tidemark itself cannot run (a broken config, not a git repository), the
 hook exits 1. Claude Code shows that to you, not to the agent, so the agent
 is not stuck in a loop over something it cannot fix.
 
-**Make it fast.** `npx github:…` resolves the release on every call. In a
-repository with a `package.json`, pin Tidemark as a dev dependency
-(`"tidemark": "github:Oneirico/tidemark#v0.5.0"`), and `init --agent-hooks`
-then writes `npx --no-install tidemark hook …`. Commit `.claude/settings.json`
-so every session in the repository gets the hooks.
+**The binary must be on the PATH where Claude Code runs.** The hooks name
+`tidemark`, not a path, because a path is one machine's: whoever runs a
+session in the repository installs the release (see the
+[README](../README.md#use-it)) somewhere on their PATH, and a cloud or CI
+session installs it in its setup (in Actions, the Action's `install: true`).
+Without it each hook fails with the shell's "command not found", a
+non-blocking error in Claude Code: you see it, the agent gets no feedback.
+Commit `.claude/settings.json` so every session in the repository gets the
+hooks.
 
 ### In CI: the story and the feature, reported to the delivery portal
 
@@ -187,7 +197,6 @@ jobs:
   health:
     runs-on: ubuntu-latest
     env:
-      TIDEMARK: npx --yes github:Oneirico/tidemark#v0.5.0   # the first release with --base
       # Untrusted text: only read through the patterns below, never run.
       PR_BODY: ${{ github.event.pull_request.body }}
       BASE_REF: ${{ github.base_ref }}
@@ -196,8 +205,9 @@ jobs:
         with:
           fetch-depth: 0    # --base reads the commits it compares
           ref: ${{ inputs.head || github.event.pull_request.head.sha }}
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+      - uses: Oneirico/tidemark@vX.Y.Z    # v0.5.0 or later: --base
+        with:
+          install: true                   # tidemark on the PATH; no gate here
       - name: Who this is about
         env:
           IN_NEED: ${{ inputs.need }}
@@ -215,12 +225,12 @@ jobs:
         run: |
           # The merge base, not origin/main: what main fixed since is not this story's debt.
           base=$(git merge-base "origin/$BASE_REF" HEAD)
-          rc=0; $TIDEMARK check --base "$base" --format json --output story.json || rc=$?
+          rc=0; tidemark check --base "$base" --format json --output story.json || rc=$?
           [ "$rc" -le 1 ]   # 1 = findings (reported below); 2 = Tidemark could not run
       - name: Feature — against where the feature began
         if: env.FEATURE_BASE != ''
         run: |
-          rc=0; $TIDEMARK check --base "$FEATURE_BASE" --format json --output feature.json || rc=$?
+          rc=0; tidemark check --base "$FEATURE_BASE" --format json --output feature.json || rc=$?
           [ "$rc" -le 1 ]
       - uses: actions/upload-artifact@v4
         with: { name: code-health, path: "*.json", if-no-files-found: ignore }

@@ -1,7 +1,7 @@
 # Composite action: run the Tidemark gate on the checked-out repository.
 #
 #   - uses: actions/checkout@v4
-#   - uses: Oneirico/tidemark@v0.4.0
+#   - uses: Oneirico/tidemark@vX.Y.Z
 #     with:
 #       sarif: true                      # findings inline on the PR (code scanning)
 #       osv: true                        # vulnerable dependencies (#24)
@@ -16,8 +16,9 @@
 #       jscpd-sha256: "<sha256 of jscpd-linux-<x64|arm64>-gnu.tar.gz>"
 #
 # Or only install it (#68): `with: { install: true }` puts the verified
-# `tidemark` on the PATH for the job's later steps and runs nothing, so a job
-# with no token for this repository can still run `tidemark report` itself.
+# `tidemark` on the PATH for the job's later steps and runs nothing. While this
+# repository is private its release assets need a token to download; a job
+# without one adds `source: true`, which builds from the action's checkout.
 #
 # Needs no Node and no Rust: the first step downloads the `tidemark` binary of
 # the release this ref of the action names, for the runner's OS and

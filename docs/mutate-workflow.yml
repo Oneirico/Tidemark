@@ -1,6 +1,8 @@
 # Tidemark's targeted mutation run (#42), for an ADOPTING repository: copy it
-# to .github/workflows/tidemark-mutate.yml there, pin the tag, and install
-# what that repository's tests need in the "Install" step.
+# to .github/workflows/tidemark-mutate.yml there, pin the tag (v0.5.0 or
+# later: the binary), and install what that repository's tests need in the
+# "Install" step. The Action only installs the verified binary here; Node is
+# there only if the tests need it.
 #
 # Weekly, on the repository's own runners, never per pull request (ADR-0002
 # §2.2). Read-only: it plants bugs in a throwaway copy, never in the checkout,
@@ -29,7 +31,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: Oneirico/tidemark@vX.Y.Z
+        with:
+          install: true   # the verified tidemark on the PATH; runs nothing
+      - uses: actions/setup-node@v4   # for these tests, not for Tidemark
         with:
           node-version: 22
       - name: Install
@@ -37,10 +42,10 @@ jobs:
       - name: Mutate the pinned tests
         env:
           TESTS: ${{ inputs.tests }}
-        run: npx --yes github:Oneirico/tidemark#vX.Y.Z mutate --format json --output tidemark-mutate.json ${TESTS:+--tests "$TESTS"}
+        run: tidemark mutate --format json --output tidemark-mutate.json ${TESTS:+--tests "$TESTS"}
       - name: Summary
         if: always()
-        run: node -e 'const r=require("./tidemark-mutate.json");const s=r.summary;console.log(`killed ${s.killed}, survived ${s.survived}, survival ${Math.round(s.survivalRate*100)} %, new ${r.fresh}`)' >> "$GITHUB_STEP_SUMMARY" || true
+        run: jq -r '"killed \(.summary.killed), survived \(.summary.survived), survival \(.summary.survivalRate * 100 | round) %, new \(.fresh)"' tidemark-mutate.json >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

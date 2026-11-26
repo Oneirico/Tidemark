@@ -9,11 +9,12 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ### Added
 - The Action's `install: true` (#68): puts the verified `tidemark` binary on
-  the PATH for the job's later steps and runs nothing, so a workflow without
-  a token for this repository can run `tidemark report` itself. The binary's
+  the PATH for the job's later steps and runs nothing, so a later step can run
+  `tidemark report` itself. While this repository is private its release
+  assets need a token to download; without one, add `source: true`. The binary's
   path is also the action's `path` output. Asking for a scan beside it
   (`sarif`, `import`, a wrapped tool) is refused rather than skipped.
-- `tidemark sweep --org <org>` (#28): reads every repository a GitHub App can
+- The sweep, `node src/sweep/main.mjs --org <org>` (#28): reads every repository a GitHub App can
   see and writes one JSON report per repository plus `index.json`. Static
   only: a shallow clone, Tidemark reads it, the clone is deleted; nothing
   from the repository is installed, built or run. A repository's own
@@ -111,7 +112,9 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ### Changed
 - Tidemark is a Rust binary (#61, ADR-0003), for Linux and macOS, x64 and
-  arm64.
+  arm64. The JavaScript is deleted: there is no `npx github:Oneirico/tidemark`
+  and no `bin/tidemark.mjs` any more. What stays in JavaScript is the sweep,
+  a Node script around the binary (`node src/sweep/main.mjs`).
 - The Action runs that binary and needs no Node. It downloads the binary of
   the release it is pinned at, for the runner's OS and architecture, and
   refuses it unless its SHA-256 is the one committed in `action.yml` at that
@@ -128,6 +131,10 @@ versions: [docs/releasing.md](docs/releasing.md).
   `shell`, `rust` (was `js`, `py`, `jl`, `sh`).
 
 ### Adopters must
+- Run the binary instead of `npx github:Oneirico/tidemark#…`: a release's
+  binary checked against `action.yml` at its tag (README), or the Action's
+  `install: true` in CI. Agent hooks written by an older `init --agent-hooks`
+  run `npx`; write them again with `tidemark init --agent-hooks --force`.
 - Drop Node from the job that runs the Action if nothing else needs it. The
   Action pinned at this release needs neither Node nor Rust.
 - Record the baseline again: delete `.tidemark/baseline.json` and run

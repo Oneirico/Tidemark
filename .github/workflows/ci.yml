@@ -10,6 +10,7 @@ permissions:
   contents: read
 
 jobs:
+  # The sweep (a Node script around the binary, ADR-0003 §2.3) and the Semgrep pack.
   test:
     runs-on: self-hosted-arm64
     steps:
@@ -25,8 +26,7 @@ jobs:
       - run: python -m pip install --quiet semgrep==1.180.0
       - run: npm run test:semgrep
 
-  # The Rust rebuild (#61, ADR-0003), beside the JavaScript until it replaces it.
-  # The runner has no Rust: rustup is fetched by version and refused unless its
+  # Tidemark itself (ADR-0003). The runner has no Rust: rustup is fetched by version and refused unless its
   # checksum matches; the toolchain is rust/rust-toolchain.toml's.
   rust:
     runs-on: self-hosted-arm64

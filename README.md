@@ -41,8 +41,9 @@ tidemark check             # the gate: exit 1 on anything above the mark
 
 Or build it: `cargo build --locked --release` in `rust/` (the toolchain is
 pinned in `rust/rust-toolchain.toml`; a C compiler is needed for the grammars).
-Releases up to v0.4.0 are the JavaScript version, run with
-`npx github:Oneirico/tidemark#v0.4.0` on Node 20+.
+v0.5.0 is the first release of the binary. The releases up to v0.4.0 were
+the JavaScript version, run with `npx github:Oneirico/tidemark#v0.4.0` on
+Node 20+; this README describes the binary.
 
 | Command | Does |
 |---|---|
@@ -53,8 +54,11 @@ Releases up to v0.4.0 are the JavaScript version, run with
 | `checks` | Lists the checks and the practice each serves |
 | `hook edit` / `hook stop` | Claude Code's hooks: the changed files after each edit, the full check before the agent stops; exit 2 hands the findings to the agent. `init --agent-hooks` writes them into `.claude/settings.json`: [docs/adopting.md §7](docs/adopting.md#7-the-code-health-loop-an-agent-a-story-a-feature) |
 | `schema` | Prints the config's JSON Schema (also at `schema/config.schema.json`) |
-| `sweep` | Reads every repository a GitHub App can see, read-only, and writes one JSON report each: [docs/sweep.md](docs/sweep.md) |
 | `mutate` | Plants a bug under each test that pins source text, runs that test file alone in a throwaway copy, and ratchets the survivors. Runs your own test commands, on a schedule: [docs/mutate.md](docs/mutate.md) |
+
+The fleet sweep — every repository a GitHub App can see, read-only, one JSON
+report each — is not a command of the binary but a script around it in this
+repository, `node src/sweep/main.mjs --org <org>`: [docs/sweep.md](docs/sweep.md).
 
 Options: `--root <dir>` · `--format text|json|sarif` · `--output <file>` · `--only <id,id>` ·
 `--import <tool.sarif>` (repeatable) — another tool's findings, ratcheted the same way ([docs/wrapped-tools.md](docs/wrapped-tools.md)).
@@ -92,16 +96,22 @@ or `report`), `sarif`, `import`, the wrapped tools below, and `source: true`
 (build from the action's own checkout instead of downloading a release).
 
 To run Tidemark yourself in a later step — say, a tool that reads its JSON —
-install it and run nothing (#68). The binary is verified the same way, and the
-job needs no token that can read this repository, only *Settings → Actions →
-General → Access* letting the organisation's workflows use the action:
+install it and run nothing (#68). The binary is verified the same way:
 
 ```yaml
 - uses: Oneirico/tidemark@vX.Y.Z
   with:
     install: true                       # tidemark on the PATH; no gate, no upload
+    source: true                        # while Tidemark is private: see below
 - run: tidemark report --format json --output tidemark.json
 ```
+
+**While this repository is private**, its release assets cannot be
+downloaded without a token that can read it, and the Action's download has
+none. A job without such a token sets `source: true`: the runner already holds
+the action's checkout (once *Settings → Actions → General → Access* lets the
+organisation's workflows use it), and the binary is built from it, `--locked`,
+in a few minutes, fetching rustup by checksum and the locked crates.
 
 osv-scanner, gitleaks and jscpd can run inside the Action (Linux runners) at a
 version you pin and a checksum it verifies; Semgrep runs Tidemark's pack with a
@@ -188,8 +198,13 @@ report warns that the rule, not the code, is probably wrong.
 ## Develop
 
 ```bash
-npm test                 # node --test
-npm run check            # Tidemark gates itself
+cd rust
+cargo test                                  # the binary's tests
+cargo clippy --all-targets -- -D warnings   # lints, as CI runs them
+cd ..
+npm test                 # the sweep's tests (node --test); Node 20+
+npm run check            # Tidemark gates itself: the binary, built from rust/
+npm run precommit:check  # cargo test, npm test and the gate — before every push
 ```
 
 Rules for changes here: [AGENTS.md](AGENTS.md).

@@ -1,25 +1,15 @@
 {
-  "name": "tidemark",
-  "version": "0.4.0",
+  "name": "tidemark-sweep",
   "private": true,
-  "description": "Ratcheting quality gates for a codebase: configuration kept out of code, escape hatches counted, layers kept apart. Debt may only fall below the mark.",
+  "description": "The fleet sweep: a script around the tidemark binary that holds the GitHub App credential (ADR-0003 \u00a72.3). Tidemark itself is the Rust crate in rust/.",
   "type": "module",
-  "bin": {
-    "tidemark": "bin/tidemark.mjs"
-  },
   "engines": {
     "node": ">=20"
   },
-  "files": [
-    "bin",
-    "src",
-    "rules",
-    "schema"
-  ],
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "check": "cargo run --quiet --release --manifest-path rust/Cargo.toml -- check",
     "test:semgrep": "semgrep --test --metrics=off rules/semgrep",
-    "precommit:check": "npm test && (cd rust && cargo test --quiet) && npm run check"
+    "precommit:check": "(cd rust && cargo test --quiet) && npm test && npm run check"
   }
 }

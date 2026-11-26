@@ -39,13 +39,19 @@ package by name rather than by relative path.
 
 ## Run it
 
+With the `tidemark` binary on the PATH (a release, installed as the
+[README](../README.md#use-it) shows; in CI, the Action's `install: true`):
+
 ```bash
-npx github:Oneirico/tidemark#vX.Y.Z mutate --plan             # the mutants, nothing run
-npx github:Oneirico/tidemark#vX.Y.Z mutate                    # run them; exit 1 on a new survivor
-npx github:Oneirico/tidemark#vX.Y.Z mutate --tests "**/lake-*.test.ts" --max 20
-npx github:Oneirico/tidemark#vX.Y.Z mutate --record           # lower the mark to what survived now
-npx github:Oneirico/tidemark#vX.Y.Z mutate --record --accept-new   # first run: record today's survivors
+tidemark mutate --plan             # the mutants, nothing run
+tidemark mutate                    # run them; exit 1 on a new survivor
+tidemark mutate --tests "**/lake-*.test.ts" --max 20
+tidemark mutate --record           # lower the mark to what survived now
+tidemark mutate --record --accept-new   # first run: record today's survivors
 ```
+
+`tidemark mutate --help` lists the options. The binary needs no Node; the
+runtimes are the ones your test commands name.
 
 What happens, in order:
 

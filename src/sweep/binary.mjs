@@ -27,19 +27,25 @@ const runnable = (p) => {
   }
 };
 
+/** A path the caller named: it must be there and runnable, or the sweep does not start. */
+function named(path) {
+  const p = isAbsolute(path) ? path : resolve(path);
+  if (!runnable(p)) throw new BinaryMissing(`the Tidemark binary ${p} does not exist or cannot be run`);
+  return p;
+}
+
+/** The first `tidemark` on PATH that can be run, or null. */
+function onPath(env) {
+  const dirs = (env.PATH ?? "").split(delimiter).filter(Boolean);
+  return dirs.map((dir) => join(dir, "tidemark")).find(runnable) ?? null;
+}
+
 /** An explicit path (--tidemark, else TIDEMARK_BIN), else `tidemark` on PATH. */
 export function locate(explicit, env = process.env) {
-  const named = explicit ?? env.TIDEMARK_BIN;
-  if (named) {
-    const p = isAbsolute(named) ? named : resolve(named);
-    if (!runnable(p)) throw new BinaryMissing(`the Tidemark binary ${p} does not exist or cannot be run`);
-    return p;
-  }
-  for (const dir of (env.PATH ?? "").split(delimiter).filter(Boolean)) {
-    const p = join(dir, "tidemark");
-    if (runnable(p)) return p;
-  }
-  throw new BinaryMissing("no Tidemark binary: pass --tidemark <path>, set TIDEMARK_BIN, or put tidemark on PATH");
+  const asked = explicit ?? env.TIDEMARK_BIN;
+  const found = asked ? named(asked) : onPath(env);
+  if (!found) throw new BinaryMissing("no Tidemark binary: pass --tidemark <path>, set TIDEMARK_BIN, or put tidemark on PATH");
+  return found;
 }
 
 /** The binary's own `--version`, or a refusal: a sweep by an unknown build records nothing useful. */
