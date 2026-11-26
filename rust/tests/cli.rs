@@ -555,3 +555,41 @@ fn hook_a_tidemark_that_cannot_run_is_the_persons_problem_not_a_loop_for_the_age
     assert!(err.contains("not inside a git repository"), "{err}");
     assert_eq!(hook(&r, "nope", "", &[]).0, 1);
 }
+
+#[test]
+fn health_is_report_only_in_json_and_text_and_adds_no_finding_baseline_entry_or_failure() {
+    let r = Repo::new("health");
+    let ifs: Vec<String> = (0..16).map(|i| format!("  if (a{i}) x();")).collect();
+    r.write("src/t.ts", &format!("function tangled(a, b, c, d, e, f) {{\n{}\n}}\n", ifs.join("\n")));
+    r.write(".tidemark/config.json", r#"{ "checks": { "complexity": { "maxParameters": 6, "maxComplexity": 16 } } }"#);
+    assert_eq!(r.code(&["baseline"]), 0);
+    // The one entry is complexity's own finding; the score below 10 adds nothing, and check passes.
+    let baseline: serde_json::Value = serde_json::from_str(&r.read(BASELINE)).unwrap();
+    let entries: Vec<&String> = baseline["entries"].as_object().unwrap().keys().collect();
+    assert_eq!(entries, ["complexity|cyclomatic|src/t.ts|tangled"]);
+    let (code, out, _) = r.run(&["check"]);
+    assert_eq!(code, 0);
+    assert!(!out.contains("health"), "{out}");
+    let (code, out, _) = r.run(&["report", "--format", "json"]);
+    assert_eq!(code, 0);
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let checks: Vec<&str> = v["findings"].as_array().unwrap().iter().map(|f| f["check"].as_str().unwrap()).collect();
+    assert_eq!(checks, ["complexity"]);
+    assert_eq!(v["health"]["model"], "tidemark/health@1");
+    let tangled = &v["health"]["files"][0]["functions"][0];
+    assert_eq!(tangled["key"], "tangled");
+    assert_eq!(tangled["deductions"][0]["rule"], "cyclomatic");
+    assert_eq!(tangled["deductions"].as_array().unwrap().len(), 1);
+    let (_, text, _) = r.run(&["report"]);
+    let at = text.find("health (tidemark/health@1): mean 7.8 over 1 functions; report only\n").expect(&text);
+    assert!(text[at..].contains("\n   7.8  src/t.ts:1 tangled()  — cyclomatic 17/16 −2.17\n"), "{text}");
+}
+
+#[test]
+fn health_is_in_the_report_judged_against_a_commit_too() {
+    let (r, start) = git_repo("health-base", &[("src/a.js", "export function a(x) {\n  return x + 1;\n}\n")]);
+    let (_, out, _) = r.run(&["report", "--format", "json", "--base", &start]);
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["health"]["model"], "tidemark/health@1");
+    assert_eq!(v["health"]["mean"].to_string(), "10");
+}

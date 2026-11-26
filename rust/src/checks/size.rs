@@ -77,7 +77,8 @@ fn functions(file: &SourceFile, max: u64) -> Vec<Finding> {
     out
 }
 
-fn count_code<'a>(lines: impl Iterator<Item = &'a String>) -> u64 {
+/// Non-blank lines of code, comments already blanked.
+pub(super) fn count_code<'a>(lines: impl Iterator<Item = &'a String>) -> u64 {
     lines.filter(|l| !l.trim().is_empty()).fold(0, |n, _| n.saturating_add(1))
 }
 

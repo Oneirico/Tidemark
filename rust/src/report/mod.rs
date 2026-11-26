@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use crate::checks::finding::{Finding, Severity};
+use crate::engine::health::Health;
 
 mod json;
 mod sarif;
@@ -33,6 +34,8 @@ pub struct View<'a> {
     pub changed: Option<Changed<'a>>,
     /// `--base`: the files changed in most commits since then (#53).
     pub hotspots: Option<&'a [Hotspot]>,
+    /// Every function's score (#59), when `complexity` ran: report only.
+    pub health: Option<&'a Health>,
 }
 
 impl View<'_> {
@@ -167,6 +170,7 @@ pub(crate) mod fixture {
             mark: Mark::Baseline,
             changed: None,
             hotspots: None,
+            health: None,
         }
     }
 }

@@ -10,6 +10,7 @@ use crate::checks::{self, Check, Output};
 use crate::engine::Error;
 use crate::engine::config::{CheckSetting, Config, load_config};
 use crate::engine::files::{self, Collected};
+use crate::engine::health::{Health, Measured, health_of};
 use crate::engine::sarif::import_sarif;
 use crate::engine::waivers::apply_waivers;
 
@@ -50,6 +51,8 @@ pub struct RunResult {
     pub skipped: Vec<String>,
     /// The source files read, sorted by `rel`.
     pub sources: Vec<SourceFile>,
+    /// Every function's score (#59); `None` when `complexity` did not run.
+    pub health: Option<Health>,
 }
 
 /// Run every enabled check over `root`, by its own config.
@@ -83,6 +86,7 @@ pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -
     let mut sources = judged;
     sources.extend(rest);
     sources.sort_by(|a, b| a.rel.cmp(&b.rel));
+    let health = health_of(acc.measured, &config);
     Ok(RunResult {
         files: count,
         config,
@@ -92,6 +96,7 @@ pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -
         floors: acc.floors,
         skipped: acc.skipped,
         sources,
+        health,
     })
 }
 
@@ -131,11 +136,13 @@ fn run_each(ctx: &Ctx, config: &Config, options: &RunOptions, acc: &mut Acc) {
 struct Acc {
     findings: Vec<Finding>,
     floors: BTreeMap<String, u64>,
+    /// For the health score: never a finding, so never baselined, waived or gating.
+    measured: Vec<Measured>,
     ran: Vec<String>,
     skipped: Vec<String>,
 }
 
-/// One check's output, sorted into findings and floors: its `exclude` applied,
+/// One check's output, sorted into findings, floors and measures: its `exclude` applied,
 /// what lies outside `changed` dropped, each finding scoped by its file and
 /// downgraded one step in tooling.
 fn collect(
@@ -155,6 +162,11 @@ fn collect(
             Output::Floor { file, key, value } => {
                 if !excluded(&file) {
                     acc.floors.insert(format!("{}|{file}|{key}", check.id()), value);
+                }
+            }
+            Output::Measured { file, key, line, measures } => {
+                if !excluded(&file) {
+                    acc.measured.push(Measured { file, key, line, measures });
                 }
             }
             Output::Finding(mut f) => {

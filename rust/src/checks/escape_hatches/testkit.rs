@@ -53,7 +53,7 @@ pub fn run(check: &dyn Check, files: &[(&str, &str)], settings: serde_json::Valu
         .into_iter()
         .filter_map(|o| match o {
             Output::Finding(f) => Some(f),
-            Output::Floor { .. } => None,
+            _ => None,
         })
         .collect()
 }

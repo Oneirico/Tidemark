@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use tree_sitter::{Node, Tree};
 
 use crate::checks::context::SourceFile;
-use crate::checks::size::line_of;
+use crate::checks::size::{count_code, line_of};
 use crate::lang::functions::Functions;
 use crate::lang::health::Health;
 use crate::lang::{Captures, captures};
@@ -25,6 +25,8 @@ pub(super) struct Measure {
     pub params: u64,
     /// Per `if`/`while` condition: its 1-based line and its boolean operators.
     pub conditions: Vec<(u32, u64)>,
+    /// Code lines as `size` counts them, nested functions' included.
+    pub lines: u64,
 }
 
 /// Where the walk is: the function it is in, and inside that function the
@@ -105,7 +107,9 @@ impl Walk<'_> {
             let uncounted = (self.health.uncounted)(node, text);
             let params = u64::try_from(f.params.saturating_sub(uncounted)).unwrap_or(u64::MAX);
             let line = line_of(f.span.start_line);
-            self.out.push(Measure { name: f.name, line, complexity: 1, params, ..Measure::default() });
+            let code = self.file.code().get(f.span.start_line..=f.span.end_line).unwrap_or_default();
+            let lines = count_code(code.iter());
+            self.out.push(Measure { name: f.name, line, complexity: 1, params, lines, ..Measure::default() });
             return Frame { owner: Some(self.out.len().saturating_sub(1)), ..Frame::default() };
         }
         let mut frame = parent;
