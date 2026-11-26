@@ -62,7 +62,10 @@ fn a_bom_opening_a_file_is_an_encoding_marker_but_not_elsewhere() {
 
 #[test]
 fn ordinary_unicode_is_not_hidden() {
-    assert!(found(&[("a.ts", "const s = 'héllo — “quoted” 你好 👩\u{200D}💻';\n".replace('\u{200D}', "").as_str())]).is_empty());
+    assert!(
+        found(&[("a.ts", "const s = 'héllo — “quoted” 你好 👩\u{200D}💻';\n".replace('\u{200D}', "").as_str())])
+            .is_empty()
+    );
     assert!(found(&[("CLAUDE.md", "Plain instructions — with an em dash.\n")]).is_empty());
 }
 

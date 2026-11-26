@@ -28,9 +28,9 @@
             "rust/src/lang/**"
           ],
           "forbid": [
-            "^crate::(checks|engine|report|cli)(::|$)"
+            "^rust/src/(checks|engine|report|cli)(/|$)"
           ],
-          "match": "specifier",
+          "match": "path",
           "because": "the engine and every check read a language through its pack (#45); a pack that imported a check or the engine would make the dependency circular"
         },
         {
@@ -39,9 +39,9 @@
             "rust/src/checks/**"
           ],
           "forbid": [
-            "^crate::(engine|report|cli)(::|$)"
+            "^rust/src/(engine|report|cli)(/|$)"
           ],
-          "match": "specifier",
+          "match": "path",
           "because": "a check is a pure function of the files it is given; the engine runs it, the CLI and the formats are the shell"
         },
         {
@@ -50,9 +50,9 @@
             "rust/src/engine/**"
           ],
           "forbid": [
-            "^crate::(report|cli)(::|$)"
+            "^rust/src/(report|cli)(/|$)"
           ],
-          "match": "specifier",
+          "match": "path",
           "because": "the dependency points one way: cli -> report -> engine -> checks -> lang"
         },
         {
@@ -61,9 +61,9 @@
             "rust/src/report/**"
           ],
           "forbid": [
-            "^crate::cli(::|$)"
+            "^rust/src/cli(/|$)"
           ],
-          "match": "specifier",
+          "match": "path",
           "because": "the dependency points one way: cli -> report -> engine -> checks -> lang"
         },
         {
@@ -76,7 +76,8 @@
             "rust/src/mutate/**"
           ],
           "forbid": [
-            "^std::process(::|$)"
+            "^std::process$",
+            "^std::process::(Command|Child|Stdio|exit|abort)\\b"
           ],
           "match": "specifier",
           "because": "a scan reads the files it is given; git (#51) reads a repository's history and mutate (#42) runs its own tests, and the CLI reaches each through one entry (ADR-0003 §2.4)"

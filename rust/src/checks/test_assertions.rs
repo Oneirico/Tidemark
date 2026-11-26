@@ -96,7 +96,7 @@ struct Rules<'a> {
 impl Rules<'_> {
     fn asserts(&self, site: &Site) -> bool {
         let Some(callee) = &site.callee else { return true };
-        let last = callee.rsplit('.').next().unwrap_or(callee);
+        let last = callee.rsplit(['.', ':']).next().unwrap_or(callee);
         self.callee.is_match(callee)
             || self.configured.iter().any(|r| r.is_match(callee))
             || self.helpers.contains(last)
@@ -159,7 +159,7 @@ fn helpers(file: &SourceFile, tree: &Tree, sites: &[Site], rules: &Rules) -> Has
     let functions: Vec<(String, Span)> = functions_of(file.pack, tree, &file.text)
         .into_iter()
         .filter(|f| f.name != ANONYMOUS && !f.name.starts_with("test"))
-        .map(|f| (f.name.rsplit('.').next().unwrap_or(&f.name).to_owned(), f.body))
+        .map(|f| (f.name.rsplit(['.', ':']).next().unwrap_or(&f.name).to_owned(), f.body))
         .collect();
     let mut found = Rules { callee: rules.callee.clone(), configured: rules.configured, helpers: HashSet::new() };
     // Each pass adds at least one name, or stops: it ends.

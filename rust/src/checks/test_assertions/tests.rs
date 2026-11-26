@@ -124,3 +124,25 @@ fn settings_are_checked_by_name_type_and_pattern() {
     assert!(check(json!({ "assertions": [1] })).is_err());
     assert!(check(json!({ "assertions": ["(unclosed"] })).is_err());
 }
+
+#[test]
+fn a_rust_helper_is_followed_whether_free_or_a_method() {
+    // A Rust function is named `Type::name` and called `Self::name(…)`,
+    // `self.name()` or `name(…)`: the last segment is what is followed.
+    let rs = [
+        "struct Kit;",
+        "impl Kit {",
+        "    fn same(a: u8, b: u8) { assert_eq!(a, b); }",
+        "    fn make() -> u8 { 1 }",
+        "}",
+        "fn plain(x: u8) { assert!(x > 0); }",
+        "#[test]",
+        "fn via_method() { Kit::same(1, 1); }",
+        "#[test]",
+        "fn via_free() { plain(1); }",
+        "#[test]",
+        "fn via_a_helper_that_asserts_nothing() { Kit::make(); }",
+    ]
+    .join("\n");
+    assert_eq!(found(json!({}), &[("a/tests.rs", &rs)]), ["a/tests.rs:none:via_a_helper_that_asserts_nothing"]);
+}
