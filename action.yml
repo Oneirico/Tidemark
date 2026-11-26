@@ -23,7 +23,7 @@
 # the release this ref of the action names, for the runner's OS and
 # architecture (Linux and macOS, x64 and arm64), and refuses it unless its
 # SHA-256 is the one committed below — not the one published beside it on the
-# release, so a replaced release asset is refused (docs/releasing.md).
+# release, so a replaced release asset is refused.
 # Nothing from the scanned repository is run: Tidemark reads files,
 # osv-scanner reads lockfiles, gitleaks and jscpd read the tree.
 # A wrapped tool is downloaded at the version the caller pins and refused
@@ -99,8 +99,8 @@ runs:
       shell: sh
       env:
         # The release this ref of the action runs, and each binary's SHA-256.
-        # Written by the release's checksum commit (docs/releasing.md); empty
-        # on a commit that is not a release, where only `source: true` runs.
+        # Filled in when a release is made; empty on a commit that is not a
+        # release, where only `source: true` runs.
         TIDEMARK_VERSION: ""
         TIDEMARK_SHA256: ""
         SOURCE: ${{ inputs.source }}

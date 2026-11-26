@@ -26,7 +26,7 @@ repository: [docs/adopting.md](docs/adopting.md). What changed:
 Download the binary of a release for your platform —
 `tidemark-{x86_64,aarch64}-unknown-linux-gnu` or `tidemark-{aarch64,x86_64}-apple-darwin` —
 and check it against the SHA-256 that `action.yml` records *at that tag*, not
-the one beside it on the release ([docs/releasing.md](docs/releasing.md)):
+the one beside it on the release:
 
 ```bash
 V=X.Y.Z T=aarch64-apple-darwin
@@ -89,7 +89,7 @@ arm64). It downloads the `tidemark` binary of the release it is pinned at and
 refuses it unless its SHA-256 is the one committed in `action.yml` at that tag,
 so a replaced release asset does not run. Inputs: `root`, `command` (`check`
 or `report`), `sarif`, `import`, the wrapped tools below, and `source: true`
-(build from the action's own checkout instead; its CI self-test uses it).
+(build from the action's own checkout instead of downloading a release).
 
 To run Tidemark yourself in a later step — say, a tool that reads its JSON —
 install it and run nothing (#68). The binary is verified the same way, and the
