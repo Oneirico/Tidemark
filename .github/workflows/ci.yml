@@ -50,3 +50,42 @@ jobs:
       - run: cargo build --locked --release
       - run: ./rust/target/release/tidemark check
         working-directory: .
+
+  # action.yml before any release exists: built from this checkout
+  # (`source: true`), it must pass this repository, fail a planted finding fed
+  # through `import`, and its download path must take only the binary whose
+  # SHA-256 it is given (.github/scripts/test-install.sh).
+  action:
+    runs-on: self-hosted-arm64
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Tidemark gates itself through the action
+        uses: ./
+        with:
+          source: "true"
+      - name: A clean tree, and another tool's SARIF with one finding in it
+        run: |
+          mkdir -p "$RUNNER_TEMP/planted"
+          echo 'x = 1' > "$RUNNER_TEMP/planted/a.py"
+          printf '%s\n' '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"planted","rules":[{"id":"planted/rule"}]}},"results":[{"ruleId":"planted/rule","level":"error","message":{"text":"planted"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"a.py"},"region":{"startLine":1}}}]}]}]}' > "$RUNNER_TEMP/planted.sarif"
+      - name: The clean tree passes
+        uses: ./
+        with:
+          source: "true"
+          root: ${{ runner.temp }}/planted
+      - id: planted
+        name: The imported finding fails the gate
+        uses: ./
+        continue-on-error: true
+        with:
+          source: "true"
+          root: ${{ runner.temp }}/planted
+          import: ${{ runner.temp }}/planted.sarif
+      - name: It failed
+        env:
+          OUTCOME: ${{ steps.planted.outcome }}
+        run: '[ "$OUTCOME" = failure ] || { echo "::error::an imported finding above the mark passed the gate ($OUTCOME)"; exit 1; }'
+      - name: The download takes the named binary and refuses the rest
+        run: sh .github/scripts/test-install.sh "$RUNNER_TEMP/tidemark-bin/tidemark"
