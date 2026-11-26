@@ -4,6 +4,10 @@
 # The App's key is a secret of the `sweep` environment, which admits runs on
 # main only: a branch or a pull request cannot reach it, even by editing this
 # file. The job has no other credential (checkout keeps none).
+#
+# The script is this checkout's src/sweep/; the binary it runs on each clone
+# is the release pinned below (v0.5.0 or later), installed and verified by the
+# action, and named to the script with --tidemark.
 name: sweep
 on:
   schedule:
@@ -27,7 +31,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: Oneirico/tidemark@vX.Y.Z
+        with:
+          install: true   # the verified tidemark on the PATH; runs nothing
+      - uses: actions/setup-node@v4   # for the sweep script, not for Tidemark
         with:
           node-version: 22
       - name: Sweep (read-only; refuses if the App can do more)
@@ -36,7 +43,7 @@ jobs:
           TIDEMARK_APP_PRIVATE_KEY: ${{ secrets.TIDEMARK_APP_PRIVATE_KEY }}
           ORG: ${{ github.repository_owner }}
           REPOS: ${{ inputs.repos }}
-        run: node bin/tidemark.mjs sweep --org "$ORG" --out sweep-out ${REPOS:+--repos "$REPOS"}
+        run: node src/sweep/main.mjs --org "$ORG" --out sweep-out --tidemark "$(command -v tidemark)" ${REPOS:+--repos "$REPOS"}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
