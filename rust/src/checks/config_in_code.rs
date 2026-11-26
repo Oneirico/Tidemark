@@ -34,6 +34,9 @@ impl Check for ConfigInCode {
     fn per_file(&self) -> bool {
         true
     }
+    fn by_chunk(&self) -> bool {
+        true
+    }
     fn validate(&self, settings: &Map<String, Value>) -> Result<(), String> {
         match settings.keys().next() {
             Some(key) => Err(format!("{key}: unknown setting")),

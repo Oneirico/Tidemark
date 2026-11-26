@@ -34,6 +34,9 @@ impl Check for Size {
     fn per_file(&self) -> bool {
         true
     }
+    fn by_chunk(&self) -> bool {
+        true
+    }
     fn validate(&self, settings: &Map<String, Value>) -> Result<(), String> {
         validate_settings(settings, &[(FILE_LINES.0, Setting::Limit), (FUNCTION_LINES.0, Setting::Limit)])
     }

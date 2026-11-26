@@ -7,6 +7,12 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+### Changed
+- A run uses every core (#77): the files are parsed, and the checks run, on
+  one thread per core, with the standard library only. A report on ~5,000
+  source files fell from ~31 s to ~7 s on 16 cores. The output is byte for
+  byte what one thread gives, so baselines are unchanged.
+
 ### Fixed
 - A scan no longer walks into another repository below the root: a
   directory with its own `.git`, such as an agent's worktree under

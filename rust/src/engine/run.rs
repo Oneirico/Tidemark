@@ -1,6 +1,8 @@
 //! One run: load the config, read the files once, run every enabled check,
 //! apply the in-line waivers and the tooling downgrade, and hand back findings.
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::num::NonZeroUsize;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use crate::checks::context::{Ctx, SourceFile};
@@ -11,6 +13,7 @@ use crate::engine::Error;
 use crate::engine::config::{CheckSetting, Config, load_config};
 use crate::engine::files::{self, Collected};
 use crate::engine::health::{Health, Measured, health_of};
+use crate::engine::parallel;
 use crate::engine::sarif::import_sarif;
 use crate::engine::waivers::apply_waivers;
 
@@ -28,6 +31,9 @@ pub struct RunOptions {
     /// The run reads only these files: what git tracks or would, when judging
     /// against a commit (an ignored build output is in no commit, #51).
     pub within: Option<BTreeSet<String>>,
+    /// How many threads the run uses; `None` for one per core (#77). The
+    /// output is the same either way: one is for proving that.
+    pub threads: Option<NonZeroUsize>,
 }
 
 /// Where a run's files are: on disk under its root, or held in memory by
@@ -71,6 +77,7 @@ pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -
     let (judged, rest): (Vec<SourceFile>, Vec<SourceFile>) =
         files.into_iter().partition(|f| changed.is_none_or(|c| c.contains(&f.rel)));
     others.retain(|rel| changed.is_none_or(|c| c.contains(rel)));
+    parse_all(&judged, parallel::workers(options.threads));
     let ctx = Ctx { root, files: &judged, others: &others, own_domains: &config.own_domains };
     let mut acc = Acc::default();
     run_each(&ctx, &config, options, &mut acc);
@@ -100,6 +107,21 @@ pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -
     })
 }
 
+/// Files to a job when parsing: enough that taking one is cheap beside it.
+const PARSE_CHUNK: usize = 16;
+
+/// Parse every file and blank its comments, on `workers` threads, before any
+/// check asks: a check then reads what is already there.
+fn parse_all(files: &[SourceFile], workers: usize) {
+    let jobs = files.len().div_ceil(PARSE_CHUNK);
+    parallel::ordered(jobs, workers, |job| {
+        let start = job * PARSE_CHUNK;
+        for file in files.iter().skip(start).take(PARSE_CHUNK) {
+            file.code();
+        }
+    });
+}
+
 /// The tree's files, limited to `within` when given.
 fn read(root: &Path, config: &Config, tree: Tree, within: Option<&BTreeSet<String>>) -> Result<Collected, Error> {
     let mut collected = match tree {
@@ -119,6 +141,7 @@ fn run_each(ctx: &Ctx, config: &Config, options: &RunOptions, acc: &mut Acc) {
     let by_rel: HashMap<&str, &SourceFile> = ctx.files.iter().map(|f| (f.rel.as_str(), f)).collect();
     let changed = options.changed.as_ref();
     let named = |id: &str| options.only.as_ref().is_none_or(|only| only.iter().any(|o| o == id));
+    let mut enabled = Vec::new();
     for check in checks::all().iter().copied().filter(|c| named(c.id())) {
         let CheckSetting::On { exclude, settings } = config.check(check.id()) else { continue };
         if changed.is_some() && !check.per_file() {
@@ -126,9 +149,53 @@ fn run_each(ctx: &Ctx, config: &Config, options: &RunOptions, acc: &mut Acc) {
             continue;
         }
         acc.ran.push(check.id().to_owned());
-        let out = check.run(ctx, &settings);
-        collect(check, out, &exclude, &by_rel, changed, acc);
+        enabled.push(Enabled { check, exclude, settings });
     }
+    let outs = run_all(ctx, &enabled, parallel::workers(options.threads));
+    for (on, out) in enabled.iter().zip(outs) {
+        collect(on.check, out, &on.exclude, &by_rel, changed, acc);
+    }
+}
+
+struct Enabled {
+    check: &'static dyn Check,
+    exclude: Vec<String>,
+    settings: serde_json::Map<String, serde_json::Value>,
+}
+
+/// Files to a job when a check runs on chunks of them.
+const CHECK_CHUNK: usize = 64;
+
+/// Each enabled check's output, in the order given. On more than one thread
+/// a check that may (`Check::by_chunk`) runs on chunks of the files, put back
+/// together in file order; the rest run whole, from the same parsed files.
+/// On one thread every check runs whole, as it always did: what the
+/// equivalence test compares the chunked run with.
+fn run_all(ctx: &Ctx, enabled: &[Enabled], workers: usize) -> Vec<Vec<Output>> {
+    let n = ctx.files.len();
+    let chunked = |on: &Enabled| workers > 1 && n > 0 && on.check.by_chunk();
+    // (check, files): the checks that run whole first, as the longest jobs
+    // should start before the short ones that can fill in around them.
+    let mut jobs: Vec<(usize, Range<usize>)> = Vec::new();
+    jobs.extend(enabled.iter().enumerate().filter(|(_, on)| !chunked(on)).map(|(i, _)| (i, 0..n)));
+    for (i, _) in enabled.iter().enumerate().filter(|(_, on)| chunked(on)) {
+        jobs.extend((0..n).step_by(CHECK_CHUNK).map(|start| (i, start..n.min(start + CHECK_CHUNK))));
+    }
+    let done = parallel::ordered(jobs.len(), workers, |job| {
+        let Some((on, files)) = jobs.get(job).and_then(|(i, r)| Some((enabled.get(*i)?, ctx.files.get(r.clone())?)))
+        else {
+            return Vec::new();
+        };
+        on.check.run(&Ctx { files, ..*ctx }, &on.settings)
+    });
+    let mut outs: Vec<Vec<Output>> = enabled.iter().map(|_| Vec::new()).collect();
+    // A check's chunks are in `jobs` in file order, and `done` in job order.
+    for ((i, _), out) in jobs.iter().zip(done) {
+        if let Some(o) = outs.get_mut(*i) {
+            o.extend(out);
+        }
+    }
+    outs
 }
 
 /// What the checks hand back, gathered.
