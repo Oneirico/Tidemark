@@ -54,20 +54,35 @@ fn tidemarks_own_tree_reports_the_same_on_every_core() {
     same_on_one_thread_and_many(&repo, Tree::Disk);
 }
 
-/// Enough files that every chunked check runs on several chunks, each with
-/// what most checks find, and one variable read in all of them: `env` reports
-/// it once for the run, which a check run on chunks would report per chunk.
+/// Enough files that every chunked check runs on several chunks and every
+/// check that spreads its per-file part does so over several jobs, each file
+/// with what most checks find. One variable is read in all of them: `env`
+/// reports it once for the run, which a check run on chunks would report per
+/// chunk. Tests pin the source text, skip on a variable, and import modules
+/// that import each other; every file switches on the same tags.
 #[test]
 fn findings_across_many_chunks_come_back_once_and_in_order() {
     let mut tree = BTreeMap::new();
     for i in 0..300 {
+        let next = (i + 1) % 300;
         let body = format!(
-            "export function f{i}(a, b, c, d, e, f) {{\n  // TODO: finish {i}\n  const k = process.env.SHARED_KEY;\n  \
-             if (a && b || c && d || e) {{ return k as any; }}\n  try {{ g(); }} catch (e) {{}}\n}}\n{}",
+            "import {{ f{next} }} from \"../m{:03}/f{next}\";\n\
+             export function f{i}(a, b, c, d, e, f) {{\n  // TODO: finish {i}\n  const k = process.env.SHARED_KEY;\n  \
+             if (a && b || c && d || e) {{ return k as any; }}\n  try {{ g(); }} catch (e) {{}}\n  \
+             switch (a.kind) {{ case \"copy\": return 1; case \"fork\": return 2; case \"snapshot{}\": return f{next}(); }}\n}}\n{}",
+            next % 13,
+            i % 3,
             if i % 7 == 0 { "function broken( {\n" } else { "" }
         );
         tree.insert(format!("src/m{:03}/f{i}.ts", i % 13), body.into_bytes());
-        let test = format!("test('t{i}', () => {{ expect(1).toBe(1); }});\n");
+        let test = format!(
+            "import {{ readFileSync }} from \"node:fs\";\nimport {{ f{i} }} from \"../src/m{:03}/f{i}\";\n\
+             const src = readFileSync(\"src/m{:03}/f{i}.ts\", \"utf8\");\n\
+             test(\"t{i}\", {{ skip: !process.env.LAKE_{} }}, () => {{ assert.match(src, /TODO/); expect(1).toBe(1); }});\n",
+            i % 13,
+            i % 13,
+            i % 5
+        );
         tree.insert(format!("test/f{i}.test.ts"), test.into_bytes());
     }
     let root = Path::new("/tidemark-threads-test-nowhere");
@@ -75,4 +90,7 @@ fn findings_across_many_chunks_come_back_once_and_in_order() {
     assert!(rules > 600, "{rules} findings: the tree should plant more than it does");
     let (json, ..) = on(root, Tree::Memory(&tree), None);
     assert_eq!(json.matches("SHARED_KEY is read").count(), 1, "{json}");
+    for check in ["source-pins", "tag-dispatch", "cycles", "dark-tests"] {
+        assert!(json.contains(&format!("\"check\": \"{check}\"")), "{check} found nothing: {json}");
+    }
 }
