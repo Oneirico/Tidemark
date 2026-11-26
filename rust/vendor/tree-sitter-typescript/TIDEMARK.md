@@ -2,7 +2,7 @@
 
 The official grammar (github.com/tree-sitter/tree-sitter-typescript) at
 `75b3874` (master, 2025-01-30; release 0.23.2), with three fixes that are open
-upstream as pull requests and not yet merged, and one of ours. The released grammar reads this
+upstream as pull requests and not yet merged, and one of ours, since opened upstream as #384. The released grammar reads this
 valid TypeScript as a syntax error, so Tidemark's `parse` check reported
 compiling files as broken (ADR-0003 §5).
 
@@ -11,7 +11,7 @@ compiling files as broken (ADR-0003 §5).
 | #358 | `export type * from` and `export type * as Name from` |
 | #382 | type arguments on a tagged template: `` sql<T>`…` `` |
 | #383 | `import(…)` and `typeof import(…)` as the first type argument |
-| ours | `import('m').T` as a primary type: `import('m').T[]`, `keyof import('m').T` (upstream issue #352) |
+| #384 (ours) | `import('m').T` as a primary type: `import('m').T[]`, `keyof import('m').T` (upstream issue #352) |
 
 #382 and #383 both add to `conflicts` in `common/define-grammar.js`; both
 additions are kept. Ours moves the two `import(…)` type forms from `type` into
