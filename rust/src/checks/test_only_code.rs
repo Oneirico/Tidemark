@@ -1,9 +1,53 @@
-//! `test-only-code`: not yet rebuilt (#61, step 2). The JavaScript at
-//! src/checks/ is the reference for what it finds (ADR-0003 §2.6).
-use super::context::Ctx;
+//! `test-only-code` (#41). A runtime module that tests import and nothing
+//! else does is a feature nobody ships, kept alive by its suite — or the
+//! remnant of one that moved, still tested where it no longer runs.
+//!
+//! The graph is the imports of every file whose language says what an import
+//! is: a relative module resolves against the importing file; anything else —
+//! an alias (`@/lib/x`), a dotted Python module — to the closest file whose
+//! path ends with it. To err toward silence, a module is used when any
+//! runtime file's import merely ENDS with its name, resolved or not. Entry
+//! points are used by definition: framework files (`page`, `route`, `main`,
+//! `__main__` …), files that run themselves (a shebang, `if __name__ ==
+//! "__main__"`), tooling, and whatever the repository lists in `entries`.
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+
+use super::context::{Ctx, SourceFile};
+use super::dark_tests::ci::{matches_any, strings};
+use super::finding::{Finding, Scope, Severity};
 use super::{Check, Output};
+use crate::lang::gates::Imports;
+use crate::lang::{captures, text_of};
+
+#[cfg(test)]
+mod tests;
 
 pub struct TestOnlyCode;
+
+const ENTRY: &[&str] = &[
+    "index",
+    "main",
+    "__main__",
+    "__init__",
+    "cli",
+    "server",
+    "app",
+    "page",
+    "layout",
+    "route",
+    "loading",
+    "error",
+    "not-found",
+    "template",
+    "default",
+    "middleware",
+    "instrumentation",
+    "conftest",
+    "setup",
+    "manage",
+    "wsgi",
+    "asgi",
+];
 
 impl Check for TestOnlyCode {
     fn id(&self) -> &'static str {
@@ -19,12 +63,160 @@ impl Check for TestOnlyCode {
         false
     }
     fn validate(&self, settings: &serde_json::Map<String, serde_json::Value>) -> Result<(), String> {
-        match settings.keys().next() {
-            Some(key) => Err(format!("{key}: unknown setting")),
-            None => Ok(()),
+        for (key, value) in settings {
+            match key.as_str() {
+                "entries" => {
+                    strings(value).ok_or_else(|| "entries: must be an array of strings".to_owned())?;
+                }
+                _ => return Err(format!("{key}: unknown setting")),
+            }
         }
+        Ok(())
     }
-    fn run(&self, _ctx: &Ctx, _settings: &serde_json::Map<String, serde_json::Value>) -> Vec<Output> {
-        Vec::new()
+    fn run(&self, ctx: &Ctx, settings: &serde_json::Map<String, serde_json::Value>) -> Vec<Output> {
+        let entries = settings.get("entries").and_then(strings).unwrap_or_default();
+        let code: Vec<(&SourceFile, &Imports)> =
+            ctx.files.iter().filter_map(|f| Some((f, f.pack.caps.gates?.imports?))).collect();
+        let graph = Graph::of(&code);
+        let mut out = Vec::new();
+        for (file, imports) in &code {
+            let Some(tests) = graph.only_tested(file, imports, &entries) else { continue };
+            let shown: Vec<&str> = tests.iter().take(2).map(String::as_str).collect();
+            let more = if tests.len() > 2 { ", …" } else { "" };
+            let message = format!(
+                "imported by {} test file(s) ({}{more}) and by no runtime file — delete it, or wire it in",
+                tests.len(),
+                shown.join(", ")
+            );
+            let f = Finding::new("test-only-code", "test-only", Severity::Low, &file.rel, 0, "test-only", &message);
+            out.push(Output::Finding(f));
+        }
+        out
     }
+}
+
+/// A module's id: its path without extension, a package by its directory.
+fn node_id(file: &SourceFile, imports: &Imports) -> String {
+    let ext = file.pack.extensions.iter().find(|e| file.rel.ends_with(*e)).map_or(0, |e| e.len());
+    let bare = file.rel.get(..file.rel.len().saturating_sub(ext)).unwrap_or(&file.rel);
+    let index = format!("/{}", imports.index);
+    bare.strip_suffix(&index).unwrap_or(bare).to_owned()
+}
+
+fn last(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+#[derive(Default)]
+struct Use {
+    tests: BTreeSet<String>,
+    runtime: bool,
+}
+
+/// Who imports each module, and the last segments any runtime import names.
+struct Graph {
+    used_by: HashMap<String, Use>,
+    mentioned: HashSet<String>,
+}
+
+impl Graph {
+    fn of(code: &[(&SourceFile, &Imports)]) -> Graph {
+        let ids: HashSet<String> = code.iter().map(|(f, i)| node_id(f, i)).collect();
+        let mut by_tail: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for id in &ids {
+            by_tail.entry(last(id)).or_default().push(id);
+        }
+        // Ties go to the first path, whatever order the set gave.
+        by_tail.values_mut().for_each(|ids| ids.sort_unstable());
+        let mut graph = Graph { used_by: HashMap::new(), mentioned: HashSet::new() };
+        for (file, imports) in code {
+            let own = node_id(file, imports);
+            for spec in specifiers(file, imports) {
+                let (id, tail) = target(&spec, file, imports, &ids, &by_tail);
+                // A module naming itself is no use of it, nor a mention.
+                if id.as_ref() == Some(&own) {
+                    continue;
+                }
+                if !file.is_test {
+                    graph.mentioned.insert(tail);
+                }
+                let Some(id) = id else { continue };
+                let used = graph.used_by.entry(id).or_default();
+                if file.is_test {
+                    used.tests.insert(file.rel.clone());
+                } else {
+                    used.runtime = true;
+                }
+            }
+        }
+        graph
+    }
+
+    /// The test files importing a runtime module only tests import — not an
+    /// entry point, not run by name, not running itself.
+    fn only_tested(&self, file: &SourceFile, imports: &Imports, entries: &[String]) -> Option<&BTreeSet<String>> {
+        if file.is_test || file.scope == Scope::Tooling || matches_any(&file.rel, entries) {
+            return None;
+        }
+        let id = node_id(file, imports);
+        let used = self.used_by.get(&id).filter(|u| !u.runtime && !u.tests.is_empty())?;
+        let name = last(&file.rel);
+        let stem = name.rfind('.').and_then(|i| name.get(..i)).unwrap_or(name);
+        if ENTRY.contains(&stem) || self.mentioned.contains(last(&id)) || runs_itself(file) {
+            return None;
+        }
+        Some(&used.tests)
+    }
+}
+
+fn runs_itself(file: &SourceFile) -> bool {
+    let main = |l: &String| {
+        l.strip_prefix("if")
+            .filter(|rest| rest.starts_with(char::is_whitespace))
+            .map(|rest| rest.split_whitespace().collect::<String>())
+            .is_some_and(|c| c.starts_with("__name__==\"__main__\"") || c.starts_with("__name__=='__main__'"))
+    };
+    file.raw.first().is_some_and(|l| l.starts_with("#!")) || file.raw.iter().any(main)
+}
+
+/// What a file imports, as written; `from pkg import mod` names `pkg.mod` too.
+fn specifiers(file: &SourceFile, imports: &Imports) -> BTreeSet<String> {
+    let Some(tree) = file.parsed().tree.as_ref() else { return BTreeSet::new() };
+    let text = &file.text;
+    let mut out = BTreeSet::new();
+    for m in captures(file.pack, &file.rel, tree, text, imports.query) {
+        let Some(module) = m.get("module").map(|n| text_of(&n, text)) else { continue };
+        if let (Some(name), Some(sub)) = (m.get("name"), imports.submodule) {
+            out.insert(sub(module, text_of(&name, text)));
+        }
+        out.insert(module.to_owned());
+    }
+    out
+}
+
+/// The repository module `spec` names from `file`, and the last segment it names.
+fn target(
+    spec: &str,
+    file: &SourceFile,
+    imports: &Imports,
+    ids: &HashSet<String>,
+    by_tail: &BTreeMap<&str, Vec<&str>>,
+) -> (Option<String>, String) {
+    if let Some(rel) = (imports.relative)(spec, &file.rel) {
+        let tail = last(&rel).to_owned();
+        return (ids.contains(&rel).then_some(rel), tail);
+    }
+    let tail = (imports.tail)(spec);
+    let name = last(&tail).to_owned();
+    let suffix = format!("/{tail}");
+    let shared = |id: &str| id.bytes().zip(file.rel.bytes()).take_while(|(a, b)| a == b).count();
+    let best = by_tail
+        .get(name.as_str())
+        .into_iter()
+        .flatten()
+        .filter(|id| format!("/{id}").ends_with(&suffix))
+        .rev()
+        .max_by_key(|id| shared(id))
+        .map(|id| (*id).to_owned());
+    (best, name)
 }
