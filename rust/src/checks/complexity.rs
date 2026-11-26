@@ -1,9 +1,48 @@
-//! `complexity`: not yet rebuilt (#61, step 2). The JavaScript at
-//! src/checks/ is the reference for what it finds (ADR-0003 §2.6).
-use super::context::Ctx;
+//! `complexity` (#49): how tangled a function is, where `size` says only how
+//! long. Agents break hard-to-read code about twice as often as healthy code,
+//! and fix most of what they are shown, so each message says what to do.
+//! Five rules, per function, in every language whose pack has `health`:
+//!
+//!   cyclomatic   1 + decision points over `maxComplexity` (15, Lizard's CCN);
+//!   nesting      control blocks nested over `maxNesting` (4, ESLint max-depth);
+//!   bumpy-road   more than `maxBumps` (1) of the outermost control blocks nest
+//!                `bumpDepth` (2) deep: each a function waiting to be extracted;
+//!   parameters   over `maxParameters` (5; ESLint's 3 fails most code wholesale);
+//!   conditional  one `if`/`while` condition with over `maxConditionOperators`
+//!                (2) boolean operators.
+//!
+//! Every rule is measured and keyed by the function's name, so a function
+//! already over a limit fails again when it gets worse.
+use serde_json::{Map, Value};
+
+use super::context::{Ctx, SourceFile};
+use super::finding::{Finding, Severity};
+use super::size::{Setting, limit, validate_settings};
 use super::{Check, Output};
 
+mod measure;
+
+use measure::{Measure, measures};
+
 pub struct Complexity;
+
+const COMPLEXITY: (&str, u64) = ("maxComplexity", 15);
+const NESTING: (&str, u64) = ("maxNesting", 4);
+const BUMPS: (&str, u64) = ("maxBumps", 1);
+const BUMP_DEPTH: (&str, u64) = ("bumpDepth", 2);
+const PARAMETERS: (&str, u64) = ("maxParameters", 5);
+const OPERATORS: (&str, u64) = ("maxConditionOperators", 2);
+/// Measure test files too: for a repository that is mostly tests.
+const TESTS: &str = "tests";
+
+struct Limits {
+    complexity: u64,
+    nesting: u64,
+    bumps: u64,
+    bump_depth: u64,
+    parameters: u64,
+    operators: u64,
+}
 
 impl Check for Complexity {
     fn id(&self) -> &'static str {
@@ -18,13 +57,84 @@ impl Check for Complexity {
     fn per_file(&self) -> bool {
         true
     }
-    fn validate(&self, settings: &serde_json::Map<String, serde_json::Value>) -> Result<(), String> {
-        match settings.keys().next() {
-            Some(key) => Err(format!("{key}: unknown setting")),
-            None => Ok(()),
-        }
+    fn validate(&self, settings: &Map<String, Value>) -> Result<(), String> {
+        let limits = [COMPLEXITY, NESTING, BUMPS, BUMP_DEPTH, PARAMETERS, OPERATORS];
+        let mut known: Vec<(&str, Setting)> = limits.iter().map(|(name, _)| (*name, Setting::Limit)).collect();
+        known.push((TESTS, Setting::Flag));
+        validate_settings(settings, &known)
     }
-    fn run(&self, _ctx: &Ctx, _settings: &serde_json::Map<String, serde_json::Value>) -> Vec<Output> {
-        Vec::new()
+    fn run(&self, ctx: &Ctx, settings: &Map<String, Value>) -> Vec<Output> {
+        let limits = Limits {
+            complexity: limit(settings, COMPLEXITY),
+            nesting: limit(settings, NESTING),
+            bumps: limit(settings, BUMPS),
+            bump_depth: limit(settings, BUMP_DEPTH),
+            parameters: limit(settings, PARAMETERS),
+            operators: limit(settings, OPERATORS),
+        };
+        let tests = settings.get(TESTS).and_then(Value::as_bool).unwrap_or(false);
+        let mut out = Vec::new();
+        for file in ctx.files.iter().filter(|f| tests || !f.is_test) {
+            let (Some(functions), Some(health)) = (file.pack.caps.functions, file.pack.caps.health) else { continue };
+            for m in measures(file, functions, health) {
+                out.extend(findings(file, &m, &limits));
+            }
+        }
+        out.into_iter().map(Output::Finding).collect()
     }
 }
+
+fn findings(file: &SourceFile, m: &Measure, limits: &Limits) -> Vec<Finding> {
+    let mut out = Vec::new();
+    let mut at = |rule: &str, severity, measure: u64, message: String, line: u32| {
+        let mut f = Finding::new("complexity", rule, severity, &file.rel, line, &m.name, &message);
+        f.measure = Some(measure);
+        out.push(f);
+    };
+    let name = format!("{}()", m.name);
+    let (max, n) = (limits.complexity, m.complexity);
+    if n > max {
+        let message = format!(
+            "{name} has cyclomatic complexity {n} (limit {max}) — extract branches into named functions, or turn a chain of cases into a table"
+        );
+        at("cyclomatic", Severity::Medium, n, message, m.line);
+    }
+    let (max, n) = (limits.nesting, m.nesting);
+    if n > max {
+        let message = format!(
+            "{name} nests control blocks {n} deep (limit {max}) — return early, or extract the inner block into a function"
+        );
+        at("nesting", Severity::Medium, n, message, m.line);
+    }
+    let (max, n) = (limits.bumps, bumps(m, limits.bump_depth));
+    if n > max {
+        let message = format!(
+            "{name} has {n} separately nested chunks (a bumpy road; limit {max}) — extract each chunk into a function of its own"
+        );
+        at("bumpy-road", Severity::Medium, n, message, m.line);
+    }
+    let (max, n) = (limits.parameters, m.params);
+    if n > max {
+        let message =
+            format!("{name} takes {n} parameters (limit {max}) — group the ones that travel together into one object");
+        at("parameters", Severity::Low, n, message, m.line);
+    }
+    let max = limits.operators;
+    for &(line, n) in m.conditions.iter().filter(|(_, n)| *n > max) {
+        let message = format!(
+            "a condition in {name} has {n} boolean operators (limit {max}) — name it: extract it into a well-named variable or function"
+        );
+        at("conditional", Severity::Low, n, message, line);
+    }
+    out
+}
+
+/// The outermost control blocks that nest `depth` deep or more.
+fn bumps(m: &Measure, depth: u64) -> u64 {
+    m.chunks.iter().filter(|d| **d >= depth).fold(0, |n, _| n.saturating_add(1))
+}
+
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+mod tests_per_rule;
