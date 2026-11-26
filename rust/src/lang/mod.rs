@@ -44,14 +44,23 @@ pub struct Parsed {
     pub comments: Vec<Span>,
 }
 
+pub static JAVASCRIPT: Pack = Pack {
+    id: "javascript",
+    extensions: &[".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts"],
+};
+
+static PACKS: [&Pack; 1] = [&JAVASCRIPT];
+
 /// Every pack.
 pub fn packs() -> &'static [&'static Pack] {
-    &[]
+    &PACKS
 }
 
 /// The pack for a path, by its extension.
-pub fn pack_of(_path: &str) -> Option<&'static Pack> {
-    None
+pub fn pack_of(path: &str) -> Option<&'static Pack> {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let ext = name.rfind('.').and_then(|i| name.get(i..))?;
+    packs().iter().copied().find(|p| p.extensions.contains(&ext))
 }
 
 /// Parse `text` (the file at `path`, whose extension picks the grammar).
