@@ -20,7 +20,7 @@ fn run_with(files: &[(String, String)], settings: serde_json::Value) -> Vec<Find
             SourceFile::new(PathBuf::from(rel), rel.clone(), pack, is_test, Scope::Runtime, text.clone())
         })
         .collect();
-    let ctx = Ctx { root: Path::new("."), files: &files };
+    let ctx = Ctx::new(Path::new("."), &files);
     let map = settings.as_object().unwrap().clone();
     TagDispatch.validate(&map).unwrap();
     TagDispatch
