@@ -65,7 +65,7 @@ fn every_query_compiles_on_every_grammar_of_its_pack() {
         for ext in pack.extensions {
             let path = format!("a{ext}");
             for q in [Some(d.branches), d.tables, Some(d.lookups)].into_iter().flatten() {
-                compile(pack, &path, q).unwrap();
+                assert_eq!(compile(pack, &path, q), Ok(()));
             }
         }
     }

@@ -76,6 +76,15 @@ fn loopback_private_and_service_endpoints() {
     );
 }
 
+#[test]
+fn a_literal_a_value_is_compared_with_is_not_an_endpoint() {
+    // `host != "localhost"` tests a value; the same literal assigned configures one.
+    let rs = "fn f(host: &str) -> bool { host != \"localhost\" }\nconst H: &str = \"localhost\";\n";
+    assert_eq!(rules_of(&[("a.rs", rs)]), ["endpoint-literal@2:medium"]);
+    let ts = "if (host === 'localhost') {}\nconst h = 'localhost';\n";
+    assert_eq!(rules_of(&[("a.ts", ts)]), ["endpoint-literal@2:medium"]);
+}
+
 /// The key is the URL as written, up to whitespace: what it names, not where.
 #[test]
 fn an_endpoint_key_is_the_url_as_written() {

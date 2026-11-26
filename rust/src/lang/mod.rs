@@ -19,6 +19,7 @@ mod bash;
 mod javascript;
 mod julia;
 mod python;
+mod rust;
 #[cfg(test)]
 mod tests;
 
@@ -88,8 +89,9 @@ pub use bash::BASH;
 pub use javascript::JAVASCRIPT;
 pub use julia::JULIA;
 pub use python::PYTHON;
+pub use rust::RUST;
 
-static PACKS: [&Pack; 4] = [&JAVASCRIPT, &PYTHON, &JULIA, &BASH];
+static PACKS: [&Pack; 5] = [&JAVASCRIPT, &PYTHON, &JULIA, &BASH, &RUST];
 
 /// Every pack.
 pub fn packs() -> &'static [&'static Pack] {

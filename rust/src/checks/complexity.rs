@@ -52,7 +52,7 @@ impl Check for Complexity {
         "Functions stay simple enough to change safely"
     }
     fn description(&self) -> &'static str {
-        "Per function in TS/JS, Python and Julia: cyclomatic complexity, nesting depth, bumpy roads (several nested chunks), too many parameters, and conditions with many boolean operators. A function over a limit fails again when it gets worse."
+        "Per function in TS/JS, Python, Julia and Rust: cyclomatic complexity, nesting depth, bumpy roads (several nested chunks), too many parameters, and conditions with many boolean operators. A function over a limit fails again when it gets worse."
     }
     fn per_file(&self) -> bool {
         true

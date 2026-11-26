@@ -119,7 +119,7 @@ fn settings_are_refused_by_name() {
     assert_eq!(refused(json!({ "rules": [{ "allowedIn": ["a"] }] })), "rules[0].pattern: is required");
     assert_eq!(
         refused(json!({ "rules": [{ "pattern": "x", "allowedIn": ["a"], "languages": ["js"] }] })),
-        "rules[0].languages[0]: must be one of javascript, python, julia, shell"
+        "rules[0].languages[0]: must be one of javascript, python, julia, shell, rust"
     );
     assert_eq!(
         refused(json!({ "rules": [{ "pattern": "x", "allowedIn": ["a"], "severity": "critical" }] })),

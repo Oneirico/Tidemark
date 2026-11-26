@@ -54,8 +54,9 @@ mod file {
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
     pub struct Read {
-        #[allow(dead_code, reason = "checked before this parse, kept so the field is not unknown")]
-        pub version: u32,
+        // Checked before this parse; named so `deny_unknown_fields` accepts it.
+        #[serde(rename = "version")]
+        pub _version: u32,
         #[serde(deserialize_with = "unique")]
         pub entries: BTreeMap<String, RawEntry>,
         #[serde(default, deserialize_with = "unique")]

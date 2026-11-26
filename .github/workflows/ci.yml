@@ -18,7 +18,6 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: npm test
-      - run: node bin/tidemark.mjs check
       # The Semgrep pack's rules against their must-match / must-not-match cases (#26).
       - uses: actions/setup-python@v5
         with:
@@ -47,3 +46,7 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      # Tidemark gates itself (ADR-0003 §2.6 step 3), from the repository root.
+      - run: cargo build --locked --release
+      - run: ./rust/target/release/tidemark check
+        working-directory: .

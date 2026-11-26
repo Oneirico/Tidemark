@@ -18,7 +18,7 @@ fn every_query_compiles_on_every_grammar_of_its_pack() {
         }));
         for path in *paths {
             for q in &queries {
-                compile(pack, path, q).unwrap();
+                assert_eq!(compile(pack, path, q), Ok(()));
             }
         }
     }

@@ -1,13 +1,23 @@
 {
-  "$schema": "../schema/config.schema.json",
   "ownDomains": [],
+  "exclude": [
+    "src/**",
+    "bin/**",
+    "test/**",
+    "rules/**",
+    "schema/**",
+    ".claude/**"
+  ],
   "tests": [
-    "rules/semgrep/**"
+    "**/tests.rs",
+    "**/tests_*.rs",
+    "**/harness.rs",
+    "**/testkit.rs"
   ],
   "checks": {
     "env": {
       "boundary": [
-        "src/cli/**"
+        "rust/src/cli/**"
       ]
     },
     "layers": {
@@ -15,125 +25,88 @@
         {
           "name": "the language packs are the bottom layer",
           "files": [
-            "src/lang/**"
+            "rust/src/lang/**"
           ],
           "forbid": [
-            "^src/(?!lang/)",
-            "^\\.\\./"
+            "^rust/src/(checks|engine|report|cli)(/|$)"
           ],
+          "match": "path",
           "because": "the engine and every check read a language through its pack (#45); a pack that imported a check or the engine would make the dependency circular"
         },
         {
           "name": "checks know nothing of how they are run or shown",
           "files": [
-            "src/checks/**"
+            "rust/src/checks/**"
           ],
           "forbid": [
-            "^src/(cli|report)/",
-            "^node:child_process$"
+            "^rust/src/(engine|report|cli)(/|$)"
           ],
-          "because": "a check is a pure function of the files it is given; the CLI and the formats are the shell"
+          "match": "path",
+          "because": "a check is a pure function of the files it is given; the engine runs it, the CLI and the formats are the shell"
         },
         {
           "name": "the engine never reaches up into the CLI or the formats",
           "files": [
-            "src/engine/**"
+            "rust/src/engine/**"
           ],
           "forbid": [
-            "^src/(cli|report)/"
+            "^rust/src/(report|cli)(/|$)"
           ],
-          "because": "the dependency points one way: cli -> report -> engine -> checks"
+          "match": "path",
+          "because": "the dependency points one way: cli -> report -> engine -> checks -> lang"
         },
         {
-          "name": "only the sweep reaches the network or another repository, and only it, mutate and the read-only git reader run a process",
+          "name": "the formats never reach up into the CLI",
           "files": [
-            "src/checks/**",
-            "src/engine/**",
-            "src/report/**",
-            "src/cli/**",
-            "bin/**"
+            "rust/src/report/**"
           ],
           "forbid": [
-            "^src/sweep/(?!sweep(\\.mjs)?$)",
-            "^src/mutate/(?!mutate(\\.mjs)?$)",
-            "^node:child_process$"
+            "^rust/src/cli(/|$)"
           ],
-          "because": "a scan reads the files it is given; the sweep (#28) alone holds a credential, clones and runs git, mutate (#42) alone runs a repository's own tests, and src/git (#51) alone reads a repository's history \u2014 the CLI reaches each through one entry"
+          "match": "path",
+          "because": "the dependency points one way: cli -> report -> engine -> checks -> lang"
         },
         {
-          "name": "the git reader only reads objects, never the network or the shell",
+          "name": "only the git reader and mutate run a process",
           "files": [
-            "src/git/**"
+            "rust/src/**"
+          ],
+          "except": [
+            "rust/src/git/**",
+            "rust/src/mutate/**"
           ],
           "forbid": [
-            "^src/(?!git/)",
-            "^\\.\\./",
-            "^node:(?:https?|http2|net|tls|dgram|dns)$"
-          ],
-          "because": "it runs git's object reads (rev-parse, ls-tree, cat-file, log) in the scanned repository and nothing else (#51); the engine and the checks never see a process"
-        },
-        {
-          "name": "nothing below the CLI reaches the git reader",
-          "files": [
-            "src/checks/**",
-            "src/engine/**",
-            "src/report/**",
-            "src/lang/**"
-          ],
-          "forbid": [
-            "^src/git/"
-          ],
-          "because": "a check is a pure function of the files it is given; which tree those files come from is the CLI's business (#51)"
-        },
-        {
-          "name": "mutate runs tests, never reaches the network",
-          "files": [
-            "src/mutate/**"
-          ],
-          "forbid": [
-            "^src/sweep/",
-            "^src/cli/",
-            "^node:(?:https?|http2|net|tls|dgram|dns)$"
-          ],
-          "because": "it executes the repository's own test command in a throwaway copy (#42, ADR-0002 \u00a72.3); a mutant run has no business with a credential or a socket"
-        },
-        {
-          "name": "no runtime dependencies",
-          "files": [
-            "src/**",
-            "bin/**"
-          ],
-          "forbid": [
-            "^(?!node:|\\.)"
+            "^std::process$",
+            "^std::process::(Command|Child|Stdio|exit|abort)\\b"
           ],
           "match": "specifier",
-          "because": "Tidemark runs in other people's CI; every dependency is a supply-chain grant (ADR-0001 \u00a73.5)"
+          "because": "a scan reads the files it is given; git (#51) reads a repository's history and mutate (#42) runs its own tests, and the CLI reaches each through one entry (ADR-0003 §2.4)"
+        },
+        {
+          "name": "the binary reaches no network",
+          "files": [
+            "rust/src/**"
+          ],
+          "forbid": [
+            "^std::net(::|$)"
+          ],
+          "match": "specifier",
+          "because": "Tidemark runs in other people's CI; the sweep, the one part that talks to GitHub, stays outside the binary (ADR-0003 §2.3, §2.4)"
         }
       ]
     },
     "calls": {
       "rules": [
         {
-          "name": "HTTP only through the sweep's GitHub client",
-          "pattern": "\\bfetch\\b",
-          "allowedIn": [
-            "src/sweep/github.mjs"
-          ],
-          "languages": [
-            "js"
-          ],
-          "because": "one place holds the App's credential and talks to GitHub (#28)"
-        },
-        {
           "name": "only a language pack knows a language",
-          "pattern": "\\blang\\s*[!=]==?\\s*[\"'`]|[\"'`]\\s*[!=]==?\\s*(?:[\\w$]+\\.)?lang\\b|\\b[A-Z][A-Z0-9_]*\\[\\s*(?:[\\w$]+\\.)?lang\\s*\\]",
+          "pattern": "\\.id\\s*[!=]=\\s*\"|\"\\s*[!=]=\\s*[\\w.]*\\.id\\b|\\bmatch\\s+[\\w.]*\\bpack\\.id\\b",
           "allowedIn": [
-            "src/lang/**"
+            "rust/src/lang/**"
           ],
           "languages": [
-            "js"
+            "rust"
           ],
-          "because": "a check or the engine asks packOf(file) for a capability; comparing lang with a literal, or a table keyed by it, puts one language's knowledge outside its pack (#44, #45)"
+          "because": "a check or the engine asks file.pack.caps for a capability; comparing a pack's id with a literal puts one language's knowledge outside its pack (#44, #45)"
         }
       ]
     }
