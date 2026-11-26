@@ -13,8 +13,8 @@ above it. The mark may only fall.
 
 It checks what most linters do not: configuration written into code, escape
 hatches counted, layers kept apart, errors that fail loudly. It reads
-TypeScript/JavaScript, Python, Julia and shell, needs Node 20+, and has no
-dependencies.
+TypeScript/JavaScript, Python, Julia, shell and Rust, and is one binary for
+Linux and macOS (x64, arm64) that needs nothing else on the machine.
 
 Why it exists: [ADR-0001](docs/arch/adr-0001-tidemark.md). Adopting it in a
 repository: [docs/adopting.md](docs/adopting.md). What changed:
@@ -23,11 +23,26 @@ repository: [docs/adopting.md](docs/adopting.md). What changed:
 
 ## Use it
 
+Download the binary of a release for your platform —
+`tidemark-{x86_64,aarch64}-unknown-linux-gnu` or `tidemark-{aarch64,x86_64}-apple-darwin` —
+and check it against the SHA-256 that `action.yml` records *at that tag*, not
+the one beside it on the release:
+
 ```bash
-npx github:Oneirico/tidemark#v0.4.0 report            # everything, never fails
-npx github:Oneirico/tidemark#v0.4.0 init              # adopt: starter config + today's debt in .tidemark/
-npx github:Oneirico/tidemark#v0.4.0 check             # the gate: exit 1 on anything above the mark
+V=X.Y.Z T=aarch64-apple-darwin
+curl -fsSLO "https://github.com/Oneirico/tidemark/releases/download/v$V/tidemark-$T"
+curl -fsSL "https://raw.githubusercontent.com/Oneirico/tidemark/v$V/action.yml" | grep -Eo "[0-9a-f]{64}  tidemark-$T\$" | shasum -a 256 -c
+chmod +x "tidemark-$T" && mv "tidemark-$T" ~/.local/bin/tidemark
+
+tidemark report            # everything, never fails
+tidemark init              # adopt: starter config + today's debt in .tidemark/
+tidemark check             # the gate: exit 1 on anything above the mark
 ```
+
+Or build it: `cargo build --locked --release` in `rust/` (the toolchain is
+pinned in `rust/rust-toolchain.toml`; a C compiler is needed for the grammars).
+Releases up to v0.4.0 are the JavaScript version, run with
+`npx github:Oneirico/tidemark#v0.4.0` on Node 20+.
 
 | Command | Does |
 |---|---|
@@ -61,7 +76,7 @@ Exit codes: `0` clean · `1` above the mark · `2` usage or config error.
 ### In CI
 
 ```yaml
-- uses: Oneirico/tidemark@v0.4.0       # pin a tag; let Dependabot move it
+- uses: Oneirico/tidemark@vX.Y.Z       # pin a release tag (or its commit); let Dependabot move it
   with:
     sarif: true                         # findings inline on the PR (needs code scanning)
     osv: true                           # + vulnerable dependencies, ratcheted
@@ -69,8 +84,16 @@ Exit codes: `0` clean · `1` above the mark · `2` usage or config error.
     osv-sha256: "…"                     # the release's published checksum
 ```
 
-osv-scanner and gitleaks can run inside the Action at a version you pin and a
-checksum it verifies; any other tool's SARIF goes in through `import`:
+The Action needs no Node and no Rust on the runner (Linux or macOS, x64 or
+arm64). It downloads the `tidemark` binary of the release it is pinned at and
+refuses it unless its SHA-256 is the one committed in `action.yml` at that tag,
+so a replaced release asset does not run. Inputs: `root`, `command` (`check`
+or `report`), `sarif`, `import`, the wrapped tools below, and `source: true`
+(build from the action's own checkout instead of downloading a release).
+
+osv-scanner, gitleaks and jscpd can run inside the Action (Linux runners) at a
+version you pin and a checksum it verifies; Semgrep runs Tidemark's pack with a
+semgrep you install; any other tool's SARIF goes in through `import`:
 [docs/wrapped-tools.md](docs/wrapped-tools.md).
 
 ## The checks

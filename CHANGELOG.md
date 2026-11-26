@@ -104,7 +104,35 @@ versions: [docs/releasing.md](docs/releasing.md).
   baseline entry, no gate. A change to the formula bumps the model version
   and is listed here.
 
+### Changed
+- Tidemark is a Rust binary (#61, ADR-0003), for Linux and macOS, x64 and
+  arm64.
+- The Action runs that binary and needs no Node. It downloads the binary of
+  the release it is pinned at, for the runner's OS and architecture, and
+  refuses it unless its SHA-256 is the one committed in `action.yml` at that
+  tag — a replaced release asset does not run — or unless it reports that
+  version. It runs on macOS runners too (osv, gitleaks and jscpd stay
+  Linux-only). New input `source: true` builds it from the action's own
+  checkout instead, for testing the action before a release. The SARIF upload
+  is pinned by commit. The inputs and the wrapped tools are unchanged.
+- Baselines are `BASELINE_VERSION` 2. A version 1 file (written by the
+  JavaScript Tidemark) is refused with a message to record it again.
+- Patterns in settings (`config-in-code`, `layers`, `calls`, …) are Rust
+  regular expressions: no look-around and no back-references.
+- `calls` rules' `languages` takes pack ids: `javascript`, `python`, `julia`,
+  `shell`, `rust` (was `js`, `py`, `jl`, `sh`).
+
 ### Adopters must
+- Drop Node from the job that runs the Action if nothing else needs it. The
+  Action pinned at this release needs neither Node nor Rust.
+- Record the baseline again: delete `.tidemark/baseline.json` and run
+  `tidemark baseline`, then commit it in a reviewed diff. A version 1
+  baseline fails every run until then.
+- Rewrite any pattern in `.tidemark/config.json` that uses look-around
+  (`(?=…)`, `(?!…)`, `(?<=…)`, `(?<!…)`) or a back-reference (`\1`); such a
+  config is refused with the field named.
+- Rename the languages in `calls` rules' `languages` to pack ids
+  (`js` → `javascript`, `sh` → `shell`, …).
 - Re-baseline. The seven new checks report the debt the code already has, and
   every one of it is new on the first run. Run `tidemark report` and tune it
   (`dark-tests.ci`, `test-only-code.entries`, `tag-dispatch.ignore`), then record with

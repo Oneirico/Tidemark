@@ -31,6 +31,9 @@ impl Check for Parse {
             None => Ok(()),
         }
     }
+    fn settings(&self) -> serde_json::Value {
+        serde_json::json!({})
+    }
     fn run(&self, ctx: &Ctx, _settings: &serde_json::Map<String, serde_json::Value>) -> Vec<Output> {
         ctx.files.iter().filter_map(|f| finding(&f.rel, f.parsed())).map(Output::Finding).collect()
     }

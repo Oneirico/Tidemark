@@ -15,11 +15,17 @@
 #       jscpd-version: "X.Y.Z"           # a v5 release of kucherenko/jscpd
 #       jscpd-sha256: "<sha256 of jscpd-linux-<x64|arm64>-gnu.tar.gz>"
 #
-# Needs only Node on the runner. Nothing from the scanned repository is run:
-# Tidemark reads files, osv-scanner reads lockfiles, gitleaks and jscpd read the tree.
+# Needs no Node and no Rust: the first step downloads the `tidemark` binary of
+# the release this ref of the action names, for the runner's OS and
+# architecture (Linux and macOS, x64 and arm64), and refuses it unless its
+# SHA-256 is the one committed below — not the one published beside it on the
+# release, so a replaced release asset is refused.
+# Nothing from the scanned repository is run: Tidemark reads files,
+# osv-scanner reads lockfiles, gitleaks and jscpd read the tree.
 # A wrapped tool is downloaded at the version the caller pins and refused
 # unless its SHA-256 matches — no default version, no unverified binary.
-# Any other tool's SARIF can be passed through `import`.
+# osv, gitleaks and jscpd run on Linux runners. Any other tool's SARIF can be
+# passed through `import`.
 name: Tidemark
 description: Ratcheting quality gate — fails on findings above the repository's recorded baseline.
 inputs:
@@ -68,12 +74,27 @@ inputs:
   jscpd-sha256:
     description: SHA-256 of jscpd-linux-<x64|arm64>-gnu.tar.gz for that release and this runner (required with jscpd).
     default: ""
+  source:
+    description: "true: build tidemark from the action's own checkout (this ref's rust/, --locked) instead of downloading its release. For testing the action before a release exists; it trusts nothing the download does not."
+    default: "false"
   jscpd-args:
     description: Newline-separated extra jscpd options (e.g. --min-tokens 70). Paths Tidemark never reads (node_modules, dist, build, …) are always ignored.
     default: ""
 runs:
   using: composite
   steps:
+    - name: Install tidemark (pinned, verified)
+      id: install
+      shell: sh
+      env:
+        # The release this ref of the action runs, and each binary's SHA-256.
+        # Filled in when a release is made; empty on a commit that is not a
+        # release, where only `source: true` runs.
+        TIDEMARK_VERSION: ""
+        TIDEMARK_SHA256: ""
+        SOURCE: ${{ inputs.source }}
+        REPOSITORY: ${{ github.action_repository }}
+      run: sh "$GITHUB_ACTION_PATH/.github/scripts/install-tidemark.sh"
     - name: osv-scanner (pinned, verified)
       if: ${{ inputs.osv == 'true' }}
       shell: bash
@@ -156,6 +177,7 @@ runs:
     - name: Tidemark
       shell: bash
       env:
+        TIDEMARK: ${{ steps.install.outputs.path }}
         TIDEMARK_ROOT: ${{ inputs.root }}
         TIDEMARK_COMMAND: ${{ inputs.command }}
         TIDEMARK_IMPORT: ${{ inputs.import }}
@@ -164,13 +186,14 @@ runs:
         set -uo pipefail
         args=()
         while IFS= read -r f; do [ -n "$f" ] && args+=(--import "$f"); done < <(printf '%s\n' "$TIDEMARK_IMPORT"; cat "$RUNNER_TEMP/tidemark-imports" 2>/dev/null || true)
+        # ${args[@]+…}: macOS's bash 3.2 calls an empty array unbound under set -u.
         if [ "$TIDEMARK_SARIF" = "true" ]; then
-          node "${{ github.action_path }}/bin/tidemark.mjs" report --root "$TIDEMARK_ROOT" "${args[@]}" --format sarif --output tidemark.sarif
+          "$TIDEMARK" report --root "$TIDEMARK_ROOT" ${args[@]+"${args[@]}"} --format sarif --output tidemark.sarif
         fi
-        node "${{ github.action_path }}/bin/tidemark.mjs" "$TIDEMARK_COMMAND" --root "$TIDEMARK_ROOT" "${args[@]}"
+        "$TIDEMARK" "$TIDEMARK_COMMAND" --root "$TIDEMARK_ROOT" ${args[@]+"${args[@]}"}
     - name: Upload SARIF
       if: ${{ always() && inputs.sarif == 'true' }}
-      uses: github/codeql-action/upload-sarif@v3
+      uses: github/codeql-action/upload-sarif@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3.39.5
       with:
         sarif_file: tidemark.sarif
         category: tidemark

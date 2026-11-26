@@ -11,6 +11,7 @@ pub mod functions;
 pub mod gates;
 pub mod health;
 pub mod modules;
+pub mod mutation;
 mod query;
 pub mod testing;
 pub mod text;

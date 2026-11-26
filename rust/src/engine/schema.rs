@@ -1,0 +1,130 @@
+//! The JSON Schema of `.tidemark/config.json`, assembled from what each check
+//! declares about its own settings. Printed by `tidemark schema` and checked in
+//! as `schema/config.schema.json`; a test fails when the two differ.
+use serde_json::{Map, Value, json};
+
+use crate::checks::{self, Check};
+
+/// Where the committed schema is published.
+pub const SCHEMA_ID: &str = "https://github.com/Oneirico/tidemark/blob/main/schema/config.schema.json";
+
+fn globs(description: &str) -> Value {
+    json!({ "type": "array", "items": { "type": "string" }, "description": description })
+}
+
+/// `false`, `true`, or `exclude` and the check's own settings: what `load_config` accepts.
+fn check_schema(check: &dyn Check) -> Value {
+    let mut properties = Map::new();
+    properties.insert("exclude".to_owned(), globs("Paths this check does not govern."));
+    if let Value::Object(own) = check.settings() {
+        properties.extend(own);
+    }
+    json!({
+        "anyOf": [
+            { "const": false, "description": format!("Switch {} off.", check.id()) },
+            { "const": true, "description": format!("Run {} with its defaults.", check.id()) },
+            {
+                "type": "object",
+                "description": check.title(),
+                "properties": properties,
+                "additionalProperties": false,
+            },
+        ],
+    })
+}
+
+fn sarif() -> Value {
+    json!({
+        "type": "object",
+        "description": "Per imported tool (its SARIF driver name, lower-cased): severity overrides, paths to drop, and whether --accept-new may record its findings.",
+        "additionalProperties": {
+            "type": "object",
+            "properties": {
+                "severity": { "type": "object", "additionalProperties": { "enum": ["high", "medium", "low"] } },
+                "exclude": globs("Paths whose results from this tool are dropped."),
+                "noAccept": {
+                    "type": "boolean",
+                    "description": "Findings need fixing or a waiver; --accept-new does not record them. Default on for secret scanners.",
+                },
+            },
+            "additionalProperties": false,
+        },
+    })
+}
+
+fn mutate() -> Value {
+    let command = json!({
+        "type": "object",
+        "properties": {
+            "tests": globs("Test files this command runs."),
+            "run": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "The argv, no shell; {file} is the test file relative to cwd, e.g. [\"npx\", \"tsx\", \"--test\", \"{file}\"].",
+            },
+            "cwd": { "type": "string", "description": "Directory to run in, relative to the repository root. Default: the root." },
+            "timeout": { "type": "number", "description": "Seconds before a run counts as killed (a hang is noticed). Default 300." },
+        },
+        "required": ["tests", "run"],
+        "additionalProperties": false,
+    });
+    json!({
+        "type": "object",
+        "description": "How `tidemark mutate` runs one test file (#42). Read only by `mutate`; `check` never runs a process.",
+        "properties": {
+            "commands": {
+                "type": "array",
+                "description": "Per test path, the command that runs one test file; the first whose `tests` match is used.",
+                "items": command,
+            },
+            "max": { "type": "number", "description": "Mutants per run, at most. Default 100." },
+            "link": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "Directory names linked into the run's copy rather than copied, beside node_modules, .venv and the like.",
+            },
+        },
+        "additionalProperties": false,
+    })
+}
+
+/// The whole schema. serde_json's map is sorted here, so keys print in
+/// alphabetical order; JSON Schema does not depend on it.
+pub fn config_schema() -> Value {
+    let checks: Map<String, Value> = checks::all().iter().map(|c| (c.id().to_owned(), check_schema(*c))).collect();
+    json!({
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": SCHEMA_ID,
+        "title": "Tidemark configuration",
+        "type": "object",
+        "properties": {
+            "$schema": { "type": "string" },
+            "ownDomains": globs("The organisation's own domains: a literal one in code is a deploy's address baked in."),
+            "exclude": globs("Paths never read. Extends the defaults; start with \"!defaults\" to replace them."),
+            "tests": globs("Paths that are tests. Extends the defaults; start with \"!defaults\" to replace them."),
+            "tooling": globs("Paths that run on an operator's box, not in the product: findings there drop one severity."),
+            "checks": { "type": "object", "properties": checks, "additionalProperties": false },
+            "sarif": sarif(),
+            "mutate": mutate(),
+        },
+        "additionalProperties": false,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_check_has_an_entry_and_nothing_else_does() {
+        let schema = config_schema();
+        let entries = schema["properties"]["checks"]["properties"].as_object().unwrap();
+        let ids: Vec<&str> = checks::all().iter().map(|c| c.id()).collect();
+        assert_eq!(
+            entries.keys().map(String::as_str).collect::<std::collections::BTreeSet<_>>(),
+            ids.into_iter().collect()
+        );
+        let size = &entries["size"]["anyOf"][2]["properties"];
+        assert!(size.get("exclude").is_some() && size.get("maxFileLines").is_some());
+    }
+}

@@ -53,6 +53,9 @@ impl Check for TestTautology {
             None => Ok(()),
         }
     }
+    fn settings(&self) -> serde_json::Value {
+        serde_json::json!({})
+    }
     fn run(&self, ctx: &Ctx, _settings: &serde_json::Map<String, serde_json::Value>) -> Vec<Output> {
         let mut out = Vec::new();
         for file in ctx.files.iter().filter(|f| f.is_test) {

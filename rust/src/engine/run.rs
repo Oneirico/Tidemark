@@ -1,6 +1,6 @@
 //! One run: load the config, read the files once, run every enabled check,
 //! apply the in-line waivers and the tooling downgrade, and hand back findings.
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use crate::checks::context::{Ctx, SourceFile};
@@ -9,7 +9,7 @@ use crate::checks::glob::matches_any;
 use crate::checks::{self, Check, Output};
 use crate::engine::Error;
 use crate::engine::config::{CheckSetting, Config, load_config};
-use crate::engine::files;
+use crate::engine::files::{self, Collected};
 use crate::engine::sarif::import_sarif;
 use crate::engine::waivers::apply_waivers;
 
@@ -19,6 +19,22 @@ pub struct RunOptions {
     pub only: Option<Vec<String>>,
     /// `--import`: SARIF files.
     pub imports: Vec<PathBuf>,
+    /// `--changed` (#52): only the checks that read one file at a time run,
+    /// given only these files, and only findings in them are kept — what
+    /// makes an edit hook fast. A check that needs the whole repository is
+    /// left to the full run, and `RunResult::skipped` names it.
+    pub changed: Option<BTreeSet<String>>,
+    /// The run reads only these files: what git tracks or would, when judging
+    /// against a commit (an ignored build output is in no commit, #51).
+    pub within: Option<BTreeSet<String>>,
+}
+
+/// Where a run's files are: on disk under its root, or held in memory by
+/// path relative to it (a commit's tree, read from git objects, #51).
+#[derive(Clone, Copy)]
+pub enum Tree<'a> {
+    Disk,
+    Memory(&'a BTreeMap<String, Vec<u8>>),
 }
 
 pub struct RunResult {
@@ -30,58 +46,115 @@ pub struct RunResult {
     pub ran: Vec<String>,
     /// `check|file|key` → value.
     pub floors: BTreeMap<String, u64>,
+    /// With `changed`: the enabled checks that did not run, needing every file.
+    pub skipped: Vec<String>,
+    /// The source files read, sorted by `rel`.
+    pub sources: Vec<SourceFile>,
 }
 
-/// Run every enabled check over `root`.
+/// Run every enabled check over `root`, by its own config.
 pub fn run_checks(root: &Path, options: &RunOptions) -> Result<RunResult, Error> {
-    let config = load_config(root)?;
-    let collected = files::collect(root, &config)?;
-    let files = collected.files;
-    let by_rel: HashMap<&str, &SourceFile> = files.iter().map(|f| (f.rel.as_str(), f)).collect();
-    let ctx = Ctx { root, files: &files, others: &collected.others, own_domains: &config.own_domains };
-    let mut findings = Vec::new();
-    let mut floors = BTreeMap::new();
-    let mut ran = Vec::new();
-    for check in checks::all().iter().copied() {
-        if options.only.as_ref().is_some_and(|only| !only.iter().any(|id| id == check.id())) {
-            continue;
-        }
-        let CheckSetting::On { exclude, settings } = config.check(check.id()) else { continue };
-        ran.push(check.id().to_owned());
-        let out = check.run(&ctx, &settings);
-        collect(check, out, &exclude, &by_rel, &mut findings, &mut floors);
-    }
+    run_with(root, load_config(root)?, Tree::Disk, options)
+}
+
+/// Run every check `config` enables over `tree`. A commit's tree is judged by
+/// today's config (#51), so the config is given, not read from the tree.
+pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -> Result<RunResult, Error> {
+    let Collected { files, mut others } = read(root, &config, tree, options.within.as_ref())?;
+    let count = files.len();
+    // Partitioned rather than filtered: the files outside `changed` are still
+    // the run's (hotspots read them), only not the checks'.
+    let changed = options.changed.as_ref();
+    let (judged, rest): (Vec<SourceFile>, Vec<SourceFile>) =
+        files.into_iter().partition(|f| changed.is_none_or(|c| c.contains(&f.rel)));
+    others.retain(|rel| changed.is_none_or(|c| c.contains(rel)));
+    let ctx = Ctx { root, files: &judged, others: &others, own_domains: &config.own_domains };
+    let mut acc = Acc::default();
+    run_each(&ctx, &config, options, &mut acc);
     if !options.imports.is_empty() {
         let read = import_sarif(root, &options.imports, &config)?;
-        for f in read.findings {
-            findings.push(downgrade_imported(f, &config));
-        }
-        ran.extend(read.drivers);
+        let mine = read.findings.into_iter().filter(|f| changed.is_none_or(|c| c.contains(&f.file)));
+        acc.findings.extend(mine.map(|f| downgrade_imported(f, &config)));
+        acc.ran.extend(read.drivers);
     }
-    let waived = apply_waivers(root, findings, &files);
+    let waived = apply_waivers(root, acc.findings, &judged);
     // The engine's own rule: always runs, so its baseline entries are always judged.
-    ran.push("waivers".to_owned());
-    Ok(RunResult { files: files.len(), config, findings: waived.kept, waived: waived.waived, ran, floors })
+    acc.ran.push("waivers".to_owned());
+    let mut sources = judged;
+    sources.extend(rest);
+    sources.sort_by(|a, b| a.rel.cmp(&b.rel));
+    Ok(RunResult {
+        files: count,
+        config,
+        findings: waived.kept,
+        waived: waived.waived,
+        ran: acc.ran,
+        floors: acc.floors,
+        skipped: acc.skipped,
+        sources,
+    })
+}
+
+/// The tree's files, limited to `within` when given.
+fn read(root: &Path, config: &Config, tree: Tree, within: Option<&BTreeSet<String>>) -> Result<Collected, Error> {
+    let mut collected = match tree {
+        Tree::Disk => files::collect(root, config)?,
+        Tree::Memory(blobs) => files::collect_blobs(root, blobs, config),
+    };
+    if let Some(within) = within {
+        collected.files.retain(|f| within.contains(&f.rel));
+        collected.others.retain(|rel| within.contains(rel));
+    }
+    Ok(collected)
+}
+
+/// Every check the config enables and `--only` names; with `changed`, only
+/// those that read one file at a time.
+fn run_each(ctx: &Ctx, config: &Config, options: &RunOptions, acc: &mut Acc) {
+    let by_rel: HashMap<&str, &SourceFile> = ctx.files.iter().map(|f| (f.rel.as_str(), f)).collect();
+    let changed = options.changed.as_ref();
+    let named = |id: &str| options.only.as_ref().is_none_or(|only| only.iter().any(|o| o == id));
+    for check in checks::all().iter().copied().filter(|c| named(c.id())) {
+        let CheckSetting::On { exclude, settings } = config.check(check.id()) else { continue };
+        if changed.is_some() && !check.per_file() {
+            acc.skipped.push(check.id().to_owned());
+            continue;
+        }
+        acc.ran.push(check.id().to_owned());
+        let out = check.run(ctx, &settings);
+        collect(check, out, &exclude, &by_rel, changed, acc);
+    }
+}
+
+/// What the checks hand back, gathered.
+#[derive(Default)]
+struct Acc {
+    findings: Vec<Finding>,
+    floors: BTreeMap<String, u64>,
+    ran: Vec<String>,
+    skipped: Vec<String>,
 }
 
 /// One check's output, sorted into findings and floors: its `exclude` applied,
-/// each finding scoped by its file and downgraded one step in tooling.
+/// what lies outside `changed` dropped, each finding scoped by its file and
+/// downgraded one step in tooling.
 fn collect(
     check: &dyn Check,
     out: Vec<Output>,
     exclude: &[String],
     by_rel: &HashMap<&str, &SourceFile>,
-    findings: &mut Vec<Finding>,
-    floors: &mut BTreeMap<String, u64>,
+    changed: Option<&BTreeSet<String>>,
+    acc: &mut Acc,
 ) {
     // Every check takes `exclude`: paths this repository has decided the check
     // does not govern (a test suite's own fixtures of the thing being tested).
-    let excluded = |file: &str| !exclude.is_empty() && matches_any(file, exclude);
+    let excluded =
+        |file: &str| (!exclude.is_empty() && matches_any(file, exclude)) || changed.is_some_and(|c| !c.contains(file));
     for o in out {
         match o {
             Output::Floor { file, key, value } => {
                 if !excluded(&file) {
-                    floors.insert(format!("{}|{file}|{key}", check.id()), value);
+                    acc.floors.insert(format!("{}|{file}|{key}", check.id()), value);
                 }
             }
             Output::Finding(mut f) => {
@@ -97,7 +170,7 @@ fn collect(
                 if f.scope == Scope::Tooling {
                     f.severity = f.severity.down();
                 }
-                findings.push(f);
+                acc.findings.push(f);
             }
         }
     }
@@ -153,6 +226,47 @@ mod tests {
         let rows = waiver_rates(&fs, &waived);
         assert_eq!(rows["a/r"], RuleRate { findings: 2, waived: 1, waiver_rate: 0.333 });
         assert_eq!(rows["b/s"], RuleRate { findings: 0, waived: 3, waiver_rate: 1.0 });
+    }
+
+    fn blobs(files: &[(&str, &str)]) -> BTreeMap<String, Vec<u8>> {
+        files.iter().map(|(k, v)| ((*k).to_owned(), v.as_bytes().to_vec())).collect()
+    }
+
+    fn root() -> &'static Path {
+        Path::new("/tidemark-run-test-nowhere")
+    }
+
+    #[test]
+    fn a_tree_in_memory_runs_like_one_on_disk() {
+        let tree = blobs(&[("src/bad.js", "export function bad( {\n"), ("src/ok.js", "export const a = 1;\n")]);
+        let config = load_config(root()).unwrap();
+        let run = run_with(root(), config, Tree::Memory(&tree), &RunOptions::default()).unwrap();
+        assert_eq!(run.files, 2);
+        let parse: Vec<&str> = run.findings.iter().filter(|f| f.check == "parse").map(|f| f.file.as_str()).collect();
+        assert_eq!(parse, ["src/bad.js"]);
+        assert!(run.skipped.is_empty());
+    }
+
+    #[test]
+    fn changed_runs_the_per_file_checks_on_those_files_and_within_limits_what_is_read() {
+        let tree =
+            blobs(&[("a.js", "export function a( {\n"), ("b.js", "export function b( {\n"), ("c.js", "const = 1;\n")]);
+        let config = load_config(root()).unwrap();
+        let options = RunOptions {
+            changed: Some(BTreeSet::from(["a.js".to_owned()])),
+            within: Some(BTreeSet::from(["a.js".to_owned(), "b.js".to_owned()])),
+            ..RunOptions::default()
+        };
+        let run = run_with(root(), config, Tree::Memory(&tree), &options).unwrap();
+        let files: Vec<&str> = run.findings.iter().map(|f| f.file.as_str()).collect();
+        assert_eq!(files, ["a.js"]);
+        assert_eq!(run.files, 2);
+        assert_eq!(run.sources.iter().map(|f| f.rel.as_str()).collect::<Vec<_>>(), ["a.js", "b.js"]);
+        for id in &run.skipped {
+            assert!(!checks::by_id(id).unwrap().per_file(), "{id}");
+            assert!(!run.ran.contains(id));
+        }
+        assert!(run.skipped.iter().any(|id| id == "cycles"), "{:?}", run.skipped);
     }
 
     #[test]

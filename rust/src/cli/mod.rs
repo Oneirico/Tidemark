@@ -11,10 +11,14 @@ use crate::engine::baseline::{
 };
 use crate::engine::config::{BASELINE_FILE, CONFIG_DIR};
 use crate::engine::run::{RunOptions, RunResult, run_checks};
-use crate::report::{self, View};
+use crate::report::{self, Mark, View};
 
 mod args;
+mod base;
+mod hook;
 mod init;
+mod mutate;
+mod schema;
 
 pub use args::{Args, Command, Format, parse_args};
 
@@ -30,23 +34,42 @@ tidemark <command> [options]
              raises it, which the baseline's diff shows a reviewer.
              With no baseline yet, records everything (adoption).
   checks     List the checks.
+  schema     Print the JSON Schema of .tidemark/config.json.
   init       Write a starter .tidemark/config.json and the first baseline.
              `--own-domain a.com,b.com` names the organisation's domains;
-             `--force` overwrites an existing config.
-
-  Not rebuilt yet (#61): schema, sweep, mutate, hook, and the options
-  --base, --changed and --agent-hooks.
+             `--force` overwrites an existing config; `--agent-hooks` writes
+             Claude Code's hooks into .claude/settings.json.
+  mutate     Plant a bug under each test that pins source text, run that
+             test file alone, ratchet the survivors (#42): `tidemark mutate
+             --help`. Runs the repository's own test commands.
+  hook       `hook edit` / `hook stop`: Claude Code's hooks (#54) — the
+             changed files after an edit, the full check before stopping;
+             exit 2 hands the findings to the agent.
 
 Options: --root <dir> (default: cwd) · --format text|json|sarif ·
          --output <file> · --only <id,id> · --accept-new ·
-         --own-domain <a.com,b.com> · --force (init) ·
-         --import <tool.sarif> (repeatable): another tool's findings, ratcheted
+         --own-domain <a.com,b.com> · --force (init) · --agent-hooks (init) ·
+         --import <tool.sarif> (repeatable): another tool's findings, ratcheted ·
+         --base <commit> (check, report): judge against the mark as it stood
+           at that commit — its tree's findings, by today's config — not the
+           baseline file; with it, `report` and JSON also list hotspots ·
+         --changed (check, report): only the files that differ from HEAD (or
+           from --base); short text, for an agent's edit hook
+
+The sweep, which reads every repository a GitHub App can see, is a script
+around this binary, not part of it (ADR-0003 §2.3).
 
 Exit: 0 clean · 1 findings above the mark · 2 usage or config error.
 ";
 
 pub fn main(argv: &[String]) -> ExitCode {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    // Commands with arguments of their own.
+    match argv.first().map(String::as_str) {
+        Some("mutate") => return mutate::main(argv.get(1..).unwrap_or_default(), &cwd),
+        Some("hook") => return hook::main(argv.get(1..).unwrap_or_default(), &cwd),
+        _ => {}
+    }
     let args = match parse_args(argv, &cwd) {
         Ok(a) => a,
         Err(e) => {
@@ -58,6 +81,7 @@ pub fn main(argv: &[String]) -> ExitCode {
         Command::Help => print(HELP),
         Command::Version => print(&format!("{VERSION}\n")),
         Command::Checks => print(&list_checks()),
+        Command::Schema => print(&schema::text()),
         Command::Init => init::run(&args),
         Command::Check | Command::Report | Command::Baseline => gate(&args),
     };
@@ -106,14 +130,36 @@ fn emit(args: &Args, body: &str) -> Result<(), Error> {
 
 /// `check`, `report` and `baseline`: the run, judged against the baseline file.
 fn gate(args: &Args) -> Result<u8, Error> {
-    let options = RunOptions { only: args.only.clone(), imports: args.imports.clone() };
+    let (code, body) = judged(args)?;
+    if let Some(body) = body {
+        emit(args, &body)?;
+    }
+    Ok(code)
+}
+
+/// The report in the format asked for.
+fn render(format: Format, view: &View) -> String {
+    match format {
+        Format::Text => report::text(view),
+        Format::Json => report::json(view),
+        Format::Sarif => report::sarif(view),
+    }
+}
+
+/// The exit code and the report — none for `baseline`, which says itself what
+/// it wrote. Apart from `gate` so the agent hooks can send it elsewhere.
+fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
+    if args.base.is_some() || args.changed {
+        return base::judged(args);
+    }
+    let options = RunOptions { only: args.only.clone(), imports: args.imports.clone(), ..RunOptions::default() };
     let mut run = run_checks(&args.root, &options)?;
     let path = baseline_path(&args.root);
     let was = read_baseline(&path)?;
     let shrunk = compare(&mut run.findings, was.as_ref(), Some(&run.ran));
     let fell = compare_floors(&run.floors, was.as_ref(), Some(&run.ran));
     if args.command == Command::Baseline {
-        return write_mark(args, &path, &run, was.as_ref(), fell.len());
+        return write_mark(args, &path, &run, was.as_ref(), fell.len()).map(|code| (code, None));
     }
     let gating = args.command == Command::Check;
     // A count that fell is not a finding in a file; it is shown, and gates, like one.
@@ -129,14 +175,12 @@ fn gate(args: &Args) -> Result<u8, Error> {
         waived: &run.waived,
         shrunk: shrunk.len(),
         gating,
+        mark: Mark::Baseline,
+        changed: None,
+        hotspots: None,
     };
-    let body = match args.format {
-        Format::Text => report::text(&view),
-        Format::Json => report::json(&view),
-        Format::Sarif => report::sarif(&view),
-    };
-    emit(args, &body)?;
-    Ok(u8::from(gating && findings.iter().any(Finding::is_new)))
+    let body = render(args.format, &view);
+    Ok((u8::from(gating && findings.iter().any(Finding::is_new)), Some(body)))
 }
 
 /// `baseline`: lower the mark to what is left; raise it only with `--accept-new`.

@@ -18,6 +18,7 @@ use regex::Regex;
 use tree_sitter::{Node, Tree};
 
 use super::context::{Ctx, SourceFile};
+use super::fields::list;
 use super::finding::{Finding, Severity};
 use super::{Check, Output};
 use crate::lang::functions::{ANONYMOUS, functions_of};
@@ -55,6 +56,11 @@ impl Check for TestAssertions {
             }
         }
         Ok(())
+    }
+    fn settings(&self) -> serde_json::Value {
+        serde_json::json!({
+            (SETTING): list("Regular expressions naming helpers that assert on a test's behalf, e.g. \"expectSnapshot\"."),
+        })
     }
     fn run(&self, ctx: &Ctx, settings: &serde_json::Map<String, serde_json::Value>) -> Vec<Output> {
         let configured: Vec<Regex> = settings

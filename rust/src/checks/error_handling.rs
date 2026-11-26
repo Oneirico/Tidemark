@@ -43,6 +43,9 @@ impl Check for ErrorHandling {
             None => Ok(()),
         }
     }
+    fn settings(&self) -> serde_json::Value {
+        serde_json::json!({})
+    }
     fn run(&self, ctx: &Ctx, _settings: &Map<String, Value>) -> Vec<Output> {
         // A test that swallows an error is testing that it is thrown.
         ctx.files.iter().filter(|f| !f.is_test).flat_map(scan).map(Output::Finding).collect()

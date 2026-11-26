@@ -9,10 +9,6 @@
       "n": 1,
       "m": 2
     },
-    "complexity|bumpy-road|rust/src/engine/run.rs|run_checks": {
-      "n": 1,
-      "m": 2
-    },
     "complexity|bumpy-road|rust/src/report/text.rs|text": {
       "n": 1,
       "m": 2
@@ -97,8 +93,13 @@
     "test-count|rust/src/checks/test_only_code/tests.rs|tests": 6,
     "test-count|rust/src/checks/test_sleeps/tests.rs|tests": 4,
     "test-count|rust/src/checks/test_tautology/tests.rs|tests": 6,
+    "test-count|rust/src/checks/tests_schema.rs|tests": 5,
+    "test-count|rust/src/cli/base/tests.rs|tests": 4,
+    "test-count|rust/src/cli/hook/tests.rs|tests": 6,
+    "test-count|rust/src/cli/mutate/tests.rs|tests": 2,
     "test-count|rust/src/engine/baseline/tests.rs|tests": 13,
     "test-count|rust/src/engine/sarif/tests.rs|tests": 14,
+    "test-count|rust/src/git/tests.rs|tests": 11,
     "test-count|rust/src/lang/bash/tests.rs|tests": 5,
     "test-count|rust/src/lang/functions/tests.rs|tests": 10,
     "test-count|rust/src/lang/gates/tests.rs|tests": 6,
@@ -113,6 +114,11 @@
     "test-count|rust/src/lang/testing/tests.rs|tests": 4,
     "test-count|rust/src/lang/tests.rs|tests": 20,
     "test-count|rust/src/lang/text/tests.rs|tests": 3,
-    "test-count|rust/tests/cli.rs|tests": 14
+    "test-count|rust/src/mutate/isolate/tests.rs|tests": 3,
+    "test-count|rust/src/mutate/operators/tests.rs|tests": 9,
+    "test-count|rust/src/mutate/process/tests.rs|tests": 4,
+    "test-count|rust/src/mutate/tests.rs|tests": 6,
+    "test-count|rust/tests/cli.rs|tests": 29,
+    "test-count|rust/tests/mutate.rs|tests": 4
   }
 }

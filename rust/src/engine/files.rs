@@ -1,4 +1,5 @@
 //! Which files a run looks at, read once: every check shares the result.
+use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
@@ -56,26 +57,73 @@ pub struct Collected {
 pub fn collect(root: &Path, config: &Config) -> Result<Collected, Error> {
     let mut found = Vec::new();
     walk(root, "", &mut found)?;
-    let mut files = Vec::new();
-    let mut others = Vec::new();
+    let mut sort = Sorter::new(config);
     for (abs, rel) in found {
-        if matches_any(&rel, &config.exclude) {
+        if sort.wants(&rel) {
+            let text = read_source(&abs)?;
+            sort.add(abs, rel, text);
+        }
+    }
+    Ok(sort.done())
+}
+
+/// The same as `collect`, over files held in memory (a commit's tree, #51):
+/// `blobs` by path relative to `root`, which is only where they would be.
+/// The directories a walk skips are skipped here too.
+pub fn collect_blobs(root: &Path, blobs: &BTreeMap<String, Vec<u8>>, config: &Config) -> Collected {
+    let mut sort = Sorter::new(config);
+    for (rel, bytes) in blobs {
+        if rel.split('/').rev().skip(1).any(always_skipped) || !sort.wants(rel) {
             continue;
         }
-        let Some(pack) = lang::pack_of(&rel) else {
-            others.push(rel);
-            continue;
-        };
-        let Some(text) = read_source(&abs)? else { continue };
+        let small = bytes.len() as u64 <= MAX_BYTES;
+        let text = small.then(|| String::from_utf8(bytes.clone()).ok()).flatten();
+        sort.add(root.join(rel), rel.clone(), text);
+    }
+    sort.done()
+}
+
+/// Sorts what a run found into source files and the rest.
+struct Sorter<'a> {
+    config: &'a Config,
+    files: Vec<SourceFile>,
+    others: Vec<String>,
+}
+
+impl<'a> Sorter<'a> {
+    fn new(config: &'a Config) -> Sorter<'a> {
+        Sorter { config, files: Vec::new(), others: Vec::new() }
+    }
+
+    /// A source file the config does not exclude: its text is wanted. Any
+    /// other file it does not exclude is kept by path.
+    fn wants(&mut self, rel: &str) -> bool {
+        if matches_any(rel, &self.config.exclude) {
+            return false;
+        }
+        if lang::pack_of(rel).is_none() {
+            self.others.push(rel.to_owned());
+            return false;
+        }
+        true
+    }
+
+    /// `text`: None when too large, not UTF-8, or not ours to read.
+    fn add(&mut self, abs: PathBuf, rel: String, text: Option<String>) {
+        let (Some(pack), Some(text)) = (lang::pack_of(&rel), text) else { return };
+        let config = self.config;
         let is_test = matches_any(&rel, &config.tests);
         let scope = if matches_any(&rel, &config.tooling) { Scope::Tooling } else { Scope::Runtime };
-        files.push(SourceFile::new(abs, rel, pack, is_test, scope, text));
+        self.files.push(SourceFile::new(abs, rel, pack, is_test, scope, text));
     }
-    // The walk is sorted per directory; `a-b/x` and `a/x` sort differently as
-    // whole paths, and the contract is the whole path.
-    files.sort_by(|a, b| a.rel.cmp(&b.rel));
-    others.sort();
-    Ok(Collected { files, others })
+
+    fn done(mut self) -> Collected {
+        // The walk is sorted per directory; `a-b/x` and `a/x` sort differently as
+        // whole paths, and the contract is the whole path.
+        self.files.sort_by(|a, b| a.rel.cmp(&b.rel));
+        self.others.sort();
+        Collected { files: self.files, others: self.others }
+    }
 }
 
 /// The source files of `collect`.
@@ -248,6 +296,31 @@ mod tests {
             assert_eq!(rels(&r.0), ["open.ts"]);
         }
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o644)).unwrap();
+    }
+
+    #[test]
+    fn files_held_in_memory_are_sorted_and_skipped_as_a_walk_would() {
+        let root = Path::new("/nowhere");
+        let config = load_config(root).unwrap();
+        let big = vec![b'a'; 1024 * 1024 + 1];
+        let blobs: BTreeMap<String, Vec<u8>> = [
+            ("src/b.ts", b"1".as_slice()),
+            ("src/a.ts", b"1"),
+            ("node_modules/x/y.js", b"1"),
+            ("node_modules_extra/k.js", b"1"),
+            ("pkg/target/t.rs", b"1"),
+            ("bad.js", b"\xff"),
+            ("big.js", &big),
+            ("README.md", b"x"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v.to_vec()))
+        .collect();
+        let got = collect_blobs(root, &blobs, &config);
+        let rels: Vec<&str> = got.files.iter().map(|f| f.rel.as_str()).collect();
+        assert_eq!(rels, ["node_modules_extra/k.js", "src/a.ts", "src/b.ts"]);
+        assert_eq!(got.others, ["README.md"]);
+        assert_eq!(got.files.first().map(|f| f.abs.clone()), Some(root.join("node_modules_extra/k.js")));
     }
 
     #[test]

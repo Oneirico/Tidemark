@@ -8,6 +8,7 @@ mod functions;
 mod gates;
 mod health;
 mod modules;
+mod mutation;
 mod testing;
 #[cfg(test)]
 mod tests;
@@ -26,6 +27,7 @@ pub static BASH: Pack = Pack {
         testing: testing::CAP,
         dispatch: dispatch::CAP,
         gates: gates::CAP,
+        mutation: mutation::CAP,
     },
 };
 
