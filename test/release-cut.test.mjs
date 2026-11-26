@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { cargoVersion, changelogSection, releaseActionYml, releaseCommit, sha256sums } from "../scripts/release-cut.mjs";
+import { cargoVersion, changelogSection, draftOf, draftSha, releaseActionYml, releaseCommit, sha256sums } from "../scripts/release-cut.mjs";
 
 const A = "a".repeat(64);
 const B = "b".repeat(64);
@@ -93,4 +93,26 @@ test("releaseCommit adds one commit on the base changing only action.yml, and mo
   } finally {
     process.chdir(cwd);
   }
+});
+
+const SHA = "c".repeat(40);
+const body = (run, sha = SHA) => `release-build run ${run} from ${sha}\r\n\r\n${A}  tidemark-aarch64-unknown-linux-gnu\r\n`;
+
+test("draftOf is the draft that run wrote for the commit, and refuses a released tag", () => {
+  const releases = [
+    { id: 1, tag_name: "v0.5.0", draft: true, body: body(41) },
+    { id: 2, tag_name: "v0.5.0", draft: true, body: body(42) },
+    { id: 3, tag_name: "v0.4.0", draft: false, body: "old" },
+  ];
+  assert.equal(draftOf(releases, "v0.5.0", "42", SHA).id, 2);
+  // A run of another commit, or a run that wrote no draft, is not this release's.
+  assert.throws(() => draftOf(releases, "v0.5.0", "42", "d".repeat(40)), /no draft release/);
+  assert.throws(() => draftOf(releases, "v0.5.0", "4", SHA), /no draft release/);
+  assert.throws(() => draftOf(releases, "v0.4.0", "42", SHA), /already released/);
+});
+
+test("draftSha is the SHA-256 the body names for that asset alone", () => {
+  assert.equal(draftSha(body(42), "tidemark-aarch64-unknown-linux-gnu"), A);
+  assert.equal(draftSha(body(42), "tidemark-aarch64-apple-darwin"), null);
+  assert.equal(draftSha(null, "tidemark-x"), null);
 });
