@@ -80,7 +80,8 @@ impl Check for Env {
         for file in ctx.files.iter().filter(|f| !f.is_test && f.scope != Scope::Tooling) {
             let example = examples.nearest(ctx.root, &file.rel);
             for (name, line) in reads(file) {
-                if PLATFORM.contains(&name.as_str()) || name.starts_with("npm_") {
+                // npm and Cargo set these for every script and build they run.
+                if PLATFORM.contains(&name.as_str()) || name.starts_with("npm_") || name.starts_with("CARGO_") {
                     continue;
                 }
                 if let Some(b) = boundary.as_ref().filter(|b| !matches_any(&file.rel, b)) {

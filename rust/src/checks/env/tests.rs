@@ -81,10 +81,16 @@ fn a_read_in_a_comment_or_a_string_and_platform_variables_are_not_reads() {
             ),
             ("b.py", "# os.environ['IN_COMMENT']\ns = \"os.getenv('IN_STRING')\"\nsettings.get('NOT_ENV')\n"),
             ("c.sh", "echo \"$UNDECLARED_IN_SHELL\"\n"),
+            ("d.rs", "const V: &str = env!(\"CARGO_PKG_VERSION\");\n"),
         ],
         json!({}),
     );
     assert!(got.is_empty(), "{got:?}");
+    // The nearest false positive: a Rust read that is not the build's own.
+    assert_eq!(
+        found(&[("d.rs", "fn f() { let _ = std::env::var(\"TOKEN\"); }\n")], json!({})),
+        ["undeclared:TOKEN:d.rs:1"]
+    );
 }
 
 #[test]
