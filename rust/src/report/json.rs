@@ -4,15 +4,29 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use super::{Counts, View, counts, sorted, summary, total_waived};
+use super::{Changed, Counts, Hotspot, Mark, View, counts, sorted, summary, total_waived};
 use crate::checks::finding::Finding;
 use crate::engine::config::{BASELINE_FILE, CONFIG_DIR};
 use crate::engine::run::waiver_rates;
 
 #[derive(Serialize)]
-struct Mark {
-    kind: &'static str,
-    path: String,
+#[serde(tag = "kind", rename_all = "lowercase")]
+enum MarkOut<'a> {
+    Baseline {
+        path: String,
+    },
+    Commit {
+        commit: &'a str,
+        #[serde(rename = "ref")]
+        reference: &'a str,
+    },
+}
+
+fn mark_of(mark: Mark) -> MarkOut {
+    match mark {
+        Mark::Baseline => MarkOut::Baseline { path: format!("{CONFIG_DIR}/{BASELINE_FILE}") },
+        Mark::Commit { commit, reference } => MarkOut::Commit { commit, reference },
+    }
 }
 
 #[derive(Serialize)]
@@ -52,8 +66,12 @@ struct Scorecard<'a> {
     tool: &'static str,
     root: &'a str,
     files: usize,
-    mark: Mark,
+    mark: MarkOut<'a>,
     summary: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    changed: Option<Changed<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hotspots: Option<&'a [Hotspot]>,
     checks: InRunOrder<'a>,
     totals: Tally,
     waived: u64,
@@ -85,8 +103,10 @@ pub fn json(view: &View) -> String {
         tool: "tidemark",
         root: view.root,
         files: view.files,
-        mark: Mark { kind: "baseline", path: format!("{CONFIG_DIR}/{BASELINE_FILE}") },
+        mark: mark_of(view.mark),
         summary: summary(view),
+        changed: view.changed,
+        hotspots: view.hotspots,
         checks: InRunOrder(checks),
         totals: Tally::of(counts(view.findings), fresh.len()),
         waived: total_waived(view.waived),
@@ -138,6 +158,29 @@ mod tests {
         assert_eq!(v["findings"][0]["baseline"], "new");
         assert_eq!(v["findings"][0]["scope"], "runtime");
         assert!(out.ends_with("}\n"));
+    }
+
+    #[test]
+    fn a_commit_mark_names_it_and_changed_and_hotspots_appear_only_when_given() {
+        let fs = [finding(Severity::High, "a.js", 2, true)];
+        let ran = vec!["parse".to_owned(), "waivers".to_owned()];
+        let waived = BTreeMap::new();
+        let plain: serde_json::Value = serde_json::from_str(&json(&view(&fs, &ran, &waived, false))).unwrap();
+        assert!(plain.get("changed").is_none() && plain.get("hotspots").is_none());
+        let skipped = vec!["cycles".to_owned()];
+        let hot = [Hotspot { file: "a.js".to_owned(), commits: 2, lines: 5, test: false, findings: Vec::new() }];
+        let mut v = view(&fs, &ran, &waived, false);
+        v.mark = Mark::Commit { commit: "abc", reference: "main" };
+        v.changed = Some(Changed { against: "abc", files: 1, skipped: &skipped });
+        v.hotspots = Some(&hot);
+        let got: serde_json::Value = serde_json::from_str(&json(&v)).unwrap();
+        assert_eq!(got["mark"], serde_json::json!({ "kind": "commit", "commit": "abc", "ref": "main" }));
+        assert_eq!(got["changed"], serde_json::json!({ "against": "abc", "files": 1, "skipped": ["cycles"] }));
+        assert_eq!(
+            got["hotspots"],
+            serde_json::json!([{ "file": "a.js", "commits": 2, "lines": 5, "test": false, "findings": [] }])
+        );
+        assert!(got["summary"].as_str().unwrap().contains("above the mark at abc (main)"));
     }
 
     #[test]

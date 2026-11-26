@@ -35,15 +35,46 @@ impl Repo {
 
     /// Exit code, stdout, stderr.
     fn run(&self, args: &[&str]) -> (i32, String, String) {
-        let out = Command::new(env!("CARGO_BIN_EXE_tidemark"))
-            .args(args)
-            .arg("--root")
-            .arg(&self.dir)
-            .current_dir(&self.dir)
-            .output()
-            .unwrap();
+        let mut all: Vec<&str> = args.to_vec();
+        let root = self.dir.to_str().unwrap();
+        all.extend(["--root", root]);
+        self.exec(&all, "", &[])
+    }
+
+    /// The binary as a hook runs it: no `--root`, stdin and the environment given.
+    fn exec(&self, args: &[&str], input: &str, env: &[(&str, &str)]) -> (i32, String, String) {
+        use std::io::Write;
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_tidemark"));
+        cmd.args(args).current_dir(&self.dir).envs(GIT_ENV.iter().copied()).env_remove("TIDEMARK_BASE");
+        cmd.env_remove("CLAUDE_PROJECT_DIR").envs(env.iter().copied());
+        cmd.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped());
+        let mut child = cmd.stderr(std::process::Stdio::piped()).spawn().unwrap();
+        child.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
+        let out = child.wait_with_output().unwrap();
         let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
         (out.status.code().unwrap_or(-1), text(&out.stdout), text(&out.stderr))
+    }
+
+    /// git in the repository, as a person would run it; its trimmed stdout.
+    fn git(&self, args: &[&str]) -> String {
+        let out = Command::new("git").args(args).current_dir(&self.dir).envs(GIT_ENV.iter().copied()).output().unwrap();
+        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    }
+
+    /// `git init`, then a first commit of what is there.
+    fn init_git(&self) -> String {
+        self.git(&["init", "-q", "-b", "main"]);
+        self.commit(&[])
+    }
+
+    fn commit(&self, files: &[(&str, &str)]) -> String {
+        for (rel, body) in files {
+            self.write(rel, body);
+        }
+        self.git(&["add", "-A"]);
+        self.git(&["commit", "-q", "--allow-empty", "-m", "c"]);
+        self.git(&["rev-parse", "HEAD"])
     }
 
     fn code(&self, args: &[&str]) -> i32 {
@@ -70,6 +101,16 @@ fn broken(name: &str) -> Repo {
 }
 
 const BASELINE: &str = ".tidemark/baseline.json";
+
+/// Neither the person's git config nor the system's reaches a test.
+const GIT_ENV: &[(&str, &str)] = &[
+    ("GIT_AUTHOR_NAME", "t"),
+    ("GIT_AUTHOR_EMAIL", "t@example.test"),
+    ("GIT_COMMITTER_NAME", "t"),
+    ("GIT_COMMITTER_EMAIL", "t@example.test"),
+    ("GIT_CONFIG_GLOBAL", "/dev/null"),
+    ("GIT_CONFIG_NOSYSTEM", "1"),
+];
 
 fn assert_path(p: &Path) {
     assert!(p.exists(), "{} was not written", p.display());
@@ -199,11 +240,9 @@ fn what_is_not_rebuilt_yet_is_refused() {
     let (code, _, err) = r.run(&["sweep"]);
     assert_eq!(code, 2);
     assert!(err.contains("ADR-0003 §2.3"), "{err}");
-    for args in [&["mutate"][..], &["hook", "edit"], &["check", "--base", "main"], &["check", "--changed"]] {
-        let (code, _, err) = r.run(args);
-        assert_eq!(code, 2, "{args:?}");
-        assert!(err.contains("not rebuilt yet (#61)"), "{err}");
-    }
+    let (code, _, err) = r.run(&["mutate"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("not rebuilt yet (#61)"), "{err}");
 }
 
 #[test]
@@ -242,4 +281,280 @@ fn the_committed_schema_is_what_tidemark_schema_prints() {
     );
     let schema: serde_json::Value = serde_json::from_str(&printed).unwrap();
     assert_eq!(schema["properties"]["checks"]["properties"]["size"]["anyOf"][0]["const"], false);
+}
+
+// --base, --changed and hotspots (#51–#53), over throwaway git repositories.
+
+const SIZE: &str = "{ \"checks\": { \"size\": { \"maxFileLines\": 5, \"maxFunctionLines\": 4 } } }\n";
+
+fn lines(n: usize, name: &str) -> String {
+    (0..n).map(|i| format!("export const {name}{i} = {i};\n")).collect()
+}
+
+const LONG: &str = "export function grow(a) {\n  a++;\n  a++;\n  a++;\n  a++;\n  a++;\n  a++;\n  return a;\n}\n";
+
+fn git_repo(name: &str, files: &[(&str, &str)]) -> (Repo, String) {
+    let r = Repo::new(name);
+    r.write(".tidemark/config.json", SIZE);
+    for (rel, body) in files {
+        r.write(rel, body);
+    }
+    let start = r.init_git();
+    (r, start)
+}
+
+#[test]
+fn base_a_file_that_grew_across_two_stories_fails_against_the_start_though_the_baseline_took_it() {
+    let (r, start) = git_repo("base-grew", &[("src/a.ts", &lines(4, "x"))]);
+    r.commit(&[("src/a.ts", &lines(5, "x"))]);
+    r.commit(&[("src/a.ts", &lines(7, "x"))]);
+    assert_eq!(r.code(&["baseline", "--accept-new"]), 0);
+    r.commit(&[]);
+    assert_eq!(r.code(&["check"]), 0, "the committed baseline holds the grown file");
+    let (code, out, err) = r.run(&["check", "--base", &start]);
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(out.contains("src/a.ts:1  7 code lines"), "{out}");
+    assert!(out.contains(&format!("judged against the mark at {} ({start})", &start[..10])), "{out}");
+    let (_, json, _) = r.run(&["check", "--base", &start, "--format", "json"]);
+    let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(v["mark"], serde_json::json!({ "kind": "commit", "commit": start, "ref": start }));
+    let (_, json, _) = r.run(&["report", "--format", "json"]);
+    let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(v["mark"], serde_json::json!({ "kind": "baseline", "path": ".tidemark/baseline.json" }));
+    assert!(v.get("hotspots").is_none());
+}
+
+#[test]
+fn base_debt_already_there_is_not_new_and_a_bad_ref_or_baseline_with_either_flag_exits_2() {
+    let (r, start) = git_repo("base-old", &[("src/a.ts", &lines(9, "x"))]);
+    r.commit(&[("src/b.ts", &lines(2, "y"))]);
+    assert_eq!(r.code(&["check", "--base", &start]), 0);
+    assert_eq!(r.code(&["check"]), 1, "without a baseline file, everything is new");
+    let (code, _, err) = r.run(&["check", "--base", "no-such-ref"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("\"no-such-ref\" is not a commit"), "{err}");
+    for flag in [&["--base", start.as_str()][..], &["--changed"]] {
+        let mut args = vec!["baseline"];
+        args.extend(flag);
+        let (code, _, err) = r.run(&args);
+        assert_eq!(code, 2, "{args:?}");
+        assert!(err.contains("baseline takes neither --base nor --changed"), "{err}");
+    }
+    assert!(!r.dir.join(BASELINE).exists());
+}
+
+fn listing(dir: &Path, out: &mut Vec<String>) {
+    let mut entries: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
+    entries.sort();
+    for p in entries {
+        let meta = std::fs::symlink_metadata(&p).unwrap();
+        out.push(format!("{}:{}:{:?}", p.display(), meta.len(), meta.modified().unwrap()));
+        if meta.is_dir() {
+            listing(&p, out);
+        }
+    }
+}
+
+#[test]
+fn base_reads_the_old_tree_without_touching_the_checkout_or_git() {
+    let (r, start) = git_repo("base-untouched", &[("src/a.ts", &lines(3, "x"))]);
+    r.commit(&[("src/a.ts", &lines(4, "x"))]);
+    r.write("src/wip.ts", &lines(2, "w"));
+    let status = r.git(&["status", "--porcelain"]);
+    let mut before = Vec::new();
+    listing(&r.dir, &mut before);
+    let (code, out, err) = r.run(&["report", "--base", &start, "--changed"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let mut after = Vec::new();
+    listing(&r.dir, &mut after);
+    assert_eq!(after, before);
+    assert_eq!(r.git(&["status", "--porcelain"]), status);
+}
+
+#[test]
+fn changed_names_new_debt_in_the_touched_files_only_and_untracked_files_count() {
+    let (r, _) = git_repo("changed", &[("src/old.ts", &lines(9, "o"))]);
+    assert_eq!(r.code(&["baseline"]), 0);
+    r.commit(&[]);
+    r.write("src/new.ts", LONG);
+    let (code, out, _) = r.run(&["check", "--changed"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.starts_with("tidemark: 2 to fix in 1 changed file, against the baseline:\n"), "{out}");
+    assert!(out.contains("\n  src/new.ts:1  grow() is 9 code lines (limit 4)  [size/function]\n"), "{out}");
+    assert!(!out.contains("old.ts"), "{out}");
+    r.write("src/new.ts", "export const grow = (a) => a + 6;\n");
+    let (code, out, _) = r.run(&["check", "--changed"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.starts_with("tidemark: clean — 1 changed file, against the baseline; "), "{out}");
+    assert!(out.contains("cycles") && out.ends_with(" run in the full check\n"), "{out}");
+}
+
+#[test]
+fn changed_an_edit_that_grows_an_over_file_fails_one_that_does_not_passes() {
+    let (r, _) = git_repo("changed-grow", &[("src/old.ts", &lines(9, "o"))]);
+    assert_eq!(r.code(&["baseline"]), 0);
+    r.commit(&[]);
+    r.write("src/old.ts", &lines(9, "p"));
+    assert_eq!(r.code(&["check", "--changed"]), 0);
+    r.write("src/old.ts", &lines(10, "p"));
+    assert_eq!(r.code(&["check", "--changed"]), 1);
+}
+
+#[test]
+fn changed_outside_a_git_repository_exits_2_with_a_plain_message() {
+    let r = clean("no-git");
+    let (code, _, err) = r.run(&["check", "--changed"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("is not inside a git repository"), "{err}");
+    assert!(!err.contains("error:"), "{err}");
+}
+
+#[test]
+fn hotspots_list_the_files_changed_most_since_the_base_with_their_size_findings() {
+    let (r, start) = git_repo(
+        "hotspots",
+        &[("src/hot.ts", &lines(2, "h")), ("src/warm.ts", &lines(1, "w")), ("test/hot.test.ts", "")],
+    );
+    r.commit(&[("src/hot.ts", &lines(4, "h")), ("src/warm.ts", &lines(2, "w"))]);
+    r.commit(&[("src/hot.ts", &lines(6, "h"))]);
+    r.commit(&[("src/hot.ts", &lines(8, "h")), ("test/hot.test.ts", "// t\n")]);
+    r.commit(&[("README.md", "x\n")]);
+    let (_, json, _) = r.run(&["report", "--base", &start, "--format", "json"]);
+    let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let row = |h: &serde_json::Value| {
+        let n = |k: &str| h[k].as_u64().unwrap();
+        (h["file"].as_str().unwrap().to_owned(), n("commits"), n("lines"), h["test"].as_bool().unwrap())
+    };
+    let rows: Vec<(String, u64, u64, bool)> = v["hotspots"].as_array().unwrap().iter().map(row).collect();
+    let want = [("src/hot.ts", 3, 8, false), ("src/warm.ts", 1, 2, false), ("test/hot.test.ts", 1, 0, true)];
+    assert_eq!(rows, want.map(|(f, c, l, t)| (f.to_owned(), c, l, t)));
+    let size = serde_json::json!([{ "check": "size", "rule": "file", "key": "file", "measure": 8, "message": "8 code lines (limit 5)" }]);
+    assert_eq!(v["hotspots"][0]["findings"], size);
+    let (_, out, _) = r.run(&["report", "--base", &start]);
+    assert!(out.contains(&format!("hotspots since {} ({start})", &start[..10])), "{out}");
+    assert!(out.contains("    3 commits      8 lines  src/hot.ts  — size/file file 8\n"), "{out}");
+    assert_eq!(r.code(&["check", "--base", &start]), 1, "the gate is unchanged");
+}
+
+#[test]
+fn base_and_changed_judge_only_what_git_tracks_or_would() {
+    let (r, start) = git_repo("ignored", &[(".gitignore", "gen/\n"), ("src/a.ts", &lines(2, "x"))]);
+    r.write("src/b.ts", &lines(2, "y"));
+    r.write("gen/client.ts", &lines(40, "g")); // what a build writes, never committed
+    assert_eq!(r.code(&["check", "--base", &start]), 0);
+    assert_eq!(r.code(&["check", "--changed"]), 0);
+    assert_eq!(r.code(&["check"]), 1, "the full run, without git, still reads it");
+}
+
+fn sarif(rules: &[&str]) -> String {
+    let results: Vec<serde_json::Value> = rules
+        .iter()
+        .map(|rule| {
+            let at = serde_json::json!({ "artifactLocation": { "uri": "src/a.js" }, "region": { "startLine": 1 } });
+            serde_json::json!({ "ruleId": rule, "level": "warning", "message": { "text": "m" }, "locations": [{ "physicalLocation": at }] })
+        })
+        .collect();
+    let run = serde_json::json!({ "tool": { "driver": { "name": "lint", "rules": [] } }, "results": results });
+    serde_json::json!({ "version": "2.1.0", "runs": [run] }).to_string()
+}
+
+#[test]
+fn base_judges_an_imported_tool_by_the_baseline_committed_then() {
+    let r = Repo::new("base-import");
+    r.write("src/a.js", "export const a = 1;\n").write("tool.sarif", &sarif(&["old-rule"]));
+    let before = r.init_git();
+    assert_eq!(r.code(&["baseline", "--import", "tool.sarif"]), 0);
+    let start = r.commit(&[]);
+    r.commit(&[("tool.sarif", &sarif(&["old-rule", "new-rule"]))]);
+    let (code, out, _) = r.run(&["check", "--base", &start, "--import", "tool.sarif"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("new-rule") && !out.contains("old-rule"), "{out}");
+    r.commit(&[("tool.sarif", &sarif(&["old-rule"]))]);
+    assert_eq!(r.code(&["check", "--base", &start, "--import", "tool.sarif"]), 0);
+    assert_eq!(r.code(&["check", "--base", &before, "--import", "tool.sarif"]), 1, "no baseline then, so all is new");
+}
+
+// The agent hooks (#54).
+
+fn project(name: &str) -> (Repo, String) {
+    let r = Repo::new(name);
+    r.write(".tidemark/config.json", "{ \"checks\": { \"size\": { \"maxFunctionLines\": 4 } } }\n");
+    r.write("src/a.ts", "export const a = 1;\n");
+    r.git(&["init", "-q", "-b", "main"]);
+    assert_eq!(r.code(&["baseline"]), 0);
+    let start = r.commit(&[]);
+    (r, start)
+}
+
+fn hook(r: &Repo, kind: &str, input: &str, env: &[(&str, &str)]) -> (i32, String, String) {
+    let root = r.dir.to_str().unwrap().to_owned();
+    let mut all = vec![("CLAUDE_PROJECT_DIR", root.as_str())];
+    all.extend(env);
+    r.exec(&["hook", kind], input, &all)
+}
+
+#[test]
+fn init_agent_hooks_writes_the_edit_and_stop_hooks_keeps_others_and_is_idempotent() {
+    let r = Repo::new("agent-hooks");
+    r.write(
+        ".claude/settings.json",
+        "{\"permissions\": {\"allow\": [\"Bash(cargo test)\"]}, \"hooks\": {\"PostToolUse\": [{\"matcher\": \"Bash\", \"hooks\": [{\"type\": \"command\", \"command\": \"echo hi\"}]}]}}",
+    );
+    let (code, out, err) = r.run(&["init", "--agent-hooks"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(!r.dir.join(".tidemark").exists(), "--agent-hooks writes the hooks only");
+    let s: serde_json::Value = serde_json::from_str(&r.read(".claude/settings.json")).unwrap();
+    assert_eq!(s["permissions"], serde_json::json!({ "allow": ["Bash(cargo test)"] }));
+    assert_eq!(s["hooks"]["PostToolUse"][0]["hooks"][0]["command"], "echo hi");
+    assert_eq!(s["hooks"]["PostToolUse"][1]["hooks"][0]["command"], "tidemark hook edit");
+    assert_eq!(s["hooks"]["Stop"][0]["hooks"][0]["command"], "tidemark hook stop");
+    let before = r.read(".claude/settings.json");
+    assert_eq!(r.code(&["init", "--agent-hooks"]), 0);
+    assert_eq!(r.read(".claude/settings.json"), before);
+}
+
+#[test]
+fn hook_edit_hands_the_changed_files_findings_to_the_agent_and_passes_once_fixed() {
+    let (r, _) = project("hook-edit");
+    r.write("src/b.ts", LONG);
+    let (code, out, err) = hook(&r, "edit", "{\"hook_event_name\": \"PostToolUse\", \"tool_name\": \"Write\"}", &[]);
+    assert_eq!(code, 2, "{out}{err}");
+    assert!(err.contains("tidemark: 1 to fix in 1 changed file"), "{err}");
+    assert!(err.contains("src/b.ts:1  grow() is 9 code lines"), "{err}");
+    assert_eq!(out, "");
+    r.write("src/b.ts", "export const grow = (a) => a + 6;\n");
+    assert_eq!(hook(&r, "edit", "", &[]).0, 0);
+}
+
+#[test]
+fn hook_stop_blocks_once_and_lets_a_second_stop_through_for_the_person() {
+    let (r, _) = project("hook-stop");
+    r.write("src/b.ts", LONG);
+    let (code, _, err) = hook(&r, "stop", "{\"stop_hook_active\": false}", &[]);
+    assert_eq!(code, 2, "{err}");
+    assert!(err.contains("grow() is 9 code lines"), "{err}");
+    let (code, _, err) = hook(&r, "stop", "{\"stop_hook_active\": true}", &[]);
+    assert_eq!(code, 0, "{err}");
+    assert!(err.contains("left for the person to decide"), "{err}");
+}
+
+#[test]
+fn hook_stop_also_judges_against_tidemark_base() {
+    let (r, start) = project("hook-base");
+    r.write("src/b.ts", LONG);
+    assert_eq!(r.code(&["baseline", "--accept-new"]), 0);
+    r.commit(&[]);
+    assert_eq!(hook(&r, "stop", "", &[]).0, 0);
+    let (code, _, err) = hook(&r, "stop", "", &[("TIDEMARK_BASE", &start)]);
+    assert_eq!(code, 2, "{err}");
+    assert!(err.contains("judged against the mark at"), "{err}");
+}
+
+#[test]
+fn hook_a_tidemark_that_cannot_run_is_the_persons_problem_not_a_loop_for_the_agent() {
+    let r = clean("hook-no-git");
+    let (code, _, err) = hook(&r, "edit", "", &[]);
+    assert_eq!(code, 1, "{err}");
+    assert!(err.contains("not inside a git repository"), "{err}");
+    assert_eq!(hook(&r, "nope", "", &[]).0, 1);
 }

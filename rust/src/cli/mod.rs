@@ -11,7 +11,7 @@ use crate::engine::baseline::{
 };
 use crate::engine::config::{BASELINE_FILE, CONFIG_DIR};
 use crate::engine::run::{RunOptions, RunResult, run_checks};
-use crate::report::{self, View};
+use crate::report::{self, Mark, View};
 
 mod args;
 mod base;
@@ -130,17 +130,36 @@ fn emit(args: &Args, body: &str) -> Result<(), Error> {
 
 /// `check`, `report` and `baseline`: the run, judged against the baseline file.
 fn gate(args: &Args) -> Result<u8, Error> {
-    if args.base.is_some() || args.changed {
-        return base::gate(args);
+    let (code, body) = judged(args)?;
+    if let Some(body) = body {
+        emit(args, &body)?;
     }
-    let options = RunOptions { only: args.only.clone(), imports: args.imports.clone() };
+    Ok(code)
+}
+
+/// The report in the format asked for.
+fn render(format: Format, view: &View) -> String {
+    match format {
+        Format::Text => report::text(view),
+        Format::Json => report::json(view),
+        Format::Sarif => report::sarif(view),
+    }
+}
+
+/// The exit code and the report — none for `baseline`, which says itself what
+/// it wrote. Apart from `gate` so the agent hooks can send it elsewhere.
+fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
+    if args.base.is_some() || args.changed {
+        return base::judged(args);
+    }
+    let options = RunOptions { only: args.only.clone(), imports: args.imports.clone(), ..RunOptions::default() };
     let mut run = run_checks(&args.root, &options)?;
     let path = baseline_path(&args.root);
     let was = read_baseline(&path)?;
     let shrunk = compare(&mut run.findings, was.as_ref(), Some(&run.ran));
     let fell = compare_floors(&run.floors, was.as_ref(), Some(&run.ran));
     if args.command == Command::Baseline {
-        return write_mark(args, &path, &run, was.as_ref(), fell.len());
+        return write_mark(args, &path, &run, was.as_ref(), fell.len()).map(|code| (code, None));
     }
     let gating = args.command == Command::Check;
     // A count that fell is not a finding in a file; it is shown, and gates, like one.
@@ -156,14 +175,12 @@ fn gate(args: &Args) -> Result<u8, Error> {
         waived: &run.waived,
         shrunk: shrunk.len(),
         gating,
+        mark: Mark::Baseline,
+        changed: None,
+        hotspots: None,
     };
-    let body = match args.format {
-        Format::Text => report::text(&view),
-        Format::Json => report::json(&view),
-        Format::Sarif => report::sarif(&view),
-    };
-    emit(args, &body)?;
-    Ok(u8::from(gating && findings.iter().any(Finding::is_new)))
+    let body = render(args.format, &view);
+    Ok((u8::from(gating && findings.iter().any(Finding::is_new)), Some(body)))
 }
 
 /// `baseline`: lower the mark to what is left; raise it only with `--accept-new`.

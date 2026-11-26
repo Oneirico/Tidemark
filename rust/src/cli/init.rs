@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use super::args::Args;
+use super::hook::{RUNNER, write_agent_hooks};
 use super::{baseline_path, print};
 use crate::engine::Error;
 use crate::engine::baseline::{Baseline, next_entries, next_floors, write_baseline};
@@ -29,8 +30,24 @@ pub fn starter_config(own_domains: &[String]) -> String {
     serde_json::to_string_pretty(&starter).unwrap_or_else(|_| "{}".to_owned()) + "\n"
 }
 
+/// `init --agent-hooks` (#54): Claude Code's hooks only, no config or
+/// baseline — a repository already gated adds them in a change of their own.
+fn agent_hooks(args: &Args) -> Result<u8, Error> {
+    let r = write_agent_hooks(&args.root, RUNNER, args.force)?;
+    if !r.out.is_empty() {
+        print(&format!("{}\n", r.out))?;
+    }
+    if !r.err.is_empty() {
+        eprintln!("{}", r.err);
+    }
+    Ok(r.code)
+}
+
 /// Writes nothing when it refuses.
 pub fn run(args: &Args) -> Result<u8, Error> {
+    if args.agent_hooks {
+        return agent_hooks(args);
+    }
     let dir = args.root.join(CONFIG_DIR);
     let config_path = dir.join(CONFIG_FILE);
     if config_path.exists() && !args.force {
