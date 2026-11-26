@@ -9,6 +9,8 @@ mod gates;
 mod health;
 mod modules;
 mod testing;
+#[cfg(test)]
+mod tests;
 mod text;
 
 pub static BASH: Pack = Pack {
