@@ -1,4 +1,188 @@
 //! The `text` capability for this pack (see ../text.rs).
-use crate::lang::text::Text;
+use tree_sitter::Node;
 
-pub(in crate::lang) static CAP: Option<&Text> = None;
+use crate::lang::text::{Fault, Handler, Hatch, Level, Pair, Site, Text, key_of, statements};
+
+pub(in crate::lang) static CAP: Option<&Text> = Some(&Text {
+    comments: "(comment) @comment",
+    hatches: HATCHES,
+    env_reads: Some(ENV_READS),
+    env_defaults: Some(ENV_DEFAULTS),
+    literal,
+    assignment,
+    comparison,
+    handler: Some(handler),
+});
+
+// The bare forms end the directive where a qualified one would go on: a `:`
+// for `noqa`, a `[` for `type: ignore`.
+static HATCHES: &[Hatch] = &[
+    Hatch {
+        kind: "noqa-bare",
+        level: Level::Medium,
+        what: "bare `# noqa` silences every rule on the line",
+        site: Site::Comment(r"(?i)#\s*noqa\s*(?:$|[^:\s])"),
+    },
+    Hatch {
+        kind: "noqa",
+        level: Level::Low,
+        what: "`# noqa:` suppresses a lint rule",
+        site: Site::Comment(r"(?i)#\s*noqa\s*:"),
+    },
+    Hatch {
+        kind: "type-ignore-bare",
+        level: Level::Medium,
+        what: "bare `# type: ignore` silences every type error",
+        site: Site::Comment(r"#\s*type:\s*ignore(?:$|[^\[])"),
+    },
+    Hatch {
+        kind: "type-ignore",
+        level: Level::Low,
+        what: "`# type: ignore[...]` suppresses a type error",
+        site: Site::Comment(r"#\s*type:\s*ignore\["),
+    },
+    Hatch {
+        kind: "pyright-ignore",
+        level: Level::Low,
+        what: "`# pyright: ignore` suppresses a type error",
+        site: Site::Comment(r"#\s*pyright:\s*ignore"),
+    },
+    Hatch {
+        kind: "no-cover",
+        level: Level::Low,
+        what: "`# pragma: no cover` hides code from coverage",
+        site: Site::Comment(r"#\s*pragma:\s*no\s*cover"),
+    },
+    Hatch {
+        kind: "test-skip",
+        level: Level::Low,
+        what: "a test is skipped unconditionally",
+        site: Site::Query(TEST_SKIP),
+    },
+    Hatch { kind: "test-xfail", level: Level::Low, what: "a test is expected to fail", site: Site::Query(TEST_XFAIL) },
+];
+
+const TEST_SKIP: &str = r#"
+(decorator (attribute) @hatch (#match? @hatch "^(pytest\\.mark\\.skip|unittest\\.skip)$"))
+(decorator (call function: (attribute) @hatch (#match? @hatch "^(pytest\\.mark\\.skip|unittest\\.skip)$")))
+(call function: (attribute) @hatch (#eq? @hatch "pytest.skip"))
+"#;
+
+const TEST_XFAIL: &str = r#"
+(decorator (attribute) @hatch (#eq? @hatch "pytest.mark.xfail"))
+(decorator (call function: (attribute) @hatch (#eq? @hatch "pytest.mark.xfail")))
+"#;
+
+// `from os import environ, getenv` reads the environment as surely as `os.` does.
+const ENV_READS: &str = r#"
+(call
+  function: [(attribute) (identifier)] @_f
+  arguments: (argument_list . (string (string_content) @name))
+  (#match? @_f "^((os\\.)?environ\\.get|(os\\.)?getenv)$"))
+(subscript
+  value: [(attribute) (identifier)] @_v
+  subscript: (string (string_content) @name)
+  (#match? @_v "^(os\\.)?environ$"))
+"#;
+
+const ENV_DEFAULTS: &str = r#"
+(call
+  function: [(attribute) (identifier)] @_f
+  arguments: (argument_list . (string (string_content) @name) . (string) @value)
+  (#match? @_f "^((os\\.)?environ\\.get|(os\\.)?getenv)$"))
+"#;
+
+/// Between `string_start` and `string_end`, so a prefix (`f`, `r`, `b`) and a
+/// triple quote are both outside it.
+fn literal(node: &Node, _text: &str) -> Option<(usize, usize)> {
+    if node.kind() != "string" {
+        return None;
+    }
+    let start = node.child(0).filter(|c| c.kind() == "string_start")?;
+    let end = node.child(node.child_count().checked_sub(1)?).filter(|c| c.kind() == "string_end")?;
+    Some((start.end_byte(), end.start_byte()))
+}
+
+fn assignment<'t>(node: &Node<'t>, _text: &str) -> Option<Pair<'t>> {
+    let (target, value) = match node.kind() {
+        "assignment" => ("left", "right"),
+        "keyword_argument" | "default_parameter" | "typed_default_parameter" => ("name", "value"),
+        "pair" => ("key", "value"),
+        _ => return None,
+    };
+    let target = node.child_by_field_name(target)?;
+    // `self.token = …` assigns `token`.
+    let target = if target.kind() == "attribute" { target.child_by_field_name("attribute")? } else { target };
+    Some((target, node.child_by_field_name(value)?))
+}
+
+fn comparison<'t>(node: &Node<'t>, _text: &str) -> Option<Pair<'t>> {
+    if node.kind() != "comparison_operator" || node.child_count() != 3 {
+        return None;
+    }
+    let op = node.child(1)?;
+    matches!(op.kind(), "==" | "!=").then(|| Some((node.child(0)?, node.child(2)?))).flatten()
+}
+
+fn handler(node: &Node, text: &str) -> Option<Handler> {
+    if node.kind() != "except_clause" {
+        return None;
+    }
+    let broad = node.child_by_field_name("value").is_none_or(|v| catches_all(&v, text));
+    let body = statements(node).into_iter().find(|c| c.kind() == "block")?;
+    let stmts = statements(&body);
+    let first = stmts.first()?;
+    let said = text.get(first.byte_range()).unwrap_or_default().trim();
+    let swallowed = stmts.len() == 1 && does_nothing(first, broad);
+    let header_end = body.start_byte();
+    let (fault, level, message) = match (swallowed, broad) {
+        (true, true) => {
+            (Fault::Swallowed, Level::High, format!("a broad exception handler that does nothing (`{said}`)"))
+        }
+        (true, false) => {
+            (Fault::Swallowed, Level::Medium, format!("an exception handler that does nothing (`{said}`)"))
+        }
+        (false, true) => {
+            (Fault::Broad, Level::Medium, "catches every exception; name the failure being handled".to_owned())
+        }
+        (false, false) => return None,
+    };
+    // The header, `except Exception:`: the body is what changes, not what is caught.
+    let header = text.get(node.start_byte()..header_end).unwrap_or_default();
+    let key = key_of(header);
+    Some(Handler {
+        fault,
+        level,
+        message,
+        key,
+        row: node.start_position().row,
+        why: (node.start_byte(), first.end_byte()),
+    })
+}
+
+/// `Exception` or `BaseException`, alone, in a tuple, or bound with `as`.
+fn catches_all(value: &Node, text: &str) -> bool {
+    match value.kind() {
+        "as_pattern" | "tuple" | "parenthesized_expression" => {
+            let mut cursor = value.walk();
+            let parts: Vec<Node> = value.named_children(&mut cursor).collect();
+            // `as` binds a name; only what comes before it is caught.
+            let caught = if value.kind() == "as_pattern" { parts.into_iter().take(1).collect() } else { parts };
+            caught.iter().any(|p| catches_all(p, text))
+        }
+        _ => matches!(text.get(value.byte_range()), Some("Exception" | "BaseException")),
+    }
+}
+
+/// A broad handler that returns or continues hides every failure; a narrow
+/// one doing the same is often the point (`except KeyError: return None`), so
+/// only `pass` and `...` count there.
+fn does_nothing(stmt: &Node, broad: bool) -> bool {
+    let ellipsis = stmt.kind() == "expression_statement" && stmt.named_child(0).is_some_and(|e| e.kind() == "ellipsis");
+    let quiet = match stmt.kind() {
+        "continue_statement" => true,
+        "return_statement" => stmt.named_child(0).is_none_or(|v| v.kind() == "none"),
+        _ => false,
+    };
+    stmt.kind() == "pass_statement" || ellipsis || (broad && quiet)
+}

@@ -1,13 +1,30 @@
-//! `config-in-code`: not yet rebuilt (#61, step 2). The JavaScript at
-//! src/checks/ is the reference for what it finds (ADR-0003 §2.6).
-use super::context::Ctx;
+//! `config-in-code`: endpoints, credentials and environment names written into
+//! code, and environment reads that silently fall back to a deploy-specific
+//! value. Every value is a string literal's, from the tree: a URL in a comment
+//! or a docstring is prose, and `"a" + "b"` is two strings, not one guess.
+use std::collections::BTreeSet;
+
+use serde_json::{Map, Value};
+
+use super::context::{Ctx, SourceFile};
+use super::finding::Finding;
 use super::{Check, Output};
+use crate::engine::config::load_config;
+use crate::lang::text::{Text, each_node};
+use crate::lang::{captures, text_of};
+use tree_sitter::Node;
+
+mod rules;
+
+use rules::{Classifier, Found};
 
 pub struct ConfigInCode;
 
+const ID: &str = "config-in-code";
+
 impl Check for ConfigInCode {
     fn id(&self) -> &'static str {
-        "config-in-code"
+        ID
     }
     fn title(&self) -> &'static str {
         "Configuration kept out of code"
@@ -18,13 +35,83 @@ impl Check for ConfigInCode {
     fn per_file(&self) -> bool {
         true
     }
-    fn validate(&self, settings: &serde_json::Map<String, serde_json::Value>) -> Result<(), String> {
+    fn validate(&self, settings: &Map<String, Value>) -> Result<(), String> {
         match settings.keys().next() {
             Some(key) => Err(format!("{key}: unknown setting")),
             None => Ok(()),
         }
     }
-    fn run(&self, _ctx: &Ctx, _settings: &serde_json::Map<String, serde_json::Value>) -> Vec<Output> {
-        Vec::new()
+    fn run(&self, ctx: &Ctx, _settings: &Map<String, Value>) -> Vec<Output> {
+        // `ownDomains` is the repository's, not this check's: read from its
+        // config, which the engine has already validated by the time a check runs.
+        let own = load_config(ctx.root).map(|c| c.own_domains).unwrap_or_default();
+        let classifier = Classifier::new(&own);
+        // A test's fixtures are not the deployed system's configuration.
+        ctx.files.iter().filter(|f| !f.is_test).flat_map(|f| scan(f, &classifier)).map(Output::Finding).collect()
     }
 }
+
+fn scan(file: &SourceFile, classifier: &Classifier) -> Vec<Finding> {
+    let Some(cap) = file.pack.caps.text else { return Vec::new() };
+    let parsed = file.parsed();
+    let Some(tree) = parsed.tree.as_ref() else { return Vec::new() };
+    let text = file.text.as_str();
+    let mut found: Vec<(usize, Found)> = Vec::new();
+    // An env-default reports its fallback; the endpoint in it is not counted twice.
+    let mut reported: Vec<(usize, usize)> = Vec::new();
+    if let Some(query) = cap.env_defaults {
+        for m in captures(file.pack, &file.rel, tree, text, query) {
+            let (Some(name), Some(value)) = (m.get("name"), m.get("value")) else { continue };
+            let fallback = literal(cap, &value, text).unwrap_or_else(|| text_of(&value, text));
+            if let Some(f) = rules::env_default(text_of(&name, text), fallback) {
+                reported.push((value.start_byte(), value.end_byte()));
+                found.push((name.start_position().row, f));
+            }
+        }
+    }
+    // A docstring is prose: the pack lists it with the comments.
+    let prose: BTreeSet<usize> = parsed.comments.iter().map(|c| c.start_byte).collect();
+    each_node(tree, |n| {
+        let row = n.start_position().row;
+        if let Some(value) = literal(cap, &n, text).filter(|_| !prose.contains(&n.start_byte())) {
+            let inside_default = reported.iter().any(|(a, b)| *a <= n.start_byte() && n.end_byte() <= *b);
+            if !inside_default {
+                found.extend(rules::endpoint(value, classifier).map(|f| (row, f)));
+            }
+            found.extend(rules::url_credential(value).map(|f| (row, f)));
+        }
+        if let Some((key, value)) = (cap.assignment)(&n, text) {
+            let key = literal(cap, &key, text).unwrap_or_else(|| text_of(&key, text));
+            let secret = literal(cap, &value, text).and_then(|v| rules::assigned_secret(key, v));
+            found.extend(secret.map(|f| (row, f)));
+        }
+        if let Some((left, right)) = (cap.comparison)(&n, text) {
+            found.extend(
+                branch(cap, &left, &right, text).or_else(|| branch(cap, &right, &left, text)).map(|f| (row, f)),
+            );
+        }
+    });
+    // Stable: on one line, a default comes before what the walk found.
+    found.sort_by_key(|(row, _)| *row);
+    found
+        .into_iter()
+        .map(|(row, f)| {
+            let line = u32::try_from(row + 1).unwrap_or(u32::MAX);
+            Finding::new(ID, f.rule, f.severity, &file.rel, line, &f.key, &f.message)
+        })
+        .collect()
+}
+
+/// A comparison of `side` with the literal `value`.
+fn branch(cap: &Text, side: &Node, value: &Node, text: &str) -> Option<Found> {
+    rules::env_name_branch(text_of(side, text), literal(cap, value, text)?)
+}
+
+/// The contents of `node` when it is a string literal.
+fn literal<'s>(cap: &Text, node: &Node, text: &'s str) -> Option<&'s str> {
+    let (from, to) = (cap.literal)(node, text)?;
+    text.get(from..to)
+}
+
+#[cfg(test)]
+mod tests;

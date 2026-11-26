@@ -1,13 +1,32 @@
-//! `error-handling`: not yet rebuilt (#61, step 2). The JavaScript at
-//! src/checks/ is the reference for what it finds (ADR-0003 §2.6).
-use super::context::Ctx;
+//! `error-handling`: fail loudly, at the right layer. Two rules:
+//!
+//! - `broad-catch`: `except Exception`, a bare `except:` — catches the bug
+//!   along with the failure it meant to handle;
+//! - `swallowed`: a handler that does nothing: `except …: pass`, an empty
+//!   `catch {}`, `.catch(() => {})`, Julia's `catch; end`. The error is gone
+//!   and so is the evidence.
+//!
+//! A linter's own suppression (`# noqa: BLE001`) does not waive these: that
+//! comment is exactly the habit this check counts; `tidemark: allow` does. A
+//! handler whose author wrote down why (a comment on the handler or its first
+//! statement) is still counted, one severity lower: documented, not hidden.
+//! How each language writes a handler is its pack's (`text.handler`).
+use serde_json::{Map, Value};
+
+use super::context::{Ctx, SourceFile};
+use super::escape_hatches::severity;
+use super::finding::Finding;
 use super::{Check, Output};
+use crate::lang::Span;
+use crate::lang::text::{Fault, Handler, each_node};
 
 pub struct ErrorHandling;
 
+const ID: &str = "error-handling";
+
 impl Check for ErrorHandling {
     fn id(&self) -> &'static str {
-        "error-handling"
+        ID
     }
     fn title(&self) -> &'static str {
         "Errors fail loudly"
@@ -18,13 +37,51 @@ impl Check for ErrorHandling {
     fn per_file(&self) -> bool {
         true
     }
-    fn validate(&self, settings: &serde_json::Map<String, serde_json::Value>) -> Result<(), String> {
+    fn validate(&self, settings: &Map<String, Value>) -> Result<(), String> {
         match settings.keys().next() {
             Some(key) => Err(format!("{key}: unknown setting")),
             None => Ok(()),
         }
     }
-    fn run(&self, _ctx: &Ctx, _settings: &serde_json::Map<String, serde_json::Value>) -> Vec<Output> {
-        Vec::new()
+    fn run(&self, ctx: &Ctx, _settings: &Map<String, Value>) -> Vec<Output> {
+        // A test that swallows an error is testing that it is thrown.
+        ctx.files.iter().filter(|f| !f.is_test).flat_map(scan).map(Output::Finding).collect()
     }
 }
+
+fn scan(file: &SourceFile) -> Vec<Finding> {
+    let Some(describe) = file.pack.caps.text.and_then(|t| t.handler) else { return Vec::new() };
+    let parsed = file.parsed();
+    let Some(tree) = parsed.tree.as_ref() else { return Vec::new() };
+    let mut out = Vec::new();
+    each_node(tree, |n| {
+        if let Some(h) = describe(&n, &file.text) {
+            out.push(finding(file, &parsed.comments, h));
+        }
+    });
+    out
+}
+
+fn finding(file: &SourceFile, comments: &[Span], h: Handler) -> Finding {
+    let rule = match h.fault {
+        Fault::Swallowed => "swallowed",
+        Fault::Broad => "broad-catch",
+    };
+    let mut severity = severity(h.level);
+    if documented(&file.text, comments, h.why) {
+        severity = severity.down();
+    }
+    let line = u32::try_from(h.row + 1).unwrap_or(u32::MAX);
+    Finding::new(ID, rule, severity, &file.rel, line, &h.key, &h.message)
+}
+
+/// A comment inside the handler's `why` bytes, or trailing on their last line.
+fn documented(text: &str, comments: &[Span], (from, to): (usize, usize)) -> bool {
+    let last_row = text.get(..to).unwrap_or_default().matches('\n').count();
+    comments
+        .iter()
+        .any(|c| (from <= c.start_byte && c.start_byte < to) || (c.start_byte >= to && c.start_line == last_row))
+}
+
+#[cfg(test)]
+mod tests;
