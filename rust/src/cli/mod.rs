@@ -178,6 +178,7 @@ fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         mark: Mark::Baseline,
         changed: None,
         hotspots: None,
+        health: run.health.as_ref(),
     };
     let body = render(args.format, &view);
     Ok((u8::from(gating && findings.iter().any(Finding::is_new)), Some(body)))

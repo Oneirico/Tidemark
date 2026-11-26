@@ -21,7 +21,7 @@ fn findings(settings: Value, files: &[(&str, &str)]) -> Vec<Finding> {
         .into_iter()
         .filter_map(|o| match o {
             Output::Finding(f) => Some(f),
-            Output::Floor { .. } => None,
+            _ => None,
         })
         .collect()
 }

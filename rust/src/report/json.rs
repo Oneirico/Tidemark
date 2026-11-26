@@ -7,6 +7,7 @@ use serde::Serialize;
 use super::{Changed, Counts, Hotspot, Mark, View, counts, sorted, summary, total_waived};
 use crate::checks::finding::Finding;
 use crate::engine::config::{BASELINE_FILE, CONFIG_DIR};
+use crate::engine::health::Health;
 use crate::engine::run::waiver_rates;
 
 #[derive(Serialize)]
@@ -78,6 +79,9 @@ struct Scorecard<'a> {
     rules: BTreeMap<String, Rule>,
     baseline_fell: usize,
     findings: Vec<&'a Finding>,
+    /// `tidemark/health@1` (docs/health.md), a sibling tool's input.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    health: Option<&'a Health>,
 }
 
 /// A whole rate (0, 1) is written as an integer, as the JavaScript wrote it.
@@ -113,6 +117,7 @@ pub fn json(view: &View) -> String {
         rules,
         baseline_fell: view.shrunk,
         findings: sorted(view.findings),
+        health: view.health,
     };
     // Serialising plain structs of strings and numbers cannot fail; an empty
     // object would still be valid JSON if it somehow did.

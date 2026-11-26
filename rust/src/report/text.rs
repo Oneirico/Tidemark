@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 
 use super::{Changed, Hotspot, Mark, View, against, counts, plural, short, sorted, total_waived};
 use crate::checks::finding::Finding;
+use crate::engine::health::{Health, lowest};
 use crate::engine::run::waiver_rates;
 
 // A rule needs a few waivers before its rate says anything.
@@ -111,6 +112,22 @@ fn hotspot_text(hotspots: &[Hotspot], mark: Mark) -> Vec<String> {
     lines
 }
 
+// The few least healthy functions, each with what costs it most (#59).
+const LOWEST: usize = 5;
+
+fn health_text(health: &Health) -> Vec<String> {
+    let mut lines = vec![format!(
+        "\nhealth ({}): mean {} over {} functions; report only",
+        health.model, health.mean, health.functions
+    )];
+    for (file, f) in lowest(health, LOWEST).into_iter().filter(|(_, f)| f.score < 10.0) {
+        let why: Vec<String> =
+            f.deductions.iter().map(|d| format!("{} {}/{} −{}", d.rule, d.measure, d.limit, d.points)).collect();
+        lines.push(format!("  {:>4.1}  {file}:{} {}()  — {}", f.score, f.line, f.key, why.join(", ")));
+    }
+    lines
+}
+
 /// Findings grouped by check, worst first; `check` shows only those above the mark.
 pub fn text(view: &View) -> String {
     if let Some(changed) = &view.changed {
@@ -137,6 +154,7 @@ pub fn text(view: &View) -> String {
     }
     if !view.gating {
         lines.extend(hotspot_text(view.hotspots.unwrap_or_default(), view.mark));
+        lines.extend(view.health.map(health_text).unwrap_or_default());
     }
     lines.extend(footer(view, fresh.len()));
     let body = lines.join("\n");

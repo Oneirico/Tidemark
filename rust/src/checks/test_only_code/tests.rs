@@ -20,7 +20,7 @@ fn keys(files: &[(&str, &str)], settings: serde_json::Value) -> Vec<String> {
         .into_iter()
         .filter_map(|o| match o {
             Output::Finding(f) => Some(format!("{}:{}:{}", f.file, f.rule, f.key)),
-            Output::Floor { .. } => None,
+            _ => None,
         })
         .collect();
     out.sort();

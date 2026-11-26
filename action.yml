@@ -15,6 +15,10 @@
 #       jscpd-version: "X.Y.Z"           # a v5 release of kucherenko/jscpd
 #       jscpd-sha256: "<sha256 of jscpd-linux-<x64|arm64>-gnu.tar.gz>"
 #
+# Or only install it (#68): `with: { install: true }` puts the verified
+# `tidemark` on the PATH for the job's later steps and runs nothing, so a job
+# with no token for this repository can still run `tidemark report` itself.
+#
 # Needs no Node and no Rust: the first step downloads the `tidemark` binary of
 # the release this ref of the action names, for the runner's OS and
 # architecture (Linux and macOS, x64 and arm64), and refuses it unless its
@@ -74,12 +78,19 @@ inputs:
   jscpd-sha256:
     description: SHA-256 of jscpd-linux-<x64|arm64>-gnu.tar.gz for that release and this runner (required with jscpd).
     default: ""
+  install:
+    description: "true: install tidemark on the PATH for later steps and run nothing — no gate, no wrapped tool, no SARIF upload. The binary is verified exactly as for a gate; its path is also the `path` output."
+    default: "false"
   source:
     description: "true: build tidemark from the action's own checkout (this ref's rust/, --locked) instead of downloading its release. For testing the action before a release exists; it trusts nothing the download does not."
     default: "false"
   jscpd-args:
     description: Newline-separated extra jscpd options (e.g. --min-tokens 70). Paths Tidemark never reads (node_modules, dist, build, …) are always ignored.
     default: ""
+outputs:
+  path:
+    description: The verified tidemark binary.
+    value: ${{ steps.install.outputs.path }}
 runs:
   using: composite
   steps:
@@ -95,8 +106,24 @@ runs:
         SOURCE: ${{ inputs.source }}
         REPOSITORY: ${{ github.action_repository }}
       run: sh "$GITHUB_ACTION_PATH/.github/scripts/install-tidemark.sh"
+    - name: Install only
+      if: ${{ inputs.install == 'true' }}
+      shell: sh
+      env:
+        TIDEMARK: ${{ steps.install.outputs.path }}
+        ASKED: ${{ inputs.sarif }} ${{ inputs.osv }} ${{ inputs.semgrep }} ${{ inputs.gitleaks }} ${{ inputs.jscpd }}
+        IMPORT: ${{ inputs.import }}
+      run: |
+        set -eu
+        # install runs nothing: a scan asked for beside it would be silently skipped, so it is refused.
+        case "$ASKED" in *true*) refused=1;; *) refused=;; esac
+        if [ -n "$refused" ] || [ -n "$(printf '%s' "$IMPORT" | tr -d '[:space:]')" ]; then
+          echo "::error::install: true runs nothing — drop sarif, osv, semgrep, gitleaks, jscpd and import, or drop install"; exit 2
+        fi
+        dirname "$TIDEMARK" >> "$GITHUB_PATH"
+        echo "tidemark $("$TIDEMARK" --version) is on the PATH for the next steps"
     - name: osv-scanner (pinned, verified)
-      if: ${{ inputs.osv == 'true' }}
+      if: ${{ inputs.osv == 'true' && inputs.install != 'true' }}
       shell: bash
       env:
         V: ${{ inputs.osv-version }}
@@ -115,7 +142,7 @@ runs:
         [ "$rc" -le 1 ] || { echo "::error::osv-scanner failed ($rc)"; exit "$rc"; }
         echo "$RUNNER_TEMP/osv.sarif" >> "$RUNNER_TEMP/tidemark-imports"
     - name: Semgrep (Tidemark's pack)
-      if: ${{ inputs.semgrep == 'true' }}
+      if: ${{ inputs.semgrep == 'true' && inputs.install != 'true' }}
       shell: bash
       env:
         TIDEMARK_ROOT: ${{ inputs.root }}
@@ -132,7 +159,7 @@ runs:
           --sarif --output "$RUNNER_TEMP/semgrep.sarif" . || [ $? -eq 1 ]
         echo "$RUNNER_TEMP/semgrep.sarif" >> "$RUNNER_TEMP/tidemark-imports"
     - name: gitleaks (pinned, verified)
-      if: ${{ inputs.gitleaks == 'true' }}
+      if: ${{ inputs.gitleaks == 'true' && inputs.install != 'true' }}
       shell: bash
       env:
         V: ${{ inputs.gitleaks-version }}
@@ -151,7 +178,7 @@ runs:
           --report-format sarif --report-path "$RUNNER_TEMP/gitleaks.sarif"
         echo "$RUNNER_TEMP/gitleaks.sarif" >> "$RUNNER_TEMP/tidemark-imports"
     - name: jscpd (pinned, verified)
-      if: ${{ inputs.jscpd == 'true' }}
+      if: ${{ inputs.jscpd == 'true' && inputs.install != 'true' }}
       shell: bash
       env:
         V: ${{ inputs.jscpd-version }}
@@ -175,6 +202,7 @@ runs:
           --reporters sarif --output "$RUNNER_TEMP/jscpd-out"
         echo "$RUNNER_TEMP/jscpd-out/jscpd-report.sarif" >> "$RUNNER_TEMP/tidemark-imports"
     - name: Tidemark
+      if: ${{ inputs.install != 'true' }}
       shell: bash
       env:
         TIDEMARK: ${{ steps.install.outputs.path }}
@@ -192,7 +220,7 @@ runs:
         fi
         "$TIDEMARK" "$TIDEMARK_COMMAND" --root "$TIDEMARK_ROOT" ${args[@]+"${args[@]}"}
     - name: Upload SARIF
-      if: ${{ always() && inputs.sarif == 'true' }}
+      if: ${{ always() && inputs.sarif == 'true' && inputs.install != 'true' }}
       uses: github/codeql-action/upload-sarif@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3.39.5
       with:
         sarif_file: tidemark.sarif
