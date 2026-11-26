@@ -1,0 +1,141 @@
+//! The JSON scorecard. Its shape and field names are what other tools read
+//! (a sibling tool among them): a change here is a change to their input.
+use std::collections::BTreeMap;
+
+use serde::Serialize;
+
+use super::{Counts, View, counts, sorted, summary, total_waived};
+use crate::checks::finding::Finding;
+use crate::engine::config::{BASELINE_FILE, CONFIG_DIR};
+use crate::engine::run::waiver_rates;
+
+#[derive(Serialize)]
+struct Mark {
+    kind: &'static str,
+    path: String,
+}
+
+#[derive(Serialize)]
+struct Tally {
+    high: usize,
+    medium: usize,
+    low: usize,
+    new: usize,
+}
+
+impl Tally {
+    fn of(c: Counts, new: usize) -> Tally {
+        Tally { high: c.high, medium: c.medium, low: c.low, new }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Rule {
+    findings: u32,
+    waived: u32,
+    waiver_rate: serde_json::Value,
+}
+
+/// Per check, in the order the checks ran rather than by name.
+struct InRunOrder<'a>(Vec<(&'a str, Tally)>);
+
+impl Serialize for InRunOrder<'_> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_map(self.0.iter().map(|(k, v)| (k, v)))
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Scorecard<'a> {
+    tool: &'static str,
+    root: &'a str,
+    files: usize,
+    mark: Mark,
+    summary: String,
+    checks: InRunOrder<'a>,
+    totals: Tally,
+    waived: u64,
+    rules: BTreeMap<String, Rule>,
+    baseline_fell: usize,
+    findings: Vec<&'a Finding>,
+}
+
+/// A whole rate (0, 1) is written as an integer, as the JavaScript wrote it.
+fn rate(r: f64) -> serde_json::Value {
+    if r.fract() == 0.0 {
+        serde_json::Value::from(r as i64)
+    } else {
+        serde_json::Value::from(r)
+    }
+}
+
+pub fn json(view: &View) -> String {
+    let fresh = view.fresh();
+    let checks = view
+        .ran
+        .iter()
+        .map(|id| {
+            let mine = counts(view.findings.iter().filter(|f| f.check == *id));
+            (id.as_str(), Tally::of(mine, fresh.iter().filter(|f| f.check == *id).count()))
+        })
+        .collect();
+    let rules = waiver_rates(view.findings, view.waived)
+        .into_iter()
+        .map(|(id, r)| (id, Rule { findings: r.findings, waived: r.waived, waiver_rate: rate(r.waiver_rate) }))
+        .collect();
+    let card = Scorecard {
+        tool: "tidemark",
+        root: view.root,
+        files: view.files,
+        mark: Mark { kind: "baseline", path: format!("{CONFIG_DIR}/{BASELINE_FILE}") },
+        summary: summary(view),
+        checks: InRunOrder(checks),
+        totals: Tally::of(counts(view.findings), fresh.len()),
+        waived: total_waived(view.waived),
+        rules,
+        baseline_fell: view.shrunk,
+        findings: sorted(view.findings),
+    };
+    // Serialising plain structs of strings and numbers cannot fail; an empty
+    // object would still be valid JSON if it somehow did.
+    serde_json::to_string_pretty(&card).unwrap_or_else(|_| "{}".to_owned()) + "\n"
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::fixture::{finding, view};
+    use super::*;
+    use crate::checks::finding::Severity;
+
+    #[test]
+    fn keeps_the_scorecard_shape() {
+        let fs = [finding(Severity::Low, "b.js", 0, false), finding(Severity::High, "a.js", 2, true)];
+        let ran = vec!["parse".to_owned(), "waivers".to_owned()];
+        let waived = BTreeMap::from([("parse/syntax".to_owned(), 2)]);
+        let out = json(&view(&fs, &ran, &waived, false));
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        let keys: Vec<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
+        for k in ["tool", "root", "files", "mark", "summary", "checks", "totals", "waived", "rules", "baselineFell", "findings"] {
+            assert!(keys.contains(&k), "missing {k}");
+        }
+        assert_eq!(v["mark"], serde_json::json!({ "kind": "baseline", "path": ".tidemark/baseline.json" }));
+        assert_eq!(v["checks"]["parse"], serde_json::json!({ "high": 1, "medium": 0, "low": 1, "new": 1 }));
+        assert_eq!(v["checks"]["waivers"]["new"], 0);
+        assert_eq!(v["totals"]["new"], 1);
+        assert_eq!(v["waived"], 2);
+        assert_eq!(v["rules"]["parse/syntax"], serde_json::json!({ "findings": 2, "waived": 2, "waiverRate": 0.5 }));
+        assert_eq!(v["findings"][0]["file"], "a.js");
+        assert_eq!(v["findings"][0]["baseline"], "new");
+        assert_eq!(v["findings"][0]["scope"], "runtime");
+        assert!(out.ends_with("}\n"));
+    }
+
+    #[test]
+    fn a_whole_rate_is_an_integer() {
+        assert_eq!(rate(0.0).to_string(), "0");
+        assert_eq!(rate(1.0).to_string(), "1");
+        assert_eq!(rate(0.125).to_string(), "0.125");
+    }
+}
