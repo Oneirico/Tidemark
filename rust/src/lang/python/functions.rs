@@ -13,6 +13,15 @@ fn describe(node: Node, text: &str) -> Option<Function> {
     }
     let body = node.child_by_field_name("body")?;
     let name = node.child_by_field_name("name").map_or(ANONYMOUS, |n| text_of(&n, text)).to_owned();
-    let params = count_named(node.child_by_field_name("parameters"));
+    // `*` and `/` mark where keyword-only and positional-only parameters
+    // begin; they are not parameters.
+    let markers = |list: Node| {
+        let mut cursor = list.walk();
+        list.named_children(&mut cursor)
+            .filter(|p| matches!(p.kind(), "keyword_separator" | "positional_separator"))
+            .count()
+    };
+    let list = node.child_by_field_name("parameters");
+    let params = count_named(list).saturating_sub(list.map_or(0, markers));
     Some(Function { name, span: Span::of(&node), body: Span::of(&body), params })
 }

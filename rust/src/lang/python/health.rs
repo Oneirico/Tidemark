@@ -31,14 +31,14 @@ pub(in crate::lang) static CAP: Option<&Health> = Some(&Health {
     },
 });
 
-/// A method's receiver and the `*` and `/` markers are declared, not passed.
+/// A method's receiver is declared, not passed.
 fn uncounted(node: Node, text: &str) -> usize {
     let Some(params) = node.child_by_field_name("parameters") else { return 0 };
     let mut cursor = params.walk();
     let mut n = 0;
     for (i, p) in params.named_children(&mut cursor).enumerate() {
         let receiver = i == 0 && p.kind() == "identifier" && matches!(text_of(&p, text), "self" | "cls");
-        if receiver || matches!(p.kind(), "keyword_separator" | "positional_separator") {
+        if receiver {
             n += 1;
         }
     }
