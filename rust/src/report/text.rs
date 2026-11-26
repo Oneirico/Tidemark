@@ -1,7 +1,7 @@
 //! The text report, and the one-sentence summary the JSON carries.
 use std::collections::BTreeMap;
 
-use super::{MARK, View, counts, plural, sorted, total_waived};
+use super::{Changed, Hotspot, Mark, View, against, counts, plural, short, sorted, total_waived};
 use crate::checks::finding::Finding;
 use crate::engine::run::waiver_rates;
 
@@ -40,7 +40,13 @@ fn footer(view: &View, fresh: usize) -> Vec<String> {
         ),
     ];
     lines.extend(suspect_rules(view.findings, view.waived));
-    if view.shrunk > 0 {
+    let at_commit = matches!(view.mark, Mark::Commit { .. });
+    if at_commit {
+        lines.push(format!("  judged against {}, not the baseline file", against(view.mark)));
+    }
+    if view.shrunk > 0 && at_commit {
+        lines.push(format!("  {} entries of that mark are gone or smaller — debt paid down since then", view.shrunk));
+    } else if view.shrunk > 0 {
         lines.push(format!("  {} baseline entries fell — run `tidemark baseline` to lower the mark", view.shrunk));
     }
     if view.gating && fresh > 0 {
@@ -51,8 +57,65 @@ fn footer(view: &View, fresh: usize) -> Vec<String> {
     lines
 }
 
+/// For an agent's edit hook (#52): one line per finding in the changed files,
+/// worst first, each saying what to do — or one line when there is nothing.
+fn changed_text(view: &View, changed: &Changed) -> String {
+    let show = if view.gating { sorted(view.fresh()) } else { sorted(view.findings) };
+    let n = changed.files;
+    let scope = format!("{n} changed file{}, against {}", plural(n), against(view.mark));
+    // The whole-repository checks are the full run's, and the agent should know they did not run.
+    let rest = (!changed.skipped.is_empty()).then(|| format!("{} run in the full check", changed.skipped.join(", ")));
+    if show.is_empty() {
+        let tail = rest.map(|r| format!("; {r}")).unwrap_or_default();
+        return format!("tidemark: clean — {scope}{tail}\n");
+    }
+    let mut lines = vec![format!("tidemark: {} to fix in {scope}:", show.len())];
+    for f in show {
+        let place = if f.line > 0 { format!("{}:{}", f.file, f.line) } else { f.file.clone() };
+        lines.push(format!("  {place}  {}  [{}/{}]", f.message, f.check, f.rule));
+    }
+    if view.gating {
+        lines.push(
+            "Fix these before going on; a deliberate exception takes `tidemark: allow <check> <reason>` on the line."
+                .to_owned(),
+        );
+    }
+    if let Some(r) = rest {
+        lines.push(format!("({r})"));
+    }
+    lines.join("\n") + "\n"
+}
+
+fn hotspot_text(hotspots: &[Hotspot], mark: Mark) -> Vec<String> {
+    let Mark::Commit { commit, reference } = mark else { return Vec::new() };
+    if hotspots.is_empty() {
+        return Vec::new();
+    }
+    let mut lines = vec![format!(
+        "\nhotspots since {} ({reference}) — the files changed in most commits; report only",
+        short(commit)
+    )];
+    for h in hotspots {
+        let smells: Vec<String> = h
+            .findings
+            .iter()
+            .map(|f| {
+                let measure = f.measure.map(|m| format!(" {m}")).unwrap_or_default();
+                format!("{}/{} {}{measure}", f.check, f.rule, f.key)
+            })
+            .collect();
+        let test = if h.test { " (test)" } else { "" };
+        let smells = if smells.is_empty() { String::new() } else { format!("  — {}", smells.join(", ")) };
+        lines.push(format!("  {:>3} commits  {:>5} lines  {}{test}{smells}", h.commits, h.lines, h.file));
+    }
+    lines
+}
+
 /// Findings grouped by check, worst first; `check` shows only those above the mark.
 pub fn text(view: &View) -> String {
+    if let Some(changed) = &view.changed {
+        return changed_text(view, changed);
+    }
     let fresh = view.fresh();
     let show = if view.gating { sorted(fresh.iter().copied()) } else { sorted(view.findings) };
     let mut lines: Vec<String> = Vec::new();
@@ -72,6 +135,9 @@ pub fn text(view: &View) -> String {
             lines.push(format!("  {:<6} {:<18} {place}  {}{tag}", f.severity.as_str(), f.rule, f.message));
         }
     }
+    if !view.gating {
+        lines.extend(hotspot_text(view.hotspots.unwrap_or_default(), view.mark));
+    }
     lines.extend(footer(view, fresh.len()));
     let body = lines.join("\n");
     format!("{}\n", body.strip_prefix('\n').unwrap_or(&body))
@@ -88,14 +154,15 @@ fn truncate(s: &str, max: usize) -> String {
 pub fn summary(view: &View) -> String {
     let fresh = view.fresh();
     let all = view.findings.len();
+    let mark = against(view.mark);
     if fresh.is_empty() {
-        return format!("Nothing above {MARK} ({all} finding{}, all already there).", plural(all));
+        return format!("Nothing above {mark} ({all} finding{}, all already there).", plural(all));
     }
     let parts: Vec<String> = sorted(fresh.iter().copied())
         .iter()
         .map(|f| format!("{}/{} {} in {}", f.check, f.rule, f.key, f.file))
         .collect();
-    let mut text = format!("{} finding{} above {MARK}: ", fresh.len(), plural(fresh.len()));
+    let mut text = format!("{} finding{} above {mark}: ", fresh.len(), plural(fresh.len()));
     for (i, p) in parts.iter().enumerate() {
         let more = parts.len() - i - 1;
         let sep = if i > 0 { "; " } else { "" };
@@ -111,6 +178,7 @@ pub fn summary(view: &View) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::super::HotFinding;
     use super::super::fixture::{finding, view};
     use super::*;
     use crate::checks::finding::Severity;
@@ -163,6 +231,53 @@ mod tests {
             summary(&view(&fs, &ran, &waived, false)),
             "2 findings above the baseline: parse/syntax a.js in a.js; parse/syntax b.js in b.js."
         );
+    }
+
+    const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
+
+    #[test]
+    fn changed_text_is_one_line_per_finding_or_one_line_when_clean() {
+        let (ran, waived) = (ran(), BTreeMap::new());
+        let skipped = vec!["cycles".to_owned(), "tag-dispatch".to_owned()];
+        let fs = [finding(Severity::High, "a.js", 3, true), finding(Severity::Low, "old.js", 1, false)];
+        let mut v = view(&fs, &ran, &waived, true);
+        v.changed = Some(Changed { against: COMMIT, files: 1, skipped: &skipped });
+        let want = "tidemark: 1 to fix in 1 changed file, against the baseline:\n  a.js:3  does not parse  [parse/syntax]\nFix these before going on; a deliberate exception takes `tidemark: allow <check> <reason>` on the line.\n(cycles, tag-dispatch run in the full check)\n";
+        assert_eq!(text(&v), want);
+        let old = [finding(Severity::Low, "old.js", 1, false)];
+        let mut v = view(&old, &ran, &waived, true);
+        v.changed = Some(Changed { against: COMMIT, files: 2, skipped: &[] });
+        assert_eq!(text(&v), "tidemark: clean — 2 changed files, against the baseline\n");
+    }
+
+    #[test]
+    fn a_run_judged_at_a_commit_says_so_and_lists_its_hotspots_in_the_report_only() {
+        let (ran, waived) = (ran(), BTreeMap::new());
+        let fs = [finding(Severity::High, "a.js", 3, true)];
+        let hot = [Hotspot {
+            file: "a.js".to_owned(),
+            commits: 3,
+            lines: 8,
+            test: false,
+            findings: vec![HotFinding {
+                check: "size".to_owned(),
+                rule: "file".to_owned(),
+                key: "file".to_owned(),
+                measure: Some(8),
+                message: "m".to_owned(),
+            }],
+        }];
+        let mut v = view(&fs, &ran, &waived, false);
+        v.mark = Mark::Commit { commit: COMMIT, reference: "main" };
+        v.hotspots = Some(&hot);
+        v.shrunk = 1;
+        let out = text(&v);
+        assert!(out.contains("\nhotspots since 0123456789 (main) — the files changed in most commits; report only\n    3 commits      8 lines  a.js  — size/file file 8\n"), "{out}");
+        assert!(out.contains("  judged against the mark at 0123456789 (main), not the baseline file\n"), "{out}");
+        assert!(out.contains("  1 entries of that mark are gone or smaller"), "{out}");
+        assert!(summary(&v).starts_with("1 finding above the mark at 0123456789 (main): "));
+        v.gating = true;
+        assert!(!text(&v).contains("hotspots"), "the gate shows only what fails it");
     }
 
     #[test]

@@ -3,6 +3,8 @@
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
+use serde::Serialize;
+
 use crate::checks::finding::{Finding, Severity};
 
 mod json;
@@ -25,6 +27,12 @@ pub struct View<'a> {
     pub shrunk: usize,
     /// `check`: show only what is above the mark, and say FAIL.
     pub gating: bool,
+    /// What the run was judged against.
+    pub mark: Mark<'a>,
+    /// `--changed`: the short answer for an agent's edit hook (#52).
+    pub changed: Option<Changed<'a>>,
+    /// `--base`: the files changed in most commits since then (#53).
+    pub hotspots: Option<&'a [Hotspot]>,
 }
 
 impl View<'_> {
@@ -34,8 +42,62 @@ impl View<'_> {
     }
 }
 
-/// What every format is judged against until `--base` is rebuilt.
-const MARK: &str = "the baseline";
+/// The committed baseline file, or (`--base`, #51) the mark at a commit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mark<'a> {
+    Baseline,
+    Commit {
+        /// The full id.
+        commit: &'a str,
+        /// What the person named it.
+        reference: &'a str,
+    },
+}
+
+/// What `--changed` judged.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct Changed<'a> {
+    /// The commit the files differ from.
+    pub against: &'a str,
+    /// How many of the run's files changed.
+    pub files: usize,
+    /// The enabled checks that need every file, left to the full run.
+    pub skipped: &'a [String],
+}
+
+/// A file a feature keeps changing, with what the size and complexity checks found in it.
+#[derive(Clone, Debug, Serialize)]
+pub struct Hotspot {
+    pub file: String,
+    pub commits: u32,
+    /// Lines that hold code, comments blanked.
+    pub lines: usize,
+    pub test: bool,
+    pub findings: Vec<HotFinding>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct HotFinding {
+    pub check: String,
+    pub rule: String,
+    pub key: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub measure: Option<u64>,
+    pub message: String,
+}
+
+/// An id as a person reads it.
+fn short(id: &str) -> &str {
+    id.get(..10).unwrap_or(id)
+}
+
+/// What the run was judged against, in a sentence.
+fn against(mark: Mark) -> String {
+    match mark {
+        Mark::Baseline => "the baseline".to_owned(),
+        Mark::Commit { commit, reference } => format!("the mark at {} ({reference})", short(commit)),
+    }
+}
 
 /// Worst first, then by file and line.
 fn order(a: &Finding, b: &Finding) -> Ordering {
@@ -93,7 +155,19 @@ pub(crate) mod fixture {
         waived: &'a BTreeMap<String, u32>,
         gating: bool,
     ) -> View<'a> {
-        View { root: "/r", version: "0.5.0", files: 3, findings, ran, waived, shrunk: 0, gating }
+        View {
+            root: "/r",
+            version: "0.5.0",
+            files: 3,
+            findings,
+            ran,
+            waived,
+            shrunk: 0,
+            gating,
+            mark: Mark::Baseline,
+            changed: None,
+            hotspots: None,
+        }
     }
 }
 

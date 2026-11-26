@@ -1,9 +1,145 @@
-//! `--base <commit>` and `--changed` (#51–#53): judge against the mark at a
-//! commit, or only the files that differ from it, through the read-only git
-//! reader. Not yet rebuilt (#61, step 4).
-use super::Args;
-use crate::engine::Error;
+//! What a run is judged against, when it is not the committed baseline (#51),
+//! which files it judges (#52), and the files a feature keeps changing (#53).
+//! All through the read-only git reader (`crate::git`): the old tree is read
+//! from git's objects into memory and run by today's config.
+use std::collections::BTreeSet;
+use std::path::Path;
 
-pub(super) fn gate(_args: &Args) -> Result<u8, Error> {
-    Err(Error::Config("--base and --changed are not rebuilt yet (#61)".to_owned()))
+use super::{Args, Command, baseline_path, render};
+use crate::checks::finding::Finding;
+use crate::engine::Error;
+use crate::engine::baseline::{Baseline, compare, compare_floors, next_entries, read_baseline};
+use crate::engine::config::{BASELINE_FILE, CONFIG_DIR, Config};
+use crate::engine::run::{RunOptions, Tree, run_checks, run_with};
+use crate::git::{self, GitError};
+use crate::report::{Changed, Mark, View};
+
+mod hotspots;
+mod scratch;
+
+use hotspots::hotspots;
+use scratch::Scratch;
+
+/// A git problem is the user's to fix and says so itself, as a config one does.
+fn git_error(e: GitError) -> Error {
+    Error::Config(e.0)
 }
+
+/// The commit a run is judged from — `--base`, or HEAD for `--changed` alone;
+/// `within`, the files git tracks or would (an ignored build output is in no
+/// commit, so it would all look new); and for `--changed`, which of those
+/// differ from the commit.
+struct Scope {
+    commit: String,
+    within: BTreeSet<String>,
+    changed: Option<BTreeSet<String>>,
+}
+
+fn scope_of(root: &Path, base: Option<&str>, changed: bool) -> Result<Scope, GitError> {
+    git::prefix_of(root)?; // a plain message outside a repository, before anything else
+    let commit = git::resolve_commit(root, base.unwrap_or("HEAD"))?;
+    let within = git::work_files(root)?;
+    let changed = if changed { Some(git::changed_since(root, &commit, &within)?) } else { None };
+    Ok(Scope { commit, within, changed })
+}
+
+/// Entries of other files are not this run's business: keys are
+/// `check|rule|file|key`, floors `check|file|key`.
+fn in_files(mut mark: Baseline, changed: Option<&BTreeSet<String>>) -> Baseline {
+    let Some(changed) = changed else { return mark };
+    mark.entries.retain(|k, _| k.split('|').nth(2).is_some_and(|f| changed.contains(f)));
+    mark.floors.retain(|k, _| k.split('|').nth(1).is_some_and(|f| changed.contains(f)));
+    mark
+}
+
+/// Imported tools cannot be re-run on an old tree without running them;
+/// their mark is the baseline file as committed then.
+const FROM_OLD_BASELINE: &str = "sarif:";
+
+/// The mark as it stood at `commit`: Tidemark's findings on that tree, judged
+/// by today's config, over the same files as today's run (`changed` names
+/// paths, which are the same in both trees).
+fn mark_at(args: &Args, commit: &str, config: &Config, changed: Option<&BTreeSet<String>>) -> Result<Baseline, Error> {
+    let blobs = git::read_tree(&args.root, commit).map_err(git_error)?;
+    let scratch = Scratch::new()?;
+    scratch.write_others(&blobs)?;
+    let options = RunOptions { only: args.only.clone(), changed: changed.cloned(), ..RunOptions::default() };
+    let run = run_with(scratch.path(), config.clone(), Tree::Memory(&blobs), &options)?;
+    let mut entries = next_entries(&run.findings, None, false, None);
+    if !args.imports.is_empty() {
+        let old = scratch.path().join(CONFIG_DIR).join(BASELINE_FILE);
+        let at =
+            |e: Error| Error::Baseline(format!("{CONFIG_DIR}/{BASELINE_FILE} at {commit}: {}", relative(&e, &old)));
+        if let Some(was) = read_baseline(&old).map_err(at)? {
+            entries.extend(was.entries.into_iter().filter(|(k, _)| k.starts_with(FROM_OLD_BASELINE)));
+        }
+    }
+    Ok(Baseline { entries, floors: run.floors })
+}
+
+/// An error about a file in the scratch tree, without the scratch path.
+fn relative(e: &Error, path: &Path) -> String {
+    let text = e.to_string();
+    let prefix = format!("{}: ", path.display());
+    text.strip_prefix(&prefix).map_or_else(|| text.clone(), str::to_owned)
+}
+
+/// `check` and `report` with `--base` or `--changed`: the run, its mark, and the view.
+pub(super) fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
+    // A commit or an edit is a way to judge, never a way to write the mark.
+    if args.command == Command::Baseline {
+        return Err(Error::Config(
+            "baseline takes neither --base nor --changed: it writes the mark from the whole tree".to_owned(),
+        ));
+    }
+    let scope = scope_of(&args.root, args.base.as_deref(), args.changed).map_err(git_error)?;
+    let options = RunOptions {
+        only: args.only.clone(),
+        imports: args.imports.clone(),
+        changed: scope.changed.clone(),
+        within: Some(scope.within.clone()),
+    };
+    let mut run = run_checks(&args.root, &options)?;
+    let (was, mark) = match &args.base {
+        Some(name) => (
+            Some(mark_at(args, &scope.commit, &run.config, scope.changed.as_ref())?),
+            Mark::Commit { commit: &scope.commit, reference: name },
+        ),
+        None => (read_baseline(&baseline_path(&args.root))?, Mark::Baseline),
+    };
+    let was = was.map(|b| in_files(b, scope.changed.as_ref()));
+    let shrunk = compare(&mut run.findings, was.as_ref(), Some(&run.ran));
+    let fell = compare_floors(&run.floors, was.as_ref(), Some(&run.ran));
+    let hot = match args.base {
+        Some(_) => Some(hotspots(&args.root, &scope.commit, &run.sources, &run.findings).map_err(git_error)?),
+        None => None,
+    };
+    let gating = args.command == Command::Check;
+    // A count that fell is not a finding in a file; it is shown, and gates, like one.
+    let mut findings: Vec<Finding> = std::mem::take(&mut run.findings);
+    findings.extend(fell);
+    let changed = scope.changed.as_ref().map(|c| Changed {
+        against: &scope.commit,
+        files: run.sources.iter().filter(|f| c.contains(&f.rel)).count(),
+        skipped: &run.skipped,
+    });
+    let root = args.root.display().to_string();
+    let view = View {
+        root: &root,
+        version: super::VERSION,
+        files: run.files,
+        findings: &findings,
+        ran: &run.ran,
+        waived: &run.waived,
+        shrunk: shrunk.len(),
+        gating,
+        mark,
+        changed,
+        hotspots: hot.as_deref(),
+    };
+    let body = render(args.format, &view);
+    Ok((u8::from(gating && findings.iter().any(Finding::is_new)), Some(body)))
+}
+
+#[cfg(test)]
+mod tests;

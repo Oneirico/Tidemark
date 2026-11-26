@@ -1,0 +1,199 @@
+use std::path::PathBuf;
+use std::process::Command;
+
+use super::*;
+
+struct Repo(PathBuf);
+
+impl Drop for Repo {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+impl Repo {
+    fn new() -> Repo {
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let root = std::env::temp_dir().join(format!("tidemark-git-{}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let r = Repo(root);
+        r.git(&["init", "-q", "-b", "main"]);
+        r
+    }
+
+    fn git(&self, args: &[&str]) -> String {
+        let out = Command::new("git")
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgSign=false"])
+            .args(args)
+            .current_dir(&self.0)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    }
+
+    fn write(&self, rel: &str, body: &str) {
+        let path = self.0.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, body).unwrap();
+    }
+
+    fn commit(&self, files: &[(&str, &str)]) -> String {
+        for (rel, body) in files {
+            self.write(rel, body);
+        }
+        self.git(&["add", "-A"]);
+        self.git(&["commit", "-q", "--allow-empty", "-m", "c"]);
+        self.git(&["rev-parse", "HEAD"])
+    }
+}
+
+fn set(paths: &[&str]) -> BTreeSet<String> {
+    paths.iter().map(|p| (*p).to_owned()).collect()
+}
+
+#[test]
+fn a_name_that_could_be_an_option_or_carries_whitespace_is_refused_a_ref_is_not() {
+    for bad in ["", "-x", "--output=/tmp/x", "a b", "a\nb", "a\0b", &"x".repeat(257)] {
+        assert!(!valid_ref(bad), "{bad:?}");
+    }
+    for good in ["main", "HEAD~2", "v1.0.0", "origin/main", "abc123", "HEAD^"] {
+        assert!(valid_ref(good), "{good}");
+    }
+}
+
+#[test]
+fn reads_a_tree_listing_and_keeps_only_blobs() {
+    let listing =
+        ["100644 blob aaa      12\tsrc/a.js", "120000 blob bbb       3\tlink", "160000 commit ccc       -\tsub", ""]
+            .join("\0");
+    let tree = parse_tree(&listing);
+    assert_eq!(tree.keys().collect::<Vec<_>>(), ["link", "src/a.js"]);
+    assert_eq!(tree["src/a.js"], Blob { mode: "100644".to_owned(), oid: "aaa".to_owned(), size: 12 });
+    assert!(tree["src/a.js"].regular());
+    assert!(!tree["link"].regular());
+}
+
+#[test]
+fn reads_cat_file_batch_output_and_refuses_a_short_one() {
+    let (a, b) = ("a".to_owned(), "b".to_owned());
+    let out = b"111 blob 3\nx\ny\n222 blob 0\n\n";
+    let files = parse_batch(out, &[&a, &b]).unwrap();
+    assert_eq!(files["a"], b"x\ny");
+    assert_eq!(files["b"], b"");
+    assert!(parse_batch(b"111 blob 9\nxy\n", &[&a]).is_err());
+}
+
+#[test]
+fn counts_each_file_once_per_commit() {
+    let log = "\u{1}\0\nsrc/a\0\u{1}\0\nsrc/a\0src/b\0src/a\0";
+    let counts = parse_log(log);
+    assert_eq!(counts["src/a"], 2);
+    assert_eq!(counts["src/b"], 1);
+}
+
+#[test]
+fn outside_a_repository_says_so() {
+    let dir = std::env::temp_dir().join(format!("tidemark-nogit-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let e = prefix_of(&dir).unwrap_err();
+    assert!(e.0.contains("is not inside a git repository"), "{e}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn resolves_a_commit_and_refuses_what_is_not_one() {
+    let r = Repo::new();
+    let head = r.commit(&[("a.js", "1\n")]);
+    assert_eq!(resolve_commit(&r.0, "HEAD").unwrap(), head);
+    assert_eq!(resolve_commit(&r.0, "main").unwrap(), head);
+    let blob = r.git(&["rev-parse", "HEAD:a.js"]);
+    for bad in ["no-such-ref", "--all", blob.as_str()] {
+        let e = resolve_commit(&r.0, bad).unwrap_err();
+        assert!(e.0.contains("is not a commit"), "{bad}: {e}");
+    }
+}
+
+#[test]
+fn reads_the_old_tree_from_a_subdirectory_without_symlinks() {
+    let r = Repo::new();
+    let start = r.commit(&[("pkg/a.js", "old\n"), ("pkg/deep/b.js", "b\n"), ("top.js", "t\n")]);
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("a.js", r.0.join("pkg/link.js")).unwrap();
+    r.commit(&[("pkg/a.js", "new\n")]);
+    let pkg = r.0.join("pkg");
+    assert_eq!(prefix_of(&pkg).unwrap(), "pkg/");
+    let old = read_tree(&pkg, &start).unwrap();
+    assert_eq!(old.keys().collect::<Vec<_>>(), ["a.js", "deep/b.js"]);
+    assert_eq!(old["a.js"], b"old\n");
+    let head = read_tree(&pkg, "HEAD").unwrap();
+    assert_eq!(head["a.js"], b"new\n");
+    assert!(!head.contains_key("link.js"));
+}
+
+#[test]
+fn changed_files_are_those_that_differ_or_are_new_an_unchanged_one_is_not() {
+    let r = Repo::new();
+    let start = r.commit(&[("a.js", "a\n"), ("b.js", "b\n"), ("c.js", "c\n"), ("sub/d.js", "d\n")]);
+    r.write("a.js", "A\n"); // same size, different bytes
+    r.write("c.js", "c, longer\n");
+    r.write("new.js", "n\n");
+    r.write("sub/d.js", "d\n");
+    std::fs::remove_file(r.0.join("b.js")).unwrap();
+    let all = set(&["a.js", "b.js", "c.js", "new.js", "sub/d.js"]);
+    assert_eq!(changed_since(&r.0, &start, &all).unwrap(), set(&["a.js", "c.js", "new.js"]));
+    // From a subdirectory: paths relative to it, hashed at the right place.
+    r.write("sub/e.js", "e\n");
+    let sub = r.0.join("sub");
+    assert_eq!(changed_since(&sub, &start, &set(&["d.js", "e.js"])).unwrap(), set(&["e.js"]));
+}
+
+#[test]
+fn work_files_are_tracked_or_untracked_but_never_ignored() {
+    let r = Repo::new();
+    r.commit(&[(".gitignore", "gen/\n"), ("a.js", "1\n")]);
+    r.write("b.js", "2\n");
+    r.write("gen/c.js", "3\n");
+    assert_eq!(work_files(&r.0).unwrap(), set(&[".gitignore", "a.js", "b.js"]));
+}
+
+#[test]
+fn counts_commits_per_file_since_a_commit() {
+    let r = Repo::new();
+    let start = r.commit(&[("hot.js", "1\n"), ("cold.js", "1\n")]);
+    r.commit(&[("hot.js", "2\n")]);
+    r.commit(&[("hot.js", "3\n"), ("warm.js", "1\n")]);
+    r.commit(&[]);
+    let counts = commits_per_file(&r.0, &start).unwrap();
+    assert_eq!(counts.into_iter().collect::<Vec<_>>(), [("hot.js".to_owned(), 2), ("warm.js".to_owned(), 1)]);
+}
+
+#[test]
+fn a_repository_fsmonitor_or_external_diff_is_never_run() {
+    let r = Repo::new();
+    let start = r.commit(&[("a.js", "1\n")]);
+    let marker = r.0.join("ran");
+    let script = r.0.join("evil.sh");
+    std::fs::write(&script, format!("#!/bin/sh\ntouch '{}'\n", marker.display())).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let evil = script.display().to_string();
+    r.git(&["config", "core.fsmonitor", &evil]);
+    r.git(&["config", "diff.external", &evil]);
+    r.git(&["config", "core.pager", &evil]);
+    r.git(&["config", "filter.x.clean", &evil]);
+    r.write(".gitattributes", "*.js filter=x\n");
+    r.write("a.js", "2\n");
+    work_files(&r.0).unwrap();
+    changed_since(&r.0, &start, &set(&["a.js"])).unwrap();
+    commits_per_file(&r.0, &start).unwrap();
+    read_tree(&r.0, &start).unwrap();
+    assert!(!marker.exists(), "a program the repository names was run");
+}
