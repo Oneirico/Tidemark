@@ -114,7 +114,16 @@ fn parse_tree(pack: &Pack, path: &str, text: &str, budget: Duration) -> Outcome 
     if parser.set_language(&language).is_err() {
         return Outcome::NoGrammar;
     }
-    let bytes = text.as_bytes();
+    // tree-sitter's lexer reads a NUL byte as the end of input, but NUL is a
+    // valid character inside a string or template; read as a space, which is
+    // one byte too, so every position in the tree still matches the file.
+    let spaced;
+    let bytes = if text.contains('\0') {
+        spaced = text.replace('\0', " ");
+        spaced.as_bytes()
+    } else {
+        text.as_bytes()
+    };
     let deadline = Instant::now().checked_add(budget);
     // tree-sitter calls back every few hundred operations; returning Break
     // abandons the parse, which `parse_with_options` reports as None.

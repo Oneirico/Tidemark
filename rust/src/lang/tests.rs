@@ -124,3 +124,49 @@ fn packs_resolve_by_extension() {
     assert!(pack_of("README.md").is_none());
     assert!(pack_of("Makefile").is_none());
 }
+
+// Valid TypeScript the released grammar (0.23.2) reads as a syntax error; the
+// copy in vendor/tree-sitter-typescript carries the upstream fixes. A compiling
+// file reported as broken is a false positive, the bug ADR-0003 §5 names.
+#[test]
+fn current_typescript_parses_clean() {
+    let cases = [
+        "export type * from \"./model\";\nexport type * as Model from \"./model\";\n",
+        "const rows = await tx.$queryRaw<{ id: string }[]>`select 1`;\nsql<string[]>`x`.execute(db);\n",
+        "const f = (s: import(\"./a\").B[]) => s;\nconst g = h<typeof import(\"m\")>();\nconst k = h<import(\"m\").X>();\n",
+        "let a: import(\"m\").T[] = [];\nlet b: keyof import(\"m\").T;\ntype C = import(\"m\").T | import(\"n\").U[];\n",
+    ];
+    for path in ["a.ts", "a.tsx"] {
+        for text in cases {
+            let parsed = parse(&JAVASCRIPT, path, text, BUDGET);
+            assert!(parsed.issues.is_empty(), "{path}: {text}{:?}", parsed.issues);
+        }
+    }
+}
+
+// The nearest true positives: what still is not TypeScript stays an error.
+#[test]
+fn broken_typescript_near_the_fixes_is_still_an_error() {
+    for text in
+        ["export type * from;\n", "const r = sql<{ id: string }`x`;\n", "const f = (s: import(\"./a\").) => s;\n"]
+    {
+        assert!(!parse(&JAVASCRIPT, "a.ts", text, BUDGET).issues.is_empty(), "{text}");
+    }
+}
+
+// A NUL is a valid character in a string; tree-sitter alone would stop there.
+#[test]
+fn a_nul_inside_a_string_is_not_a_syntax_error() {
+    let text = "const k = `${a}\0${b}`;\nconst [x, y] = k.split(\"\0\");\n";
+    for path in ["a.js", "a.ts"] {
+        let parsed = parse(&JAVASCRIPT, path, text, BUDGET);
+        assert!(parsed.issues.is_empty(), "{path}: {:?}", parsed.issues);
+    }
+}
+
+// The nearest true positive: replacing NUL must not hide a real error after it.
+#[test]
+fn an_error_after_a_nul_is_still_found_on_its_line() {
+    let parsed = parse(&JAVASCRIPT, "a.js", "const k = \"\0\";\nconst = ;\n", BUDGET);
+    assert_eq!(parsed.issues.first().map(|i| i.line), Some(2));
+}
