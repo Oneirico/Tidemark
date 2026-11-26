@@ -13,7 +13,7 @@ use crate::engine::baseline::{Baseline, next_entries, next_floors, write_baselin
 use crate::engine::config::{CONFIG_DIR, CONFIG_FILE};
 use crate::engine::run::{RunOptions, run_checks};
 
-const SCHEMA_ID: &str = "https://github.com/Oneirico/tidemark/blob/main/schema/config.schema.json";
+use crate::engine::schema::SCHEMA_ID;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

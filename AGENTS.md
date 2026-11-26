@@ -23,7 +23,7 @@ roadmap file to keep in step with them.
 | `src/cli/` | Arguments, commands, exit codes — the shell |
 | `src/report/` | text / JSON / SARIF |
 | `src/engine/` | Files, comment blanking, config, baseline, the run |
-| `src/sweep/` | The fleet sweep (#28): the GitHub App, the shallow clone, one scan per repository. The only code that holds a credential or reaches the network |
+| `src/sweep/` | The fleet sweep (#28), a JavaScript wrapper over the binary (ADR-0003 §2.3): the GitHub App, the shallow clone, then the binary's `report` once per repository with the credentials kept out of its environment. The only code that holds a credential or reaches the network; imports only `node:` and itself |
 | `src/mutate/` | `tidemark mutate` (#42): plants bugs under pinned tests in a throwaway copy and runs the repository's own test command. With the sweep and `src/git/`, the only code that runs a process |
 | `src/git/` | Read-only git for `--base`, `--changed` and hotspots (#51–#53): object reads only (`rev-parse`, `ls-tree`, `cat-file`, `log`, `ls-files`), never a working-tree diff, with the settings that could run a program switched off. Reached only from the CLI |
 | `src/checks/` | One module per check: `{ id, title, practice, description, settings, run(ctx, settings) }` — `settings` is the JSON Schema of its config |
