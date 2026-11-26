@@ -9,37 +9,48 @@ roadmap file to keep in step with them.
 
 | Command | Purpose |
 |---|---|
-| `npm test` | `node --test` over `test/*.test.mjs` — the frozen JavaScript, until ADR-0003 step 5 deletes it |
-| `cd rust && cargo test` | The Rust rebuild's tests; `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` as in CI |
-| `npm run check` | The Rust binary gates Tidemark itself against `.tidemark/baseline.json` (the JavaScript under `src/` is excluded) |
+| `cd rust && cargo test` | Tidemark's tests; `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and `sh licences.sh` as in CI |
+| `npm test` | The sweep's tests (`node --test test/*.test.mjs`) |
+| `npm run check` | The binary gates Tidemark itself against `.tidemark/baseline.json` |
 | `npm run precommit:check` | All three — run before every push |
 | `cargo run --manifest-path rust/Cargo.toml -q -- schema > schema/config.schema.json` | Regenerate the schema after changing a check's `settings` (a test fails when stale) |
 
 ## Layout
 
+Tidemark is one Rust crate, `rust/` (ADR-0003): a library and the `tidemark`
+binary. Paths below are under `rust/src/`.
+
 | Path | Role |
 |---|---|
-| `bin/tidemark.mjs` | Entry point; nothing else |
-| `src/cli/` | Arguments, commands, exit codes — the shell |
-| `src/report/` | text / JSON / SARIF |
-| `src/engine/` | Files, comment blanking, config, baseline, the run |
-| `src/sweep/` | The fleet sweep (#28), a JavaScript wrapper over the binary (ADR-0003 §2.3): the GitHub App, the shallow clone, then the binary's `report` once per repository with the credentials kept out of its environment. The only code that holds a credential or reaches the network; imports only `node:` and itself |
-| `src/mutate/` | `tidemark mutate` (#42): plants bugs under pinned tests in a throwaway copy and runs the repository's own test command. With the sweep and `src/git/`, the only code that runs a process |
-| `src/git/` | Read-only git for `--base`, `--changed` and hotspots (#51–#53): object reads only (`rev-parse`, `ls-tree`, `cat-file`, `log`, `ls-files`), never a working-tree diff, with the settings that could run a program switched off. Reached only from the CLI |
-| `src/checks/` | One module per check: `{ id, title, practice, description, settings, run(ctx, settings) }` — `settings` is the JSON Schema of its config |
-| `src/lang/` | One pack per language behind one interface (`index.mjs` names the capabilities): extensions, comment syntax, function finders, imports, tests, and what each check needs. The engine and every check ask `packOf(file)` and skip a language without the capability; nothing else compares `lang` with a literal or keys a table by it (#44, #45; the `calls` rule in `.tidemark/config.json` enforces it). The bottom layer: it imports nothing of Tidemark's |
+| `main.rs` | Entry point; nothing else |
+| `cli/` | Arguments, commands, exit codes — the shell; `base.rs` (`--base`, `--changed`, hotspots), `hook.rs` (Claude Code's hooks), `mutate.rs`, `schema.rs` |
+| `report/` | text / JSON / SARIF |
+| `engine/` | Files, config, baseline and floors, waivers, imported SARIF, the run, the health score (`tidemark/health@1`), the config schema |
+| `checks/` | One module per check, a `Check` with `id`, `title`, `description`, `per_file`, `validate`, `settings` (the JSON Schema of its config) and `run` |
+| `lang/` | One pack per language (JavaScript/TypeScript, Python, Julia, Bash, Rust): a tree-sitter grammar and its capabilities (`caps.rs` names them), one file per capability per pack. A check asks `file.pack.caps` and skips a language without the capability; nothing outside `lang/` compares a pack's id with a literal (#44, #45; the `calls` rule in `.tidemark/config.json` enforces it). The bottom layer: it imports nothing of Tidemark's |
+| `git/` | Read-only git for `--base`, `--changed` and hotspots (#51–#53): object reads only, never a working-tree diff, with the settings that could run a program switched off. Reached only from the CLI |
+| `mutate/` | `tidemark mutate` (#42): plants bugs under pinned tests in a throwaway copy and runs the repository's own test command, each in a process group of its own |
+| `rust/vendor/` | Patched copies of the TypeScript and Bash grammars; each `TIDEMARK.md` says what was patched and when to drop it |
+| `src/sweep/` (repository root) | The fleet sweep (#28), a Node script around the binary (ADR-0003 §2.3): the GitHub App, the shallow clone, then the binary's `report` once per repository with the credentials kept out of its environment. The only code that holds a credential or reaches the network; imports only `node:` and itself |
 
-The dependency points one way: cli → report → engine → checks → lang; the sweep
-and mutate sit beside the CLI and nothing below it may import them. A check is a
-pure function of the files it is given. `.tidemark/config.json` enforces this
-with Tidemark's own `layers` check.
+The dependency points one way: cli → report → engine → checks → lang; `git` and
+`mutate` sit beside the CLI and nothing below it may reach them; only they run
+a process, and nothing reaches the network. A check is a pure function of the
+files it is given. `.tidemark/config.json` enforces this with Tidemark's own
+`layers` check.
 
 ## Rules
 
-- **No runtime dependencies.** Node built-ins only (`node:`). Tidemark runs in
-  other repositories' CI; a dependency is a supply-chain grant to all of them.
+- **Few, pinned, permissive dependencies** (ADR-0003 §2.4): what is compiled in
+  is on the list in `rust/licences.sh`, locked in `Cargo.lock`, under MIT,
+  Apache-2.0, BSD or BSL-1.0; anything more needs an ADR change. Tidemark runs
+  in other repositories' CI; a dependency is a supply-chain grant to all of
+  them. The sweep uses Node built-ins only (`node:`).
+- **No `unsafe`; no `unwrap`, `expect`, `panic` or unchecked indexing outside
+  tests** (the crate's lints): a gate that crashes has not answered.
 - **Nothing names a repository.** No domain, path, product or environment name
-  in `src/` — those belong in the scanned repository's `.tidemark/config.json`.
+  in `rust/src/` or `src/sweep/` — those belong in the scanned repository's
+  `.tidemark/config.json`.
 - **Every rule ships with a test that plants the violation** and a test that the
   nearest false positive passes. A check that cannot fail is not a check.
 - **A finding's `key` is line-independent** — it names what was found, never

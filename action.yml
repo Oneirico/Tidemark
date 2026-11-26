@@ -1,7 +1,7 @@
 # Composite action: run the Tidemark gate on the checked-out repository.
 #
 #   - uses: actions/checkout@v4
-#   - uses: Oneirico/tidemark@v0.4.0
+#   - uses: Oneirico/tidemark@vX.Y.Z
 #     with:
 #       sarif: true                      # findings inline on the PR (code scanning)
 #       osv: true                        # vulnerable dependencies (#24)
