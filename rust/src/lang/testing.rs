@@ -1,4 +1,109 @@
-//! The `testing` capability (see caps.rs). Not yet rebuilt (#61, step 2).
+//! The `testing` capability (see caps.rs): what a test is, what it asserts,
+//! and the shapes of a test that cannot fail (`test-count`, `test-assertions`,
+//! `test-sleeps`, `test-tautology`). Read from the tree, so a test named in a
+//! comment or a string is not a test.
+use tree_sitter::{Node, Tree};
 
-/// What a pack provides for this capability.
-pub struct Testing {}
+use super::Pack;
+
+/// One test definition.
+#[derive(Clone, Debug)]
+pub struct Test<'t> {
+    /// The node that defines it: the `it(…)` call, the `def`, the `@test`.
+    pub node: Node<'t>,
+    /// What the test is called, when its definition names it: the string's
+    /// content, without its quotes.
+    pub name: Option<String>,
+    /// What runs, when the definition has a body to judge: a `.todo` or a
+    /// skipped test has none, and a Julia `@test` is an assertion, not a body.
+    pub body: Option<Node<'t>>,
+}
+
+/// What is an assertion inside a test's body.
+pub struct Asserts {
+    /// Every call (`@call`, what it calls as `@callee`) and every node that
+    /// asserts by itself (`@assert`: Python's `assert`, a `.should` chain).
+    pub query: &'static str,
+    /// A callee, as written with whitespace removed, that asserts.
+    pub callee: &'static str,
+    /// An assertion, whitespace collapsed to single spaces, that cannot fail
+    /// usefully (`expect(x).toBeDefined()`, `assert True`).
+    pub trivial: &'static str,
+}
+
+/// A test that writes its expected file when the file is missing.
+pub struct Golden {
+    /// A check that a file is missing, its path expression as `@path`.
+    pub missing: &'static str,
+    /// A call that writes a file, as `@write`.
+    pub write: &'static str,
+}
+
+pub struct Testing {
+    /// The test `node` defines, if it is one. Called on every node of the tree.
+    pub definition: for<'t> fn(Node<'t>, &str) -> Option<Test<'t>>,
+    /// None where the tests are the assertions (Julia).
+    pub asserts: Option<&'static Asserts>,
+    /// An equality assertion (`@assert`) and its two sides (`@left`, `@right`).
+    pub equality: &'static str,
+    pub golden: Golden,
+    /// A fixed wait, as `@sleep`; its key starts at `@from` when captured.
+    pub sleeps: &'static str,
+}
+
+/// Every test in `tree`, in source order.
+pub fn tests_of<'t>(pack: &Pack, tree: &'t Tree, text: &str) -> Vec<Test<'t>> {
+    let Some(cap) = pack.caps.testing else { return Vec::new() };
+    let mut out = Vec::new();
+    let mut cursor = tree.walk();
+    loop {
+        if let Some(t) = (cap.definition)(cursor.node(), text) {
+            out.push(t);
+        }
+        if cursor.goto_first_child() {
+            continue;
+        }
+        while !cursor.goto_next_sibling() {
+            if !cursor.goto_parent() {
+                return out;
+            }
+        }
+    }
+}
+
+/// The whole chain a call or member access is the head of: from `expect(x)`
+/// to `expect(x).not.toBe(y)`. Every grammar here names a call's callee
+/// `function` and a member access's receiver `object`.
+pub fn chain_of(node: Node) -> Node {
+    let mut at = node;
+    while let Some(parent) = at.parent() {
+        let holds = |field| parent.child_by_field_name(field).is_some_and(|c| c.id() == at.id());
+        if !(holds("function") || holds("object")) {
+            break;
+        }
+        at = parent;
+    }
+    at
+}
+
+/// Whether `inner` lies within `outer`.
+pub fn within(inner: &Node, outer: &Node) -> bool {
+    outer.start_byte() <= inner.start_byte() && inner.end_byte() <= outer.end_byte()
+}
+
+/// The `if` whose condition holds `check`, and whose branch (not its `else`)
+/// holds `write`. Every grammar here names these `condition` and `alternative`.
+pub fn guarded_write(check: &Node, write: &Node) -> bool {
+    let mut at = *check;
+    while let Some(parent) = at.parent() {
+        if let Some(cond) = parent.child_by_field_name("condition").filter(|c| within(check, c)) {
+            let in_else = parent.child_by_field_name("alternative").is_some_and(|e| within(write, &e));
+            return within(write, &parent) && !within(write, &cond) && !in_else;
+        }
+        at = parent;
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,126 @@
+use serde_json::json;
+
+use super::*;
+use crate::checks::test_count::harness::{findings, keys};
+
+fn found(settings: serde_json::Value, files: &[(&str, &str)]) -> Vec<String> {
+    keys(&findings(&TestAssertions, settings, files))
+}
+
+#[test]
+fn none_is_medium_trivial_is_low_and_a_configured_helper_counts() {
+    // The JavaScript's case (#22).
+    let ts = [
+        r#"it("calls only", () => { run(); });"#,
+        r#"it("trivially", () => { const x = make(); expect(x).toBeDefined(); });"#,
+        r#"it("really", () => { expect(add(1, 2)).toBe(3); });"#,
+        r#"test("through a helper", () => { expectSnapshot(render()); });"#,
+        r#"it.todo("later");"#,
+    ]
+    .join("\n");
+    let py = "def test_nothing():\n    run()\n\ndef test_true():\n    assert True\n\ndef test_real():\n    assert add(1, 2) == 3\n";
+    let all = findings(
+        &TestAssertions,
+        json!({ "assertions": ["expectSnapshot"] }),
+        &[("a.test.ts", &ts), ("test_a.py", py)],
+    );
+    assert_eq!(
+        keys(&all),
+        [
+            "a.test.ts:none:calls only",
+            "a.test.ts:trivial:trivially",
+            "test_a.py:none:test_nothing",
+            "test_a.py:trivial:test_true"
+        ]
+    );
+    let severity = |key: &str| all.iter().find(|f| f.key == key).map(|f| (f.severity, f.line));
+    assert_eq!(severity("calls only"), Some((Severity::Medium, 1)));
+    assert_eq!(severity("trivially"), Some((Severity::Low, 2)));
+    assert_eq!(severity("test_nothing"), Some((Severity::Medium, 1)));
+    // Without the setting, the helper is not known to assert.
+    let bare = found(json!({}), &[("a.test.ts", &ts)]);
+    assert!(bare.contains(&"a.test.ts:none:through a helper".to_owned()), "{bare:?}");
+}
+
+#[test]
+fn a_local_helper_that_asserts_or_calls_one_that_does_counts() {
+    // The JavaScript's case (#22).
+    let js = [
+        "const refused = async (input, re) => {",
+        "  await assert.rejects(run(input), re);",
+        "};",
+        "function refusedTwice(a) { refused(a, /x/); refused(a, /y/); }",
+        "function setup() { return make(); }",
+        r#"test("via helper", async () => { await refused({}, /no/); });"#,
+        r#"test("via helper of helper", () => { refusedTwice({}); });"#,
+        r#"test("via a helper that asserts nothing", () => { setup(); });"#,
+    ]
+    .join("\n");
+    assert_eq!(found(json!({}), &[("a.test.mjs", &js)]), ["a.test.mjs:none:via a helper that asserts nothing"]);
+}
+
+#[test]
+fn an_expression_bodied_helper_and_a_python_method_helper_count() {
+    let js = "const named = (x) => assert.ok(x);\ntest('a', () => { named(1); });\n";
+    let py = "class TestA:\n    def check(self, x):\n        assert x > 1\n\n    def test_a(self):\n        self.check(2)\n\n    def test_b(self):\n        self.make()\n";
+    assert_eq!(found(json!({}), &[("a.test.js", js), ("tests/test_a.py", py)]), ["tests/test_a.py:none:test_b"]);
+}
+
+#[test]
+fn every_way_of_asserting_is_an_assertion() {
+    let js = [
+        "test('a', (t) => { t.is(f(), 1); });",
+        "test('b', () => { f().should.equal(1); });",
+        "test('c', () => { sinon.assert.calledOnce(spy); });",
+        "test('d', () => { expect(x).not.toBeDefined(); });",
+        "test('e', async () => { await expect(p).rejects.toThrow(); });",
+        "test('f', () => { assert(f()); });",
+    ]
+    .join("\n");
+    let py = [
+        "def test_a():\n    with pytest.raises(ValueError):\n        f()\n",
+        "def test_b(self):\n    self.assertEqual(f(), 1)\n",
+        "def test_c():\n    m.assert_called_once()\n",
+        "def test_d():\n    assert_frame_equal(a, b)\n",
+    ]
+    .join("\n");
+    assert!(found(json!({}), &[("a.test.js", &js), ("test_a.py", &py)]).is_empty());
+}
+
+#[test]
+fn one_real_assertion_among_trivial_ones_is_enough() {
+    let js = "test('a', () => { expect(x).toBeDefined(); expect(x.n).toBe(2); });\ntest('b', () => { assert.ok(true); expect(true).toBe(true); });\n";
+    assert_eq!(found(json!({}), &[("a.test.js", js)]), ["a.test.js:trivial:b"]);
+}
+
+#[test]
+fn an_assertion_in_a_comment_or_string_is_none() {
+    // The line scanner read the structure view, so a quoted `expect(` was
+    // already not one; the tree agrees, and a comment is not one either.
+    let js = "test('a', () => {\n  // expect(x).toBe(1)\n  const s = 'assert.equal(a, b)';\n  run(s);\n});\n";
+    let py = "def test_a():\n    # assert x\n    s = 'assert x'\n";
+    assert_eq!(
+        found(json!({}), &[("a.test.js", js), ("test_a.py", py)]),
+        ["a.test.js:none:a", "test_a.py:none:test_a"]
+    );
+}
+
+#[test]
+fn runtime_code_julia_and_tests_without_bodies_are_not_judged() {
+    let files = [
+        ("src/a.js", "it('a', () => { run(); });\n"),
+        ("test/runtests.jl", "@test f()\n"),
+        ("a.test.js", "it.skip('a', () => { run(); });\nit.todo('b');\n"),
+    ];
+    assert!(found(json!({}), &files).is_empty());
+}
+
+#[test]
+fn settings_are_checked_by_name_type_and_pattern() {
+    let check = |v: serde_json::Value| TestAssertions.validate(v.as_object().unwrap());
+    assert_eq!(check(json!({ "assertions": ["expectSnapshot", "assertValid\\w*"] })), Ok(()));
+    assert_eq!(check(json!({ "assertion": [] })), Err("assertion: unknown setting".to_owned()));
+    assert!(check(json!({ "assertions": "expectSnapshot" })).is_err());
+    assert!(check(json!({ "assertions": [1] })).is_err());
+    assert!(check(json!({ "assertions": ["(unclosed"] })).is_err());
+}

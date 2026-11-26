@@ -1,4 +1,157 @@
-//! The `testing` capability for this pack (see ../testing.rs).
-use crate::lang::testing::Testing;
+//! The `testing` capability for JavaScript and TypeScript (see ../testing.rs).
+use tree_sitter::Node;
 
-pub(in crate::lang) static CAP: Option<&Testing> = None;
+use crate::lang::testing::{Asserts, Golden, Test, Testing};
+use crate::lang::text_of;
+
+pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
+    definition,
+    asserts: Some(&Asserts { query: ASSERTS, callee: CALLEE, trivial: TRIVIAL }),
+    equality: EQUALITY,
+    golden: Golden { missing: MISSING, write: WRITE },
+    sleeps: SLEEPS,
+});
+
+/// Calls, and `.should` chains, which assert without a call of their own.
+const ASSERTS: &str = r#"
+(call_expression function: (_) @callee) @call
+(member_expression property: (property_identifier) @_should (#eq? @_should "should")) @assert
+"#;
+
+const CALLEE: &str = r"^(?:expect|assert|should)(?:\.\w+)*$|^t\.(?:equal|deepEqual|strictEqual|ok|is|not|true|false|throws|rejects|match|like|same|assert)\w*(?:\.\w+)*$|^sinon\.assert(?:\.\w+)*$";
+
+const TRIVIAL: &str = r"^expect\(.*\) ?\. ?(?:toBeDefined|toBeTruthy|toBeInstanceOf)\( ?[\w.$]* ?\)$|^expect\( ?true ?\)|^assert(?:\.ok)?\( ?true ?\)$";
+
+const EQUALITY: &str = r#"
+(call_expression
+  function: (member_expression
+    object: (identifier) @_assert (#eq? @_assert "assert")
+    property: (property_identifier) @_eq (#any-of? @_eq "equal" "strictEqual" "deepEqual" "deepStrictEqual"))
+  arguments: (arguments . (_) @left . (_) @right)) @assert
+(call_expression
+  function: (member_expression
+    object: (call_expression
+      function: (identifier) @_expect (#eq? @_expect "expect")
+      arguments: (arguments . (_) @left))
+    property: (property_identifier) @_eq (#any-of? @_eq "toBe" "toEqual" "toStrictEqual"))
+  arguments: (arguments . (_) @right)) @assert
+"#;
+
+const MISSING: &str = r#"
+(unary_expression
+  operator: "!"
+  argument: (call_expression
+    function: [
+      (identifier) @_exists
+      (member_expression property: (property_identifier) @_exists)
+    ] (#eq? @_exists "existsSync")
+    arguments: (arguments . (_) @path)))
+"#;
+
+const WRITE: &str = r#"
+(call_expression
+  function: [
+    (identifier) @_write
+    (member_expression property: (property_identifier) @_write)
+  ] (#any-of? @_write "writeFile" "writeFileSync")) @write
+"#;
+
+/// A zero wait yields a turn of the event loop; it is not a sleep.
+const SLEEPS: &str = r#"
+(new_expression
+  constructor: (identifier) @_promise (#eq? @_promise "Promise")
+  arguments: (arguments .
+    (arrow_function
+      [
+        parameters: (formal_parameters . (_) @_resolve .)
+        parameter: (identifier) @_resolve
+      ]
+      body: (call_expression
+        function: (identifier) @_timeout (#eq? @_timeout "setTimeout")
+        arguments: (arguments . (identifier) @_called . [(number) (identifier) (member_expression)] @_ms .)))
+    .)
+  (#eq? @_resolve @_called)
+  (#not-match? @_ms "^[0_.]+$")) @sleep
+(call_expression
+  function: [
+    (identifier) @_sleep
+    (member_expression property: (property_identifier) @_sleep @from)
+  ] (#any-of? @_sleep "waitForTimeout" "sleep" "delay")
+  arguments: (arguments . [(number) (identifier) (member_expression)] @_ms .)
+  (#not-match? @_ms "^[0_.]+$")) @sleep
+(await_expression
+  (call_expression
+    function: (identifier) @_timeout (#eq? @_timeout "setTimeout")
+    arguments: (arguments . [(number) (identifier) (member_expression)] @_ms)
+    (#not-match? @_ms "^[0_.]+$")) @sleep)
+"#;
+
+/// What may sit between `it`/`test` and its arguments: `test.only(…)`,
+/// `it.concurrent.each(table)(…)`. A `describe` groups tests; it is not one.
+const MODIFIERS: &[&str] = &["concurrent", "serial", "failing", "skip", "only", "todo"];
+const HEADS: &[&str] = &["it", "test"];
+/// A test that does not run has nothing to judge, but is still counted: a
+/// skipped test is `escape-hatches`' to report.
+const IDLE: &[&str] = &["skip", "todo"];
+
+fn definition<'t>(node: Node<'t>, text: &str) -> Option<Test<'t>> {
+    if node.kind() != "call_expression" {
+        return None;
+    }
+    let args = node.child_by_field_name("arguments").filter(|a| a.kind() == "arguments")?;
+    let callee = node.child_by_field_name("function")?;
+    // `test.each(table)` is the table, not the test: the test is the call it returns.
+    if callee.kind() == "member_expression" && property(&callee, text) == Some("each") {
+        return None;
+    }
+    let idle = head(callee, text)?;
+    let mut cursor = args.walk();
+    let named: Vec<Node> = args.named_children(&mut cursor).collect();
+    let name = named
+        .first()
+        .filter(|n| matches!(n.kind(), "string" | "template_string"))
+        .map(|n| unquote(text_of(n, text)).to_owned());
+    let body = named
+        .iter()
+        .filter(|n| matches!(n.kind(), "arrow_function" | "function_expression"))
+        .find_map(|f| f.child_by_field_name("body"))
+        .filter(|_| !idle);
+    Some(Test { node, name, body })
+}
+
+/// Whether `callee` is a test function, and whether it is one that does not run.
+fn head(callee: Node, text: &str) -> Option<bool> {
+    let mut at = callee;
+    let mut idle = false;
+    loop {
+        match at.kind() {
+            "identifier" => return HEADS.contains(&text_of(&at, text)).then_some(idle),
+            "member_expression" => {
+                let p = property(&at, text)?;
+                if !MODIFIERS.contains(&p) {
+                    return None;
+                }
+                idle |= IDLE.contains(&p);
+                at = at.child_by_field_name("object")?;
+            }
+            // `.each(table)` or `.each`…``: the table, then the test.
+            "call_expression" => {
+                at = at.child_by_field_name("function").filter(|f| property(f, text) == Some("each"))?;
+                at = at.child_by_field_name("object")?;
+            }
+            _ => return None,
+        }
+    }
+}
+
+/// A string literal's content: every quote here is one byte.
+fn unquote(literal: &str) -> &str {
+    literal.get(1..literal.len().saturating_sub(1)).unwrap_or_default()
+}
+
+fn property<'s>(member: &Node, text: &'s str) -> Option<&'s str> {
+    member.child_by_field_name("property").map(|p| text_of(&p, text))
+}
+
+#[cfg(test)]
+mod tests;
