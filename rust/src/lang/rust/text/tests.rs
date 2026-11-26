@@ -101,7 +101,7 @@ fn every_query_compiles_on_the_grammar() {
         _ => None,
     }));
     for q in queries {
-        compile(&RUST, "a.rs", q).unwrap();
+        assert_eq!(compile(&RUST, "a.rs", q), Ok(()));
     }
 }
 

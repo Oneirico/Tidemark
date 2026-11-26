@@ -68,11 +68,17 @@ fn scan(file: &SourceFile, classifier: &Classifier) -> Vec<Finding> {
     }
     // A docstring is prose: the pack lists it with the comments.
     let prose: BTreeSet<usize> = parsed.comments.iter().map(|c| c.start_byte).collect();
+    // A literal a value is compared with tests the value (`host != "localhost"`):
+    // it configures nothing. The walk meets a comparison before its sides.
+    let mut compared: BTreeSet<usize> = BTreeSet::new();
     each_node(tree, |n| {
         let row = n.start_position().row;
+        if let Some((left, right)) = (cap.comparison)(&n, text) {
+            compared.extend([left.start_byte(), right.start_byte()]);
+        }
         if let Some(value) = literal(cap, &n, text).filter(|_| !prose.contains(&n.start_byte())) {
             let inside_default = reported.iter().any(|(a, b)| *a <= n.start_byte() && n.end_byte() <= *b);
-            if !inside_default {
+            if !inside_default && !compared.contains(&n.start_byte()) {
                 found.extend(rules::endpoint(value, classifier).map(|f| (row, f)));
             }
             found.extend(rules::url_credential(value).map(|f| (row, f)));
