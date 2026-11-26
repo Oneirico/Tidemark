@@ -170,3 +170,35 @@ fn an_error_after_a_nul_is_still_found_on_its_line() {
     let parsed = parse(&JAVASCRIPT, "a.js", "const k = \"\0\";\nconst = ;\n", BUDGET);
     assert_eq!(parsed.issues.first().map(|i| i.line), Some(2));
 }
+
+#[test]
+fn every_pack_grammar_loads_and_claims_its_extensions() {
+    for pack in packs() {
+        for ext in pack.extensions {
+            let language = (pack.grammar)(ext).unwrap_or_else(|| panic!("{}: {ext}", pack.id));
+            assert!(Parser::new().set_language(&language).is_ok(), "{ext}: ABI {}", language.abi_version());
+            assert_eq!(pack_of(&format!("x/a{ext}")).map(|p| p.id), Some(pack.id));
+        }
+    }
+}
+
+#[test]
+fn a_docstring_is_blanked_and_a_string_statement_elsewhere_is_not() {
+    let text = "\"\"\"Module.\"\"\"\ndef f():\n    \"\"\"Doc.\"\"\"\n    x = 1\n    \"not a docstring\"\n";
+    let parsed = parse(&PYTHON, "a.py", text, BUDGET);
+    assert!(parsed.issues.is_empty(), "{:?}", parsed.issues);
+    let code = blank_comments(&lines(text), &parsed.comments);
+    assert_eq!(code[0].trim(), "");
+    assert_eq!(code[2].trim(), "");
+    assert_eq!(code[4].trim(), "\"not a docstring\"");
+}
+
+#[test]
+fn comments_are_blanked_in_every_pack() {
+    for (path, text) in [("a.py", "x = 1  # c\n"), ("a.jl", "x = 1 # c\n#= b =#\n"), ("a.sh", "x=1 # c\n")] {
+        let parsed = parse(pack_of(path).unwrap(), path, text, BUDGET);
+        assert!(parsed.issues.is_empty(), "{path}: {:?}", parsed.issues);
+        let code = blank_comments(&lines(text), &parsed.comments);
+        assert!(code.iter().all(|l| !l.contains('#')), "{path}: {code:?}");
+    }
+}

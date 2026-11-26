@@ -5,9 +5,26 @@ use std::time::{Duration, Instant};
 
 use tree_sitter::{Language, Node, ParseOptions, ParseState, Parser, Tree};
 
+pub mod caps;
+pub mod dispatch;
+pub mod functions;
+pub mod gates;
+pub mod health;
+pub mod modules;
+mod query;
+pub mod testing;
+pub mod text;
+
+mod bash;
 mod javascript;
+mod julia;
+mod python;
+mod rust;
 #[cfg(test)]
 mod tests;
+
+pub use caps::Caps;
+pub use query::{Captures, captures, compile, text_of};
 
 /// One language.
 pub struct Pack {
@@ -16,8 +33,11 @@ pub struct Pack {
     pub extensions: &'static [&'static str],
     /// The grammar for an extension of this pack.
     grammar: fn(&str) -> Option<Language>,
-    /// Node kinds that are not code and are blanked from `code()`.
-    comment_kinds: &'static [&'static str],
+    /// Whether a node is not code (a comment, a docstring): blanked from `code()`.
+    comment: fn(&Node) -> bool,
+    /// What the checks may ask of this language; a check skips a file whose
+    /// pack lacks the capability it needs.
+    pub caps: Caps,
 }
 
 /// A byte range of the source, with its 0-based start and end lines.
@@ -27,6 +47,17 @@ pub struct Span {
     pub end_byte: usize,
     pub start_line: usize,
     pub end_line: usize,
+}
+
+impl Span {
+    pub fn of(node: &Node) -> Span {
+        Span {
+            start_byte: node.start_byte(),
+            end_byte: node.end_byte(),
+            start_line: node.start_position().row,
+            end_line: node.end_position().row,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,14 +85,13 @@ pub struct Parsed {
     pub comments: Vec<Span>,
 }
 
-pub static JAVASCRIPT: Pack = Pack {
-    id: "javascript",
-    extensions: &[".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts"],
-    grammar: javascript::grammar,
-    comment_kinds: javascript::COMMENT_KINDS,
-};
+pub use bash::BASH;
+pub use javascript::JAVASCRIPT;
+pub use julia::JULIA;
+pub use python::PYTHON;
+pub use rust::RUST;
 
-static PACKS: [&Pack; 1] = [&JAVASCRIPT];
+static PACKS: [&Pack; 5] = [&JAVASCRIPT, &PYTHON, &JULIA, &BASH, &RUST];
 
 /// Every pack.
 pub fn packs() -> &'static [&'static Pack] {
@@ -80,10 +110,19 @@ pub fn pack_of(path: &str) -> Option<&'static Pack> {
 }
 
 /// Parse `text` (the file at `path`, whose extension picks the grammar).
+/// The grammar `path` is parsed with: its extension's, or the pack's first.
+fn language_of(pack: &Pack, path: &str) -> Option<Language> {
+    let ext = extension(path).unwrap_or_default();
+    // A path the pack claims without a grammar of its own reads as the pack's
+    // first extension, rather than going unparsed.
+    let first = pack.extensions.first().copied().unwrap_or_default();
+    (pack.grammar)(ext).or_else(|| (pack.grammar)(first))
+}
+
 pub fn parse(pack: &Pack, path: &str, text: &str, budget: Duration) -> Parsed {
     match parse_tree(pack, path, text, budget) {
         Outcome::Tree(tree) => {
-            let (issues, comments) = walk(&tree, pack.comment_kinds);
+            let (issues, comments) = walk(&tree, pack.comment);
             Parsed { tree: Some(tree), issues, timed_out: false, comments }
         }
         Outcome::TimedOut => Parsed { tree: None, issues: Vec::new(), timed_out: true, comments: Vec::new() },
@@ -103,11 +142,7 @@ enum Outcome {
 }
 
 fn parse_tree(pack: &Pack, path: &str, text: &str, budget: Duration) -> Outcome {
-    let ext = extension(path).unwrap_or_default();
-    // A path the pack claims without a grammar of its own reads as the pack's
-    // first extension, rather than going unparsed.
-    let first = pack.extensions.first().copied().unwrap_or_default();
-    let Some(language) = (pack.grammar)(ext).or_else(|| (pack.grammar)(first)) else {
+    let Some(language) = language_of(pack, path) else {
         return Outcome::NoGrammar;
     };
     let mut parser = Parser::new();
@@ -141,7 +176,7 @@ fn line_of(row: usize) -> u32 {
 }
 
 /// One pre-order pass: problems and comments both come out in source order.
-fn walk(tree: &Tree, comment_kinds: &[&str]) -> (Vec<ParseIssue>, Vec<Span>) {
+fn walk(tree: &Tree, comment: fn(&Node) -> bool) -> (Vec<ParseIssue>, Vec<Span>) {
     let mut issues = Vec::new();
     let mut comments = Vec::new();
     let mut cursor = tree.walk();
@@ -151,13 +186,8 @@ fn walk(tree: &Tree, comment_kinds: &[&str]) -> (Vec<ParseIssue>, Vec<Span>) {
             issues.push(ParseIssue { problem: ParseProblem::Error, line: line_of(node.start_position().row) });
         } else if node.is_missing() {
             issues.push(ParseIssue { problem: ParseProblem::Missing, line: line_of(node.start_position().row) });
-        } else if comment_kinds.contains(&node.kind()) {
-            comments.push(Span {
-                start_byte: node.start_byte(),
-                end_byte: node.end_byte(),
-                start_line: node.start_position().row,
-                end_line: node.end_position().row,
-            });
+        } else if comment(&node) {
+            comments.push(Span::of(&node));
         }
         // Subtrees without errors still hold comments, so every node is visited.
         if cursor.goto_first_child() {
