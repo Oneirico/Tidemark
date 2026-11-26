@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use super::context::{Ctx, SourceFile};
 use super::dark_tests::ci::strings;
+use super::fields::list;
 use super::finding::{Finding, Scope, Severity};
 use super::glob::matches_any;
 use super::{Check, Output};
@@ -73,6 +74,11 @@ impl Check for TestOnlyCode {
             }
         }
         Ok(())
+    }
+    fn settings(&self) -> serde_json::Value {
+        serde_json::json!({
+            "entries": list("Runtime files run by something other than an import (a framework, a scheduler): never reported."),
+        })
     }
     fn run(&self, ctx: &Ctx, settings: &serde_json::Map<String, serde_json::Value>) -> Vec<Output> {
         let entries = settings.get("entries").and_then(strings).unwrap_or_default();

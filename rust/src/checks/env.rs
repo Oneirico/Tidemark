@@ -15,6 +15,7 @@ use std::path::Path;
 use serde_json::{Map, Value};
 
 use super::context::{Ctx, SourceFile};
+use super::fields::list;
 use super::finding::{Finding, Scope, Severity};
 use super::{Check, Output};
 use crate::checks::glob::matches_any;
@@ -68,6 +69,11 @@ impl Check for Env {
             }
         }
         Ok(())
+    }
+    fn settings(&self) -> serde_json::Value {
+        serde_json::json!({
+            "boundary": list("The files where configuration enters the system; an env read anywhere else is a finding."),
+        })
     }
     fn run(&self, ctx: &Ctx, settings: &Map<String, Value>) -> Vec<Output> {
         let boundary: Option<Vec<String>> = settings

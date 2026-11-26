@@ -113,3 +113,19 @@ impl Problems {
 fn join(at: &str, key: &str) -> String {
     if at.is_empty() { key.to_owned() } else { format!("{at}.{key}") }
 }
+
+/// A setting's schema: a list of strings. Each check's `settings()` is built
+/// from these and `serde_json::json!`.
+pub(in crate::checks) fn list(description: &str) -> Value {
+    serde_json::json!({ "type": "array", "items": { "type": "string" }, "description": description })
+}
+
+/// A setting's schema: what `Problems::required` accepts.
+pub(in crate::checks) fn nonempty(description: &str) -> Value {
+    serde_json::json!({ "type": "array", "items": { "type": "string" }, "minItems": 1, "description": description })
+}
+
+/// A setting's schema: an integer of at least `minimum`.
+pub(in crate::checks) fn integer(minimum: u64, description: &str) -> Value {
+    serde_json::json!({ "type": "integer", "minimum": minimum, "description": description })
+}

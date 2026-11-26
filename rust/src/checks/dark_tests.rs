@@ -18,6 +18,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use tree_sitter::{Node, Tree};
 
 use super::context::{Ctx, SourceFile};
+use super::fields::list;
 use super::finding::{Finding, Severity};
 use super::{Check, Output};
 use crate::lang::captures;
@@ -63,6 +64,11 @@ impl Check for DarkTests {
             }
         }
         Ok(())
+    }
+    fn settings(&self) -> serde_json::Value {
+        serde_json::json!({
+            "ci": list("Files that set the environment tests run with: CI configuration and runner scripts. Extends the defaults (.github/workflows/** and other CI systems' files)."),
+        })
     }
     fn run(&self, ctx: &Ctx, settings: &serde_json::Map<String, serde_json::Value>) -> Vec<Output> {
         let mut globs: Vec<String> = ci::DEFAULT.iter().map(|g| (*g).to_owned()).collect();

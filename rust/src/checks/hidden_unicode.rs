@@ -20,6 +20,7 @@
 use serde_json::{Map, Value};
 
 use super::context::{Ctx, SourceFile};
+use super::fields::list;
 use super::finding::{Finding, Severity};
 use super::{Check, Output};
 use crate::lang::text::literals;
@@ -53,6 +54,11 @@ impl Check for HiddenUnicode {
             }
         }
         Ok(())
+    }
+    fn settings(&self) -> serde_json::Value {
+        serde_json::json!({
+            "instructionFiles": list("Globs of non-source files agents load as instructions. Replaces the default list."),
+        })
     }
     fn run(&self, ctx: &Ctx, settings: &Map<String, Value>) -> Vec<Output> {
         let globs: Vec<String> = match settings.get("instructionFiles").and_then(Value::as_array) {

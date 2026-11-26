@@ -10,7 +10,7 @@
 use regex::Regex;
 
 use super::context::{Ctx, SourceFile};
-use super::fields::{Object, Problems};
+use super::fields::{Object, Problems, nonempty};
 use super::finding::{Finding, Severity};
 use super::glob::matches_any;
 use super::{Check, Output};
@@ -83,6 +83,30 @@ impl Check for Calls {
     }
     fn validate(&self, settings: &serde_json::Map<String, serde_json::Value>) -> Result<(), String> {
         rules(settings).map(|_| ())
+    }
+    fn settings(&self) -> serde_json::Value {
+        let languages: Vec<&str> = lang::packs().iter().map(|pack| pack.id).collect();
+        serde_json::json!({
+            "rules": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "required": ["pattern", "allowedIn"],
+                    "properties": {
+                        "name": { "type": "string" },
+                        "pattern": {
+                            "type": "string",
+                            "description": "A regular expression over code (comments and string contents blanked).",
+                        },
+                        "allowedIn": nonempty("Globs: the only files that may make the call."),
+                        "languages": { "type": "array", "items": { "enum": languages } },
+                        "severity": { "enum": Severity::ALL.map(Severity::as_str) },
+                        "because": { "type": "string" },
+                    },
+                    "additionalProperties": false,
+                },
+            },
+        })
     }
     fn run(&self, ctx: &Ctx, settings: &serde_json::Map<String, serde_json::Value>) -> Vec<Output> {
         let rules = rules(settings).unwrap_or_default();

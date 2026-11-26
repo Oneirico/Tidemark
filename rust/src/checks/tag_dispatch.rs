@@ -145,6 +145,54 @@ impl Check for TagDispatch {
     fn validate(&self, map: &serde_json::Map<String, serde_json::Value>) -> Result<(), String> {
         settings(map).map(|_| ())
     }
+    fn settings(&self) -> serde_json::Value {
+        let count = serde_json::json!({ "type": "integer", "minimum": 0 });
+        let grade = serde_json::json!({
+            "type": "object",
+            "properties": { "sites": count, "files": count },
+            "additionalProperties": false,
+        });
+        let defaults: Vec<String> = DEFAULT_GRADES
+            .iter()
+            .rev()
+            .map(|(sev, g)| {
+                format!("{} {} sites in {} files", sev.as_str(), g.sites.unwrap_or(0), g.files.unwrap_or(0))
+            })
+            .collect();
+        let grades =
+            format!("Sites and files a vocabulary needs for each severity. Defaults: {}.", defaults.join(", "));
+        serde_json::json!({
+            "ignore": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": format!("Subject names that are not tags here, beside the defaults ({}).", DEFAULT_IGNORE.join(", ")),
+            },
+            "arms": {
+                "type": "integer",
+                "minimum": 2,
+                "description": format!("Distinct tags one place must compare a subject with to be a branch site. Default {DEFAULT_ARMS}."),
+            },
+            "allow": {
+                "type": "array",
+                "description": "Vocabularies a convention here dispatches on by design (one exhaustive switch per owning component over its own event union): a vocabulary holding all of `tags` is not reported.",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "tags": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+                        "because": { "type": "string", "pattern": "\\S" },
+                    },
+                    "required": ["tags", "because"],
+                    "additionalProperties": false,
+                },
+            },
+            "grades": {
+                "type": "object",
+                "description": grades,
+                "properties": { "low": grade, "medium": grade, "high": grade },
+                "additionalProperties": false,
+            },
+        })
+    }
     fn run(&self, ctx: &Ctx, map: &serde_json::Map<String, serde_json::Value>) -> Vec<Output> {
         // The engine validated the settings; were it not to, the defaults hold.
         let rules = Rules::of(settings(map).unwrap_or_default());
