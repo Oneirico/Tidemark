@@ -5,6 +5,13 @@ to that version. An entry under **Adopters must** means CI goes red until the
 step is taken. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions: [docs/releasing.md](docs/releasing.md).
 
+## [Unreleased]
+
+### Changed
+- The file read and the checks that look across files also run on every
+  core (#77): a report on ~5,000 source files fell from ~7 s to ~5 s on 16
+  cores. The output is unchanged.
+
 ## [0.5.1] — 2026-11-27
 
 ### Changed
