@@ -1,0 +1,190 @@
+//! `test-assertions` (#22). A test with no assertion passes forever and proves
+//! only that the code did not throw; generated suites produce them — a body
+//! that calls the function and stops, or `expect(x).toBeDefined()` on a value
+//! that was just built.
+//!
+//!   none     no assertion in the test's body — medium;
+//!   trivial  only assertions that cannot fail usefully (`toBeDefined()`,
+//!            `toBeTruthy()`, `assert True`, `assert.ok(true)`) — low.
+//!
+//! Julia's tests are assertions (`@test`), so there is nothing to check.
+//! Helpers that assert on a test's behalf are named in `assertions` — and
+//! found on their own when they live in the test file: a local function whose
+//! body asserts is an assertion wherever a test calls it, as is one that calls
+//! such a helper.
+use std::collections::HashSet;
+
+use regex::Regex;
+use tree_sitter::{Node, Tree};
+
+use super::context::{Ctx, SourceFile};
+use super::finding::{Finding, Severity};
+use super::{Check, Output};
+use crate::lang::functions::{ANONYMOUS, functions_of};
+use crate::lang::testing::{Asserts, chain_of, tests_of};
+use crate::lang::{Span, captures, text_of};
+
+pub struct TestAssertions;
+
+const ID: &str = "test-assertions";
+const SETTING: &str = "assertions";
+
+impl Check for TestAssertions {
+    fn id(&self) -> &'static str {
+        ID
+    }
+    fn title(&self) -> &'static str {
+        "Every test asserts something"
+    }
+    fn description(&self) -> &'static str {
+        "Tests with no assertion, or only assertions that cannot fail usefully."
+    }
+    fn per_file(&self) -> bool {
+        true
+    }
+    fn validate(&self, settings: &serde_json::Map<String, serde_json::Value>) -> Result<(), String> {
+        for (key, value) in settings {
+            if key != SETTING {
+                return Err(format!("{key}: unknown setting"));
+            }
+            let list = value.as_array().ok_or_else(|| format!("{key}: expected an array of regular expressions"))?;
+            for item in list {
+                let pattern =
+                    item.as_str().ok_or_else(|| format!("{key}: expected an array of regular expressions"))?;
+                helper_pattern(pattern).map_err(|e| format!("{key}: {pattern}: {e}"))?;
+            }
+        }
+        Ok(())
+    }
+    fn run(&self, ctx: &Ctx, settings: &serde_json::Map<String, serde_json::Value>) -> Vec<Output> {
+        let configured: Vec<Regex> = settings
+            .get(SETTING)
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|v| helper_pattern(v.as_str()?).ok())
+            .collect();
+        let mut out = Vec::new();
+        for file in ctx.files.iter().filter(|f| f.is_test) {
+            let Some(asserts) = file.pack.caps.testing.and_then(|c| c.asserts) else { continue };
+            let Some(tree) = &file.parsed().tree else { continue };
+            out.extend(judge(file, tree, asserts, &configured).into_iter().map(Output::Finding));
+        }
+        out
+    }
+}
+
+/// A configured helper, called bare or as a method: `expectSnapshot(…)`, `t.expectSnapshot(…)`.
+fn helper_pattern(pattern: &str) -> Result<Regex, regex::Error> {
+    Regex::new(&format!(r"^(?:.*\.)?(?:{pattern})$"))
+}
+
+/// A call, or a node that asserts by itself.
+struct Site<'t> {
+    node: Node<'t>,
+    /// What it calls, whitespace removed; None for a node that asserts by itself.
+    callee: Option<String>,
+}
+
+/// What counts as an assertion in one file.
+struct Rules<'a> {
+    callee: Regex,
+    configured: &'a [Regex],
+    helpers: HashSet<String>,
+}
+
+impl Rules<'_> {
+    fn asserts(&self, site: &Site) -> bool {
+        let Some(callee) = &site.callee else { return true };
+        let last = callee.rsplit('.').next().unwrap_or(callee);
+        self.callee.is_match(callee)
+            || self.configured.iter().any(|r| r.is_match(callee))
+            || self.helpers.contains(last)
+    }
+}
+
+fn judge(file: &SourceFile, tree: &Tree, asserts: &Asserts, configured: &[Regex]) -> Vec<Finding> {
+    let tests: Vec<_> = tests_of(file.pack, tree, &file.text).into_iter().filter(|t| t.body.is_some()).collect();
+    let (Some(_), Ok(callee), Ok(trivial)) = (tests.first(), Regex::new(asserts.callee), Regex::new(asserts.trivial))
+    else {
+        return Vec::new();
+    };
+    let sites = sites(file, tree, asserts);
+    let mut rules = Rules { callee, configured, helpers: HashSet::new() };
+    rules.helpers = helpers(file, tree, &sites, &rules);
+    let mut out = Vec::new();
+    for test in tests {
+        let Some(body) = test.body else { continue };
+        let mut seen = HashSet::new();
+        let found: Vec<Node> = sites
+            .iter()
+            .filter(|s| within(&s.node, Span::of(&body)) && rules.asserts(s))
+            .map(|s| chain_of(s.node))
+            .filter(|c| seen.insert(c.id()))
+            .collect();
+        let name = test.name.unwrap_or_else(|| "<unnamed>".to_owned());
+        let line = u32::try_from(test.node.start_position().row.saturating_add(1)).unwrap_or(u32::MAX);
+        let said: Vec<String> = found.iter().map(|n| collapse(text_of(n, &file.text))).collect();
+        let finding =
+            |rule, severity, message: String| Finding::new(ID, rule, severity, &file.rel, line, &name, &message);
+        if said.is_empty() {
+            let message =
+                format!("\"{name}\" asserts nothing — it passes whatever the code does, as long as it does not throw");
+            out.push(finding("none", Severity::Medium, message));
+        } else if said.iter().all(|s| trivial.is_match(s)) {
+            let what: String = said.first().map(|s| s.chars().take(60).collect()).unwrap_or_default();
+            let message = format!("\"{name}\" asserts only what cannot fail usefully ({what})");
+            out.push(finding("trivial", Severity::Low, message));
+        }
+    }
+    out
+}
+
+fn sites<'t>(file: &SourceFile, tree: &'t Tree, asserts: &Asserts) -> Vec<Site<'t>> {
+    captures(file.pack, &file.rel, tree, &file.text, asserts.query)
+        .into_iter()
+        .filter_map(|m| {
+            if let Some(node) = m.get("assert") {
+                return Some(Site { node, callee: None });
+            }
+            let callee = m.get("callee")?;
+            let callee = text_of(&callee, &file.text).split_whitespace().collect();
+            Some(Site { node: m.get("call")?, callee: Some(callee) })
+        })
+        .collect()
+}
+
+/// The file's own functions that assert, directly or through each other.
+fn helpers(file: &SourceFile, tree: &Tree, sites: &[Site], rules: &Rules) -> HashSet<String> {
+    let functions: Vec<(String, Span)> = functions_of(file.pack, tree, &file.text)
+        .into_iter()
+        .filter(|f| f.name != ANONYMOUS && !f.name.starts_with("test"))
+        .map(|f| (f.name.rsplit('.').next().unwrap_or(&f.name).to_owned(), f.body))
+        .collect();
+    let mut found = Rules { callee: rules.callee.clone(), configured: rules.configured, helpers: HashSet::new() };
+    // Each pass adds at least one name, or stops: it ends.
+    loop {
+        let more: Vec<String> = functions
+            .iter()
+            .filter(|(name, body)| {
+                !found.helpers.contains(name) && sites.iter().any(|s| within(&s.node, *body) && found.asserts(s))
+            })
+            .map(|(name, _)| name.clone())
+            .collect();
+        if more.is_empty() {
+            return found.helpers;
+        }
+        found.helpers.extend(more);
+    }
+}
+
+fn within(node: &Node, span: Span) -> bool {
+    span.start_byte <= node.start_byte() && node.end_byte() <= span.end_byte
+}
+
+fn collapse(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+#[cfg(test)]
+mod tests;
