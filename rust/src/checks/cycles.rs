@@ -13,8 +13,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::context::{Ctx, SourceFile};
+use super::fields::{Object, Problems};
 use super::finding::{Finding, Severity};
-use super::layers::fields::{Object, Problems};
 use super::{Check, Output};
 use crate::lang::modules::{Binds, dirname, imports_of, join};
 

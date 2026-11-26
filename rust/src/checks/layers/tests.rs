@@ -13,7 +13,7 @@ fn file(rel: &str, text: &str) -> SourceFile {
 
 fn findings(settings: Value, files: &[(&str, &str)]) -> Vec<Finding> {
     let files: Vec<SourceFile> = files.iter().map(|(rel, text)| file(rel, text)).collect();
-    let ctx = Ctx { root: Path::new("."), files: &files };
+    let ctx = Ctx::new(Path::new("."), &files);
     let Value::Object(settings) = settings else { panic!("settings must be an object") };
     assert_eq!(Layers.validate(&settings), Ok(()));
     Layers

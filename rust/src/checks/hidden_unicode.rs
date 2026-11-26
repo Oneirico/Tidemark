@@ -60,7 +60,7 @@ impl Check for HiddenUnicode {
             None => instructions::DEFAULT.iter().map(|g| (*g).to_owned()).collect(),
         };
         let mut out: Vec<Finding> = ctx.files.iter().flat_map(scan_source).collect();
-        for (rel, text) in instructions::read(ctx.root, &globs) {
+        for (rel, text) in instructions::read(ctx, &globs) {
             out.extend(scan(&rel, &text, &[]));
         }
         out.into_iter().map(Output::Finding).collect()

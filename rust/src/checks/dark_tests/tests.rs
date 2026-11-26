@@ -40,7 +40,8 @@ fn repo(files: &[(&str, &str)]) -> (Repo, Vec<SourceFile>) {
 
 fn keys(files: &[(&str, &str)], settings: serde_json::Value) -> Vec<String> {
     let (repo, sources) = repo(files);
-    let ctx = Ctx { root: &repo.0, files: &sources };
+    let (others, own_domains) = crate::checks::escape_hatches::testkit::run_extras(files);
+    let ctx = Ctx { root: &repo.0, files: &sources, others: &others, own_domains: &own_domains };
     let settings = settings.as_object().cloned().unwrap_or_default();
     assert_eq!(DarkTests.validate(&settings), Ok(()));
     let mut out: Vec<String> = DarkTests
@@ -236,7 +237,7 @@ fn a_module_is_named_by_its_stem() {
 
 #[test]
 fn the_ci_glob_matches_as_the_engine_does() {
-    let m = |p: &str, g: &str| ci::matches_any(p, &[g.to_owned()]);
+    let m = |p: &str, g: &str| crate::checks::glob::matches_any(p, &[g.to_owned()]);
     assert!(m(".github/workflows/ci.yml", ".github/workflows/**"));
     assert!(m("ci/Jenkinsfile", "Jenkinsfile"));
     assert!(!m("x.github/workflows/ci.yml", ".github/workflows/**"));

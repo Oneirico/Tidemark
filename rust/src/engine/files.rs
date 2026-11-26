@@ -2,11 +2,11 @@
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use crate::checks::context::SourceFile;
+use crate::checks::context::{MAX_BYTES, SourceFile};
 use crate::checks::finding::Scope;
+use crate::checks::glob::matches_any;
 use crate::engine::Error;
 use crate::engine::config::Config;
-use crate::engine::glob::matches_any;
 use crate::lang;
 
 // Never authored source: dependencies, build output, caches, virtualenvs.
@@ -28,9 +28,6 @@ const ALWAYS_SKIPPED_DIRS: &[&str] = &[
     "site-packages",
 ];
 
-// A file this large is generated or bundled, not something a person maintains line by line.
-const MAX_BYTES: u64 = 1024 * 1024;
-
 fn always_skipped(name: &str) -> bool {
     ALWAYS_SKIPPED_DIRS.contains(&name) || name.starts_with(".next")
 }
@@ -45,17 +42,29 @@ fn io_error(path: &Path, e: &std::io::Error) -> Error {
     Error::Io(format!("{}: {e}", path.display()))
 }
 
-/// Every source file under `root` that a pack reads and the config does not
-/// exclude, sorted by `rel`.
-pub fn collect_files(root: &Path, config: &Config) -> Result<Vec<SourceFile>, Error> {
+/// What a run reads: the source files, and the paths of the rest.
+pub struct Collected {
+    /// Every file a pack reads, sorted by `rel`.
+    pub files: Vec<SourceFile>,
+    /// Every other file, by `rel`, sorted: some checks read these as text.
+    pub others: Vec<String>,
+}
+
+/// Every file under `root` the config does not exclude: source files read
+/// and parsed on demand, the rest by path.
+pub fn collect(root: &Path, config: &Config) -> Result<Collected, Error> {
     let mut found = Vec::new();
     walk(root, "", &mut found)?;
     let mut files = Vec::new();
+    let mut others = Vec::new();
     for (abs, rel) in found {
         if matches_any(&rel, &config.exclude) {
             continue;
         }
-        let Some(pack) = lang::pack_of(&rel) else { continue };
+        let Some(pack) = lang::pack_of(&rel) else {
+            others.push(rel);
+            continue;
+        };
         let Some(text) = read_source(&abs)? else { continue };
         let is_test = matches_any(&rel, &config.tests);
         let scope = if matches_any(&rel, &config.tooling) { Scope::Tooling } else { Scope::Runtime };
@@ -64,10 +73,16 @@ pub fn collect_files(root: &Path, config: &Config) -> Result<Vec<SourceFile>, Er
     // The walk is sorted per directory; `a-b/x` and `a/x` sort differently as
     // whole paths, and the contract is the whole path.
     files.sort_by(|a, b| a.rel.cmp(&b.rel));
-    Ok(files)
+    others.sort();
+    Ok(Collected { files, others })
 }
 
-/// Collect `(abs, rel)` of every file a pack reads under `dir`. Symlinks are
+/// The source files of `collect`.
+pub fn collect_files(root: &Path, config: &Config) -> Result<Vec<SourceFile>, Error> {
+    collect(root, config).map(|c| c.files)
+}
+
+/// Collect `(abs, rel)` of every file under `dir`. Symlinks are
 /// not followed, to a directory or a file: a link can point out of the
 /// repository, and what it points at is not the repository's code.
 fn walk(dir: &Path, prefix: &str, out: &mut Vec<(PathBuf, String)>) -> Result<(), Error> {
@@ -88,7 +103,7 @@ fn walk(dir: &Path, prefix: &str, out: &mut Vec<(PathBuf, String)>) -> Result<()
         let kind = entry.file_type().map_err(|e| io_error(&entry.path(), &e))?;
         if kind.is_dir() && !always_skipped(&name) {
             walk(&entry.path(), &rel, out)?;
-        } else if kind.is_file() && lang::pack_of(&name).is_some() {
+        } else if kind.is_file() {
             out.push((entry.path(), rel));
         }
     }

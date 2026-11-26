@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::checks::finding::Scope;
+use crate::checks::glob::matches_any;
 use crate::lang::{self, Pack, Parsed};
 
 /// How long one file may take to parse before it is reported, not trusted.
@@ -48,7 +49,36 @@ impl SourceFile {
     }
 }
 
+/// A file larger than this is generated or bundled, not maintained by hand:
+/// neither the engine nor a check reads it.
+pub const MAX_BYTES: u64 = 1024 * 1024;
+
 pub struct Ctx<'a> {
     pub root: &'a Path,
     pub files: &'a [SourceFile],
+    /// Repository-relative paths of the files no pack reads (`.yml`,
+    /// `AGENTS.md`), under the same exclusions as `files`, sorted: some checks
+    /// read them as text.
+    pub others: &'a [String],
+    /// The config's `ownDomains`: hosts that are the repository's own.
+    pub own_domains: &'a [String],
+}
+
+impl<'a> Ctx<'a> {
+    /// A run over `files` alone, with no other files and no own domains.
+    pub fn new(root: &'a Path, files: &'a [SourceFile]) -> Ctx<'a> {
+        Ctx { root, files, others: &[], own_domains: &[] }
+    }
+
+    /// `(rel, text)` of each of `others` that matches `globs`. One that cannot
+    /// be read, is too large or is not UTF-8 is left out: a check reading
+    /// these looks for what they say, and has nothing to say about the rest.
+    pub fn read_others(&self, globs: &[String]) -> Vec<(String, String)> {
+        let readable = |rel: &String| {
+            let path = self.root.join(rel);
+            let small = std::fs::metadata(&path).is_ok_and(|m| m.len() <= MAX_BYTES);
+            small.then(|| std::fs::read_to_string(&path).ok()).flatten().map(|text| (rel.clone(), text))
+        };
+        self.others.iter().filter(|rel| matches_any(rel, globs)).filter_map(readable).collect()
+    }
 }

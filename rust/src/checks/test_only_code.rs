@@ -13,8 +13,9 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use super::context::{Ctx, SourceFile};
-use super::dark_tests::ci::{matches_any, strings};
+use super::dark_tests::ci::strings;
 use super::finding::{Finding, Scope, Severity};
+use super::glob::matches_any;
 use super::{Check, Output};
 use crate::lang::gates::Imports;
 use crate::lang::{captures, text_of};

@@ -13,7 +13,7 @@ fn run(files: &[(&str, &str)]) -> Vec<Finding> {
             SourceFile::new(PathBuf::from(rel), (*rel).to_owned(), pack, is_test, Scope::Runtime, (*text).to_owned())
         })
         .collect();
-    let ctx = Ctx { root: Path::new("."), files: &files };
+    let ctx = Ctx::new(Path::new("."), &files);
     Stubs
         .run(&ctx, &Map::new())
         .into_iter()

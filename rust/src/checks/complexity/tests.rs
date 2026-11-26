@@ -13,7 +13,7 @@ pub(super) fn run(rel: &str, lines: &[&str], settings: Value) -> Vec<Finding> {
     let file = SourceFile::new(PathBuf::from(rel), rel.to_owned(), pack, is_test, Scope::Runtime, text);
     assert!(file.parsed().issues.is_empty(), "{rel} parses clean");
     let files = [file];
-    let ctx = Ctx { root: Path::new("."), files: &files };
+    let ctx = Ctx::new(Path::new("."), &files);
     let settings = settings.as_object().unwrap().clone();
     Complexity.validate(&settings).unwrap();
     Complexity

@@ -10,9 +10,9 @@
 use regex::Regex;
 
 use super::context::{Ctx, SourceFile};
+use super::fields::{Object, Problems};
 use super::finding::{Finding, Severity};
-use super::layers::fields::{Object, Problems};
-use super::layers::glob::matches_any;
+use super::glob::matches_any;
 use super::{Check, Output};
 use crate::lang::{self, modules::strings_of};
 

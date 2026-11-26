@@ -5,11 +5,11 @@ use std::path::{Path, PathBuf};
 
 use crate::checks::context::{Ctx, SourceFile};
 use crate::checks::finding::{Finding, Scope};
+use crate::checks::glob::matches_any;
 use crate::checks::{self, Check, Output};
 use crate::engine::Error;
 use crate::engine::config::{CheckSetting, Config, load_config};
-use crate::engine::files::collect_files;
-use crate::engine::glob::matches_any;
+use crate::engine::files;
 use crate::engine::sarif::import_sarif;
 use crate::engine::waivers::apply_waivers;
 
@@ -35,9 +35,10 @@ pub struct RunResult {
 /// Run every enabled check over `root`.
 pub fn run_checks(root: &Path, options: &RunOptions) -> Result<RunResult, Error> {
     let config = load_config(root)?;
-    let files = collect_files(root, &config)?;
+    let collected = files::collect(root, &config)?;
+    let files = collected.files;
     let by_rel: HashMap<&str, &SourceFile> = files.iter().map(|f| (f.rel.as_str(), f)).collect();
-    let ctx = Ctx { root, files: &files };
+    let ctx = Ctx { root, files: &files, others: &collected.others, own_domains: &config.own_domains };
     let mut findings = Vec::new();
     let mut floors = BTreeMap::new();
     let mut ran = Vec::new();

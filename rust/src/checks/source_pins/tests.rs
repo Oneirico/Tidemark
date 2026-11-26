@@ -12,7 +12,7 @@ fn keys(files: &[(&str, &str)]) -> Vec<String> {
             SourceFile::new(PathBuf::from(rel), (*rel).to_owned(), pack, is_test, Scope::Runtime, (*text).to_owned())
         })
         .collect();
-    let ctx = Ctx { root: Path::new("."), files: &sources };
+    let ctx = Ctx::new(Path::new("."), &sources);
     let mut out: Vec<String> = SourcePins
         .run(&ctx, &serde_json::Map::new())
         .into_iter()

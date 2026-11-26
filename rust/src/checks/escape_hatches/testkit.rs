@@ -46,7 +46,8 @@ pub fn run(check: &dyn Check, files: &[(&str, &str)], settings: serde_json::Valu
         .collect();
     let settings = settings.as_object().cloned().unwrap_or_default();
     check.validate(&settings).unwrap();
-    let ctx = Ctx { root: &repo.0, files: &sources };
+    let (others, own_domains) = run_extras(files);
+    let ctx = Ctx { root: &repo.0, files: &sources, others: &others, own_domains: &own_domains };
     check
         .run(&ctx, &settings)
         .into_iter()
@@ -63,4 +64,28 @@ pub fn summary(found: &[Finding]) -> Vec<String> {
         found.iter().map(|f| format!("{}:{}@{}:{}", f.file, f.rule, f.line, f.severity.as_str())).collect();
     out.sort();
     out
+}
+
+/// What the engine would hand a run over `files` besides its sources: the
+/// other files the config does not exclude, and its `ownDomains`.
+pub fn run_extras(files: &[(&str, &str)]) -> (Vec<String>, Vec<String>) {
+    let config: serde_json::Value = files
+        .iter()
+        .find(|(rel, _)| *rel == ".tidemark/config.json")
+        .and_then(|(_, text)| serde_json::from_str(text).ok())
+        .unwrap_or_default();
+    let strings = |key: &str| -> Vec<String> {
+        config[key]
+            .as_array()
+            .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
+            .unwrap_or_default()
+    };
+    let exclude = strings("exclude");
+    let mut others: Vec<String> = files
+        .iter()
+        .map(|(rel, _)| (*rel).to_owned())
+        .filter(|rel| pack_of(rel).is_none() && !crate::checks::glob::matches_any(rel, &exclude))
+        .collect();
+    others.sort();
+    (others, strings("ownDomains"))
 }

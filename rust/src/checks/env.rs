@@ -17,7 +17,7 @@ use serde_json::{Map, Value};
 use super::context::{Ctx, SourceFile};
 use super::finding::{Finding, Scope, Severity};
 use super::{Check, Output};
-use crate::engine::glob::matches_any;
+use crate::checks::glob::matches_any;
 use crate::lang::{captures, text_of};
 
 pub struct Env;

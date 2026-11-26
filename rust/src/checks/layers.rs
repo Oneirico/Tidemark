@@ -14,13 +14,11 @@ use super::finding::{Finding, Severity};
 use super::{Check, Output};
 use crate::lang::modules::imports_of;
 
-pub(in crate::checks) mod fields;
-pub(in crate::checks) mod glob;
 #[cfg(test)]
 mod tests;
 
-use fields::{Object, Problems};
-use glob::matches_any;
+use super::fields::{Object, Problems};
+use super::glob::matches_any;
 
 pub struct Layers;
 

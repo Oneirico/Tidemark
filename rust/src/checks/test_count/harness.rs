@@ -18,7 +18,7 @@ pub fn outputs(check: &dyn Check, settings: serde_json::Value, files: &[(&str, &
     let files: Vec<SourceFile> = files.iter().map(|(rel, text)| source(rel, text)).collect();
     let settings = settings.as_object().cloned().unwrap_or_default();
     assert_eq!(check.validate(&settings), Ok(()));
-    check.run(&Ctx { root: Path::new("."), files: &files }, &settings)
+    check.run(&Ctx::new(Path::new("."), &files), &settings)
 }
 
 pub fn findings(check: &dyn Check, settings: serde_json::Value, files: &[(&str, &str)]) -> Vec<Finding> {

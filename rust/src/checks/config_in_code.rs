@@ -9,7 +9,6 @@ use serde_json::{Map, Value};
 use super::context::{Ctx, SourceFile};
 use super::finding::Finding;
 use super::{Check, Output};
-use crate::engine::config::load_config;
 use crate::lang::text::{Text, each_node};
 use crate::lang::{captures, text_of};
 use tree_sitter::Node;
@@ -42,10 +41,8 @@ impl Check for ConfigInCode {
         }
     }
     fn run(&self, ctx: &Ctx, _settings: &Map<String, Value>) -> Vec<Output> {
-        // `ownDomains` is the repository's, not this check's: read from its
-        // config, which the engine has already validated by the time a check runs.
-        let own = load_config(ctx.root).map(|c| c.own_domains).unwrap_or_default();
-        let classifier = Classifier::new(&own);
+        // `ownDomains` is the repository's, not this check's: the engine reads it.
+        let classifier = Classifier::new(ctx.own_domains);
         // A test's fixtures are not the deployed system's configuration.
         ctx.files.iter().filter(|f| !f.is_test).flat_map(|f| scan(f, &classifier)).map(Output::Finding).collect()
     }

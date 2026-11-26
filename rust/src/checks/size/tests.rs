@@ -15,7 +15,7 @@ fn run(files: &[(&str, &str)], settings: Value) -> Vec<Finding> {
             SourceFile::new(PathBuf::from(rel), (*rel).to_owned(), pack, is_test, Scope::Runtime, (*text).to_owned())
         })
         .collect();
-    let ctx = Ctx { root: Path::new("."), files: &files };
+    let ctx = Ctx::new(Path::new("."), &files);
     let settings: Map<String, Value> = settings.as_object().unwrap().clone();
     Size.validate(&settings).unwrap();
     Size.run(&ctx, &settings)

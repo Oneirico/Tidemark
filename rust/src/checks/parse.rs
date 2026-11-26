@@ -54,7 +54,7 @@ mod tests {
         let file =
             SourceFile::new(PathBuf::from(rel), rel.to_owned(), &JAVASCRIPT, false, Scope::Runtime, text.to_owned());
         let files = [file];
-        let ctx = Ctx { root: Path::new("."), files: &files };
+        let ctx = Ctx::new(Path::new("."), &files);
         Parse
             .run(&ctx, &serde_json::Map::new())
             .into_iter()

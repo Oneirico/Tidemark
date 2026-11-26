@@ -12,7 +12,7 @@ fn keys(files: &[(&str, &str)], settings: serde_json::Value) -> Vec<String> {
             SourceFile::new(PathBuf::from(rel), (*rel).to_owned(), pack, is_test, scope, (*text).to_owned())
         })
         .collect();
-    let ctx = Ctx { root: Path::new("."), files: &sources };
+    let ctx = Ctx::new(Path::new("."), &sources);
     let settings = settings.as_object().cloned().unwrap_or_default();
     assert_eq!(TestOnlyCode.validate(&settings), Ok(()));
     let mut out: Vec<String> = TestOnlyCode
