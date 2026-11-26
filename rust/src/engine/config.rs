@@ -9,6 +9,10 @@ use serde_json::{Map, Value};
 use crate::checks::finding::Severity;
 use crate::engine::Error;
 
+mod mutate;
+use mutate::read_mutate;
+pub use mutate::{MutateCommand, MutateSettings, mutate_settings};
+
 pub const CONFIG_DIR: &str = ".tidemark";
 pub const CONFIG_FILE: &str = "config.json";
 pub const BASELINE_FILE: &str = "baseline.json";
@@ -59,7 +63,8 @@ pub struct Config {
     /// Only the checks the file names; an unnamed check is on with its defaults.
     pub checks: BTreeMap<String, CheckSetting>,
     pub sarif: BTreeMap<String, SarifSettings>,
-    /// Kept as written until `mutate` is rebuilt (#61 step 4).
+    /// As written, and checked when the file is read; `mutate_settings`
+    /// types it. Only `tidemark mutate` reads it.
     pub mutate: serde_json::Value,
 }
 
@@ -118,8 +123,10 @@ fn read_config(file: &Value, errors: &mut Vec<String>) -> Config {
             "tooling" => config.tooling = merge_list(DEFAULT_TOOLING, strings(value, key, errors)),
             "checks" => config.checks = checks(value, errors),
             "sarif" => config.sarif = sarif(value, errors),
-            "mutate" if !value.is_object() => errors.push("mutate: must be an object".to_owned()),
-            "mutate" => config.mutate = value.clone(),
+            "mutate" => {
+                read_mutate(value, errors);
+                config.mutate = value.clone();
+            }
             _ => errors.push(format!("{key}: unknown setting")),
         }
     }
@@ -326,6 +333,44 @@ mod tests {
         assert_eq!((s.exclude.clone(), s.no_accept), (vec!["a/**".to_owned()], Some(false)));
         assert!(refused(r#"{"$schema": 1}"#).contains("$schema: must be a string"));
         assert!(refused(r#"{"mutate": []}"#).contains("mutate: must be an object"));
+    }
+
+    #[test]
+    fn mutate_is_typed_and_a_misspelt_or_escaping_setting_is_refused() {
+        let c = load(
+            r#"{"mutate": {"max": 3, "link": ["deps"], "commands": [
+                {"tests": ["test/**"], "run": ["node", "--test", "{file}"], "cwd": "svc", "timeout": 1.5}]}}"#,
+        )
+        .unwrap();
+        let s = mutate_settings(&c.mutate).unwrap();
+        assert_eq!((s.max, s.link), (Some(3), vec!["deps".to_owned()]));
+        let cmd = MutateCommand {
+            tests: vec!["test/**".to_owned()],
+            run: owned(&["node", "--test", "{file}"]),
+            cwd: Some("svc".to_owned()),
+            timeout: Some(1.5),
+        };
+        assert_eq!(s.commands, vec![cmd]);
+        assert_eq!(mutate_settings(&Value::Null).unwrap(), MutateSettings::default());
+        let m = refused(
+            r#"{"mutate": {"maks": 1, "max": 0, "commands": [{"tests": [], "run": []},
+                {"tests": [], "run": ["x"], "cwd": "../up"}, {"tests": [], "run": ["x"], "cwd": "/abs"},
+                {"tests": [], "run": ["x"], "timeout": -1}, {"tests": [], "run": ["x"], "shell": true}, {"run": ["x"]}]}}"#,
+        );
+        for want in [
+            "mutate.maks: unknown setting",
+            "mutate.max: must be a positive integer",
+            "mutate.commands[0].run: required",
+            "mutate.commands[1].cwd: must be a relative path",
+            "mutate.commands[2].cwd: must be a relative path",
+            "mutate.commands[3].timeout: must be a positive number",
+            "mutate.commands[4].shell: unknown setting",
+            "mutate.commands[5].tests: required",
+        ] {
+            assert!(m.contains(want), "{want}: {m}");
+        }
+        // The nearest case that must pass: `./svc` is inside.
+        assert!(load(r#"{"mutate": {"commands": [{"tests": [], "run": ["x"], "cwd": "./svc"}]}}"#).is_ok());
     }
 
     #[test]

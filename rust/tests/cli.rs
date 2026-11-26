@@ -199,12 +199,7 @@ fn what_is_not_rebuilt_yet_is_refused() {
     let (code, _, err) = r.run(&["sweep"]);
     assert_eq!(code, 2);
     assert!(err.contains("ADR-0003 §2.3"), "{err}");
-    for args in [
-        &["mutate"][..],
-        &["hook", "edit"],
-        &["check", "--base", "main"],
-        &["check", "--changed"],
-    ] {
+    for args in [&["hook", "edit"][..], &["check", "--base", "main"], &["check", "--changed"]] {
         let (code, _, err) = r.run(args);
         assert_eq!(code, 2, "{args:?}");
         assert!(err.contains("not rebuilt yet (#61)"), "{err}");

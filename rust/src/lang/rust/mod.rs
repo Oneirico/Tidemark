@@ -8,6 +8,7 @@ mod functions;
 mod gates;
 mod health;
 mod modules;
+mod mutation;
 mod testing;
 mod text;
 
@@ -24,6 +25,7 @@ pub static RUST: Pack = Pack {
         testing: testing::CAP,
         dispatch: dispatch::CAP,
         gates: gates::CAP,
+        mutation: mutation::CAP,
     },
 };
 
