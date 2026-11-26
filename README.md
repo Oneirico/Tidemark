@@ -91,6 +91,18 @@ so a replaced release asset does not run. Inputs: `root`, `command` (`check`
 or `report`), `sarif`, `import`, the wrapped tools below, and `source: true`
 (build from the action's own checkout instead; its CI self-test uses it).
 
+To run Tidemark yourself in a later step — say, a tool that reads its JSON —
+install it and run nothing (#68). The binary is verified the same way, and the
+job needs no token that can read this repository, only *Settings → Actions →
+General → Access* letting the organisation's workflows use the action:
+
+```yaml
+- uses: Oneirico/tidemark@vX.Y.Z
+  with:
+    install: true                       # tidemark on the PATH; no gate, no upload
+- run: tidemark report --format json --output tidemark.json
+```
+
 osv-scanner, gitleaks and jscpd can run inside the Action (Linux runners) at a
 version you pin and a checksum it verifies; Semgrep runs Tidemark's pack with a
 semgrep you install; any other tool's SARIF goes in through `import`:
