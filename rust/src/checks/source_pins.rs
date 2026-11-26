@@ -87,7 +87,7 @@ fn finding(file: &SourceFile, target: &str, line: u32, pins: u64) -> Finding {
 }
 
 /// One assertion on the text of the file a literal names.
-pub(super) struct Pin {
+pub(crate) struct Pin {
     pub literal: String,
     /// 1-based.
     pub line: u32,
@@ -108,7 +108,7 @@ fn is_path(s: &str) -> bool {
 /// A literal as a repository path: relative to the test, else the closest
 /// file that ends with it. `None` when no file of the run is it: a file the
 /// repository excludes, or one the test writes before it reads.
-pub(super) fn resolve<'a>(literal: &str, test: &str, by_rel: &HashMap<&'a str, &SourceFile>) -> Option<&'a str> {
+pub(crate) fn resolve<'a>(literal: &str, test: &str, by_rel: &HashMap<&'a str, &SourceFile>) -> Option<&'a str> {
     if literal.starts_with('.')
         && let Some((rel, _)) = by_rel.get_key_value(join(dirname(test), literal).as_str())
     {
@@ -255,7 +255,7 @@ fn events<'t>(file: &SourceFile, gates: &Gates, reads: &Reads, tree: &'t Tree) -
 }
 
 /// The pins in one test file.
-pub(super) fn pins_in(file: &SourceFile) -> Vec<Pin> {
+pub(crate) fn pins_in(file: &SourceFile) -> Vec<Pin> {
     let Some(gates) = file.pack.caps.gates else { return Vec::new() };
     let Some(reads) = gates.reads else { return Vec::new() };
     let Some(tree) = file.parsed().tree.as_ref() else { return Vec::new() };

@@ -235,14 +235,11 @@ fn usage_errors_exit_2() {
 }
 
 #[test]
-fn what_is_not_rebuilt_yet_is_refused() {
+fn sweep_is_not_the_binarys_and_says_where_it_is() {
     let r = Repo::new("not-yet");
     let (code, _, err) = r.run(&["sweep"]);
     assert_eq!(code, 2);
     assert!(err.contains("ADR-0003 §2.3"), "{err}");
-    let (code, _, err) = r.run(&["mutate"]);
-    assert_eq!(code, 2);
-    assert!(err.contains("not rebuilt yet (#61)"), "{err}");
 }
 
 #[test]
