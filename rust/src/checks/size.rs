@@ -11,6 +11,7 @@
 use serde_json::{Map, Value};
 
 use super::context::{Ctx, SourceFile};
+use super::fields::integer;
 use super::finding::{Finding, Severity};
 use super::{Check, Output};
 use crate::lang::functions::functions_of;
@@ -35,6 +36,12 @@ impl Check for Size {
     }
     fn validate(&self, settings: &Map<String, Value>) -> Result<(), String> {
         validate_settings(settings, &[(FILE_LINES.0, Setting::Limit), (FUNCTION_LINES.0, Setting::Limit)])
+    }
+    fn settings(&self) -> serde_json::Value {
+        serde_json::json!({
+            (FILE_LINES.0): integer(1, &format!("Code lines a file may have (default {}).", FILE_LINES.1)),
+            (FUNCTION_LINES.0): integer(1, &format!("Code lines a function may have (default {}).", FUNCTION_LINES.1)),
+        })
     }
     fn run(&self, ctx: &Ctx, settings: &Map<String, Value>) -> Vec<Output> {
         let max_file = limit(settings, FILE_LINES);

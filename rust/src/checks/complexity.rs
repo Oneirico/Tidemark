@@ -16,6 +16,7 @@
 use serde_json::{Map, Value};
 
 use super::context::{Ctx, SourceFile};
+use super::fields::integer;
 use super::finding::{Finding, Severity};
 use super::size::{Setting, limit, validate_settings};
 use super::{Check, Output};
@@ -62,6 +63,24 @@ impl Check for Complexity {
         let mut known: Vec<(&str, Setting)> = limits.iter().map(|(name, _)| (*name, Setting::Limit)).collect();
         known.push((TESTS, Setting::Flag));
         validate_settings(settings, &known)
+    }
+    fn settings(&self) -> serde_json::Value {
+        let limit = |(name, default): (&str, u64), what: &str| {
+            (name.to_owned(), integer(1, &format!("{what} (default {default}).")))
+        };
+        let mut out: Map<String, Value> = [
+            limit(COMPLEXITY, "Cyclomatic complexity a function may have: 1 + its decision points"),
+            limit(NESTING, "Control blocks a function may nest"),
+            limit(BUMPS, "Separately nested chunks a function may have"),
+            limit(BUMP_DEPTH, "How deep a chunk must nest to count as a bump"),
+            limit(PARAMETERS, "Parameters a function may take (self and cls are not counted)"),
+            limit(OPERATORS, "Boolean operators one if/while condition may have"),
+        ]
+        .into_iter()
+        .collect();
+        let tests = "Measure test files too (default false): for a repository that is mostly tests.";
+        out.insert(TESTS.to_owned(), serde_json::json!({ "type": "boolean", "description": tests }));
+        Value::Object(out)
     }
     fn run(&self, ctx: &Ctx, settings: &Map<String, Value>) -> Vec<Output> {
         let limits = Limits {

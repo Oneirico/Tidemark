@@ -45,6 +45,9 @@ impl Check for Stubs {
             None => Ok(()),
         }
     }
+    fn settings(&self) -> serde_json::Value {
+        serde_json::json!({})
+    }
     fn run(&self, ctx: &Ctx, _settings: &Map<String, Value>) -> Vec<Output> {
         let mut out = Vec::new();
         for file in ctx.files.iter().filter(|f| !f.is_test) {

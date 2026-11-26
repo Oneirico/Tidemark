@@ -4,6 +4,7 @@ pub mod config;
 pub mod files;
 pub mod run;
 pub mod sarif;
+pub mod schema;
 pub mod waivers;
 
 use std::fmt;

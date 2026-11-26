@@ -199,12 +199,7 @@ fn what_is_not_rebuilt_yet_is_refused() {
     let (code, _, err) = r.run(&["sweep"]);
     assert_eq!(code, 2);
     assert!(err.contains("ADR-0003 §2.3"), "{err}");
-    for args in [
-        &["mutate"][..],
-        &["hook", "edit"],
-        &["check", "--base", "main"],
-        &["check", "--changed"],
-    ] {
+    for args in [&["mutate"][..], &["hook", "edit"], &["check", "--base", "main"], &["check", "--changed"]] {
         let (code, _, err) = r.run(args);
         assert_eq!(code, 2, "{args:?}");
         assert!(err.contains("not rebuilt yet (#61)"), "{err}");
@@ -232,4 +227,19 @@ fn an_engine_error_exits_2_never_0() {
     let (code, _, err) = r.run(&["check"]);
     assert_eq!(code, 2);
     assert!(err.starts_with("tidemark: "), "{err}");
+}
+
+#[test]
+fn the_committed_schema_is_what_tidemark_schema_prints() {
+    let r = Repo::new("schema");
+    let (code, printed, _) = r.run(&["schema"]);
+    assert_eq!(code, 0);
+    let committed = Path::new(env!("CARGO_MANIFEST_DIR")).join("../schema/config.schema.json");
+    let committed = std::fs::read_to_string(committed).unwrap();
+    assert!(
+        printed == committed,
+        "schema/config.schema.json is stale — run `cargo run --manifest-path rust/Cargo.toml -q -- schema > schema/config.schema.json`"
+    );
+    let schema: serde_json::Value = serde_json::from_str(&printed).unwrap();
+    assert_eq!(schema["properties"]["checks"]["properties"]["size"]["anyOf"][0]["const"], false);
 }

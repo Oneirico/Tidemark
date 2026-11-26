@@ -56,6 +56,15 @@ impl Check for EscapeHatches {
         }
         Ok(())
     }
+    fn settings(&self) -> serde_json::Value {
+        serde_json::json!({
+            "ignore": {
+                "type": "array",
+                "items": { "enum": Vec::from_iter(kinds()) },
+                "description": "Hatch kinds this repository does not count.",
+            },
+        })
+    }
     fn run(&self, ctx: &Ctx, settings: &Map<String, Value>) -> Vec<Output> {
         let ignored: BTreeSet<&str> = settings
             .get("ignore")

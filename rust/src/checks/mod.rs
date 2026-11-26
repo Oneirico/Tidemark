@@ -23,6 +23,8 @@ pub mod test_count;
 pub mod test_only_code;
 pub mod test_sleeps;
 pub mod test_tautology;
+#[cfg(test)]
+mod tests_schema;
 
 use context::Ctx;
 use finding::Finding;
@@ -47,6 +49,10 @@ pub trait Check: Sync {
     /// Refuses settings it does not know: a misspelt setting must not fall back
     /// silently to its default. `exclude` is the engine's and is never passed.
     fn validate(&self, settings: &serde_json::Map<String, serde_json::Value>) -> Result<(), String>;
+    /// The JSON Schema of what `validate` accepts, as the `properties` of an
+    /// object (`exclude` is the engine's, and not among them). Printed by
+    /// `tidemark schema`; `tests_schema` fails when it and `validate` disagree.
+    fn settings(&self) -> serde_json::Value;
     fn run(&self, ctx: &Ctx, settings: &serde_json::Map<String, serde_json::Value>) -> Vec<Output>;
 }
 

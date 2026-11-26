@@ -53,6 +53,9 @@ impl Check for SourcePins {
             None => Ok(()),
         }
     }
+    fn settings(&self) -> serde_json::Value {
+        serde_json::json!({})
+    }
     fn run(&self, ctx: &Ctx, _settings: &serde_json::Map<String, serde_json::Value>) -> Vec<Output> {
         let by_rel: HashMap<&str, &SourceFile> = ctx.files.iter().map(|f| (f.rel.as_str(), f)).collect();
         let mut out = Vec::new();

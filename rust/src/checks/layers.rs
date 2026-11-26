@@ -17,7 +17,7 @@ use crate::lang::modules::imports_of;
 #[cfg(test)]
 mod tests;
 
-use super::fields::{Object, Problems};
+use super::fields::{Object, Problems, list, nonempty};
 use super::glob::matches_any;
 
 pub struct Layers;
@@ -80,6 +80,26 @@ impl Check for Layers {
     }
     fn validate(&self, settings: &serde_json::Map<String, serde_json::Value>) -> Result<(), String> {
         rules(settings).map(|_| ())
+    }
+    fn settings(&self) -> serde_json::Value {
+        serde_json::json!({
+            "rules": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "required": ["files", "forbid"],
+                    "properties": {
+                        "name": { "type": "string" },
+                        "files": nonempty("Globs: the files the rule governs."),
+                        "except": list("Globs: files among them the rule does not govern."),
+                        "forbid": nonempty("Regular expressions over the import specifier and its resolved path."),
+                        "match": { "enum": ["both", "specifier", "path"] },
+                        "because": { "type": "string" },
+                    },
+                    "additionalProperties": false,
+                },
+            },
+        })
     }
     fn run(&self, ctx: &Ctx, settings: &serde_json::Map<String, serde_json::Value>) -> Vec<Output> {
         let rules = rules(settings).unwrap_or_default();

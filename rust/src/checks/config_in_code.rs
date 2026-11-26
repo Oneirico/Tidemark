@@ -40,6 +40,9 @@ impl Check for ConfigInCode {
             None => Ok(()),
         }
     }
+    fn settings(&self) -> serde_json::Value {
+        serde_json::json!({})
+    }
     fn run(&self, ctx: &Ctx, _settings: &Map<String, Value>) -> Vec<Output> {
         // `ownDomains` is the repository's, not this check's: the engine reads it.
         let classifier = Classifier::new(ctx.own_domains);

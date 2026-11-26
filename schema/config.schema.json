@@ -1,128 +1,150 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Oneirico/tidemark/blob/main/schema/config.schema.json",
-  "title": "Tidemark configuration",
-  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
   "properties": {
     "$schema": {
       "type": "string"
     },
-    "ownDomains": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      },
-      "description": "The organisation's own domains: a literal one in code is a deploy's address baked in."
-    },
-    "exclude": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      },
-      "description": "Paths never read. Extends the defaults; start with \"!defaults\" to replace them."
-    },
-    "tests": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      },
-      "description": "Paths that are tests. Extends the defaults; start with \"!defaults\" to replace them."
-    },
-    "tooling": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      },
-      "description": "Paths that run on an operator's box, not in the product: findings there drop one severity."
-    },
-    "sarif": {
-      "type": "object",
-      "description": "Per imported tool (its SARIF driver name, lower-cased): severity overrides, paths to drop, and whether --accept-new may record its findings.",
-      "additionalProperties": {
-        "type": "object",
-        "properties": {
-          "severity": {
-            "type": "object",
-            "additionalProperties": {
-              "enum": [
-                "high",
-                "medium",
-                "low"
-              ]
-            }
-          },
-          "exclude": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Paths whose results from this tool are dropped."
-          },
-          "noAccept": {
-            "type": "boolean",
-            "description": "Findings need fixing or a waiver; --accept-new does not record them. Default on for secret scanners."
-          }
-        },
-        "additionalProperties": false
-      }
-    },
-    "mutate": {
-      "type": "object",
-      "description": "How `tidemark mutate` runs one test file (#42). Read only by `mutate`; `check` never runs a process.",
-      "properties": {
-        "commands": {
-          "type": "array",
-          "description": "Per test path, the command that runs one test file; the first whose `tests` match is used.",
-          "items": {
-            "type": "object",
-            "properties": {
-              "tests": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Test files this command runs."
-              },
-              "run": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "The argv, no shell; {file} is the test file relative to cwd, e.g. [\"npx\", \"tsx\", \"--test\", \"{file}\"]."
-              },
-              "cwd": {
-                "type": "string",
-                "description": "Directory to run in, relative to the repository root. Default: the root."
-              },
-              "timeout": {
-                "type": "number",
-                "description": "Seconds before a run counts as killed (a hang is noticed). Default 300."
-              }
-            },
-            "required": [
-              "tests",
-              "run"
-            ],
-            "additionalProperties": false
-          }
-        },
-        "max": {
-          "type": "number",
-          "description": "Mutants per run, at most. Default 100."
-        },
-        "link": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Directory names linked into the run's copy rather than copied, beside node_modules, .venv and the like."
-        }
-      },
-      "additionalProperties": false
-    },
     "checks": {
-      "type": "object",
+      "additionalProperties": false,
       "properties": {
+        "calls": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch calls off."
+            },
+            {
+              "const": true,
+              "description": "Run calls with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Calls stay inside their boundary",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "rules": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "allowedIn": {
+                        "description": "Globs: the only files that may make the call.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "minItems": 1,
+                        "type": "array"
+                      },
+                      "because": {
+                        "type": "string"
+                      },
+                      "languages": {
+                        "items": {
+                          "enum": [
+                            "javascript",
+                            "python",
+                            "julia",
+                            "shell",
+                            "rust"
+                          ]
+                        },
+                        "type": "array"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "pattern": {
+                        "description": "A regular expression over code (comments and string contents blanked).",
+                        "type": "string"
+                      },
+                      "severity": {
+                        "enum": [
+                          "high",
+                          "medium",
+                          "low"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "pattern",
+                      "allowedIn"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
+        "complexity": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch complexity off."
+            },
+            {
+              "const": true,
+              "description": "Run complexity with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Functions stay simple enough to change safely",
+              "properties": {
+                "bumpDepth": {
+                  "description": "How deep a chunk must nest to count as a bump (default 2).",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "maxBumps": {
+                  "description": "Separately nested chunks a function may have (default 1).",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "maxComplexity": {
+                  "description": "Cyclomatic complexity a function may have: 1 + its decision points (default 15).",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "maxConditionOperators": {
+                  "description": "Boolean operators one if/while condition may have (default 2).",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "maxNesting": {
+                  "description": "Control blocks a function may nest (default 4).",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "maxParameters": {
+                  "description": "Parameters a function may take (self and cls are not counted) (default 5).",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "tests": {
+                  "description": "Measure test files too (default false): for a repository that is mostly tests.",
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "config-in-code": {
           "anyOf": [
             {
@@ -130,18 +152,95 @@
               "description": "Switch config-in-code off."
             },
             {
-              "type": "object",
+              "const": true,
+              "description": "Run config-in-code with its defaults."
+            },
+            {
+              "additionalProperties": false,
               "description": "Configuration kept out of code",
               "properties": {
                 "exclude": {
-                  "type": "array",
+                  "description": "Paths this check does not govern.",
                   "items": {
                     "type": "string"
                   },
-                  "description": "Paths this check does not govern."
+                  "type": "array"
                 }
               },
-              "additionalProperties": false
+              "type": "object"
+            }
+          ]
+        },
+        "cycles": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch cycles off."
+            },
+            {
+              "const": true,
+              "description": "Run cycles with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "No import cycles",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "level": {
+                  "description": "Find cycles between files (default) or between directories.",
+                  "enum": [
+                    "file",
+                    "dir"
+                  ]
+                },
+                "pythonRoots": {
+                  "description": "Directories absolute Python imports resolve against, e.g. \"src\".",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
+        "dark-tests": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch dark-tests off."
+            },
+            {
+              "const": true,
+              "description": "Run dark-tests with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Tests run somewhere",
+              "properties": {
+                "ci": {
+                  "description": "Files that set the environment tests run with: CI configuration and runner scripts. Extends the defaults (.github/workflows/** and other CI systems' files).",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
             }
           ]
         },
@@ -152,25 +251,55 @@
               "description": "Switch env off."
             },
             {
-              "type": "object",
+              "const": true,
+              "description": "Run env with its defaults."
+            },
+            {
+              "additionalProperties": false,
               "description": "The environment is a declared interface",
               "properties": {
-                "exclude": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "Paths this check does not govern."
-                },
                 "boundary": {
-                  "type": "array",
+                  "description": "The files where configuration enters the system; an env read anywhere else is a finding.",
                   "items": {
                     "type": "string"
                   },
-                  "description": "The files where configuration enters the system; an env read anywhere else is a finding."
+                  "type": "array"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
                 }
               },
-              "additionalProperties": false
+              "type": "object"
+            }
+          ]
+        },
+        "error-handling": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch error-handling off."
+            },
+            {
+              "const": true,
+              "description": "Run error-handling with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Errors fail loudly",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
             }
           ]
         },
@@ -181,23 +310,31 @@
               "description": "Switch escape-hatches off."
             },
             {
-              "type": "object",
+              "const": true,
+              "description": "Run escape-hatches with its defaults."
+            },
+            {
+              "additionalProperties": false,
               "description": "Escape hatches are counted",
               "properties": {
                 "exclude": {
-                  "type": "array",
+                  "description": "Paths this check does not govern.",
                   "items": {
                     "type": "string"
                   },
-                  "description": "Paths this check does not govern."
+                  "type": "array"
                 },
                 "ignore": {
-                  "type": "array",
+                  "description": "Hatch kinds this repository does not count.",
                   "items": {
                     "enum": [
                       "any",
+                      "cfg-off",
                       "eslint-disable",
                       "eslint-disable-file",
+                      "lint-allow",
+                      "lint-allow-module",
+                      "lint-expect",
                       "no-cover",
                       "noqa",
                       "noqa-bare",
@@ -211,297 +348,14 @@
                       "ts-ignore",
                       "ts-nocheck",
                       "type-ignore",
-                      "type-ignore-bare"
+                      "type-ignore-bare",
+                      "unsafe"
                     ]
                   },
-                  "description": "Hatch kinds this repository does not count."
+                  "type": "array"
                 }
               },
-              "additionalProperties": false
-            }
-          ]
-        },
-        "size": {
-          "anyOf": [
-            {
-              "const": false,
-              "description": "Switch size off."
-            },
-            {
-              "type": "object",
-              "description": "Modules and functions stay small",
-              "properties": {
-                "exclude": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "Paths this check does not govern."
-                },
-                "maxFileLines": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "Code lines a file may have (default 400)."
-                },
-                "maxFunctionLines": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "Code lines a function may have (default 80)."
-                }
-              },
-              "additionalProperties": false
-            }
-          ]
-        },
-        "complexity": {
-          "anyOf": [
-            {
-              "const": false,
-              "description": "Switch complexity off."
-            },
-            {
-              "type": "object",
-              "description": "Functions stay simple enough to change safely",
-              "properties": {
-                "exclude": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "Paths this check does not govern."
-                },
-                "maxComplexity": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "Cyclomatic complexity a function may have: 1 + its decision points (default 15)."
-                },
-                "maxNesting": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "Control blocks a function may nest (default 4)."
-                },
-                "maxBumps": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "Separately nested chunks a function may have (default 1)."
-                },
-                "bumpDepth": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "How deep a chunk must nest to count as a bump (default 2)."
-                },
-                "maxParameters": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "Parameters a function may take (self and cls are not counted) (default 5)."
-                },
-                "maxConditionOperators": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "Boolean operators one if/while condition may have (default 2)."
-                },
-                "tests": {
-                  "type": "boolean",
-                  "description": "Measure test files too (default false): for a repository that is mostly tests."
-                }
-              },
-              "additionalProperties": false
-            }
-          ]
-        },
-        "error-handling": {
-          "anyOf": [
-            {
-              "const": false,
-              "description": "Switch error-handling off."
-            },
-            {
-              "type": "object",
-              "description": "Errors fail loudly",
-              "properties": {
-                "exclude": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "Paths this check does not govern."
-                }
-              },
-              "additionalProperties": false
-            }
-          ]
-        },
-        "layers": {
-          "anyOf": [
-            {
-              "const": false,
-              "description": "Switch layers off."
-            },
-            {
-              "type": "object",
-              "description": "Layers are kept apart",
-              "properties": {
-                "exclude": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "Paths this check does not govern."
-                },
-                "rules": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "required": [
-                      "files",
-                      "forbid"
-                    ],
-                    "properties": {
-                      "name": {
-                        "type": "string"
-                      },
-                      "files": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        },
-                        "description": "Globs: the files the rule governs."
-                      },
-                      "except": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        }
-                      },
-                      "forbid": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        },
-                        "description": "Regular expressions over the import specifier and its resolved path."
-                      },
-                      "match": {
-                        "enum": [
-                          "both",
-                          "specifier",
-                          "path"
-                        ]
-                      },
-                      "because": {
-                        "type": "string"
-                      }
-                    },
-                    "additionalProperties": false
-                  }
-                }
-              },
-              "additionalProperties": false
-            }
-          ]
-        },
-        "calls": {
-          "anyOf": [
-            {
-              "const": false,
-              "description": "Switch calls off."
-            },
-            {
-              "type": "object",
-              "description": "Calls stay inside their boundary",
-              "properties": {
-                "exclude": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "Paths this check does not govern."
-                },
-                "rules": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "required": [
-                      "pattern",
-                      "allowedIn"
-                    ],
-                    "properties": {
-                      "name": {
-                        "type": "string"
-                      },
-                      "pattern": {
-                        "type": "string",
-                        "description": "A regular expression over code (comments and string contents blanked)."
-                      },
-                      "allowedIn": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        },
-                        "description": "Globs: the only files that may make the call."
-                      },
-                      "languages": {
-                        "type": "array",
-                        "items": {
-                          "enum": [
-                            "js",
-                            "py",
-                            "jl",
-                            "sh"
-                          ]
-                        }
-                      },
-                      "severity": {
-                        "enum": [
-                          "high",
-                          "medium",
-                          "low"
-                        ]
-                      },
-                      "because": {
-                        "type": "string"
-                      }
-                    },
-                    "additionalProperties": false
-                  }
-                }
-              },
-              "additionalProperties": false
-            }
-          ]
-        },
-        "cycles": {
-          "anyOf": [
-            {
-              "const": false,
-              "description": "Switch cycles off."
-            },
-            {
-              "type": "object",
-              "description": "No import cycles",
-              "properties": {
-                "exclude": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "Paths this check does not govern."
-                },
-                "level": {
-                  "enum": [
-                    "file",
-                    "dir"
-                  ],
-                  "description": "Find cycles between files (default) or between directories."
-                },
-                "pythonRoots": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "Directories absolute Python imports resolve against, e.g. \"src\"."
-                }
-              },
-              "additionalProperties": false
+              "type": "object"
             }
           ]
         },
@@ -512,98 +366,166 @@
               "description": "Switch hidden-unicode off."
             },
             {
-              "type": "object",
+              "const": true,
+              "description": "Run hidden-unicode with its defaults."
+            },
+            {
+              "additionalProperties": false,
               "description": "No hidden characters in code or agent instructions",
               "properties": {
                 "exclude": {
-                  "type": "array",
+                  "description": "Paths this check does not govern.",
                   "items": {
                     "type": "string"
                   },
-                  "description": "Paths this check does not govern."
+                  "type": "array"
                 },
                 "instructionFiles": {
-                  "type": "array",
+                  "description": "Globs of non-source files agents load as instructions. Replaces the default list.",
                   "items": {
                     "type": "string"
                   },
-                  "description": "Globs of non-source files agents load as instructions. Replaces the default list."
+                  "type": "array"
                 }
               },
-              "additionalProperties": false
+              "type": "object"
             }
           ]
         },
-        "test-count": {
+        "layers": {
           "anyOf": [
             {
               "const": false,
-              "description": "Switch test-count off."
+              "description": "Switch layers off."
             },
             {
-              "type": "object",
-              "description": "Tests are not quietly removed",
+              "const": true,
+              "description": "Run layers with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Layers are kept apart",
               "properties": {
                 "exclude": {
-                  "type": "array",
+                  "description": "Paths this check does not govern.",
                   "items": {
                     "type": "string"
                   },
-                  "description": "Paths this check does not govern."
-                }
-              },
-              "additionalProperties": false
-            }
-          ]
-        },
-        "test-assertions": {
-          "anyOf": [
-            {
-              "const": false,
-              "description": "Switch test-assertions off."
-            },
-            {
-              "type": "object",
-              "description": "Every test asserts something",
-              "properties": {
-                "exclude": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "Paths this check does not govern."
+                  "type": "array"
                 },
-                "assertions": {
-                  "type": "array",
+                "rules": {
                   "items": {
-                    "type": "string"
+                    "additionalProperties": false,
+                    "properties": {
+                      "because": {
+                        "type": "string"
+                      },
+                      "except": {
+                        "description": "Globs: files among them the rule does not govern.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "files": {
+                        "description": "Globs: the files the rule governs.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "minItems": 1,
+                        "type": "array"
+                      },
+                      "forbid": {
+                        "description": "Regular expressions over the import specifier and its resolved path.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "minItems": 1,
+                        "type": "array"
+                      },
+                      "match": {
+                        "enum": [
+                          "both",
+                          "specifier",
+                          "path"
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "files",
+                      "forbid"
+                    ],
+                    "type": "object"
                   },
-                  "description": "Regular expressions naming helpers that assert on a test's behalf, e.g. \"expectSnapshot\"."
+                  "type": "array"
                 }
               },
-              "additionalProperties": false
+              "type": "object"
             }
           ]
         },
-        "stubs": {
+        "parse": {
           "anyOf": [
             {
               "const": false,
-              "description": "Switch stubs off."
+              "description": "Switch parse off."
             },
             {
-              "type": "object",
-              "description": "No scaffolding left in runtime code",
+              "const": true,
+              "description": "Run parse with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Files that do not parse",
               "properties": {
                 "exclude": {
-                  "type": "array",
+                  "description": "Paths this check does not govern.",
                   "items": {
                     "type": "string"
                   },
-                  "description": "Paths this check does not govern."
+                  "type": "array"
                 }
               },
-              "additionalProperties": false
+              "type": "object"
+            }
+          ]
+        },
+        "size": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch size off."
+            },
+            {
+              "const": true,
+              "description": "Run size with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Modules and functions stay small",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "maxFileLines": {
+                  "description": "Code lines a file may have (default 400).",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "maxFunctionLines": {
+                  "description": "Code lines a function may have (default 80).",
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
             }
           ]
         },
@@ -614,120 +536,48 @@
               "description": "Switch source-pins off."
             },
             {
-              "type": "object",
+              "const": true,
+              "description": "Run source-pins with its defaults."
+            },
+            {
+              "additionalProperties": false,
               "description": "Tests call the code, not read it",
               "properties": {
                 "exclude": {
-                  "type": "array",
+                  "description": "Paths this check does not govern.",
                   "items": {
                     "type": "string"
                   },
-                  "description": "Paths this check does not govern."
+                  "type": "array"
                 }
               },
-              "additionalProperties": false
+              "type": "object"
             }
           ]
         },
-        "dark-tests": {
+        "stubs": {
           "anyOf": [
             {
               "const": false,
-              "description": "Switch dark-tests off."
+              "description": "Switch stubs off."
             },
             {
-              "type": "object",
-              "description": "Tests run somewhere",
-              "properties": {
-                "exclude": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "Paths this check does not govern."
-                },
-                "ci": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "Files that set the environment tests run with: CI configuration and runner scripts. Extends the defaults (.github/workflows/** and other CI systems' files)."
-                }
-              },
-              "additionalProperties": false
-            }
-          ]
-        },
-        "test-tautology": {
-          "anyOf": [
-            {
-              "const": false,
-              "description": "Switch test-tautology off."
+              "const": true,
+              "description": "Run stubs with its defaults."
             },
             {
-              "type": "object",
-              "description": "Tests can fail",
+              "additionalProperties": false,
+              "description": "No scaffolding left in runtime code",
               "properties": {
                 "exclude": {
-                  "type": "array",
+                  "description": "Paths this check does not govern.",
                   "items": {
                     "type": "string"
                   },
-                  "description": "Paths this check does not govern."
+                  "type": "array"
                 }
               },
-              "additionalProperties": false
-            }
-          ]
-        },
-        "test-sleeps": {
-          "anyOf": [
-            {
-              "const": false,
-              "description": "Switch test-sleeps off."
-            },
-            {
-              "type": "object",
-              "description": "Tests wait for conditions, not for time",
-              "properties": {
-                "exclude": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "Paths this check does not govern."
-                }
-              },
-              "additionalProperties": false
-            }
-          ]
-        },
-        "test-only-code": {
-          "anyOf": [
-            {
-              "const": false,
-              "description": "Switch test-only-code off."
-            },
-            {
-              "type": "object",
-              "description": "Production code is used by production",
-              "properties": {
-                "exclude": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "Paths this check does not govern."
-                },
-                "entries": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "Runtime files run by something other than an import (a framework, a scheduler): never reported."
-                }
-              },
-              "additionalProperties": false
+              "type": "object"
             }
           ]
         },
@@ -738,101 +588,372 @@
               "description": "Switch tag-dispatch off."
             },
             {
-              "type": "object",
+              "const": true,
+              "description": "Run tag-dispatch with its defaults."
+            },
+            {
+              "additionalProperties": false,
               "description": "Build on an interface, not on a tag",
               "properties": {
-                "exclude": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "Paths this check does not govern."
-                },
-                "ignore": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "Subject names that are not tags here, beside the defaults (key, code, platform)."
-                },
-                "arms": {
-                  "type": "number",
-                  "description": "Distinct tags one place must compare a subject with to be a branch site. Default 3."
-                },
                 "allow": {
-                  "type": "array",
                   "description": "Vocabularies a convention here dispatches on by design (one exhaustive switch per owning component over its own event union): a vocabulary holding all of `tags` is not reported.",
                   "items": {
-                    "type": "object",
+                    "additionalProperties": false,
                     "properties": {
+                      "because": {
+                        "pattern": "\\S",
+                        "type": "string"
+                      },
                       "tags": {
-                        "type": "array",
                         "items": {
                           "type": "string"
-                        }
-                      },
-                      "because": {
-                        "type": "string"
+                        },
+                        "minItems": 1,
+                        "type": "array"
                       }
                     },
                     "required": [
                       "tags",
                       "because"
                     ],
-                    "additionalProperties": false
-                  }
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "arms": {
+                  "description": "Distinct tags one place must compare a subject with to be a branch site. Default 3.",
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
                 },
                 "grades": {
-                  "type": "object",
-                  "description": "Sites and files a vocabulary needs for each severity. Defaults: low 3 in 2 files, medium 6 in 3, high 12 in 6.",
+                  "additionalProperties": false,
+                  "description": "Sites and files a vocabulary needs for each severity. Defaults: low 3 sites in 2 files, medium 6 sites in 3 files, high 12 sites in 6 files.",
                   "properties": {
-                    "low": {
-                      "type": "object",
+                    "high": {
+                      "additionalProperties": false,
                       "properties": {
-                        "sites": {
-                          "type": "number"
-                        },
                         "files": {
-                          "type": "number"
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "sites": {
+                          "minimum": 0,
+                          "type": "integer"
                         }
                       },
-                      "additionalProperties": false
+                      "type": "object"
+                    },
+                    "low": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "files": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "sites": {
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
                     },
                     "medium": {
-                      "type": "object",
+                      "additionalProperties": false,
                       "properties": {
-                        "sites": {
-                          "type": "number"
-                        },
                         "files": {
-                          "type": "number"
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "sites": {
+                          "minimum": 0,
+                          "type": "integer"
                         }
                       },
-                      "additionalProperties": false
-                    },
-                    "high": {
-                      "type": "object",
-                      "properties": {
-                        "sites": {
-                          "type": "number"
-                        },
-                        "files": {
-                          "type": "number"
-                        }
-                      },
-                      "additionalProperties": false
+                      "type": "object"
                     }
                   },
-                  "additionalProperties": false
+                  "type": "object"
+                },
+                "ignore": {
+                  "description": "Subject names that are not tags here, beside the defaults (key, code, platform).",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
                 }
               },
-              "additionalProperties": false
+              "type": "object"
+            }
+          ]
+        },
+        "test-assertions": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch test-assertions off."
+            },
+            {
+              "const": true,
+              "description": "Run test-assertions with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Every test asserts something",
+              "properties": {
+                "assertions": {
+                  "description": "Regular expressions naming helpers that assert on a test's behalf, e.g. \"expectSnapshot\".",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
+        "test-count": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch test-count off."
+            },
+            {
+              "const": true,
+              "description": "Run test-count with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Tests are not quietly removed",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
+        "test-only-code": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch test-only-code off."
+            },
+            {
+              "const": true,
+              "description": "Run test-only-code with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Production code is used by production",
+              "properties": {
+                "entries": {
+                  "description": "Runtime files run by something other than an import (a framework, a scheduler): never reported.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
+        "test-sleeps": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch test-sleeps off."
+            },
+            {
+              "const": true,
+              "description": "Run test-sleeps with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Tests wait for conditions, not for time",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
+        "test-tautology": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch test-tautology off."
+            },
+            {
+              "const": true,
+              "description": "Run test-tautology with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Tests can fail",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
             }
           ]
         }
       },
-      "additionalProperties": false
+      "type": "object"
+    },
+    "exclude": {
+      "description": "Paths never read. Extends the defaults; start with \"!defaults\" to replace them.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "mutate": {
+      "additionalProperties": false,
+      "description": "How `tidemark mutate` runs one test file (#42). Read only by `mutate`; `check` never runs a process.",
+      "properties": {
+        "commands": {
+          "description": "Per test path, the command that runs one test file; the first whose `tests` match is used.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "cwd": {
+                "description": "Directory to run in, relative to the repository root. Default: the root.",
+                "type": "string"
+              },
+              "run": {
+                "description": "The argv, no shell; {file} is the test file relative to cwd, e.g. [\"npx\", \"tsx\", \"--test\", \"{file}\"].",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "tests": {
+                "description": "Test files this command runs.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "timeout": {
+                "description": "Seconds before a run counts as killed (a hang is noticed). Default 300.",
+                "type": "number"
+              }
+            },
+            "required": [
+              "tests",
+              "run"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "link": {
+          "description": "Directory names linked into the run's copy rather than copied, beside node_modules, .venv and the like.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "max": {
+          "description": "Mutants per run, at most. Default 100.",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "ownDomains": {
+      "description": "The organisation's own domains: a literal one in code is a deploy's address baked in.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "sarif": {
+      "additionalProperties": {
+        "additionalProperties": false,
+        "properties": {
+          "exclude": {
+            "description": "Paths whose results from this tool are dropped.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "noAccept": {
+            "description": "Findings need fixing or a waiver; --accept-new does not record them. Default on for secret scanners.",
+            "type": "boolean"
+          },
+          "severity": {
+            "additionalProperties": {
+              "enum": [
+                "high",
+                "medium",
+                "low"
+              ]
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "description": "Per imported tool (its SARIF driver name, lower-cased): severity overrides, paths to drop, and whether --accept-new may record its findings.",
+      "type": "object"
+    },
+    "tests": {
+      "description": "Paths that are tests. Extends the defaults; start with \"!defaults\" to replace them.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "tooling": {
+      "description": "Paths that run on an operator's box, not in the product: findings there drop one severity.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
     }
   },
-  "additionalProperties": false
+  "title": "Tidemark configuration",
+  "type": "object"
 }

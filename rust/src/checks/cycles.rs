@@ -13,7 +13,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::context::{Ctx, SourceFile};
-use super::fields::{Object, Problems};
+use super::fields::{Object, Problems, list};
 use super::finding::{Finding, Severity};
 use super::{Check, Output};
 use crate::lang::modules::{Binds, dirname, imports_of, join};
@@ -53,6 +53,12 @@ impl Check for Cycles {
     }
     fn validate(&self, settings: &serde_json::Map<String, serde_json::Value>) -> Result<(), String> {
         self::settings(settings).map(|_| ())
+    }
+    fn settings(&self) -> serde_json::Value {
+        serde_json::json!({
+            "level": { "enum": ["file", "dir"], "description": "Find cycles between files (default) or between directories." },
+            "pythonRoots": list("Directories absolute Python imports resolve against, e.g. \"src\"."),
+        })
     }
     fn run(&self, ctx: &Ctx, settings: &serde_json::Map<String, serde_json::Value>) -> Vec<Output> {
         let Ok(settings) = self::settings(settings) else { return Vec::new() };
