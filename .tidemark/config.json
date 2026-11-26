@@ -2,9 +2,6 @@
   "$schema": "../schema/config.schema.json",
   "ownDomains": [],
   "exclude": [
-    "src/**",
-    "bin/**",
-    "test/**",
     "rules/**",
     "schema/**",
     ".claude/**"

@@ -20,7 +20,6 @@ const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 20
   privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
 const TOKEN = "ghs_not-a-real-token-0000";
 const READ = { contents: "read", metadata: "read" };
-const CLI = fileURLToPath(new URL("../bin/tidemark.mjs", import.meta.url));
 const MAIN = fileURLToPath(new URL("../src/sweep/main.mjs", import.meta.url));
 const SWEEP_DIR = fileURLToPath(new URL("../src/sweep/", import.meta.url));
 
@@ -207,8 +206,8 @@ test("no working binary refuses to start, exit 2, before GitHub is asked anythin
   assert.doesNotMatch(broken.stderr, /sweep failed/, "it stopped before any network call");
 });
 
-test("sweep without --org or its credentials is a usage error, exit 2, from the wrapper and the old CLI (#28)", () => {
-  for (const entry of [[MAIN], [CLI, "sweep"]]) {
+test("sweep without --org or its credentials is a usage error, exit 2 (#28)", () => {
+  for (const entry of [[MAIN]]) {
     const env = { PATH: process.env.PATH };
     assert.equal(spawnSync(process.execPath, entry, { env }).status, 2);
     assert.equal(spawnSync(process.execPath, [...entry, "--org", "acme", "--timeout", "0"], { env }).status, 2);
