@@ -5,7 +5,7 @@ to that version. An entry under **Adopters must** means CI goes red until the
 step is taken. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions: [docs/releasing.md](docs/releasing.md).
 
-## [Unreleased]
+## [0.5.0] — 2026-11-26
 
 ### Added
 - The Action's `install: true` (#68): puts the verified `tidemark` binary on
@@ -111,8 +111,10 @@ versions: [docs/releasing.md](docs/releasing.md).
   and is listed here.
 
 ### Changed
-- Tidemark is a Rust binary (#61, ADR-0003), for Linux and macOS, x64 and
-  arm64. The JavaScript is deleted: there is no `npx github:Oneirico/tidemark`
+- Tidemark is a Rust binary (#61, ADR-0003). This release carries it for
+  macOS arm64 and Linux arm64; the Linux binary needs glibc 2.39 or newer
+  (Ubuntu 24.04 or later). On any other platform the Action builds it from
+  its own checkout with `source: true`. The JavaScript is deleted: there is no `npx github:Oneirico/tidemark`
   and no `bin/tidemark.mjs` any more. What stays in JavaScript is the sweep,
   a Node script around the binary (`node src/sweep/main.mjs`).
 - The Action runs that binary and needs no Node. It downloads the binary of
