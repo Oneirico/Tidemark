@@ -131,6 +131,15 @@ pub fn collect_files(root: &Path, config: &Config) -> Result<Vec<SourceFile>, Er
     collect(root, config).map(|c| c.files)
 }
 
+/// A directory below the root that holds a `.git` of its own (a directory, or
+/// a worktree's or submodule's file) is another repository: an agent's
+/// worktree under `.claude/worktrees` is a whole copy of this one, and a
+/// submodule's code is not this repository's. Git does not descend into one
+/// either.
+fn another_repository(dir: &Path) -> bool {
+    dir.join(".git").symlink_metadata().is_ok()
+}
+
 /// Collect `(abs, rel)` of every file under `dir`. Symlinks are
 /// not followed, to a directory or a file: a link can point out of the
 /// repository, and what it points at is not the repository's code.
@@ -150,7 +159,7 @@ fn walk(dir: &Path, prefix: &str, out: &mut Vec<(PathBuf, String)>) -> Result<()
         let Some(name) = entry.file_name().to_str().map(str::to_owned) else { continue };
         let rel = if prefix.is_empty() { name.clone() } else { format!("{prefix}/{name}") };
         let kind = entry.file_type().map_err(|e| io_error(&entry.path(), &e))?;
-        if kind.is_dir() && !always_skipped(&name) {
+        if kind.is_dir() && !always_skipped(&name) && !another_repository(&entry.path()) {
             walk(&entry.path(), &rel, out)?;
         } else if kind.is_file() {
             out.push((entry.path(), rel));
@@ -222,6 +231,25 @@ mod tests {
             ("README.md", b"1"),
         ]);
         assert_eq!(rels(&r.0), ["nextjs/n.js", "node_modules_extra/k.js", "src/a.ts"]);
+    }
+
+    #[test]
+    fn a_worktree_or_nested_repository_is_skipped_a_directory_merely_named_git_is_not() {
+        let r = repo(&[
+            (".git/HEAD", b"ref: refs/heads/main"),
+            ("src/a.ts", b"1"),
+            // An agent's worktree: `.git` is a file naming the main repository.
+            (".claude/worktrees/w1/.git", b"gitdir: ../../../.git/worktrees/w1"),
+            (".claude/worktrees/w1/src/a.ts", b"1"),
+            ("libs/sub/.git/HEAD", b"ref: refs/heads/main"),
+            ("libs/sub/s.ts", b"1"),
+            // Not a repository: no `.git` entry, only names that look like one.
+            ("git/g.ts", b"1"),
+            (".github/scripts/h.js", b"1"),
+            ("libs/other/.gitignore", b"x"),
+            ("libs/other/o.ts", b"1"),
+        ]);
+        assert_eq!(rels(&r.0), [".github/scripts/h.js", "git/g.ts", "libs/other/o.ts", "src/a.ts"]);
     }
 
     #[test]
