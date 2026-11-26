@@ -5,7 +5,7 @@ to that version. An entry under **Adopters must** means CI goes red until the
 step is taken. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions: [docs/releasing.md](docs/releasing.md).
 
-## [Unreleased]
+## [0.5.1] — 2026-11-27
 
 ### Changed
 - A run uses every core (#77): the files are parsed, and the checks run, on
