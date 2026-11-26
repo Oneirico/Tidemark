@@ -11,8 +11,21 @@ use crate::lang;
 
 // Never authored source: dependencies, build output, caches, virtualenvs.
 const ALWAYS_SKIPPED_DIRS: &[&str] = &[
-    "node_modules", ".git", "dist", "build", "out", "coverage", ".turbo", ".venv", "venv",
-    "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "vendor", "site-packages",
+    "node_modules",
+    ".git",
+    "dist",
+    "build",
+    "out",
+    "coverage",
+    ".turbo",
+    ".venv",
+    "venv",
+    "__pycache__",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    "vendor",
+    "site-packages",
 ];
 
 // A file this large is generated or bundled, not something a person maintains line by line.

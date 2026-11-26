@@ -6,7 +6,9 @@ use std::process::ExitCode;
 
 use crate::checks::finding::Finding;
 use crate::engine::Error;
-use crate::engine::baseline::{Baseline, compare, compare_floors, next_entries, next_floors, read_baseline, write_baseline};
+use crate::engine::baseline::{
+    Baseline, compare, compare_floors, next_entries, next_floors, read_baseline, write_baseline,
+};
 use crate::engine::config::{BASELINE_FILE, CONFIG_DIR};
 use crate::engine::run::{RunOptions, RunResult, run_checks};
 use crate::report::{self, View};
@@ -84,8 +86,10 @@ fn print(body: &str) -> Result<u8, Error> {
 
 fn list_checks() -> String {
     let pad = " ".repeat(17);
-    let rows: Vec<String> =
-        crate::checks::all().iter().map(|c| format!("{:<16} {}\n{pad}{}", c.id(), c.title(), c.description())).collect();
+    let rows: Vec<String> = crate::checks::all()
+        .iter()
+        .map(|c| format!("{:<16} {}\n{pad}{}", c.id(), c.title(), c.description()))
+        .collect();
     rows.join("\n\n") + "\n"
 }
 
@@ -145,7 +149,9 @@ fn write_mark(args: &Args, path: &Path, run: &RunResult, was: Option<&Baseline>,
     write_baseline(path, &next)?;
     let mut out = String::new();
     if fell > 0 && !args.accept_new {
-        out.push_str(&format!("tidemark: {fell} count(s) fell below their floor and were NOT lowered (use --accept-new)\n"));
+        out.push_str(&format!(
+            "tidemark: {fell} count(s) fell below their floor and were NOT lowered (use --accept-new)\n"
+        ));
     }
     let fresh = run.findings.iter().filter(|f| f.is_new()).count();
     let after = next.entries.len();
@@ -175,7 +181,10 @@ mod tests {
 
     #[test]
     fn a_config_error_speaks_for_itself_and_an_io_error_says_error() {
-        assert_eq!(error_text(&Error::Config(".tidemark/config.json: x".to_owned())), "tidemark: .tidemark/config.json: x");
+        assert_eq!(
+            error_text(&Error::Config(".tidemark/config.json: x".to_owned())),
+            "tidemark: .tidemark/config.json: x"
+        );
         assert_eq!(error_text(&Error::Io("disk".to_owned())), "tidemark: error: disk");
     }
 }

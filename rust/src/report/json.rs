@@ -64,11 +64,7 @@ struct Scorecard<'a> {
 
 /// A whole rate (0, 1) is written as an integer, as the JavaScript wrote it.
 fn rate(r: f64) -> serde_json::Value {
-    if r.fract() == 0.0 {
-        serde_json::Value::from(r as i64)
-    } else {
-        serde_json::Value::from(r)
-    }
+    if r.fract() == 0.0 { serde_json::Value::from(r as i64) } else { serde_json::Value::from(r) }
 }
 
 pub fn json(view: &View) -> String {
@@ -117,7 +113,19 @@ mod tests {
         let out = json(&view(&fs, &ran, &waived, false));
         let v: serde_json::Value = serde_json::from_str(&out).unwrap();
         let keys: Vec<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
-        for k in ["tool", "root", "files", "mark", "summary", "checks", "totals", "waived", "rules", "baselineFell", "findings"] {
+        for k in [
+            "tool",
+            "root",
+            "files",
+            "mark",
+            "summary",
+            "checks",
+            "totals",
+            "waived",
+            "rules",
+            "baselineFell",
+            "findings",
+        ] {
             assert!(keys.contains(&k), "missing {k}");
         }
         assert_eq!(v["mark"], serde_json::json!({ "kind": "baseline", "path": ".tidemark/baseline.json" }));

@@ -44,7 +44,9 @@ fn footer(view: &View, fresh: usize) -> Vec<String> {
         lines.push(format!("  {} baseline entries fell — run `tidemark baseline` to lower the mark", view.shrunk));
     }
     if view.gating && fresh > 0 {
-        lines.push(format!("  FAIL: {fresh} new finding(s). Fix them, or waive one with `tidemark: allow <check> <reason>`."));
+        lines.push(format!(
+            "  FAIL: {fresh} new finding(s). Fix them, or waive one with `tidemark: allow <check> <reason>`."
+        ));
     }
     lines
 }
@@ -89,8 +91,10 @@ pub fn summary(view: &View) -> String {
     if fresh.is_empty() {
         return format!("Nothing above {MARK} ({all} finding{}, all already there).", plural(all));
     }
-    let parts: Vec<String> =
-        sorted(fresh.iter().copied()).iter().map(|f| format!("{}/{} {} in {}", f.check, f.rule, f.key, f.file)).collect();
+    let parts: Vec<String> = sorted(fresh.iter().copied())
+        .iter()
+        .map(|f| format!("{}/{} {} in {}", f.check, f.rule, f.key, f.file))
+        .collect();
     let mut text = format!("{} finding{} above {MARK}: ", fresh.len(), plural(fresh.len()));
     for (i, p) in parts.iter().enumerate() {
         let more = parts.len() - i - 1;
@@ -150,7 +154,10 @@ mod tests {
     fn summary_names_the_worst_or_says_nothing_is_new() {
         let (ran, waived) = (ran(), BTreeMap::new());
         let old = [finding(Severity::Low, "a.js", 1, false)];
-        assert_eq!(summary(&view(&old, &ran, &waived, false)), "Nothing above the baseline (1 finding, all already there).");
+        assert_eq!(
+            summary(&view(&old, &ran, &waived, false)),
+            "Nothing above the baseline (1 finding, all already there)."
+        );
         let fs = [finding(Severity::Low, "b.js", 1, true), finding(Severity::High, "a.js", 1, true)];
         assert_eq!(
             summary(&view(&fs, &ran, &waived, false)),
@@ -161,7 +168,8 @@ mod tests {
     #[test]
     fn summary_stops_at_500_characters() {
         let (ran, waived) = (ran(), BTreeMap::new());
-        let fs: Vec<Finding> = (0..40).map(|i| finding(Severity::High, &format!("src/file{i:02}.js"), 1, true)).collect();
+        let fs: Vec<Finding> =
+            (0..40).map(|i| finding(Severity::High, &format!("src/file{i:02}.js"), 1, true)).collect();
         let s = summary(&view(&fs, &ran, &waived, false));
         assert!(s.chars().count() <= 500);
         assert!(s.ends_with(" more."), "{s}");

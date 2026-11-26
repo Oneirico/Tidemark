@@ -25,7 +25,14 @@ pub struct SourceFile {
 }
 
 impl SourceFile {
-    pub fn new(abs: PathBuf, rel: String, pack: &'static Pack, is_test: bool, scope: Scope, text: String) -> SourceFile {
+    pub fn new(
+        abs: PathBuf,
+        rel: String,
+        pack: &'static Pack,
+        is_test: bool,
+        scope: Scope,
+        text: String,
+    ) -> SourceFile {
         let raw = text.split('\n').map(str::to_owned).collect();
         SourceFile { abs, rel, pack, is_test, scope, text, raw, parsed: OnceCell::new(), code: OnceCell::new() }
     }

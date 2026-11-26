@@ -23,7 +23,10 @@ fn matches(pattern: &[char], path: &[char]) -> bool {
         // `**/` is zero or more whole directories.
         ['*', '*', '/', rest @ ..] => {
             matches(rest, path)
-                || path.iter().enumerate().any(|(i, c)| *c == '/' && path.get(i + 1..).is_some_and(|after| matches(rest, after)))
+                || path
+                    .iter()
+                    .enumerate()
+                    .any(|(i, c)| *c == '/' && path.get(i + 1..).is_some_and(|after| matches(rest, after)))
         }
         // `**` anywhere else is the rest, slashes included.
         ['*', '*', rest @ ..] => (0..=path.len()).any(|i| path.get(i..).is_some_and(|after| matches(rest, after))),

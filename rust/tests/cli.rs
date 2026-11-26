@@ -15,7 +15,8 @@ impl Repo {
     fn new(name: &str) -> Repo {
         static N: AtomicU32 = AtomicU32::new(0);
         let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-        let unique = format!("tidemark-cli-{name}-{}-{nanos}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed));
+        let unique =
+            format!("tidemark-cli-{name}-{}-{nanos}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed));
         let dir = std::env::temp_dir().join(unique);
         std::fs::create_dir_all(&dir).unwrap();
         Repo { dir }
@@ -75,7 +76,6 @@ fn assert_path(p: &Path) {
 }
 
 #[test]
-#[ignore = "needs engine (integration)"]
 fn a_clean_repository_passes() {
     let r = clean("clean");
     let (code, out, err) = r.run(&["check"]);
@@ -84,7 +84,6 @@ fn a_clean_repository_passes() {
 }
 
 #[test]
-#[ignore = "needs engine (integration)"]
 fn a_new_finding_fails_check_and_report_does_not_fail() {
     let r = broken("new");
     let (code, out, _) = r.run(&["check"]);
@@ -96,7 +95,6 @@ fn a_new_finding_fails_check_and_report_does_not_fail() {
 }
 
 #[test]
-#[ignore = "needs engine (integration)"]
 fn the_baseline_records_the_debt_and_check_then_passes() {
     let r = broken("baseline");
     let (code, out, err) = r.run(&["baseline"]);
@@ -110,7 +108,6 @@ fn the_baseline_records_the_debt_and_check_then_passes() {
 }
 
 #[test]
-#[ignore = "needs engine (integration)"]
 fn a_misspelt_count_in_the_baseline_is_refused_not_passed() {
     // ADR-0003 §1: `"count"` for `"n"` let the JavaScript pass what it should fail.
     let r = broken("count");
@@ -125,17 +122,18 @@ fn a_misspelt_count_in_the_baseline_is_refused_not_passed() {
 }
 
 #[test]
-#[ignore = "needs engine (integration)"]
 fn a_null_floor_is_refused_not_passed() {
     // ADR-0003 §1: `3 >= null` is true, so a null floor passed any count.
     let r = clean("null-floor");
-    r.write(BASELINE, "{\n  \"version\": 2,\n  \"entries\": {},\n  \"floors\": {\n    \"parse|src/a.js|tests\": null\n  }\n}\n");
+    r.write(
+        BASELINE,
+        "{\n  \"version\": 2,\n  \"entries\": {},\n  \"floors\": {\n    \"parse|src/a.js|tests\": null\n  }\n}\n",
+    );
     let (code, out, err) = r.run(&["check"]);
     assert_eq!(code, 2, "{out}{err}");
 }
 
 #[test]
-#[ignore = "needs engine (integration)"]
 fn a_version_1_baseline_is_refused() {
     let r = clean("v1");
     r.write(BASELINE, "{\n  \"version\": 1,\n  \"entries\": {}\n}\n");
@@ -143,7 +141,6 @@ fn a_version_1_baseline_is_refused() {
 }
 
 #[test]
-#[ignore = "needs engine (integration)"]
 fn an_unknown_config_key_is_refused() {
     let r = clean("config");
     r.write(".tidemark/config.json", "{\n  \"chekcs\": {}\n}\n");
@@ -153,7 +150,6 @@ fn an_unknown_config_key_is_refused() {
 }
 
 #[test]
-#[ignore = "needs engine (integration)"]
 fn reports_as_json_and_sarif_to_a_file() {
     let r = broken("formats");
     assert_eq!(r.code(&["report", "--format", "json", "--output", "out.json"]), 0);
@@ -168,7 +164,6 @@ fn reports_as_json_and_sarif_to_a_file() {
 }
 
 #[test]
-#[ignore = "needs engine (integration)"]
 fn init_writes_a_config_and_baseline_and_will_not_overwrite() {
     let r = broken("init");
     let (code, out, err) = r.run(&["init", "--own-domain", "example.org"]);
@@ -180,7 +175,6 @@ fn init_writes_a_config_and_baseline_and_will_not_overwrite() {
 }
 
 #[test]
-#[ignore = "needs engine (integration)"]
 fn only_runs_the_checks_named() {
     let r = broken("only");
     let (code, out, _) = r.run(&["check", "--only", "nothing"]);
@@ -202,7 +196,14 @@ fn usage_errors_exit_2() {
 #[test]
 fn what_is_not_rebuilt_yet_is_refused() {
     let r = Repo::new("not-yet");
-    for args in [&["schema"][..], &["sweep"], &["mutate"], &["hook", "edit"], &["check", "--base", "main"], &["check", "--changed"]] {
+    for args in [
+        &["schema"][..],
+        &["sweep"],
+        &["mutate"],
+        &["hook", "edit"],
+        &["check", "--base", "main"],
+        &["check", "--changed"],
+    ] {
         let (code, _, err) = r.run(args);
         assert_eq!(code, 2, "{args:?}");
         assert!(err.contains("not rebuilt yet (#61)"), "{err}");

@@ -18,9 +18,8 @@ pub struct Waived {
 
 // The reason runs to the end of the line, less a comment's closer (`*/`,
 // `-->`, Julia's `=#`). `\w` is spelt out: Rust's is Unicode, a check id is not.
-static ALLOW: LazyLock<Option<Regex>> = LazyLock::new(|| {
-    Regex::new(r"tidemark:\s*allow\s+([A-Za-z0-9_:-]+)(?:\s+(\S.*?))?\s*(?:\*/|-->|=#)?\s*$").ok()
-});
+static ALLOW: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r"tidemark:\s*allow\s+([A-Za-z0-9_:-]+)(?:\s+(\S.*?))?\s*(?:\*/|-->|=#)?\s*$").ok());
 
 const CLOSERS: [&str; 3] = ["*/", "-->", "=#"];
 
@@ -142,29 +141,33 @@ mod tests {
 
     #[test]
     fn a_reasoned_waiver_waives_its_check_a_bare_one_is_itself_a_finding() {
-        let file = source("a.ts", &[
-            "const a = x; // tidemark: allow c local-only CLI",
-            "const b = x; // tidemark: allow c",
-        ]);
+        let file =
+            source("a.ts", &["const a = x; // tidemark: allow c local-only CLI", "const b = x; // tidemark: allow c"]);
         let w = apply_waivers(&nowhere(), vec![at("c", "a.ts", 1), at("c", "a.ts", 2), at("c", "a.ts", 2)], &[file]);
         assert_eq!(w.waived, BTreeMap::from([("c/r".to_owned(), 1)]));
         assert_eq!(ids(&w), ["c/r@2", "c/r@2", "waivers/no-reason@2"]);
         let nr = w.kept.last().unwrap();
-        assert_eq!((nr.severity, nr.key.as_str(), nr.file.as_str()), (Severity::Medium, "allow-without-reason", "a.ts"));
+        assert_eq!(
+            (nr.severity, nr.key.as_str(), nr.file.as_str()),
+            (Severity::Medium, "allow-without-reason", "a.ts")
+        );
     }
 
     #[test]
     fn a_waiver_for_another_check_waives_nothing_and_is_not_flagged() {
-        let file = source("a.ts", &["const a = x; // tidemark: allow other a reason", "const b = x; // tidemark: allow other"]);
+        let file = source(
+            "a.ts",
+            &["const a = x; // tidemark: allow other a reason", "const b = x; // tidemark: allow other"],
+        );
         let w = apply_waivers(&nowhere(), vec![at("c", "a.ts", 1), at("c", "a.ts", 2)], &[file]);
         assert!(w.waived.is_empty());
         assert_eq!(ids(&w), ["c/r@1", "c/r@2"]);
     }
 
     #[test]
-    #[ignore = "needs lang (integration)"]
     fn a_waiver_alone_on_the_line_above_waives_the_next_line() {
-        let file = source("a.ts", &["// tidemark: allow c a reason", "const a = x;", "// tidemark: allow c", "const b = x;"]);
+        let file =
+            source("a.ts", &["// tidemark: allow c a reason", "const a = x;", "// tidemark: allow c", "const b = x;"]);
         let w = apply_waivers(&nowhere(), vec![at("c", "a.ts", 2), at("c", "a.ts", 4)], &[file]);
         assert_eq!(w.waived.get("c/r"), Some(&1));
         assert_eq!(ids(&w), ["c/r@4", "waivers/no-reason@3"]);

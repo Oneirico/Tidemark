@@ -51,10 +51,13 @@ pub fn import_sarif(root: &Path, paths: &[PathBuf], config: &Config) -> Result<I
             let driver = driver_of(run).ok_or_else(|| fail(format!("run {i} has no tool.driver.name")))?;
             let default = SarifSettings::default();
             let settings = config.sarif.get(&driver).unwrap_or(&default);
-            let findings = read::run(&root, run, &driver, settings, &mut lines).map_err(|m| fail(format!("run {i}: {m}")))?;
+            let findings =
+                read::run(&root, run, &driver, settings, &mut lines).map_err(|m| fail(format!("run {i}: {m}")))?;
             out.findings.extend(findings.into_iter().filter(|f| !matches_any(&f.file, &settings.exclude)));
             let check = format!("sarif:{driver}");
-            if !out.drivers.contains(&check) { out.drivers.push(check); }
+            if !out.drivers.contains(&check) {
+                out.drivers.push(check);
+            }
         }
     }
     Ok(out)
@@ -78,7 +81,9 @@ fn stable_rule_id(id: &str) -> &str {
     }
 }
 
-fn text_of(v: &Value, pointer: &str) -> Option<String> { v.pointer(pointer).and_then(Value::as_str).map(str::to_owned) }
+fn text_of(v: &Value, pointer: &str) -> Option<String> {
+    v.pointer(pointer).and_then(Value::as_str).map(str::to_owned)
+}
 
 /// One run's results.
 mod read {
@@ -87,7 +92,13 @@ mod read {
 
     pub(super) type Lines = BTreeMap<String, Vec<String>>;
 
-    pub(super) fn run(root: &Path, run: &Value, driver: &str, settings: &SarifSettings, lines: &mut Lines) -> Result<Vec<Finding>, String> {
+    pub(super) fn run(
+        root: &Path,
+        run: &Value,
+        driver: &str,
+        settings: &SarifSettings,
+        lines: &mut Lines,
+    ) -> Result<Vec<Finding>, String> {
         let rules = rule_index(run);
         let bases = run.get("originalUriBaseIds");
         let no_accept = settings.no_accept.unwrap_or_else(|| SECRET_SCANNERS.iter().any(|s| driver.contains(s)));
@@ -100,7 +111,9 @@ mod read {
             let (file, line) = super::paths::location_of(root, r, bases).map_err(at)?;
             let severity = severity_of(r, rule, rule_id, settings).map_err(at)?;
             let key = key_of(root, r, &file, line, lines).map_err(at)?;
-            let message = text_of(r, "/message/text").or_else(|| rule.and_then(|x| text_of(x, "/shortDescription/text"))).unwrap_or_else(|| rule_id.to_owned());
+            let message = text_of(r, "/message/text")
+                .or_else(|| rule.and_then(|x| text_of(x, "/shortDescription/text")))
+                .unwrap_or_else(|| rule_id.to_owned());
             let message: String = message.lines().next().unwrap_or("").chars().take(300).collect();
             let mut f = Finding::new(&format!("sarif:{driver}"), rule_id, severity, &file, line, &key, &message);
             f.no_accept = no_accept;
@@ -132,11 +145,18 @@ mod read {
             .unwrap_or_else(|| "result".to_owned())
     }
 
-    fn severity_of(r: &Value, rule: Option<&Value>, rule_id: &str, settings: &SarifSettings) -> Result<Severity, String> {
+    fn severity_of(
+        r: &Value,
+        rule: Option<&Value>,
+        rule_id: &str,
+        settings: &SarifSettings,
+    ) -> Result<Severity, String> {
         if let Some(s) = settings.severity.get(rule_id) {
             return Ok(*s);
         }
-        let cvss = rule.and_then(|x| x.pointer("/properties/security-severity")).or_else(|| r.pointer("/properties/security-severity"));
+        let cvss = rule
+            .and_then(|x| x.pointer("/properties/security-severity"))
+            .or_else(|| r.pointer("/properties/security-severity"));
         if let Some(s) = cvss.and_then(from_security_severity) {
             return Ok(s);
         }
@@ -158,7 +178,13 @@ mod read {
             Value::String(s) => s.trim().parse::<f64>().ok()?,
             other => other.as_f64()?,
         };
-        n.is_finite().then_some(if n >= 7.0 { Severity::High } else if n >= 4.0 { Severity::Medium } else { Severity::Low })
+        n.is_finite().then_some(if n >= 7.0 {
+            Severity::High
+        } else if n >= 4.0 {
+            Severity::Medium
+        } else {
+            Severity::Low
+        })
     }
 
     /// The fingerprint when there is one, else the flagged line's text, else the message.
@@ -166,11 +192,18 @@ mod read {
         if let Some(fps) = r.get("partialFingerprints") {
             let fps = fps.as_object().ok_or("partialFingerprints is not an object")?;
             if let Some((name, v)) = fps.iter().min_by(|a, b| a.0.cmp(b.0)) {
-                return v.as_str().map(str::to_owned).ok_or_else(|| format!("partialFingerprints.{name} is not a string"));
+                return v
+                    .as_str()
+                    .map(str::to_owned)
+                    .ok_or_else(|| format!("partialFingerprints.{name} is not a string"));
             }
         }
         let text = source_line(root, file, line, lines);
-        Ok(if text.is_empty() { text_of(r, "/message/text").unwrap_or_default().chars().take(160).collect() } else { text })
+        Ok(if text.is_empty() {
+            text_of(r, "/message/text").unwrap_or_default().chars().take(160).collect()
+        } else {
+            text
+        })
     }
 
     /// The flagged line, trimmed, its whitespace collapsed. Never read from
@@ -180,7 +213,9 @@ mod read {
             return String::new();
         }
         let text = lines.entry(rel.to_owned()).or_insert_with(|| {
-            std::fs::read(root.join(rel)).map(|b| String::from_utf8_lossy(&b).split('\n').map(str::to_owned).collect()).unwrap_or_default()
+            std::fs::read(root.join(rel))
+                .map(|b| String::from_utf8_lossy(&b).split('\n').map(str::to_owned).collect())
+                .unwrap_or_default()
         });
         let at = usize::try_from(line - 1).unwrap_or(usize::MAX);
         let flagged = text.get(at).map(String::as_str).unwrap_or("");
@@ -198,12 +233,19 @@ mod paths {
     pub(super) fn location_of(root: &Path, r: &Value, bases: Option<&Value>) -> Result<(String, u32), String> {
         let loc = r.pointer("/locations/0/physicalLocation");
         let art = loc.and_then(|l| l.get("artifactLocation"));
-        let line = loc.and_then(|l| l.pointer("/region/startLine")).and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).unwrap_or(0);
+        let line = loc
+            .and_then(|l| l.pointer("/region/startLine"))
+            .and_then(Value::as_u64)
+            .and_then(|n| u32::try_from(n).ok())
+            .unwrap_or(0);
         let Some(uri) = art.and_then(|a| a.get("uri")).and_then(Value::as_str).filter(|u| !u.is_empty()) else {
             return Ok(("(no file)".to_owned(), line));
         };
         // An undefined uriBaseId (CodeQL's `%SRCROOT%` often is) means the root.
-        let base_uri = art.and_then(|a| a.get("uriBaseId")).and_then(Value::as_str).and_then(|id| bases?.get(id)?.get("uri")?.as_str());
+        let base_uri = art
+            .and_then(|a| a.get("uriBaseId"))
+            .and_then(Value::as_str)
+            .and_then(|id| bases?.get(id)?.get("uri")?.as_str());
         let base = match base_uri {
             Some(b) => root.join(uri_path(b)?),
             None => root.to_path_buf(),
@@ -273,207 +315,4 @@ mod paths {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    struct Tmp(PathBuf);
-    impl Tmp {
-        fn new(files: &[(&str, &str)]) -> Tmp {
-            static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-            let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            let dir = std::env::temp_dir().join(format!("tidemark-sarif-{}-{n}", std::process::id()));
-            for (rel, text) in files {
-                let path = dir.join(rel);
-                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-                std::fs::write(path, text).unwrap();
-            }
-            std::fs::create_dir_all(&dir).unwrap();
-            Tmp(std::path::absolute(dir).unwrap())
-        }
-        fn log(&self, name: &str, doc: &Value) -> PathBuf {
-            let path = self.0.join(name);
-            std::fs::write(&path, doc.to_string()).unwrap();
-            path
-        }
-        fn import(&self, doc: &Value, config: &Config) -> Result<Imported, Error> { import_sarif(&self.0, &[self.log("in.sarif", doc)], config) }
-        fn findings(&self, doc: &Value) -> Vec<Finding> { self.import(doc, &config(BTreeMap::new())).unwrap().findings }
-    }
-    impl Drop for Tmp {
-        fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); }
-    }
-
-    fn config(sarif: BTreeMap<String, SarifSettings>) -> Config { Config { own_domains: vec![], exclude: vec![], tests: vec![], tooling: vec![], checks: BTreeMap::new(), sarif, mutate: Value::Null } }
-
-    fn result(rule: &str, uri: &str, line: u32) -> Value {
-        json!({ "ruleId": rule, "level": "warning", "message": { "text": format!("{rule} here") },
-            "locations": [{ "physicalLocation": { "artifactLocation": { "uri": uri }, "region": { "startLine": line } } }] })
-    }
-
-    fn log(driver: &str, results: Vec<Value>, rules: Value) -> Value { json!({ "version": "2.1.0", "runs": [{ "tool": { "driver": { "name": driver, "rules": rules } }, "results": results }] }) }
-
-    fn with(mut r: Value, extra: Value) -> Value { r.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone()); r }
-
-    #[test]
-    fn a_tools_results_become_findings_of_its_own_check_keyed_by_fingerprint() {
-        let tmp = Tmp::new(&[("src/a.py", "eval(x)\nexec(y)\n")]);
-        let fp = with(result("python.eval", "src/a.py", 1), json!({ "partialFingerprints": { "z": "late", "matchBasedId": "abc" } }));
-        let fs = tmp.findings(&log("Semgrep  OSS", vec![fp, result("python.exec", "src/a.py", 2)], json!([])));
-        let got: Vec<_> = fs.iter().map(|f| (f.check.as_str(), f.rule.as_str(), f.file.as_str(), f.line, f.key.as_str())).collect();
-        assert_eq!(got, [("sarif:semgrep-oss", "python.eval", "src/a.py", 1, "abc"), ("sarif:semgrep-oss", "python.exec", "src/a.py", 2, "exec(y)")]);
-        assert_eq!(fs[0].message, "python.eval here");
-        assert!(!fs[0].no_accept);
-    }
-
-    #[test]
-    fn without_fingerprints_the_key_is_the_flagged_line_so_moving_it_is_not_new() {
-        let tmp = Tmp::new(&[("a.py", "x = 1\n\n\n   eval(x)\t  # here\r\n")]);
-        let moved = tmp.findings(&log("bandit", vec![result("B307", "a.py", 4)], json!([])));
-        assert_eq!(moved[0].key, "eval(x) # here");
-        let other = tmp.findings(&log("bandit", vec![result("B307", "a.py", 1)], json!([])));
-        assert_ne!(other[0].key, moved[0].key, "another line is another key");
-        let gone = tmp.findings(&log("bandit", vec![result("B307", "missing.py", 3)], json!([])));
-        assert_eq!(gone[0].key, "B307 here", "no source line: the message");
-    }
-
-    #[test]
-    fn severity_is_the_configs_then_security_severity_then_level() {
-        let tmp = Tmp::new(&[]);
-        let rules = json!([{ "id": "GHSA-crit", "properties": { "security-severity": "9.8" } },
-            { "id": "GHSA-mid", "properties": { "security-severity": 5 } }, { "id": "N", "defaultConfiguration": { "level": "note" } }]);
-        let mut bare = result("plain", "x", 1);
-        bare.as_object_mut().unwrap().remove("level");
-        let doc = log("osv-scanner", vec![result("GHSA-crit", "x", 1), result("GHSA-low", "x", 1), result("GHSA-mid", "x", 1),
-            with(result("E", "x", 1), json!({ "level": "error" })), with(result("N", "x", 1), json!({ "level": null })), bare], rules);
-        let settings = SarifSettings { severity: BTreeMap::from([("GHSA-low".to_owned(), Severity::Low)]), ..SarifSettings::default() };
-        let fs = tmp.import(&doc, &config(BTreeMap::from([("osv-scanner".to_owned(), settings)]))).unwrap().findings;
-        let got: Vec<_> = fs.iter().map(|f| f.severity).collect();
-        use Severity::*;
-        assert_eq!(got, [High, Low, Medium, High, Low, Medium]);
-    }
-
-    #[test]
-    fn a_level_outside_sarifs_enumeration_is_an_error() {
-        let tmp = Tmp::new(&[]);
-        let doc = log("t", vec![with(result("r", "x", 1), json!({ "level": "fatal" }))], json!([]));
-        let Err(Error::Sarif(m)) = tmp.import(&doc, &config(BTreeMap::new())) else { panic!("an error") };
-        assert!(m.contains("in.sarif") && m.contains("fatal"), "{m}");
-    }
-
-    #[test]
-    fn a_secret_scanners_findings_may_not_be_accepted_wholesale_unless_configured() {
-        let tmp = Tmp::new(&[]);
-        let doc = |d: &str| log(d, vec![result("aws", "a.ts", 1)], json!([]));
-        assert!(tmp.findings(&doc("Gitleaks"))[0].no_accept);
-        assert!(tmp.findings(&doc("trufflehog"))[0].no_accept);
-        assert!(!tmp.findings(&doc("semgrep"))[0].no_accept);
-        let off = SarifSettings { no_accept: Some(false), ..SarifSettings::default() };
-        let fs = tmp.import(&doc("gitleaks"), &config(BTreeMap::from([("gitleaks".to_owned(), off)]))).unwrap().findings;
-        assert!(!fs[0].no_accept);
-    }
-
-    #[test]
-    fn a_non_sarif_or_unreadable_import_is_an_error_naming_the_file() {
-        let tmp = Tmp::new(&[]);
-        let bad = tmp.log("bad.sarif", &json!({ "version": "1.0" }));
-        let Err(Error::Sarif(m)) = import_sarif(&tmp.0, std::slice::from_ref(&bad), &config(BTreeMap::new())) else { panic!("an error") };
-        assert_eq!(m, format!("--import {}: not a SARIF 2.1.0 log", bad.display()));
-        let missing = tmp.0.join("missing.sarif");
-        let Err(Error::Sarif(m)) = import_sarif(&tmp.0, &[missing], &config(BTreeMap::new())) else { panic!("an error") };
-        assert!(m.contains("missing.sarif"), "{m}");
-        let nameless = json!({ "version": "2.1.0", "runs": [{ "tool": { "driver": {} }, "results": [] }] });
-        let Err(Error::Sarif(m)) = tmp.import(&nameless, &config(BTreeMap::new())) else { panic!("an error") };
-        assert!(m.contains("tool.driver.name"), "{m}");
-    }
-
-    #[test]
-    fn tidemarks_semgrep_pack_keeps_one_rule_id_wherever_it_ran_from() {
-        assert_eq!(stable_rule_id("home.ci.work.rules.semgrep.tidemark.ssrf-user-url-js"), "tidemark.ssrf-user-url-js");
-        assert_eq!(stable_rule_id("tidemark.x"), "tidemark.x");
-        assert_eq!(stable_rule_id("a.mytidemark.x"), "a.mytidemark.x", "only a whole `tidemark.` segment");
-        let tmp = Tmp::new(&[]);
-        let rules = json!([{ "id": "home.ci.work.rules.semgrep.tidemark.ssrf", "properties": { "security-severity": "8.1" } }]);
-        let fs = tmp.findings(&log("Semgrep OSS", vec![result("home.ci.work.rules.semgrep.tidemark.ssrf", "a", 1), result("tmp.x.tidemark.ssrf", "b", 1)], rules));
-        assert_eq!(fs.iter().map(|f| (f.rule.as_str(), f.severity)).collect::<Vec<_>>(), [("tidemark.ssrf", Severity::High), ("tidemark.ssrf", Severity::High)]);
-    }
-
-    #[test]
-    fn a_scorecard_log_imports_one_finding_per_failing_check() {
-        let tmp = Tmp::new(&[(".github/workflows/ci.yml", "permissions: write-all\n")]);
-        let rules = json!([{ "id": "TokenPermissionsID", "defaultConfiguration": { "level": "error" }, "properties": { "security-severity": "7.5" } },
-            { "id": "PinnedDependenciesID", "defaultConfiguration": { "level": "warning" } }]);
-        let mut a = result("TokenPermissionsID", ".github/workflows/ci.yml", 1);
-        a.as_object_mut().unwrap().remove("level");
-        let b = json!({ "ruleId": "PinnedDependenciesID", "message": { "text": "score is 3\nmore" }, "locations": [] });
-        let fs = tmp.findings(&log("Scorecard", vec![a, b], rules));
-        let got: Vec<_> = fs.iter().map(|f| (f.rule.as_str(), f.severity, f.file.as_str(), f.line)).collect();
-        assert_eq!(got, [("TokenPermissionsID", Severity::High, ".github/workflows/ci.yml", 1), ("PinnedDependenciesID", Severity::Medium, "(no file)", 0)]);
-        assert_eq!((fs[1].key.as_str(), fs[1].message.as_str()), ("score is 3\nmore", "score is 3"));
-    }
-
-    #[test]
-    fn jscpds_clones_are_relative_to_its_srcroot_and_keyed_by_content_hash() {
-        let tmp = Tmp::new(&[("src/a.ts", "export function a() {}\n")]);
-        let doc = json!({ "version": "2.1.0", "runs": [{ "tool": { "driver": { "name": "jscpd" } },
-            "originalUriBaseIds": { "%SRCROOT%": { "uri": format!("file://{}/", tmp.0.display()) } },
-            "results": [{ "ruleId": "jscpd/duplicate-code", "message": { "text": "dup" }, "partialFingerprints": { "jscpdCloneHash/v1": "9f2c" },
-                "locations": [{ "physicalLocation": { "artifactLocation": { "uri": "src/a.ts", "uriBaseId": "%SRCROOT%" }, "region": { "startLine": 4 } } }] }] }] });
-        let f = &tmp.findings(&doc)[0];
-        assert_eq!((f.rule.as_str(), f.file.as_str(), f.line, f.key.as_str()), ("jscpd/duplicate-code", "src/a.ts", 4, "9f2c"));
-    }
-
-    #[test]
-    fn paths_are_decoded_and_made_relative_to_the_root() {
-        let tmp = Tmp::new(&[]);
-        let root = tmp.0.display().to_string();
-        let file = |uri: &str| tmp.findings(&log("t", vec![result("r", uri, 1)], json!([])))[0].file.clone();
-        assert_eq!(file("src/a%20b.ts"), "src/a b.ts");
-        assert_eq!(file("./src/../src/c.ts"), "src/c.ts");
-        assert_eq!(file(&format!("file://{root}/src/d.ts")), "src/d.ts");
-        assert_eq!(file(&format!("file://localhost{root}/e%C3%A9.ts")), "eé.ts");
-        assert_eq!(file(&format!("{root}/f.ts")), "f.ts");
-        assert_eq!(file("../outside.ts"), "../outside.ts");
-        let mut undefined_base = result("r", "g.ts", 1);
-        undefined_base["locations"][0]["physicalLocation"]["artifactLocation"]["uriBaseId"] = json!("%SRCROOT%");
-        assert_eq!(tmp.findings(&log("t", vec![undefined_base], json!([])))[0].file, "g.ts", "an undefined base is the root");
-        for bad in ["a%zz.ts", "a%c3.ts", "file://elsewhere/x.ts"] {
-            assert!(tmp.import(&log("t", vec![result("r", bad, 1)], json!([])), &config(BTreeMap::new())).is_err(), "{bad}");
-        }
-    }
-
-    #[test]
-    fn a_key_is_never_read_from_outside_the_root() {
-        assert_eq!(Tmp::new(&[]).findings(&log("t", vec![result("r", "../../../../../../etc/hosts", 1)], json!([])))[0].key, "r here");
-    }
-
-    #[test]
-    fn drivers_lists_every_run_read_even_one_without_results() {
-        let tmp = Tmp::new(&[]);
-        let doc = json!({ "version": "2.1.0", "runs": [{ "tool": { "driver": { "name": "Trivy" } } },
-            { "tool": { "driver": { "name": "ruff" } }, "results": [result("E1", "a.py", 1)] }, { "tool": { "driver": { "name": "trivy" } }, "results": [] }] });
-        let imported = tmp.import(&doc, &config(BTreeMap::new())).unwrap();
-        assert_eq!(imported.drivers, ["sarif:trivy", "sarif:ruff"]);
-        assert_eq!(imported.findings.len(), 1);
-    }
-
-    #[test]
-    fn a_long_message_is_cut_to_its_first_line_and_300_characters() {
-        let tmp = Tmp::new(&[]);
-        let r = with(result("r", "a", 0), json!({ "message": { "text": format!("{}\nsecond", "x".repeat(400)) } }));
-        let f = &tmp.findings(&log("t", vec![r], json!([])))[0];
-        assert_eq!((f.message.len(), f.key.len()), (300, 160));
-    }
-
-    #[test]
-    #[ignore = "needs glob (integration)"]
-    fn a_drivers_exclude_drops_its_findings_and_not_another_drivers() {
-        let tmp = Tmp::new(&[]);
-        let settings = SarifSettings { exclude: vec!["vendor/**".to_owned()], ..SarifSettings::default() };
-        let cfg = config(BTreeMap::from([("osv-scanner".to_owned(), settings)]));
-        let doc = log("osv-scanner", vec![result("A", "package-lock.json", 1), result("B", "vendor/x/package-lock.json", 1)], json!([]));
-        assert_eq!(tmp.import(&doc, &cfg).unwrap().findings.iter().map(|f| f.rule.as_str()).collect::<Vec<_>>(), ["A"]);
-        let other = log("trivy", vec![result("B", "vendor/x/package-lock.json", 1)], json!([]));
-        let imported = tmp.import(&other, &cfg).unwrap();
-        assert_eq!((imported.findings.len(), imported.drivers.len()), (1, 1));
-    }
-}
+mod tests;

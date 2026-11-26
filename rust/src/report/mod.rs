@@ -87,7 +87,12 @@ pub(crate) mod fixture {
         f
     }
 
-    pub fn view<'a>(findings: &'a [Finding], ran: &'a [String], waived: &'a BTreeMap<String, u32>, gating: bool) -> View<'a> {
+    pub fn view<'a>(
+        findings: &'a [Finding],
+        ran: &'a [String],
+        waived: &'a BTreeMap<String, u32>,
+        gating: bool,
+    ) -> View<'a> {
         View { root: "/r", version: "0.5.0", files: 3, findings, ran, waived, shrunk: 0, gating }
     }
 }

@@ -16,8 +16,17 @@ pub const BASELINE_FILE: &str = "baseline.json";
 // Never authored source, or not source a person reads as code.
 const DEFAULT_EXCLUDE: &[&str] = &["docs/**", "openspec/**", "*.d.ts", "*.min.js"];
 const DEFAULT_TESTS: &[&str] = &[
-    "**/test/**", "**/tests/**", "**/__tests__/**", "**/e2e/**", "**/fixtures/**",
-    "*.test.*", "*.spec.*", "test_*.py", "*_test.py", "conftest.py", "*.stories.*",
+    "**/test/**",
+    "**/tests/**",
+    "**/__tests__/**",
+    "**/e2e/**",
+    "**/fixtures/**",
+    "*.test.*",
+    "*.spec.*",
+    "test_*.py",
+    "*_test.py",
+    "conftest.py",
+    "*.stories.*",
 ];
 const DEFAULT_TOOLING: &[&str] = &["dev/**", "scripts/**", "**/scripts/**", "infra/**", "bin/**", "tools/**"];
 
@@ -57,7 +66,10 @@ pub struct Config {
 impl Config {
     /// The setting for `id`: what the file says, else on with defaults.
     pub fn check(&self, id: &str) -> CheckSetting {
-        self.checks.get(id).cloned().unwrap_or(CheckSetting::On { exclude: Vec::new(), settings: serde_json::Map::new() })
+        self.checks
+            .get(id)
+            .cloned()
+            .unwrap_or(CheckSetting::On { exclude: Vec::new(), settings: serde_json::Map::new() })
     }
 }
 
@@ -332,12 +344,13 @@ mod tests {
     fn a_check_no_check_has_is_refused_and_false_switches_one_off() {
         assert!(refused(r#"{"checks": {"nope": {}}}"#).contains("checks.nope: unknown check"));
         assert!(refused(r#"{"checks": {"parse": 1}}"#).contains("checks.parse: must be false, true or an object"));
-        assert!(refused(r#"{"checks": {"parse": {"exclude": [1]}}}"#).contains("checks.parse.exclude[0]: must be a string"));
+        assert!(
+            refused(r#"{"checks": {"parse": {"exclude": [1]}}}"#).contains("checks.parse.exclude[0]: must be a string")
+        );
         assert_eq!(load(r#"{"checks": {"parse": false}}"#).unwrap().check("parse"), CheckSetting::Off);
     }
 
     #[test]
-    #[ignore = "needs checks::parse validate (integration)"]
     fn a_check_on_has_its_exclude_split_out_and_its_settings_validated() {
         let on = |exclude: &[&str]| CheckSetting::On { exclude: owned(exclude), settings: Map::new() };
         assert_eq!(load(r#"{"checks": {"parse": true}}"#).unwrap().check("parse"), on(&[]));

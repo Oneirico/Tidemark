@@ -145,7 +145,7 @@ Windows waits for someone who needs it.
 
 A tag still promises what [releasing.md](../releasing.md) says it promises.
 The first Rust release starts the baseline at `BASELINE_VERSION` 2 and refuses
-a version 1 file with a message to run `tidemark init`. Tidemark's own baseline
+a version 1 file with a message to delete it and run `tidemark baseline`. Tidemark's own baseline
 is the only one, and is recorded again.
 
 ### 2.6 The order of the rebuild

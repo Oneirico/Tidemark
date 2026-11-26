@@ -8,7 +8,8 @@ use crate::lang::Parsed;
 
 pub struct Parse;
 
-const SYNTAX: &str = "Fix the syntax error: every other check reads this file's tree, and a tree with errors is a guess.";
+const SYNTAX: &str =
+    "Fix the syntax error: every other check reads this file's tree, and a tree with errors is a guess.";
 const TIMEOUT: &str = "The file took longer than its parse budget; split it: every other check reads this file's tree, and none could be built.";
 
 impl Check for Parse {
@@ -36,11 +37,8 @@ impl Check for Parse {
 }
 
 fn finding(rel: &str, parsed: &Parsed) -> Option<Finding> {
-    let (rule, line, message) = if parsed.timed_out {
-        ("timeout", 0, TIMEOUT)
-    } else {
-        ("syntax", parsed.issues.first()?.line, SYNTAX)
-    };
+    let (rule, line, message) =
+        if parsed.timed_out { ("timeout", 0, TIMEOUT) } else { ("syntax", parsed.issues.first()?.line, SYNTAX) };
     Some(Finding::new("parse", rule, Severity::Medium, rel, line, rule, message))
 }
 
@@ -53,7 +51,8 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     fn findings(rel: &str, text: &str) -> Vec<Finding> {
-        let file = SourceFile::new(PathBuf::from(rel), rel.to_owned(), &JAVASCRIPT, false, Scope::Runtime, text.to_owned());
+        let file =
+            SourceFile::new(PathBuf::from(rel), rel.to_owned(), &JAVASCRIPT, false, Scope::Runtime, text.to_owned());
         let files = [file];
         let ctx = Ctx { root: Path::new("."), files: &files };
         Parse
@@ -90,7 +89,10 @@ mod tests {
             ("tpl.js", "const t = `/* not a comment ${'//'} still not */`;\n"),
             ("view.jsx", "const v = <div className=\"a\">// text {x}</div>;\n"),
             ("view.tsx", "const v = <T,>(x: T): JSX.Element => <span>{String(x)}</span>;\n"),
-            ("gen.ts", "function id<T>(x: T): T { return x; }\nconst f = <T>(x: T): T => x;\nconst m = new Map<string, Array<number>>();\n"),
+            (
+                "gen.ts",
+                "function id<T>(x: T): T { return x; }\nconst f = <T>(x: T): T => x;\nconst m = new Map<string, Array<number>>();\n",
+            ),
             ("cli.mjs", "#!/usr/bin/env node\nconsole.log(1);\n"),
             ("waive.js", "// tidemark: allow x reason\nconst a = 1; /* one\n two */ const b = 2;\n"),
         ];

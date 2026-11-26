@@ -128,8 +128,20 @@ mod tests {
     #[test]
     fn reads_every_option() {
         let a = parse(&[
-            "report", "--root", "repo", "--format", "sarif", "--output", "out.sarif", "--only", "parse,size",
-            "--import", "a.sarif", "--import", "b.sarif", "--accept-new",
+            "report",
+            "--root",
+            "repo",
+            "--format",
+            "sarif",
+            "--output",
+            "out.sarif",
+            "--only",
+            "parse,size",
+            "--import",
+            "a.sarif",
+            "--import",
+            "b.sarif",
+            "--accept-new",
         ])
         .unwrap();
         assert_eq!(a.command, Command::Report);

@@ -10,7 +10,11 @@ use finding::Finding;
 pub enum Output {
     Finding(Finding),
     /// A count that may not fall (a test file's number of tests): `file|key` → value.
-    Floor { file: String, key: String, value: u64 },
+    Floor {
+        file: String,
+        key: String,
+        value: u64,
+    },
 }
 
 pub trait Check: Sync {

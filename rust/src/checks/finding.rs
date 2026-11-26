@@ -71,7 +71,15 @@ pub struct Finding {
 
 impl Finding {
     /// A finding with the fields every check sets; the rest at their defaults.
-    pub fn new(check: &str, rule: &str, severity: Severity, file: &str, line: u32, key: &str, message: &str) -> Finding {
+    pub fn new(
+        check: &str,
+        rule: &str,
+        severity: Severity,
+        file: &str,
+        line: u32,
+        key: &str,
+        message: &str,
+    ) -> Finding {
         Finding {
             check: check.to_owned(),
             rule: rule.to_owned(),
