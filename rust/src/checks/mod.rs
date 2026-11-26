@@ -73,6 +73,14 @@ pub trait Check: Sync {
     fn description(&self) -> &'static str;
     /// Reads one file at a time, so it can run on only the changed files.
     fn per_file(&self) -> bool;
+    /// Its output over files `a` then `b` is its output over `a` followed by
+    /// its output over `b`, and it reads nothing of `Ctx` but `files` and
+    /// `own_domains`: nothing carried from one file to the next, nothing from
+    /// `others`. The engine may then run it on chunks of the files at once
+    /// (#77). Off unless a check says so: a wrong yes changes the output.
+    fn by_chunk(&self) -> bool {
+        false
+    }
     /// Refuses settings it does not know: a misspelt setting must not fall back
     /// silently to its default. `exclude` is the engine's and is never passed.
     fn validate(&self, settings: &serde_json::Map<String, serde_json::Value>) -> Result<(), String>;

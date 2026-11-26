@@ -35,6 +35,9 @@ impl Check for EscapeHatches {
     fn per_file(&self) -> bool {
         true
     }
+    fn by_chunk(&self) -> bool {
+        true
+    }
     fn validate(&self, settings: &Map<String, Value>) -> Result<(), String> {
         for (key, value) in settings {
             if key != "ignore" {

@@ -1,7 +1,7 @@
 //! What a check is given: the files of one run, each read once and parsed on
 //! first use. Built by the engine; a check is a pure function of it.
-use std::cell::OnceCell;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use crate::checks::finding::Scope;
@@ -21,8 +21,8 @@ pub struct SourceFile {
     pub text: String,
     /// `text` split on `\n`.
     pub raw: Vec<String>,
-    parsed: OnceCell<Parsed>,
-    code: OnceCell<Vec<String>>,
+    parsed: OnceLock<Parsed>,
+    code: OnceLock<Vec<String>>,
 }
 
 impl SourceFile {
@@ -35,7 +35,7 @@ impl SourceFile {
         text: String,
     ) -> SourceFile {
         let raw = text.split('\n').map(str::to_owned).collect();
-        SourceFile { abs, rel, pack, is_test, scope, text, raw, parsed: OnceCell::new(), code: OnceCell::new() }
+        SourceFile { abs, rel, pack, is_test, scope, text, raw, parsed: OnceLock::new(), code: OnceLock::new() }
     }
 
     /// The syntax tree, parsed on first use.

@@ -142,6 +142,9 @@ fn plural(n: usize) -> &'static str {
 }
 
 #[cfg(test)]
+mod tests_threads;
+
+#[cfg(test)]
 pub(crate) mod fixture {
     use super::*;
     use crate::checks::finding::BaselineState;

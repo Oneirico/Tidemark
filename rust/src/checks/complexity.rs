@@ -61,6 +61,9 @@ impl Check for Complexity {
     fn per_file(&self) -> bool {
         true
     }
+    fn by_chunk(&self) -> bool {
+        true
+    }
     fn validate(&self, settings: &Map<String, Value>) -> Result<(), String> {
         let limits = [COMPLEXITY, NESTING, BUMPS, BUMP_DEPTH, PARAMETERS, OPERATORS];
         let mut known: Vec<(&str, Setting)> = limits.iter().map(|(name, _)| (*name, Setting::Limit)).collect();

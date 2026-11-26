@@ -98,6 +98,7 @@ pub(super) fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         imports: args.imports.clone(),
         changed: scope.changed.clone(),
         within: Some(scope.within.clone()),
+        ..RunOptions::default()
     };
     let mut run = run_checks(&args.root, &options)?;
     let (was, mark) = match &args.base {

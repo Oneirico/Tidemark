@@ -26,6 +26,9 @@ impl Check for TestCount {
     fn per_file(&self) -> bool {
         true
     }
+    fn by_chunk(&self) -> bool {
+        true
+    }
     fn validate(&self, settings: &serde_json::Map<String, serde_json::Value>) -> Result<(), String> {
         match settings.keys().next() {
             Some(key) => Err(format!("{key}: unknown setting")),
