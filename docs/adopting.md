@@ -79,8 +79,10 @@ jobs:
 
 - **While Tidemark is private**, another repository can use the Action only
   if Tidemark allows it: *Settings → Actions → General → Access →
-  "Accessible from repositories in the Oneirico organization"*. The job
-  needs no token that can read Tidemark.
+  "Accessible from repositories in the Oneirico organization"*. Its release
+  assets cannot be downloaded without a token that can read Tidemark, so a
+  job without one sets `source: true`, and the Action builds the binary from
+  its own checkout (a few minutes, `--locked`).
 - **Pin a tag**, and let Dependabot move it (`package-ecosystem:
   github-actions`). Read the changelog's *Adopters must* before merging its PR.
 - **SARIF** (`with: { sarif: true }`) puts findings inline on the pull request,

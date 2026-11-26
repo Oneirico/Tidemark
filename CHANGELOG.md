@@ -9,11 +9,12 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ### Added
 - The Action's `install: true` (#68): puts the verified `tidemark` binary on
-  the PATH for the job's later steps and runs nothing, so a workflow without
-  a token for this repository can run `tidemark report` itself. The binary's
+  the PATH for the job's later steps and runs nothing, so a later step can run
+  `tidemark report` itself. While this repository is private its release
+  assets need a token to download; without one, add `source: true`. The binary's
   path is also the action's `path` output. Asking for a scan beside it
   (`sarif`, `import`, a wrapped tool) is refused rather than skipped.
-- `tidemark sweep --org <org>` (#28): reads every repository a GitHub App can
+- The sweep, `node src/sweep/main.mjs --org <org>` (#28): reads every repository a GitHub App can
   see and writes one JSON report per repository plus `index.json`. Static
   only: a shallow clone, Tidemark reads it, the clone is deleted; nothing
   from the repository is installed, built or run. A repository's own

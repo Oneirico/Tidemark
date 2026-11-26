@@ -96,16 +96,22 @@ or `report`), `sarif`, `import`, the wrapped tools below, and `source: true`
 (build from the action's own checkout instead of downloading a release).
 
 To run Tidemark yourself in a later step — say, a tool that reads its JSON —
-install it and run nothing (#68). The binary is verified the same way, and the
-job needs no token that can read this repository, only *Settings → Actions →
-General → Access* letting the organisation's workflows use the action:
+install it and run nothing (#68). The binary is verified the same way:
 
 ```yaml
 - uses: Oneirico/tidemark@vX.Y.Z
   with:
     install: true                       # tidemark on the PATH; no gate, no upload
+    source: true                        # while Tidemark is private: see below
 - run: tidemark report --format json --output tidemark.json
 ```
+
+**While this repository is private**, its release assets cannot be
+downloaded without a token that can read it, and the Action's download has
+none. A job without such a token sets `source: true`: the runner already holds
+the action's checkout (once *Settings → Actions → General → Access* lets the
+organisation's workflows use it), and the binary is built from it, `--locked`,
+in a few minutes, fetching rustup by checksum and the locked crates.
 
 osv-scanner, gitleaks and jscpd can run inside the Action (Linux runners) at a
 version you pin and a checksum it verifies; Semgrep runs Tidemark's pack with a
