@@ -1,0 +1,60 @@
+name: release-build
+
+# The release binaries (#72), built from a commit on main, on the the self-hosted runners runners
+# (the runner image) only. A person starts it, or scripts/release-cut.mjs does for them;
+# it publishes nothing. The cut downloads the artifact, checks its SHA-256 again
+# and commits that SHA-256 into action.yml at the tag.
+#
+# One target for now: the runner image has only a native gcc, which the
+# grammars' C needs, so another target needs a cross toolchain in the runner image's
+# image first. Other platforms install with `source: true`.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: self-hosted-arm64
+    if: github.ref == 'refs/heads/main'
+    env:
+      TARGET: aarch64-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@v4
+      # As in ci.yml: rustup by version, refused unless its checksum matches.
+      - name: Install rustup
+        run: |
+          curl -fsSLo rustup-init https://static.rust-lang.org/rustup/archive/1.28.2/aarch64-unknown-linux-gnu/rustup-init
+          echo "e3853c5a252fca15252d07cb23a1bdd9377a8c6f3efa01531109281ae47f841c  rustup-init" | sha256sum --check
+          chmod +x rustup-init && ./rustup-init -y --no-modify-path --profile minimal --default-toolchain none && rm rustup-init
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - run: rustup show active-toolchain || rustup toolchain install
+        working-directory: rust
+      - run: cargo build --locked --release --target "$TARGET"
+        working-directory: rust
+      - name: Name it, check it, sum it
+        run: |
+          mkdir out
+          cp "rust/target/$TARGET/release/tidemark" "out/tidemark-$TARGET"
+          want=$(sed -n 's/^version = "\(.*\)"$/\1/p' rust/Cargo.toml | head -n 1)
+          got=$("out/tidemark-$TARGET" --version)
+          [ "$got" = "$want" ] || { echo "::error::the binary says $got, rust/Cargo.toml says $want"; exit 1; }
+          # The binary gates this repository, as ci.yml's does: one that cannot is not shipped.
+          "out/tidemark-$TARGET" check
+          (cd out && sha256sum "tidemark-$TARGET" > "tidemark-$TARGET.sha256")
+          glibc=$(objdump -T "out/tidemark-$TARGET" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1)
+          {
+            echo "tidemark $got for $TARGET at ${GITHUB_SHA}"
+            echo
+            echo "    $(cat "out/tidemark-$TARGET.sha256")"
+            echo
+            echo "Needs ${glibc:-no glibc symbol versions}."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tidemark-${{ env.TARGET }}
+          path: out/
+          if-no-files-found: error
+          # The cut downloads it within minutes; nothing keeps it longer.
+          retention-days: 3
