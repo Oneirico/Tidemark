@@ -8,6 +8,7 @@ use tree_sitter::{Language, Node, ParseOptions, ParseState, Parser, Tree};
 pub mod caps;
 pub mod dispatch;
 pub mod functions;
+pub mod gates;
 pub mod health;
 pub mod modules;
 mod query;

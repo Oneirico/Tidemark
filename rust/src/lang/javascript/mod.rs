@@ -7,6 +7,7 @@ use super::{Caps, Pack};
 
 mod dispatch;
 mod functions;
+mod gates;
 mod health;
 mod modules;
 mod testing;
@@ -24,6 +25,7 @@ pub static JAVASCRIPT: Pack = Pack {
         text: text::CAP,
         testing: testing::CAP,
         dispatch: dispatch::CAP,
+        gates: gates::CAP,
     },
 };
 
