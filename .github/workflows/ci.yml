@@ -25,3 +25,25 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install --quiet semgrep==1.180.0
       - run: npm run test:semgrep
+
+  # The Rust rebuild (#61, ADR-0003), beside the JavaScript until it replaces it.
+  # The runner has no Rust: rustup is fetched by version and refused unless its
+  # checksum matches; the toolchain is rust/rust-toolchain.toml's.
+  rust:
+    runs-on: self-hosted-arm64
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install rustup
+        run: |
+          curl -fsSLo rustup-init https://static.rust-lang.org/rustup/archive/1.28.2/aarch64-unknown-linux-gnu/rustup-init
+          echo "e3853c5a252fca15252d07cb23a1bdd9377a8c6f3efa01531109281ae47f841c  rustup-init" | sha256sum --check
+          chmod +x rustup-init && ./rustup-init -y --no-modify-path --profile minimal --default-toolchain none && rm rustup-init
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: sh licences.sh
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
