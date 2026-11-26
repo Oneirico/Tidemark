@@ -1,0 +1,34 @@
+//! Julia.
+use tree_sitter::{Language, Node};
+
+use super::{Caps, Pack};
+
+mod dispatch;
+mod functions;
+mod health;
+mod modules;
+mod testing;
+mod text;
+
+pub static JULIA: Pack = Pack {
+    id: "julia",
+    extensions: &[".jl"],
+    grammar,
+    comment,
+    caps: Caps {
+        functions: functions::CAP,
+        health: health::CAP,
+        modules: modules::CAP,
+        text: text::CAP,
+        testing: testing::CAP,
+        dispatch: dispatch::CAP,
+    },
+};
+
+fn comment(node: &Node) -> bool {
+    matches!(node.kind(), "line_comment" | "block_comment")
+}
+
+pub(super) fn grammar(ext: &str) -> Option<Language> {
+    (ext == ".jl").then(|| tree_sitter_julia::LANGUAGE.into())
+}

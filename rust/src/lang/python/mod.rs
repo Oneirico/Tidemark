@@ -1,0 +1,50 @@
+//! Python.
+use tree_sitter::{Language, Node};
+
+use super::{Caps, Pack};
+
+mod dispatch;
+mod functions;
+mod health;
+mod modules;
+mod testing;
+mod text;
+
+pub static PYTHON: Pack = Pack {
+    id: "python",
+    extensions: &[".py", ".pyi"],
+    grammar,
+    comment,
+    caps: Caps {
+        functions: functions::CAP,
+        health: health::CAP,
+        modules: modules::CAP,
+        text: text::CAP,
+        testing: testing::CAP,
+        dispatch: dispatch::CAP,
+    },
+};
+
+/// A docstring is prose, not code: the string that opens a module, class or
+/// function body.
+fn comment(node: &Node) -> bool {
+    node.kind() == "comment" || is_docstring(node)
+}
+
+fn is_docstring(node: &Node) -> bool {
+    let Some(statement) = node.parent().filter(|p| p.kind() == "expression_statement") else { return false };
+    let Some(holder) = statement.parent() else { return false };
+    let opens = holder.named_child(0).is_some_and(|first| first.id() == statement.id());
+    node.kind() == "string"
+        && statement.named_child_count() == 1
+        && opens
+        && match holder.kind() {
+            "module" => true,
+            "block" => holder.parent().is_some_and(|d| matches!(d.kind(), "function_definition" | "class_definition")),
+            _ => false,
+        }
+}
+
+pub(super) fn grammar(ext: &str) -> Option<Language> {
+    matches!(ext, ".py" | ".pyi").then(|| tree_sitter_python::LANGUAGE.into())
+}
