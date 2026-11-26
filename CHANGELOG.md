@@ -106,9 +106,7 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ### Changed
 - Tidemark is a Rust binary (#61, ADR-0003), for Linux and macOS, x64 and
-  arm64, each built natively on its own platform's runner. Each release
-  carries the four binaries, a `.sha256` for each and `SHA256SUMS`
-  (`.github/workflows/release.yml`).
+  arm64.
 - The Action runs that binary and needs no Node. It downloads the binary of
   the release it is pinned at, for the runner's OS and architecture, and
   refuses it unless its SHA-256 is the one committed in `action.yml` at that

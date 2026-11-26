@@ -6,7 +6,7 @@
 #                and refuse it unless its SHA-256 is the one $TIDEMARK_SHA256
 #                lists for it. Both are committed in action.yml at the ref the
 #                caller pinned, not read from the release: a replaced asset is
-#                refused (docs/releasing.md).
+#                refused.
 #   SOURCE=true  build it from the action's own checkout ($GITHUB_ACTION_PATH),
 #                --locked, with rustup pinned by checksum and the toolchain
 #                rust/rust-toolchain.toml names. The same ref the caller pinned,
