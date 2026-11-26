@@ -102,8 +102,10 @@ runs:
         # The release this ref of the action runs, and each binary's SHA-256.
         # Filled in when a release is made; empty on a commit that is not a
         # release, where only `source: true` runs.
-        TIDEMARK_VERSION: ""
-        TIDEMARK_SHA256: ""
+        TIDEMARK_VERSION: "0.5.0"
+        TIDEMARK_SHA256: |
+          633d421fe4add35071aea4c6847b188803367e29f7c5cbb60cb01ced881b6399  tidemark-aarch64-apple-darwin
+          06cc270748ea42b9ad89f0b9e0556bac3c56311c5dfa4e29cc5385a1095f0db6  tidemark-aarch64-unknown-linux-gnu
         SOURCE: ${{ inputs.source }}
         REPOSITORY: ${{ github.action_repository }}
       run: sh "$GITHUB_ACTION_PATH/.github/scripts/install-tidemark.sh"
