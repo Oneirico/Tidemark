@@ -130,6 +130,11 @@ fn emit(args: &Args, body: &str) -> Result<(), Error> {
 
 /// `check`, `report` and `baseline`: the run, judged against the baseline file.
 fn gate(args: &Args) -> Result<u8, Error> {
+    // A large repository takes a while and the report comes only at the end:
+    // say it started, to a person at a terminal, never into a CI log or a pipe.
+    if std::io::IsTerminal::is_terminal(&std::io::stderr()) {
+        eprintln!("tidemark: reading {} …", args.root.display());
+    }
     let (code, body) = judged(args)?;
     if let Some(body) = body {
         emit(args, &body)?;

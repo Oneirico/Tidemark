@@ -5,6 +5,18 @@ to that version. An entry under **Adopters must** means CI goes red until the
 step is taken. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions: [docs/releasing.md](docs/releasing.md).
 
+## [Unreleased]
+
+### Fixed
+- A scan no longer walks into another repository below the root: a
+  directory with its own `.git`, such as an agent's worktree under
+  `.claude/worktrees` or a submodule (#75). Git skips these too. Each worktree
+  is a whole copy of the repository, so a checkout holding several of them
+  was scanned several times over: minutes, and findings in every copy.
+- `check`, `report` and `baseline` say `tidemark: reading <root> …` on stderr
+  when it is a terminal, so a long run no longer looks hung (#75). CI logs and
+  pipes are unchanged.
+
 ## [0.5.0] — 2026-11-26
 
 ### Added
