@@ -1,13 +1,23 @@
 //! Language packs (ADR-0003 §2.2): a tree-sitter grammar per language and the
 //! queries checks need. The bottom layer: imports nothing of Tidemark's.
-//! STUB: the lang agent fills this in; the signatures are the contract.
-use std::time::Duration;
+use std::ops::ControlFlow;
+use std::time::{Duration, Instant};
+
+use tree_sitter::{Language, Node, ParseOptions, ParseState, Parser, Tree};
+
+mod javascript;
+#[cfg(test)]
+mod tests;
 
 /// One language.
 pub struct Pack {
     pub id: &'static str,
     /// With the dot: ".ts".
     pub extensions: &'static [&'static str],
+    /// The grammar for an extension of this pack.
+    grammar: fn(&str) -> Option<Language>,
+    /// Node kinds that are not code and are blanked from `code()`.
+    comment_kinds: &'static [&'static str],
 }
 
 /// A byte range of the source, with its 0-based start and end lines.
@@ -47,6 +57,8 @@ pub struct Parsed {
 pub static JAVASCRIPT: Pack = Pack {
     id: "javascript",
     extensions: &[".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts"],
+    grammar: javascript::grammar,
+    comment_kinds: javascript::COMMENT_KINDS,
 };
 
 static PACKS: [&Pack; 1] = [&JAVASCRIPT];
@@ -56,19 +68,122 @@ pub fn packs() -> &'static [&'static Pack] {
     &PACKS
 }
 
+fn extension(path: &str) -> Option<&str> {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    name.rfind('.').and_then(|i| name.get(i..))
+}
+
 /// The pack for a path, by its extension.
 pub fn pack_of(path: &str) -> Option<&'static Pack> {
-    let name = path.rsplit('/').next().unwrap_or(path);
-    let ext = name.rfind('.').and_then(|i| name.get(i..))?;
+    let ext = extension(path)?;
     packs().iter().copied().find(|p| p.extensions.contains(&ext))
 }
 
 /// Parse `text` (the file at `path`, whose extension picks the grammar).
-pub fn parse(_pack: &Pack, _path: &str, _text: &str, _budget: Duration) -> Parsed {
-    Parsed { tree: None, issues: Vec::new(), timed_out: false, comments: Vec::new() }
+pub fn parse(pack: &Pack, path: &str, text: &str, budget: Duration) -> Parsed {
+    match parse_tree(pack, path, text, budget) {
+        Outcome::Tree(tree) => {
+            let (issues, comments) = walk(&tree, pack.comment_kinds);
+            Parsed { tree: Some(tree), issues, timed_out: false, comments }
+        }
+        Outcome::TimedOut => Parsed { tree: None, issues: Vec::new(), timed_out: true, comments: Vec::new() },
+        // Not a property of the file but of this build (a grammar the runtime
+        // refuses); still not a pass, so it surfaces as a problem at line 0.
+        Outcome::NoGrammar => {
+            let issues = vec![ParseIssue { problem: ParseProblem::Error, line: 0 }];
+            Parsed { tree: None, issues, timed_out: false, comments: Vec::new() }
+        }
+    }
 }
 
-/// `raw` lines with every byte inside a comment replaced by a space.
-pub fn blank_comments(raw: &[String], _comments: &[Span]) -> Vec<String> {
-    raw.to_vec()
+enum Outcome {
+    Tree(Tree),
+    TimedOut,
+    NoGrammar,
+}
+
+fn parse_tree(pack: &Pack, path: &str, text: &str, budget: Duration) -> Outcome {
+    let ext = extension(path).unwrap_or_default();
+    // A path the pack claims without a grammar of its own reads as the pack's
+    // first extension, rather than going unparsed.
+    let first = pack.extensions.first().copied().unwrap_or_default();
+    let Some(language) = (pack.grammar)(ext).or_else(|| (pack.grammar)(first)) else {
+        return Outcome::NoGrammar;
+    };
+    let mut parser = Parser::new();
+    if parser.set_language(&language).is_err() {
+        return Outcome::NoGrammar;
+    }
+    let bytes = text.as_bytes();
+    let deadline = Instant::now().checked_add(budget);
+    // tree-sitter calls back every few hundred operations; returning Break
+    // abandons the parse, which `parse_with_options` reports as None.
+    let mut progress = |_: &ParseState| match deadline {
+        Some(d) if Instant::now() >= d => ControlFlow::Break(()),
+        _ => ControlFlow::Continue(()),
+    };
+    let options = ParseOptions::new().progress_callback(&mut progress);
+    let mut read = |at: usize, _| bytes.get(at..).unwrap_or_default();
+    parser.parse_with_options(&mut read, None, Some(options)).map_or(Outcome::TimedOut, Outcome::Tree)
+}
+
+fn line_of(row: usize) -> u32 {
+    u32::try_from(row.saturating_add(1)).unwrap_or(u32::MAX)
+}
+
+/// One pre-order pass: problems and comments both come out in source order.
+fn walk(tree: &Tree, comment_kinds: &[&str]) -> (Vec<ParseIssue>, Vec<Span>) {
+    let mut issues = Vec::new();
+    let mut comments = Vec::new();
+    let mut cursor = tree.walk();
+    loop {
+        let node: Node = cursor.node();
+        if node.is_error() {
+            issues.push(ParseIssue { problem: ParseProblem::Error, line: line_of(node.start_position().row) });
+        } else if node.is_missing() {
+            issues.push(ParseIssue { problem: ParseProblem::Missing, line: line_of(node.start_position().row) });
+        } else if comment_kinds.contains(&node.kind()) {
+            comments.push(Span {
+                start_byte: node.start_byte(),
+                end_byte: node.end_byte(),
+                start_line: node.start_position().row,
+                end_line: node.end_position().row,
+            });
+        }
+        // Subtrees without errors still hold comments, so every node is visited.
+        if cursor.goto_first_child() {
+            continue;
+        }
+        while !cursor.goto_next_sibling() {
+            if !cursor.goto_parent() {
+                return (issues, comments);
+            }
+        }
+    }
+}
+
+/// `raw` lines with every character inside a comment replaced by one space,
+/// so the columns of what remains are those of the source.
+pub fn blank_comments(raw: &[String], comments: &[Span]) -> Vec<String> {
+    let mut out = Vec::with_capacity(raw.len());
+    let mut start = 0usize;
+    // Comments are in order and disjoint: skip those that end before a line.
+    let mut first = 0usize;
+    for line in raw {
+        let end = start.saturating_add(line.len());
+        while comments.get(first).is_some_and(|c| c.end_byte <= start) {
+            first += 1;
+        }
+        let here: Vec<&Span> =
+            comments.get(first..).unwrap_or_default().iter().take_while(|c| c.start_byte < end).collect();
+        if here.is_empty() {
+            out.push(line.clone());
+        } else {
+            let inside = |at: usize| here.iter().any(|c| c.start_byte <= at && at < c.end_byte);
+            out.push(line.char_indices().map(|(i, ch)| if inside(start + i) { ' ' } else { ch }).collect());
+        }
+        // `raw` is the text split on '\n': the separator is one byte.
+        start = end.saturating_add(1);
+    }
+    out
 }
