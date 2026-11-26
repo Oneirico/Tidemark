@@ -196,10 +196,11 @@ fn usage_errors_exit_2() {
 #[test]
 fn what_is_not_rebuilt_yet_is_refused() {
     let r = Repo::new("not-yet");
+    let (code, _, err) = r.run(&["sweep"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("ADR-0003 §2.3"), "{err}");
     for args in [
-        &["schema"][..],
-        &["sweep"],
-        &["mutate"],
+        &["mutate"][..],
         &["hook", "edit"],
         &["check", "--base", "main"],
         &["check", "--changed"],

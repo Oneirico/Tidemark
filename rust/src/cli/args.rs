@@ -8,6 +8,7 @@ pub enum Command {
     Baseline,
     Checks,
     Init,
+    Schema,
     Help,
     Version,
 }
@@ -30,16 +31,17 @@ pub struct Args {
     pub own_domains: Vec<String>,
     pub force: bool,
     pub imports: Vec<PathBuf>,
+    /// `--base <commit>`: judge against the mark as it stood at that commit.
+    pub base: Option<String>,
+    /// `--changed`: only the files that differ from HEAD, or from `--base`.
+    pub changed: bool,
+    /// `init --agent-hooks`: write Claude Code's hooks too.
+    pub agent_hooks: bool,
 }
 
-/// Commands and options of the JavaScript that the rebuild has not reached:
-/// refused by name, so nobody takes their silence for a pass.
-const NOT_YET_COMMANDS: [&str; 4] = ["schema", "sweep", "mutate", "hook"];
-const NOT_YET_FLAGS: [&str; 3] = ["--base", "--changed", "--agent-hooks"];
-
-fn not_yet(what: &str) -> String {
-    format!("{what} is not rebuilt yet (#61)")
-}
+/// `sweep` is not the binary's: it holds a credential and reaches the
+/// network, so it stays a script that runs the binary (ADR-0003 §2.3).
+const SWEEP: &str = "\"sweep\" is not part of the binary: run the sweep wrapper, which runs this binary once per repository (ADR-0003 §2.3)";
 
 fn command_of(word: &str) -> Result<Command, String> {
     Ok(match word {
@@ -48,8 +50,9 @@ fn command_of(word: &str) -> Result<Command, String> {
         "baseline" => Command::Baseline,
         "checks" => Command::Checks,
         "init" => Command::Init,
+        "schema" => Command::Schema,
         "help" => Command::Help,
-        w if NOT_YET_COMMANDS.contains(&w) => return Err(not_yet(&format!("\"{w}\""))),
+        "sweep" => return Err(SWEEP.to_owned()),
         w => return Err(format!("unknown command \"{w}\"")),
     })
 }
@@ -79,11 +82,15 @@ pub fn parse_args(argv: &[String], cwd: &Path) -> Result<Args, String> {
         own_domains: Vec::new(),
         force: false,
         imports: Vec::new(),
+        base: None,
+        changed: false,
+        agent_hooks: false,
     };
     let mut rest = argv.iter().peekable();
     if let Some(first) = rest.next_if(|w| !w.starts_with('-')) {
         a.command = command_of(first)?;
     }
+    // `mutate` and `hook` read their own arguments (cli/mutate.rs, cli/hook.rs).
     while let Some(flag) = rest.next() {
         let mut value = || match rest.next() {
             Some(v) if !v.starts_with("--") => Ok(v.as_str()),
@@ -99,7 +106,9 @@ pub fn parse_args(argv: &[String], cwd: &Path) -> Result<Args, String> {
             "--force" => a.force = true,
             "--import" => a.imports.push(PathBuf::from(value()?)),
             "--version" => a.command = Command::Version,
-            f if NOT_YET_FLAGS.contains(&f) => return Err(not_yet(f)),
+            "--base" => a.base = Some(value()?.to_owned()),
+            "--changed" => a.changed = true,
+            "--agent-hooks" => a.agent_hooks = true,
             f => return Err(format!("unknown option \"{f}\"")),
         }
     }
@@ -177,12 +186,12 @@ mod tests {
     }
 
     #[test]
-    fn refuses_what_is_not_rebuilt_yet() {
-        for w in [&["schema"][..], &["sweep", "--org", "x"], &["mutate"], &["hook", "edit"]] {
-            assert!(parse(w).unwrap_err().contains("not rebuilt yet (#61)"), "{w:?}");
-        }
-        for f in [&["check", "--base", "main"][..], &["report", "--changed"], &["init", "--agent-hooks"]] {
-            assert!(parse(f).unwrap_err().contains("not rebuilt yet (#61)"), "{f:?}");
-        }
+    fn reads_the_options_of_a_scoped_run_and_refuses_sweep_by_name() {
+        let a = parse(&["check", "--base", "main", "--changed"]).unwrap();
+        assert_eq!((a.base.as_deref(), a.changed), (Some("main"), true));
+        assert!(parse(&["init", "--agent-hooks"]).unwrap().agent_hooks);
+        assert_eq!(parse(&["schema"]).unwrap().command, Command::Schema);
+        assert!(parse(&["sweep", "--org", "x"]).unwrap_err().contains("ADR-0003 §2.3"));
+        assert_eq!(parse(&["check", "--base"]).unwrap_err(), "--base needs a value");
     }
 }
