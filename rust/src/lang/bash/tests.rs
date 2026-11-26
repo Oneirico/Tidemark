@@ -1,0 +1,72 @@
+//! The forms the released Bash grammar read as syntax errors, and that the
+//! patched copy reads clean (vendor/tree-sitter-bash/TIDEMARK.md).
+use std::time::Duration;
+
+use crate::lang::{BASH, parse};
+
+const BUDGET: Duration = Duration::from_secs(5);
+
+fn issues(text: &str) -> usize {
+    let parsed = parse(&BASH, "a.sh", text, BUDGET);
+    assert!(parsed.tree.is_some() && !parsed.timed_out, "{text}");
+    parsed.issues.len()
+}
+
+#[test]
+fn the_grammar_loads_on_this_runtime() {
+    let language = super::grammar(".sh").unwrap();
+    assert!(tree_sitter::Parser::new().set_language(&language).is_ok(), "ABI {}", language.abi_version());
+}
+
+#[test]
+fn an_expansion_word_may_hold_parentheses_pipes_and_angle_brackets() {
+    let forms = [
+        "echo \"down${1:+ ($1)}\"\n",
+        "ENV=\"${1:?local|cloud}\"\n",
+        "echo \"${issuer:-none (${out%%|*})}\"\n",
+        "echo \"${admin_host:-admin.<domain>}\"\n",
+        // The same words outside double quotes.
+        "echo down${1:+ ($1)}\n",
+        "ENV=${1:?local|cloud}\n",
+        "echo ${issuer:-none (${out%%|*})}\n",
+        "echo ${admin_host:-admin.<domain>}\n",
+        "echo ${3:-x>y} ${4:-a;b&c}\n",
+    ];
+    for form in forms {
+        assert_eq!(issues(form), 0, "{form}");
+    }
+}
+
+#[test]
+fn a_base_may_prefix_a_variable_in_arithmetic() {
+    for form in ["echo $((10#$d))\n", "x=$((10#$d + 1))\n", "x=$((16#${hex}))\n", "x=$((10#08))\n"] {
+        assert_eq!(issues(form), 0, "{form}");
+    }
+}
+
+#[test]
+fn the_characters_still_end_a_word_outside_an_expansion() {
+    // The patch must not reach commands: a pipe, a redirect, a list and a
+    // subshell after an expansion are still what they were.
+    for form in [
+        "echo ${a:-x}|cat\n",
+        "echo ${a:-x}>out\n",
+        "echo ${a:-x};echo b\n",
+        "f() { echo ${a:-x}; }\n",
+        "{ echo a|cat; }\n",
+        "(echo ${a:-x})\n",
+        "echo $(echo ${a:-x})\n",
+    ] {
+        assert_eq!(issues(form), 0, "{form}");
+    }
+    let parsed = parse(&BASH, "a.sh", "echo ${a:-x}|cat\n", BUDGET);
+    let tree = parsed.tree.unwrap();
+    assert_eq!(tree.root_node().named_child(0).unwrap().kind(), "pipeline");
+}
+
+#[test]
+fn a_broken_script_still_reports_an_error() {
+    for broken in ["if true; then\n  echo a\n", "echo ${a:-x\n", "case $a in\n  x) echo;;\n", "f() {\n  echo (\n}\n"] {
+        assert!(issues(broken) > 0, "{broken}");
+    }
+}
