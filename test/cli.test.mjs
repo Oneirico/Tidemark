@@ -95,11 +95,7 @@ test("config: a misspelt setting at any depth is refused with its path (#13)", (
   assert.match(run(["check", "--root", bad]).stderr, /checks\.layers\.rules\[0\]\.match: must be one of/);
 });
 
-test("the checked-in JSON Schema matches what the checks declare (#13)", () => {
-  const printed = run(["schema"]).stdout;
-  const committed = readFileSync(new URL("../schema/config.schema.json", import.meta.url), "utf8");
-  assert.equal(printed, committed, "schema/config.schema.json is stale — run `node bin/tidemark.mjs schema > schema/config.schema.json`");
-});
+// schema/config.schema.json is the Rust binary's now: rust/tests/cli.rs checks it is not stale.
 
 test("init writes a config naming every check and a baseline; check then passes (#8)", () => {
   const root = repo({
