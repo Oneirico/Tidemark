@@ -8,6 +8,7 @@ pub mod cycles;
 pub mod dark_tests;
 pub mod decision_records;
 pub mod doc_homes;
+pub mod doc_overlap;
 pub mod documents;
 pub mod env;
 pub mod error_handling;
@@ -19,6 +20,7 @@ pub mod hidden_unicode;
 pub mod layers;
 pub mod parallel;
 pub mod parse;
+pub mod shingles;
 pub mod single_implementation;
 pub mod size;
 pub mod source_pins;
@@ -128,6 +130,7 @@ pub fn all() -> &'static [&'static dyn Check] {
         &single_implementation::SingleImplementation,
         &decision_records::DecisionRecords,
         &doc_homes::DocHomes,
+        &doc_overlap::DocOverlap,
     ]
 }
 

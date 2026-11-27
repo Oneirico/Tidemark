@@ -392,6 +392,28 @@ mod tests {
     }
 
     #[test]
+    fn every_markdown_file_is_read_whatever_exclude_says() {
+        let root = Path::new("/nowhere");
+        let config = load_config(root).unwrap();
+        let blobs: BTreeMap<String, Vec<u8>> = [
+            ("docs/arch/adr-0001.md", b"# One".as_slice()),
+            ("README.md", b"x"),
+            ("node_modules/p/README.md", b"x"),
+            ("docs/notes.txt", b"x"),
+            ("docs/bad.md", b"\xff"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v.to_vec()))
+        .collect();
+        let got = collect_blobs(root, &blobs, &config);
+        let rels: Vec<&str> = got.markdown.iter().map(|m| m.rel.as_str()).collect();
+        assert_eq!(rels, ["README.md", "docs/arch/adr-0001.md"]);
+        assert_eq!(got.markdown.last().map(|m| m.text.as_str()), Some("# One"));
+        // `exclude` still keeps them from the files other checks read.
+        assert_eq!(got.others, ["README.md"]);
+    }
+
+    #[test]
     fn a_missing_root_is_an_error_not_an_empty_run() {
         let root = std::env::temp_dir().join(format!("tidemark-files-missing-{}", std::process::id()));
         let config = load_config(&root).unwrap();
