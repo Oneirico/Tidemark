@@ -221,7 +221,8 @@ holding one sees it as fixed.
   names one file only to leave it out no longer pins that file.
 - `error-handling` (#118): a broad Python handler that cleans up and goes on
   with the error (`raise`, `raise e`, `raise … from e`) is not `broad-catch`,
-  as the TypeScript `catch` that rethrows never was.
+  as the TypeScript `catch` that rethrows never was. `raise … from None`
+  replaces the error, and is still reported.
 - `complexity` (#119): a Julia method extending another module's function
   (`function Logging.handle_message(…)`) is not told to cut parameters its
   interface sets; they no longer count toward the health score either.

@@ -231,6 +231,7 @@ fn logs_and_rethrows(node: &Node, stmts: &[Node], text: &str) -> bool {
 }
 
 /// `raise`, `raise e` of the bound name, or `raise … from …`: the error goes on.
+/// `from None` drops the cause: the error is replaced, as by `raise X(…)`.
 fn reraises(node: &Node, raise: &Node, text: &str) -> bool {
     let bound = node
         .child_by_field_name("value")
@@ -238,7 +239,7 @@ fn reraises(node: &Node, raise: &Node, text: &str) -> bool {
         .and_then(|v| v.child_by_field_name("alias"))
         .and_then(|a| text.get(a.byte_range()));
     raise.kind() == "raise_statement"
-        && (raise.child_by_field_name("cause").is_some()
+        && (raise.child_by_field_name("cause").is_some_and(|c| c.kind() != "none")
             || match raise.named_child(0) {
                 None => true,
                 Some(e) => e.kind() == "identifier" && text.get(e.byte_range()) == bound,

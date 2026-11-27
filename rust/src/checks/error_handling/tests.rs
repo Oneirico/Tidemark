@@ -40,8 +40,9 @@ fn python_a_broad_handler_that_cleans_up_and_reraises_handles_nothing_one_that_r
     let src = "def f(path, con):\n    try:\n        con.write(path)\n    except BaseException:\n        con.close()\n        raise\n\
                def g(con):\n    try:\n        con.write()\n    except Exception as e:\n        con.close()\n        raise e\n\
                def h(con):\n    try:\n        con.write()\n    except Exception as e:\n        con.close()\n        raise WriteFailed(con) from e\n\
-               def k(con):\n    try:\n        con.write()\n    except Exception:\n        con.close()\n        raise WriteFailed(con)\n";
-    assert_eq!(summary(&found(&[("a.py", src)])), ["a.py:broad-catch@22:medium"]);
+               def k(con):\n    try:\n        con.write()\n    except Exception:\n        con.close()\n        raise WriteFailed(con)\n\
+               def m(con):\n    try:\n        con.write()\n    except Exception:\n        con.close()\n        raise WriteFailed(con) from None\n";
+    assert_eq!(summary(&found(&[("a.py", src)])), ["a.py:broad-catch@22:medium", "a.py:broad-catch@28:medium"]);
     let ts = "function f(con) {\n  try {\n    con.write();\n  } catch (e) {\n    con.close();\n    throw e;\n  }\n}\n";
     assert_eq!(summary(&found(&[("a.ts", ts)])), Vec::<String>::new());
 }
