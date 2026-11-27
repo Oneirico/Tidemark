@@ -37,6 +37,8 @@ pub struct View<'a> {
     pub hotspots: Option<&'a [Hotspot]>,
     /// `--base`: the tests rewritten with their subject's every change (#94).
     pub follows: Option<&'a [Follows]>,
+    /// `--base`: decision records git says have drifted (#87).
+    pub records: Option<&'a Records>,
     /// Every function's score (#59), when `complexity` ran: report only.
     pub health: Option<&'a Health>,
     /// `--coverage` (#92): per module, the share of lines each test layer ran.
@@ -94,6 +96,37 @@ pub struct Follows {
     pub commits: u32,
     /// Those that also rewrote the test's assertion literals.
     pub followed: u32,
+}
+
+/// What git says of the decision records (#87): report only, never gating.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Records {
+    /// Proposed for longer than `proposedDays`, oldest first.
+    pub proposed: Vec<StaleRecord>,
+    /// Commits since the base that accepted `acceptedAtOnce` or more records.
+    pub accepted_at_once: Vec<Batch>,
+}
+
+impl Records {
+    pub fn is_empty(&self) -> bool {
+        self.proposed.is_empty() && self.accepted_at_once.is_empty()
+    }
+}
+
+/// A record Proposed since its first commit, `days` before the run's commit.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct StaleRecord {
+    pub file: String,
+    pub days: u64,
+}
+
+/// One commit that moved many records to Accepted: a blanket approval, not
+/// a decision each.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Batch {
+    pub commit: String,
+    pub files: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -191,6 +224,7 @@ pub(crate) mod fixture {
             changed: None,
             hotspots: None,
             follows: None,
+            records: None,
             health: None,
             coverage: None,
         }
