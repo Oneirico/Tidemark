@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use crate::checks::finding::Scope;
 use crate::checks::glob::matches_any;
+use crate::checks::parallel;
 use crate::lang::{self, Pack, Parsed};
 
 /// How long one file may take to parse before it is reported, not trusted.
@@ -62,12 +63,20 @@ pub struct Ctx<'a> {
     pub others: &'a [String],
     /// The config's `ownDomains`: hosts that are the repository's own.
     pub own_domains: &'a [String],
+    /// Threads a check may spread its work over with `each` (#77); 1 runs it here.
+    pub workers: usize,
 }
 
 impl<'a> Ctx<'a> {
     /// A run over `files` alone, with no other files and no own domains.
     pub fn new(root: &'a Path, files: &'a [SourceFile]) -> Ctx<'a> {
-        Ctx { root, files, others: &[], own_domains: &[] }
+        Ctx { root, files, others: &[], own_domains: &[], workers: 1 }
+    }
+
+    /// `f` of each of `files`, in order, spread over `workers` threads: for
+    /// the part of a check that reads one file at a time.
+    pub fn each<R: Send>(&self, files: &[&SourceFile], f: impl Fn(&SourceFile) -> R + Sync) -> Vec<R> {
+        parallel::map(files, 16, self.workers, |file| f(file))
     }
 
     /// `(rel, text)` of each of `others` that matches `globs`. One that cannot

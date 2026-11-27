@@ -14,6 +14,7 @@ pub mod finding;
 pub mod glob;
 pub mod hidden_unicode;
 pub mod layers;
+pub mod parallel;
 pub mod parse;
 pub mod size;
 pub mod source_pins;

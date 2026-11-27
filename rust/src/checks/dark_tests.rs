@@ -20,7 +20,7 @@ use tree_sitter::{Node, Tree};
 use super::context::{Ctx, SourceFile};
 use super::fields::list;
 use super::finding::{Finding, Severity};
-use super::{Check, Output};
+use super::{Check, Output, parallel};
 use crate::lang::captures;
 use crate::lang::gates::{Gates, Value};
 
@@ -76,15 +76,13 @@ impl Check for DarkTests {
         let ci = ci::text(ctx, &globs);
         let named = |v: &str| platform(v) || ci::names(&ci, v);
         let tests: Vec<(&SourceFile, &Gates, &Tree)> = ctx.files.iter().filter_map(gated).collect();
-        let exports: Exports = tests
-            .iter()
-            .map(|(f, g, t)| (stem(&f.rel), exported(f, g, t)))
-            .filter(|(_, names)| !names.is_empty())
-            .collect();
+        let exported = parallel::map(&tests, 16, ctx.workers, |(f, g, t)| (stem(&f.rel), exported(f, g, t)));
+        let exports: Exports = exported.into_iter().filter(|(_, names)| !names.is_empty()).collect();
+        let found = parallel::map(&tests, 16, ctx.workers, |(f, g, t)| gates_in(f, g, t, &exports));
         let mut out = Vec::new();
-        for (file, gates, tree) in tests {
+        for ((file, ..), found) in tests.iter().zip(found) {
             let mut by_var: BTreeMap<String, (u32, u64)> = BTreeMap::new();
-            for gate in gates_in(file, gates, tree, &exports) {
+            for gate in found {
                 if named(&gate.variable) {
                     continue;
                 }

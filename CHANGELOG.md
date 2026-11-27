@@ -17,6 +17,31 @@ versions: [docs/releasing.md](docs/releasing.md).
   (`owner/repo#N`, a URL, "upstream"), inline `code` and licence headers are
   not counted. On by default; a repository with such files sees them on its
   next `baseline`, and as new findings on `check` until then.
+- `error-handling` has two more rules (#83). `masked`: a handler that answers
+  the failure with a literal or a default — `catch { return [] }`, `except
+  Exception: return 0`, Julia's `catch; [] end`, Rust's `Err(_) => Ok(Vec::new())`.
+  A typed result (`{ ok: false, error: e }`, `Err(_) => None`), a boolean
+  predicate's `return false`, and a narrow handler's default for the failure it
+  names (`except KeyError: return 0`, `Err(e) if denied(&e) => …`) are not
+  counted. `log-rethrow` (low): a handler whose only statements are a log line
+  and a rethrow of the same error; one that adds context (`raise … from e`,
+  `{ cause: e }`) is not counted. Bash has no handlers. A repository with
+  either pattern sees new findings; a broad Python handler that now reads as
+  `masked` or `log-rethrow` leaves its `broad-catch` entry, which the baseline
+  drops. Keys are unchanged.
+- With `--base`, `report` and the JSON (`testFollowsCode`) list the tests
+  that follow the code (#94): a test file whose assertion literals were
+  rewritten in at least 9 of every 10 commits since the base that changed its
+  subject (3 commits or more), so it pins what the code does today rather than
+  what it should do. The subject is the source of the same language named as
+  the test without its mark (`a.test.ts` → `a.ts`, `test_a.py` → `a.py`),
+  nearest by directory. JavaScript/TypeScript, Python and Julia; report only,
+  never a gate, and read from git's objects as the hotspots are.
+
+### Changed
+- The file read and the checks that look across files also run on every
+  core (#77): a report on ~5,000 source files fell from ~7 s to ~5 s on 16
+  cores. The output is unchanged.
 
 ## [0.5.1] — 2026-11-27
 
