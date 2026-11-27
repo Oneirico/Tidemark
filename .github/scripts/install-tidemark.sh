@@ -80,7 +80,9 @@ else
   [ -n "$repository" ] || fail "the action's repository is not known; use it as owner/repo@vX.Y.Z"
   # The URL only says where to look; the checksum above decides what runs.
   if [ -n "${TOKEN:-}" ]; then
-    api=${GITHUB_API_URL:-https://api.github.com}
+    # The runner sets it, to github.com's API or an Enterprise Server's.
+    api=${GITHUB_API_URL:-}
+    [ -n "$api" ] || fail "GITHUB_API_URL is not set: the token's download runs in GitHub Actions"
     authed -fsSL --proto '=https' --retry 3 -H 'Accept: application/vnd.github+json' -o "$bin/release.json" \
       "$api/repos/$repository/releases/tags/v$version" ||
       fail "could not read release v$version of $repository with the token given: it needs Contents read on that repository (docs/adopting.md)"

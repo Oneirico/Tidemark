@@ -24,9 +24,11 @@ repository: [docs/adopting.md](docs/adopting.md). What changed:
 ## Use it
 
 Download the binary of a release for your platform —
-`tidemark-{x86_64,aarch64}-unknown-linux-gnu` or `tidemark-{aarch64,x86_64}-apple-darwin` —
+`tidemark-aarch64-unknown-linux-gnu` or `tidemark-aarch64-apple-darwin`; there
+is no x86_64 binary yet (#125) —
 and check it against the SHA-256 that `action.yml` records *at that tag*, not
-the one beside it on the release:
+the one beside it on the release. While this repository is private, download
+through `gh` instead ([docs/adopting.md §0](docs/adopting.md#0-install-it)):
 
 ```bash
 V=X.Y.Z T=aarch64-apple-darwin
@@ -88,12 +90,15 @@ Exit codes: `0` clean · `1` above the mark · `2` usage or config error.
     osv-sha256: "…"                     # the release's published checksum
 ```
 
-The Action needs no Node and no Rust on the runner (Linux or macOS, x64 or
-arm64). It downloads the `tidemark` binary of the release it is pinned at and
-refuses it unless its SHA-256 is the one committed in `action.yml` at that tag,
-so a replaced release asset does not run. Inputs: `root`, `command` (`check`
-or `report`), `sarif`, `import`, the wrapped tools below, and `source: true`
-(build from the action's own checkout instead of downloading a release).
+The Action needs no Node and no Rust on the runner (Linux or macOS, arm64:
+the only binaries released, #125). It downloads the `tidemark` binary of the
+release it is pinned at, through the API with its `token` input (the job's
+token by default; a private Tidemark needs one that can read it,
+[docs/adopting.md §4](docs/adopting.md#4-gate-in-ci)), and refuses it unless
+its SHA-256 is the one committed in `action.yml` at that tag, so a replaced
+release asset does not run. Inputs: `root`, `command` (`check` or `report`),
+`sarif`, `import`, the wrapped tools below, `token`, and `source: true` (build
+from the action's own checkout instead of downloading a release).
 
 To run Tidemark yourself in a later step — say, a tool that reads its JSON —
 install it and run nothing (#68). The binary is verified the same way:

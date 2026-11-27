@@ -64,6 +64,7 @@ function install({ token, sums, releaseJson = release(["SHA256SUMS", "tidemark-a
     TIDEMARK_VERSION: "0.5.1",
     TIDEMARK_SHA256: sums ?? `${sha(BINARY)}  ${ASSET}\n`,
     REPOSITORY: "o/t",
+    GITHUB_API_URL: "https://api.github.com",
     TOKEN: token,
   };
   const run = spawnSync("sh", [SCRIPT], { env, encoding: "utf8" });

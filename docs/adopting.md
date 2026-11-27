@@ -7,11 +7,50 @@ repository the size of a few thousand files.
 The order matters: tune first, baseline second. A baseline recorded before the
 config is right preserves noise forever.
 
-Every command below is the `tidemark` binary: install a release on your
-machine as the [README](../README.md#use-it) shows (download, check it against
-`action.yml` at the tag), and in CI let the Action install it. This guide is
-for v0.5.0, the first release of the binary, and later; the releases up to
-v0.4.0 were the JavaScript version, run with `npx github:Oneirico/tidemark#v0.4.0`.
+Every command below is the `tidemark` binary. This guide is for v0.5.0, the
+first release of the binary, and later; the releases up to v0.4.0 were the
+JavaScript version, run with `npx github:Oneirico/tidemark#v0.4.0`, and that
+install no longer applies.
+
+## 0. Install it
+
+Each release carries a binary for **aarch64 only**:
+`tidemark-aarch64-apple-darwin` (Apple silicon) and
+`tidemark-aarch64-unknown-linux-gnu`. There is no x86_64 binary yet
+(Oneirico/tidemark#125); on an Intel Mac or x86_64 Linux, build it (below).
+
+Download it and check it against the SHA-256 that `action.yml` records *at
+that tag*, not the one beside it on the release. While Tidemark is private
+the plain download URL answers 404, so go through `gh`, signed in as someone
+who can read the repository:
+
+```bash
+V=X.Y.Z T=aarch64-apple-darwin          # or aarch64-unknown-linux-gnu
+gh release download "v$V" -R Oneirico/tidemark -p "tidemark-$T"
+gh api "repos/Oneirico/tidemark/contents/action.yml?ref=v$V" -H 'Accept: application/vnd.github.raw' |
+  grep -Eo "[0-9a-f]{64}  tidemark-$T\$" | shasum -a 256 -c
+chmod +x "tidemark-$T" && mkdir -p ~/.local/bin && mv "tidemark-$T" ~/.local/bin/tidemark
+tidemark --version
+```
+
+`shasum -c` prints `tidemark-…: OK`; anything else, and the binary is not the
+one the release names: delete it. `~/.local/bin` must be on your `PATH`.
+
+Or build it from a checkout of the tag: `cargo build --locked --release` in
+`rust/` (the toolchain is pinned in `rust/rust-toolchain.toml`; a C compiler
+is needed for the grammars), then copy `rust/target/release/tidemark` onto
+your `PATH`.
+
+**What a run reads.** In a git repository, only what git tracks or would
+track: a file `.gitignore` or `.git/info/exclude` ignores is not read, so your
+checkout and CI's clone see the same files; a tracked file under an ignored
+folder still is (in releases after v0.5.1; up to it, every file on disk). A folder
+with a `.git` of its own — an agent's worktree under `.claude/worktrees/`, a
+submodule, a nested clone — is another repository and never read. So agent
+worktrees and scratch folders need nothing in Tidemark's config: ignore them
+in git (`.claude/worktrees/`, `.agentsroom/`, …), as you would anyway. Keep
+`exclude` for files git tracks but Tidemark should not judge, such as
+generated code.
 
 ## 1. Look before you record
 
@@ -71,18 +110,52 @@ permissions:
   contents: read
 jobs:
   gate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm             # aarch64: the only Linux binary released (#125)
     steps:
       - uses: actions/checkout@v4
       - uses: Oneirico/tidemark@vX.Y.Z    # v0.5.0 or later; needs no Node, no Rust
 ```
 
-- **While Tidemark is private**, another repository can use the Action only
-  if Tidemark allows it: *Settings → Actions → General → Access →
-  "Accessible from repositories in the Oneirico organization"*. Its release
-  assets cannot be downloaded without a token that can read Tidemark, so a
-  job without one sets `source: true`, and the Action builds the binary from
-  its own checkout (a few minutes, `--locked`).
+- **The runner must be aarch64** (`ubuntu-24.04-arm`, an arm64 self-hosted
+  runner, or an Apple-silicon macOS one) until an x86_64 binary is released
+  (Oneirico/tidemark#125). On `ubuntu-latest` the install step stops with
+  "names no released binary"; add `source: true` there, and the Action builds
+  the binary from its own checkout (a few minutes, `--locked`).
+- **The token.** The Action downloads the binary through the GitHub API with
+  its `token` input, the job's own `github.token` by default, and still
+  refuses it unless its SHA-256 is the one in `action.yml` at the tag. The
+  token needs **Contents: read on Tidemark's repository** — nothing else, and
+  nothing on yours beyond what `actions/checkout` needs. The job's own token
+  reads a public repository, but only *its own* private one.
+- **While Tidemark is private**, two settings are needed:
+  1. Tidemark allows the Action to be used: *Settings → Actions → General →
+     Access → "Accessible from repositories in the Oneirico organization"*.
+     This lets the runner check out the Action; it does not let the job's
+     token read Tidemark's releases.
+  2. A token that can read Tidemark, passed as `token`: a GitHub App
+     installed on Tidemark with Contents read is the one to prefer (no
+     person's account behind it, an hour's lifetime), or a fine-grained
+     personal access token with only Tidemark and Contents read, kept as a
+     secret.
+
+  ```yaml
+      steps:
+        - uses: actions/checkout@v4
+        - uses: actions/create-github-app-token@v2
+          id: tidemark-token
+          with:
+            app-id: ${{ vars.TIDEMARK_APP_ID }}
+            private-key: ${{ secrets.TIDEMARK_APP_KEY }}
+            owner: Oneirico
+            repositories: tidemark
+            permission-contents: read
+        - uses: Oneirico/tidemark@vX.Y.Z  # a release after v0.5.1: the token input
+          with:
+            token: ${{ steps.tidemark-token.outputs.token }}
+  ```
+
+  Without such a token, `source: true` still works: it builds from the
+  Action's checkout, which the Access setting allows.
 - **Pin a tag**, and let Dependabot move it (`package-ecosystem:
   github-actions`). Read the changelog's *Adopters must* before merging its PR.
 - **SARIF** (`with: { sarif: true }`) puts findings inline on the pull request,
