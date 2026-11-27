@@ -65,9 +65,14 @@ refuses any asset whose SHA-256 is not the one committed at the tag.
 
 ## Platforms
 
-CI builds `aarch64-unknown-linux-gnu` on the self-hosted runners only, with no GitHub-hosted
-runners. The runner image has only a native gcc, which the grammars' C needs.
-Another target needs a cross toolchain in the runner image's runner image first.
+CI builds both Linux targets on the self-hosted runners only, with no GitHub-hosted runners:
+`aarch64-unknown-linux-gnu` natively, and `x86_64-unknown-linux-gnu` (#125)
+cross-compiled with the x86_64 gcc and glibc in the runner image's runner image
+(the runner image#34), since the grammars' C needs a C compiler for the target. Only the
+aarch64 binary runs there: it alone says its `--version` and gates this
+repository. The x86_64 one is checked to be an x86_64 executable, and the
+run's summary gives both binaries' glibc floor; nothing in the cut runs it
+unless the person cutting is on x86_64 Linux.
 
 - `--local-mac` adds `aarch64-apple-darwin`, built on the person's Apple
   silicon Mac from the same commit's tree (not the working tree), `--locked`.

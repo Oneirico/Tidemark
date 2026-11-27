@@ -5,6 +5,14 @@ to that version. An entry under **Adopters must** means CI goes red until the
 step is taken. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions: [docs/releasing.md](docs/releasing.md).
 
+## [Unreleased]
+
+### Added
+- An `x86_64-unknown-linux-gnu` binary in each release (#125), cross-built
+  on the the self-hosted runners runners beside the aarch64 one, its SHA-256 committed in
+  `action.yml` like the others: the Action runs on `ubuntu-latest` without
+  `source: true`. Like the aarch64 binary it needs glibc 2.39 or newer.
+
 ## [0.6.0] — 2026-11-27
 
 ### Added

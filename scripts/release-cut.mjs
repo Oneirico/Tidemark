@@ -11,8 +11,9 @@
 //    has its section, action.yml names no release yet, no tag vX.Y.Z exists, and
 //    ci.yml passed on that commit.
 // 2. Builds: dispatches release-build.yml (the self-hosted runners) for that commit, waits, and
-//    downloads the binary it attached to the draft release of vX.Y.Z, refused
-//    unless its SHA-256 matches the one the run wrote and it says it is X.Y.Z.
+//    downloads the Linux binaries it attached to the draft release of vX.Y.Z,
+//    each refused unless its SHA-256 matches the one the run wrote; one that
+//    can run here must say it is X.Y.Z.
 // 3. Makes ONE commit on top of origin/main with git plumbing (no checkout, no
 //    branch): action.yml's TIDEMARK_VERSION and TIDEMARK_SHA256 filled, nothing
 //    else. main does not change; the tag is the only name the commit has.
@@ -27,7 +28,8 @@ import { createInterface } from "node:readline/promises";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-const LINUX = "aarch64-unknown-linux-gnu";
+// What release-build.yml attaches to the draft (#125), in its order.
+export const LINUX = ["aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu"];
 const MAC = "aarch64-apple-darwin";
 const VERSION_LINE = /^(\s*)TIDEMARK_VERSION: ""$/m;
 const SHA_LINE = /^(\s*)TIDEMARK_SHA256: ""$/m;
@@ -140,19 +142,20 @@ export function draftSha(body, asset) {
   return lines.find((m) => m?.[2] === asset)?.[1] ?? null;
 }
 
-/** The Linux binary from the draft run `runId` attached, checked against the SHA-256 it wrote; the draft's id. */
+/** The Linux binaries from the draft run `runId` attached, each checked against the SHA-256 it wrote; the draft's id. */
 function fromDraft(repo, version, base, runId, assets) {
   const releases = JSON.parse(gh("api", "--paginate", "--slurp", `repos/${repo}/releases?per_page=100`)).flat();
   const draft = draftOf(releases, `v${version}`, runId, base);
-  const asset = `tidemark-${LINUX}`;
-  const meta = draft.assets.find((a) => a.name === asset) ?? fail(`the draft has no ${asset}`);
-  const bytes = spawnSync("gh", ["api", "-H", "Accept: application/octet-stream", `repos/${repo}/releases/assets/${meta.id}`], { maxBuffer: 1 << 28 });
-  if (bytes.status !== 0) fail(`downloading ${asset} failed:\n${bytes.stderr}`);
-  writeFileSync(path.join(assets, asset), bytes.stdout, { mode: 0o755 });
-  const want = draftSha(draft.body, asset);
-  const got = sha256sums(assets).split("\n").find((l) => l.endsWith(`  ${asset}`))?.split(" ")[0];
-  if (!want || got !== want) fail(`${asset}: the draft says ${want}, the download is ${got}`);
-  console.log(`build: ${asset} from draft release ${draft.id}, ${got}`);
+  for (const asset of LINUX.map((t) => `tidemark-${t}`)) {
+    const meta = draft.assets.find((a) => a.name === asset) ?? fail(`the draft has no ${asset}`);
+    const bytes = spawnSync("gh", ["api", "-H", "Accept: application/octet-stream", `repos/${repo}/releases/assets/${meta.id}`], { maxBuffer: 1 << 28 });
+    if (bytes.status !== 0) fail(`downloading ${asset} failed:\n${bytes.stderr}`);
+    writeFileSync(path.join(assets, asset), bytes.stdout, { mode: 0o755 });
+    const want = draftSha(draft.body, asset);
+    const got = sha256sums(assets).split("\n").find((l) => l.endsWith(`  ${asset}`))?.split(" ")[0];
+    if (!want || got !== want) fail(`${asset}: the draft says ${want}, the download is ${got}`);
+    console.log(`build: ${asset} from draft release ${draft.id}, ${got}`);
+  }
   return draft.id;
 }
 
@@ -175,12 +178,17 @@ function buildMac(base, work, assets) {
   copyFileSync(path.join(target, "release", "tidemark"), path.join(assets, `tidemark-${MAC}`));
 }
 
-/** Every asset runs and says it is `version`. */
+/** Whether the binary for `target` runs on this `platform` and `arch` (node's names). */
+export function runsHere(target, platform, arch) {
+  const os = { darwin: "apple-darwin", linux: "unknown-linux-gnu" }[platform];
+  const cpu = { arm64: "aarch64", x64: "x86_64" }[arch];
+  return Boolean(os && cpu) && target === `${cpu}-${os}`;
+}
+
+/** Every asset that can run here runs and says it is `version`. */
 function checkAssets(assets, version) {
   for (const f of readdirSync(assets)) {
-    const target = f.replace(/^tidemark-/, "");
-    const here = (target === MAC && process.platform === "darwin") || (target === LINUX && process.platform === "linux");
-    if (!here) continue;
+    if (!runsHere(f.replace(/^tidemark-/, ""), process.platform, process.arch)) continue;
     const said = run(path.join(assets, f), ["--version"]);
     if (said !== version) fail(`${f} says ${said}, not ${version}`);
   }
@@ -214,7 +222,8 @@ async function publish({ repo, version, commit, notesFile, assets, draftId }) {
   // The tag exists before the draft is published, so GitHub makes none of its own.
   const pushed = git("ls-remote", "origin", `refs/tags/${tag}^{}`).split(/\s+/)[0];
   if (pushed !== commit) fail(`origin's ${tag} is ${pushed}, not ${commit}; the draft is left unpublished`);
-  for (const f of readdirSync(assets).filter((f) => f !== `tidemark-${LINUX}`)) {
+  // The draft holds the Linux binaries already; the rest are added.
+  for (const f of readdirSync(assets).filter((f) => !LINUX.some((t) => f === `tidemark-${t}`))) {
     const url = `https://uploads.github.com/repos/${repo}/releases/${draftId}/assets?name=${f}`;
     gh("api", "-X", "POST", "-H", "Content-Type: application/octet-stream", url, "--input", path.join(assets, f));
   }

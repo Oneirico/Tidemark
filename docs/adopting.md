@@ -14,10 +14,11 @@ install no longer applies.
 
 ## 0. Install it
 
-Each release carries a binary for **aarch64 only**:
-`tidemark-aarch64-apple-darwin` (Apple silicon) and
-`tidemark-aarch64-unknown-linux-gnu`. There is no x86_64 binary yet
-(Oneirico/tidemark#125); on an Intel Mac or x86_64 Linux, build it (below).
+Each release carries `tidemark-aarch64-apple-darwin` (Apple silicon),
+`tidemark-aarch64-unknown-linux-gnu` and, from the first release after v0.6.0,
+`tidemark-x86_64-unknown-linux-gnu` (Oneirico/tidemark#125). v0.6.0 and
+earlier have no x86_64 Linux binary. There is none for an Intel Mac; build it
+there (below).
 
 Download it and check it against the SHA-256 that `action.yml` records *at
 that tag*, not the one beside it on the release. While Tidemark is private
@@ -25,7 +26,7 @@ the plain download URL answers 404, so go through `gh`, signed in as someone
 who can read the repository:
 
 ```bash
-V=X.Y.Z T=aarch64-apple-darwin          # or aarch64-unknown-linux-gnu
+V=X.Y.Z T=aarch64-apple-darwin          # or aarch64-unknown-linux-gnu, x86_64-unknown-linux-gnu
 gh release download "v$V" -R Oneirico/tidemark -p "tidemark-$T"
 gh api "repos/Oneirico/tidemark/contents/action.yml?ref=v$V" -H 'Accept: application/vnd.github.raw' |
   grep -Eo "[0-9a-f]{64}  tidemark-$T\$" | shasum -a 256 -c
@@ -110,17 +111,19 @@ permissions:
   contents: read
 jobs:
   gate:
-    runs-on: ubuntu-24.04-arm             # aarch64: the only Linux binary released (#125)
+    runs-on: ubuntu-latest                # x86_64 or aarch64 (ubuntu-24.04-arm)
     steps:
       - uses: actions/checkout@v4
       - uses: Oneirico/tidemark@vX.Y.Z    # v0.5.0 or later; needs no Node, no Rust
 ```
 
-- **The runner must be aarch64** (`ubuntu-24.04-arm`, an arm64 self-hosted
-  runner, or an Apple-silicon macOS one) until an x86_64 binary is released
-  (Oneirico/tidemark#125). On `ubuntu-latest` the install step stops with
-  "names no released binary"; add `source: true` there, and the Action builds
-  the binary from its own checkout (a few minutes, `--locked`).
+- **The runner**: Linux on x86_64 or aarch64, or Apple-silicon macOS. The
+  x86_64 Linux binary arrives in the first release after v0.6.0
+  (Oneirico/tidemark#125); on `ubuntu-latest` with v0.6.0 or earlier the
+  install step stops with "names no released binary". Pin a later release,
+  or add `source: true`, and the Action builds the binary from its own
+  checkout (a few minutes, `--locked`). Both Linux binaries need glibc 2.39
+  or newer (Ubuntu 24.04): on `ubuntu-22.04`, use `source: true`.
 - **The token.** The Action downloads the binary through the GitHub API with
   its `token` input, the job's own `github.token` by default, and still
   refuses it unless its SHA-256 is the one in `action.yml` at the tag. The

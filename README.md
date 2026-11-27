@@ -24,8 +24,8 @@ repository: [docs/adopting.md](docs/adopting.md). What changed:
 ## Use it
 
 Download the binary of a release for your platform —
-`tidemark-aarch64-unknown-linux-gnu` or `tidemark-aarch64-apple-darwin`; there
-is no x86_64 binary yet (#125) —
+`tidemark-aarch64-unknown-linux-gnu`, `tidemark-x86_64-unknown-linux-gnu`
+(from the first release after v0.6.0, #125) or `tidemark-aarch64-apple-darwin` —
 and check it against the SHA-256 that `action.yml` records *at that tag*, not
 the one beside it on the release. While this repository is private, download
 through `gh` instead ([docs/adopting.md §0](docs/adopting.md#0-install-it)):
@@ -90,8 +90,8 @@ Exit codes: `0` clean · `1` above the mark · `2` usage or config error.
     osv-sha256: "…"                     # the release's published checksum
 ```
 
-The Action needs no Node and no Rust on the runner (Linux or macOS, arm64:
-the only binaries released, #125). It downloads the `tidemark` binary of the
+The Action needs no Node and no Rust on the runner (Linux x86_64 or arm64 —
+x86_64 from the first release after v0.6.0, #125 — or Apple-silicon macOS). It downloads the `tidemark` binary of the
 release it is pinned at, through the API with its `token` input (the job's
 token by default; a private Tidemark needs one that can read it,
 [docs/adopting.md §4](docs/adopting.md#4-gate-in-ci)), and refuses it unless
