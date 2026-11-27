@@ -752,6 +752,47 @@
             }
           ]
         },
+        "test-mirror": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch test-mirror off."
+            },
+            {
+              "const": true,
+              "description": "Run test-mirror with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Tests constrain the code",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "maxSnapshotLines": {
+                  "description": "Lines a snapshot assertion may span (default 50).",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "maxSnapshots": {
+                  "description": "Snapshot assertions a test file may have (default 20).",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "minDuplicateTokens": {
+                  "description": "Names and literals a test body needs before it is compared with the others (default 4).",
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "test-only-code": {
           "anyOf": [
             {

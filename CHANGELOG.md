@@ -5,7 +5,29 @@ to that version. An entry under **Adopters must** means CI goes red until the
 step is taken. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions: [docs/releasing.md](docs/releasing.md).
 
-## [0.5.1] — 2026-11-27
+## [Unreleased]
+
+### Added
+- A check, `test-mirror` (#85), on by default. `mirror` (medium): an
+  equality whose expected side is the body of the function the other side
+  calls, with the call's arguments in its parameters' places —
+  `expect(add(2, 3)).toBe(2 + 3)` beside `add = (a, b) => a + b`; it agrees
+  with any bug in that body. Read in JS/TS, Python and Julia; Rust's
+  `assert_eq!` holds a token tree and is not read. `duplicate` (low): a test
+  whose body is another's in the same file once short, one-line literals
+  are masked; a test driven by a table, `test.each` or `parametrize` is one
+  test, and tests that differ in a fixture (a multi-line or long literal)
+  are separate cases. `snapshot-count` and `snapshot-size` (low, measured):
+  more than `maxSnapshots` (20) snapshot assertions in a test file, and the
+  lines of the snapshots over `maxSnapshotLines` (50) — Jest/Vitest, syrupy,
+  inline-snapshot, pytest-snapshot, insta, ReferenceTests.
+
+### Adopters must
+- Expect new findings from `test-mirror` on the first run. Run
+  `tidemark report`, then `tidemark baseline --accept-new` to record them,
+  and review the baseline's diff.
+
+ — 2026-11-27
 
 ### Changed
 - A run uses every core (#77): the files are parsed, and the checks run, on

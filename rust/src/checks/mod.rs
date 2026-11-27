@@ -20,6 +20,7 @@ pub mod stubs;
 pub mod tag_dispatch;
 pub mod test_assertions;
 pub mod test_count;
+pub mod test_mirror;
 pub mod test_only_code;
 pub mod test_sleeps;
 pub mod test_tautology;
@@ -111,6 +112,7 @@ pub fn all() -> &'static [&'static dyn Check] {
         &source_pins::SourcePins,
         &dark_tests::DarkTests,
         &test_tautology::TestTautology,
+        &test_mirror::TestMirror,
         &test_sleeps::TestSleeps,
         &test_only_code::TestOnlyCode,
         &tag_dispatch::TagDispatch,
