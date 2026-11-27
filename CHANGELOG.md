@@ -157,6 +157,18 @@ versions: [docs/releasing.md](docs/releasing.md).
   core (#77): a report on ~5,000 source files fell from ~7 s to ~5 s on 16
   cores. The output is unchanged.
 
+### Fixed
+- `parse/syntax` no longer reports valid code as broken (#110): `using` as a
+  plain name in JavaScript and TypeScript (`using(x)`, `g(using)`); a `&` in
+  JSX text that starts no entity (`Roles & access`); a here-string after a
+  file redirect in shell (`cat >f <<<x`); a macro call's keyword arguments
+  after an operator in Julia (`p || @m a b=1 c=2`, which with one argument was
+  also misread); and a keyword quoted as a symbol in a Julia list
+  (`f(x, :for)`; `return a, :end` was misread without an error). The JavaScript and Julia grammars are now patched copies
+  too, each in `rust/vendor/` with a `TIDEMARK.md` saying what differs.
+  Keys are unchanged; the other checks now read these files' trees whole, so
+  they may find what the broken tree hid.
+
 ### Adopters must
 - Re-baseline, or switch the check off (`"test-mocks": false`): what it finds
   is new on the first run.

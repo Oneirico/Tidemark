@@ -273,6 +273,38 @@ static bool scan_closing_comment(TSLexer *lexer) {
     return true;
 }
 
+// Tidemark: whether the `&` ahead starts a character reference, the same
+// shape as `html_character_reference`. It consumes what it reads, so the
+// caller marks the token's end first.
+static bool scan_character_reference(TSLexer *lexer) {
+    advance(lexer);
+    int count = 0;
+    if (lexer->lookahead == '#') {
+        advance(lexer);
+        if (lexer->lookahead == 'x' || lexer->lookahead == 'X') {
+            advance(lexer);
+            while (count < 6 && ((lexer->lookahead >= '0' && lexer->lookahead <= '9') ||
+                                 (lexer->lookahead >= 'a' && lexer->lookahead <= 'f') ||
+                                 (lexer->lookahead >= 'A' && lexer->lookahead <= 'F'))) {
+                advance(lexer);
+                count++;
+            }
+        } else {
+            while (count < 5 && lexer->lookahead >= '0' && lexer->lookahead <= '9') {
+                advance(lexer);
+                count++;
+            }
+        }
+    } else {
+        while (count < 30 && ((lexer->lookahead >= 'a' && lexer->lookahead <= 'z') ||
+                              (lexer->lookahead >= 'A' && lexer->lookahead <= 'Z'))) {
+            advance(lexer);
+            count++;
+        }
+    }
+    return count > 0 && lexer->lookahead == ';';
+}
+
 static bool scan_jsx_text(TSLexer *lexer) {
     // saw_text will be true if we see any non-whitespace content, or any whitespace content that is not a newline and
     // does not immediately follow a newline.
@@ -282,7 +314,20 @@ static bool scan_jsx_text(TSLexer *lexer) {
     bool at_newline = false;
 
     while (lexer->lookahead != 0 && lexer->lookahead != '<' && lexer->lookahead != '>' && lexer->lookahead != '{' &&
-           lexer->lookahead != '}' && lexer->lookahead != '&') {
+           lexer->lookahead != '}') {
+        // Tidemark: a `&` that starts no character reference is text, as
+        // TypeScript and Babel read it (`Roles & access`); one that does ends
+        // the text before it.
+        if (lexer->lookahead == '&') {
+            lexer->mark_end(lexer);
+            if (scan_character_reference(lexer)) {
+                lexer->result_symbol = JSX_TEXT;
+                return saw_text;
+            }
+            saw_text = true;
+            at_newline = false;
+            continue;
+        }
         bool is_wspace = iswspace(lexer->lookahead);
         if (lexer->lookahead == '\n') {
             at_newline = true;
@@ -310,6 +355,7 @@ static bool scan_jsx_text(TSLexer *lexer) {
         advance(lexer);
     }
 
+    lexer->mark_end(lexer);
     lexer->result_symbol = JSX_TEXT;
     return saw_text;
 }
