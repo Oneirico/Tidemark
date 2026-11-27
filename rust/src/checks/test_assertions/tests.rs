@@ -146,3 +146,42 @@ fn a_rust_helper_is_followed_whether_free_or_a_method() {
     .join("\n");
     assert_eq!(found(json!({}), &[("a/tests.rs", &rs)]), ["a/tests.rs:none:via_a_helper_that_asserts_nothing"]);
 }
+
+#[test]
+fn a_helper_an_imported_module_defines_counts_one_of_the_same_name_elsewhere_does_not() {
+    // the first pilot's case (#114): the helper asserts in a module the test imports.
+    let helpers = "def holds(x, want):\n    assert x == want\n\ndef make():\n    return 1\n";
+    let test =
+        "from helpers import holds, make\n\ndef test_double():\n    holds(2 * 2, 4)\n\ndef test_made():\n    make()\n";
+    assert_eq!(
+        found(json!({}), &[("tests/helpers.py", helpers), ("tests/test_a.py", test)]),
+        ["tests/test_a.py:none:test_made"]
+    );
+    // A `holds` the test file never imports proves nothing about this one.
+    let unimported = "def test_double():\n    holds(2 * 2, 4)\n";
+    assert_eq!(
+        found(json!({}), &[("tests/helpers.py", helpers), ("tests/test_b.py", unimported)]),
+        ["tests/test_b.py:none:test_double"]
+    );
+    // As a module's member, and through a helper that calls another's.
+    let world = "from helpers import holds\n\ndef walks(x):\n    holds(x, 1)\n";
+    let test = "import world\n\ndef test_walks():\n    world.walks(1)\n";
+    let all = [("lib/helpers.py", helpers), ("lib/world.py", world), ("lib/test_w.py", test)];
+    assert!(found(json!({}), &all).is_empty());
+}
+
+#[test]
+fn a_javascript_helper_exported_by_a_relative_module_counts() {
+    // The same in JavaScript (#114).
+    let helpers = "import assert from 'node:assert';\nexport const holds = (x, w) => assert.equal(x, w);\nexport const make = () => 1;\n";
+    let test = [
+        "import { holds, make } from './world.js';",
+        r#"test("doubles", () => { holds(2 * 2, 4); });"#,
+        r#"test("makes", () => { make(); });"#,
+    ]
+    .join("\n");
+    assert_eq!(
+        found(json!({}), &[("test/world.js", helpers), ("test/a.test.mjs", &test)]),
+        ["test/a.test.mjs:none:makes"]
+    );
+}

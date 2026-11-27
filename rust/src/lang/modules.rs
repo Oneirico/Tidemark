@@ -26,6 +26,9 @@ pub struct Import {
     /// 0-based: the first line of the import.
     pub line: usize,
     pub binds: Binds,
+    /// The targets the names it imports are, where a name may be a module of
+    /// its own: `from . import data` is `.data`. Empty where none can be.
+    pub submodules: Vec<String>,
 }
 
 pub struct Modules {
@@ -110,7 +113,7 @@ pub(in crate::lang) fn unquoted(node: &Node, text: &str) -> String {
 
 /// An import of `target` at the first line of `at`; None for an empty target.
 pub(in crate::lang) fn import_at(at: &Node, target: String, binds: Binds) -> Option<Import> {
-    (!target.is_empty()).then(|| Import { target, line: at.start_position().row, binds })
+    (!target.is_empty()).then(|| Import { target, line: at.start_position().row, binds, submodules: Vec::new() })
 }
 
 /// The directory of a repository path: "" at the root.

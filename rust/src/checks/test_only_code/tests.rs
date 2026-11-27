@@ -118,3 +118,41 @@ fn settings_are_checked() {
     s.insert("entry".into(), serde_json::json!([]));
     assert_eq!(TestOnlyCode.validate(&s), Err("entry: unknown setting".to_owned()));
 }
+
+#[test]
+fn a_file_a_package_json_script_runs_is_wired_in_one_no_script_names_is_not() {
+    // #121: `pnpm migrate` runs it; the test importing its helpers is not its only use.
+    let root = std::env::temp_dir().join(format!("tidemark-test-only-{}", std::process::id()));
+    let manifest = r#"{"scripts": {"migrate": "node --import tsx src/migrate.ts", "seed": "tsx ./src/seed"}}"#;
+    std::fs::create_dir_all(root.join("modules/api")).unwrap();
+    std::fs::write(root.join("modules/api/package.json"), manifest).unwrap();
+    let files = [
+        ("modules/api/src/migrate.ts", "export async function migrate() {}\nawait migrate();\n"),
+        ("modules/api/src/seed.ts", "export const seed = () => 1;\n"),
+        ("modules/api/src/orphan.ts", "export const o = 1;\n"),
+        (
+            "modules/api/test/helpers.ts",
+            "import { migrate } from \"../src/migrate\";\nimport { seed } from \"../src/seed\";\nimport { o } from \"../src/orphan\";\n",
+        ),
+    ];
+    let sources: Vec<SourceFile> = files
+        .iter()
+        .map(|(rel, text)| {
+            let pack = crate::lang::pack_of(rel).unwrap();
+            let is_test = rel.contains("/test/");
+            SourceFile::new(PathBuf::from(rel), (*rel).to_owned(), pack, is_test, Scope::Runtime, (*text).to_owned())
+        })
+        .collect();
+    let others = vec!["modules/api/package.json".to_owned()];
+    let ctx = Ctx { others: &others, ..Ctx::new(&root, &sources) };
+    let found: Vec<String> = TestOnlyCode
+        .run(&ctx, &serde_json::Map::new())
+        .into_iter()
+        .filter_map(|o| match o {
+            Output::Finding(f) => Some(f.file),
+            _ => None,
+        })
+        .collect();
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(found, ["modules/api/src/orphan.ts"]);
+}

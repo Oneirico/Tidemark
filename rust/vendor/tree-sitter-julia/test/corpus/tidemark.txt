@@ -1,0 +1,47 @@
+================================================================================
+Macro call with keyword arguments after an operator
+================================================================================
+
+p || @m a b=1 c=2
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (binary_expression
+    (identifier)
+    (operator)
+    (macrocall_expression
+      (macro_identifier
+        (identifier))
+      (macro_argument_list
+        (identifier)
+        (assignment
+          (identifier)
+          (operator)
+          (integer_literal))
+        (assignment
+          (identifier)
+          (operator)
+          (integer_literal))))))
+
+================================================================================
+Quoted keywords as arguments
+================================================================================
+
+f(x, :for)
+[:begin, :quote]
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (call_expression
+    (identifier)
+    (argument_list
+      (identifier)
+      (quote_expression
+        (identifier))))
+  (vector_expression
+    (quote_expression
+      (identifier))
+    (quote_expression
+      (identifier))))

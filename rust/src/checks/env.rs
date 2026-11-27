@@ -44,7 +44,44 @@ const PLATFORM: &[&str] = &[
     "JULIA_PROJECT",
     "JULIA_NUM_THREADS",
 ];
+// Set by Windows for every process. Its names are case-insensitive: `SystemRoot`
+// and `SYSTEMROOT` are one variable.
+const WINDOWS: &[&str] = &[
+    "APPDATA",
+    "LOCALAPPDATA",
+    "PROGRAMDATA",
+    "PROGRAMFILES",
+    "PROGRAMFILES(X86)",
+    "PROGRAMW6432",
+    "COMMONPROGRAMFILES",
+    "ALLUSERSPROFILE",
+    "PUBLIC",
+    "SYSTEMROOT",
+    "SYSTEMDRIVE",
+    "WINDIR",
+    "COMSPEC",
+    "PATHEXT",
+    "USERPROFILE",
+    "USERNAME",
+    "USERDOMAIN",
+    "COMPUTERNAME",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "TEMP",
+    "TMP",
+    "OS",
+    "PROCESSOR_ARCHITECTURE",
+    "NUMBER_OF_PROCESSORS",
+];
 const EXAMPLE_NAMES: &[&str] = &[".env.example", ".env.sample", ".env.template"];
+
+/// Set by the platform, npm or Cargo for every process, script and build they run.
+fn is_platform(name: &str) -> bool {
+    PLATFORM.contains(&name)
+        || WINDOWS.iter().any(|w| w.eq_ignore_ascii_case(name))
+        || name.starts_with("npm_")
+        || name.starts_with("CARGO_")
+}
 
 impl Check for Env {
     fn id(&self) -> &'static str {
@@ -89,7 +126,7 @@ impl Check for Env {
             let example = examples.nearest(ctx.root, &file.rel);
             for (name, line) in reads {
                 // npm and Cargo set these for every script and build they run.
-                if PLATFORM.contains(&name.as_str()) || name.starts_with("npm_") || name.starts_with("CARGO_") {
+                if is_platform(&name) {
                     continue;
                 }
                 if let Some(b) = boundary.as_ref().filter(|b| !matches_any(&file.rel, b)) {

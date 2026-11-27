@@ -70,3 +70,24 @@ fn a_broken_script_still_reports_an_error() {
         assert!(issues(broken) > 0, "{broken}");
     }
 }
+
+// A here-string after a file redirect; `bash -n` accepts it.
+#[test]
+fn a_here_string_may_follow_a_file_redirect() {
+    for form in ["cat >f <<<x\n", "cat 2>/dev/null >f <<<\"$y\" | wc -l\n", "cat <<<x >f\n", "cat <<<x\n"] {
+        assert_eq!(issues(form), 0, "{form}");
+    }
+    let parsed = parse(&BASH, "a.sh", "cat >f <<<x\n", BUDGET);
+    let tree = parsed.tree.unwrap();
+    let statement = tree.root_node().named_child(0).unwrap();
+    assert_eq!(statement.kind(), "redirected_statement");
+    assert_eq!(statement.named_child(2).map(|n| n.kind()), Some("herestring_redirect"));
+}
+
+// The nearest true positive: a here-string with nothing to read is still broken.
+#[test]
+fn a_here_string_without_a_word_is_still_an_error() {
+    for broken in ["cat >f <<<\n", "cat > <<<x\n"] {
+        assert!(issues(broken) > 0, "{broken}");
+    }
+}

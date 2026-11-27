@@ -1,0 +1,55 @@
+================================================================================
+Using as a plain name
+================================================================================
+
+using(x);
+g(using);
+using[a] = b;
+using x = f();
+
+--------------------------------------------------------------------------------
+
+(program
+  (expression_statement
+    (call_expression
+      (identifier)
+      (arguments
+        (identifier))))
+  (expression_statement
+    (call_expression
+      (identifier)
+      (arguments
+        (identifier))))
+  (expression_statement
+    (assignment_expression
+      (subscript_expression
+        (identifier)
+        (identifier))
+      (identifier)))
+  (using_declaration
+    (variable_declarator
+      (identifier)
+      (call_expression
+        (identifier)
+        (arguments)))))
+
+================================================================================
+A bare ampersand in JSX text
+================================================================================
+
+<a>Roles & access &amp; more &#x26;&nope</a>;
+
+--------------------------------------------------------------------------------
+
+(program
+  (expression_statement
+    (jsx_element
+      (jsx_opening_element
+        (identifier))
+      (jsx_text)
+      (html_character_reference)
+      (jsx_text)
+      (html_character_reference)
+      (jsx_text)
+      (jsx_closing_element
+        (identifier)))))

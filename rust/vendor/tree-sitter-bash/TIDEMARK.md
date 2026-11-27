@@ -1,7 +1,7 @@
 # tree-sitter-bash, as Tidemark builds it
 
 The official grammar (github.com/tree-sitter/tree-sitter-bash) at `a06c2e4`
-(tag v0.25.1, 2025-12-02; the latest release, and master), with one fix of
+(tag v0.25.1, 2025-12-02; the latest release, and master), with two fixes of
 ours, not yet offered upstream. The released grammar reads this valid shell as
 a syntax error, so Tidemark's `parse` check reported working scripts as broken
 (ADR-0003 §5): about one real script in twenty, almost all of it this one gap.
@@ -13,6 +13,7 @@ a syntax error, so Tidemark's `parse` check reported working scripts as broken
 | `"${issuer:-none (${out%%\|*})}"` | ERROR at the `)` after the inner expansion |
 | `"${admin_host:-admin.<domain>}"` | the `<` read as a redirect |
 | `$((10#$d))` | ERROR: a base may prefix `${d}` but not `$d` |
+| `cat >f <<<x` (Tidemark #110) | ERROR: a here-string may lead a command's redirects, not follow a file redirect |
 
 ## The patch
 
@@ -24,13 +25,18 @@ a syntax error, so Tidemark's `parse` check reported working scripts as broken
   characters end the word as before.
 - `grammar.js`: `number`'s based form (`10#…`) takes a `simple_expansion`
   beside `expansion` and `command_substitution`.
-- `test/corpus/literals.txt`: two cases holding the forms above.
+- `grammar.js`: `redirected_statement`'s redirects, after a first file or
+  heredoc redirect, may include a `herestring_redirect` (#110). A here-string
+  first is still the command's own, as before, so `cat <<<x` keeps its tree.
+- `test/corpus/literals.txt`: three cases holding the forms above.
 
 `src/parser.c`, `src/grammar.json` and `src/node-types.json` are generated;
 nothing else differs from upstream.
 
-Checked: upstream's corpus passes (102 of 102, the 100 upstream and the two
-added). Over 3,982 shell scripts on the machine it was made on (many of them
+Checked: upstream's corpus passes (103 of 103, the 100 upstream and the three
+added). For the here-string (#110), over 3,000 shell scripts on the machine it
+was made on, 31 with a syntax error now parse clean and no clean script has a
+different tree. Over 3,982 shell scripts on the machine it was made on (many of them
 copies of one another), files with a syntax error fell from 304 to 76; none
 gained an error, and no file the released grammar parsed clean has a
 different tree.
@@ -45,7 +51,9 @@ With the tree-sitter CLI 0.25.10, the version upstream generated v0.25.1 with
     tree-sitter test
 
 Regenerating the unpatched v0.25.1 this way reproduces upstream's `src/` byte
-for byte. The generated parser is ABI 15, which the tree-sitter 0.27 runtime
+for byte. The repository's root `package.json` declares ES modules, which
+`grammar.js` is not, so generate in a copy of this directory outside the
+repository and copy `src/` back. The generated parser is ABI 15, which the tree-sitter 0.27 runtime
 loads (`lang::bash::tests::the_grammar_loads_on_this_runtime`).
 
 ## Leaving

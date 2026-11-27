@@ -74,6 +74,20 @@ fn python_type_checking_imports_break_the_cycle_and_init_is_its_package() {
 }
 
 #[test]
+fn python_from_a_package_import_a_submodule_imports_the_submodule_not_the_init() {
+    // #120: `from . import data` loads `pkg/data.py`; `pkg/__init__` binds nothing it needs.
+    let files = [
+        ("pkg/__init__.py", "from .server import serve\n"),
+        ("pkg/server.py", "from . import data\nfrom pkg import data as d2\n"),
+        ("pkg/data.py", "X = 1\n"),
+    ];
+    assert_eq!(keys(json!({ "pythonRoots": ["."] }), &files), Vec::<String>::new());
+    // A name beside the submodule is the package's: the loop is back.
+    let mixed = [files[0], ("pkg/server.py", "from . import data, serve_all\n"), files[2]];
+    assert_eq!(keys(json!({}), &mixed), vec!["pkg,pkg/server"]);
+}
+
+#[test]
 fn a_require_at_module_level_binds_at_load_one_in_a_function_does_not() {
     // The line scanner followed only `import`/`export` lines; a top-level
     // `require` binds when the module loads, so it is an edge too.

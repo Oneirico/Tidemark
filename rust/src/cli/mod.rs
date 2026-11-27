@@ -1,5 +1,6 @@
 //! The shell: arguments, commands, exit codes.
 //! Exit: 0 clean · 1 findings above the mark · 2 usage or config error.
+use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -11,6 +12,7 @@ use crate::engine::baseline::{
 };
 use crate::engine::config::{BASELINE_FILE, CONFIG_DIR, load_config};
 use crate::engine::run::{RunOptions, RunResult, Tree, run_with};
+use crate::git;
 use crate::report::{self, Mark, View};
 
 mod ages;
@@ -168,6 +170,7 @@ fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         imports: args.imports.clone(),
         coverage: args.coverage,
         ages: ages::ages_for(&args.root, &config, args.only.as_deref(), false),
+        within: repository_files(&args.root)?,
         ..RunOptions::default()
     };
     let mut run = run_with(&args.root, config, Tree::Disk, &options)?;
@@ -202,6 +205,13 @@ fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
     };
     let body = render(args.format, &view);
     Ok((u8::from(gating && findings.iter().any(Finding::is_new)), Some(body)))
+}
+
+/// What a full run reads in a git repository (#123): the files git tracks or
+/// would, so a checkout reads what CI's clone holds, not an ignored build
+/// output or an agent's scratch. Outside one, every file the walk finds.
+pub(crate) fn repository_files(root: &Path) -> Result<Option<BTreeSet<String>>, Error> {
+    git::repository_files(root).map_err(|e| Error::Config(e.0))
 }
 
 /// `baseline`: lower the mark to what is left; raise it only with `--accept-new`.

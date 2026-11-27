@@ -23,7 +23,27 @@ fn read(m: &Captures, text: &str) -> Option<Import> {
     let at = m.get("import")?;
     let target: String = text_of(&m.get("target")?, text).chars().filter(|c| !c.is_whitespace()).collect();
     let binds = if deferred(&at, text) { Binds::Deferred } else { Binds::Load };
-    import_at(&at, target, binds)
+    let mut import = import_at(&at, target, binds)?;
+    import.submodules = submodules(&at, &import.target, text);
+    Some(import)
+}
+
+/// `from pkg import a, b as c`: `pkg.a`, `pkg.b`, each of which may be a
+/// module rather than a name `pkg/__init__` binds (#120).
+fn submodules(at: &Node, module: &str, text: &str) -> Vec<String> {
+    if at.kind() != "import_from_statement" {
+        return Vec::new();
+    }
+    let mut cursor = at.walk();
+    let names: Vec<Node> = at.children_by_field_name("name", &mut cursor).collect();
+    names
+        .iter()
+        .filter_map(|n| if n.kind() == "aliased_import" { n.child_by_field_name("name") } else { Some(*n) })
+        .map(|n| {
+            let name = text_of(&n, text);
+            if module.ends_with('.') { format!("{module}{name}") } else { format!("{module}.{name}") }
+        })
+        .collect()
 }
 
 /// An import inside a function, or under `if TYPE_CHECKING:`, is how a cycle

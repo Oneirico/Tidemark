@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::{CHECK, Mask, owner};
 use crate::checks::context::SourceFile;
 use crate::checks::finding::{Finding, Severity};
-use crate::checks::test_assertions::assertion_free;
+use crate::checks::test_assertions::{Imported, assertion_free, configured};
 use crate::lang::functions::Function;
 
 /// Every named test Tidemark reads, and whether it asserts nothing.
@@ -24,10 +24,10 @@ pub(super) struct Index {
 
 impl Index {
     pub(super) fn new(sources: &[&SourceFile], settings: &serde_json::Map<String, serde_json::Value>) -> Index {
-        let tests = sources
-            .iter()
-            .filter(|f| f.is_test)
-            .flat_map(|f| assertion_free(f, settings).into_iter().map(|(name, free)| (f.rel.clone(), name, free)));
+        let imported = Imported::of(sources, &configured(settings), 1);
+        let tests = sources.iter().filter(|f| f.is_test).flat_map(|f| {
+            assertion_free(f, settings, &imported).into_iter().map(|(name, free)| (f.rel.clone(), name, free))
+        });
         Index { tests: tests.collect() }
     }
 

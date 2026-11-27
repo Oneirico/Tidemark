@@ -13,7 +13,7 @@ fn python_broad_and_swallowed_is_high_documented_is_lower_a_narrow_return_none_i
         "try:\n    a()\nexcept Exception:\n    pass",
         "try:\n    a()\nexcept Exception:  # optional cache, absence is normal\n    return None",
         "try:\n    a()\nexcept KeyError:\n    return None",
-        "try:\n    a()\nexcept Exception as e:\n    report(e)\n    raise",
+        "try:\n    a()\nexcept Exception as e:\n    report(e)\n    retry()",
     ]
     .join("\n");
     let got = found(&[("a.py", &src)]);
@@ -32,6 +32,19 @@ fn python_bare_tuple_and_narrow_handlers() {
         summary(&found(&[("a.py", src)])),
         ["a.py:swallowed@11:medium", "a.py:swallowed@3:high", "a.py:swallowed@7:high"]
     );
+}
+
+#[test]
+fn python_a_broad_handler_that_cleans_up_and_reraises_handles_nothing_one_that_replaces_the_error_does() {
+    // #118: the cleanup idiom; TypeScript's `catch (e) { con.close(); throw e; }` is not counted either.
+    let src = "def f(path, con):\n    try:\n        con.write(path)\n    except BaseException:\n        con.close()\n        raise\n\
+               def g(con):\n    try:\n        con.write()\n    except Exception as e:\n        con.close()\n        raise e\n\
+               def h(con):\n    try:\n        con.write()\n    except Exception as e:\n        con.close()\n        raise WriteFailed(con) from e\n\
+               def k(con):\n    try:\n        con.write()\n    except Exception:\n        con.close()\n        raise WriteFailed(con)\n\
+               def m(con):\n    try:\n        con.write()\n    except Exception:\n        con.close()\n        raise WriteFailed(con) from None\n";
+    assert_eq!(summary(&found(&[("a.py", src)])), ["a.py:broad-catch@22:medium", "a.py:broad-catch@28:medium"]);
+    let ts = "function f(con) {\n  try {\n    con.write();\n  } catch (e) {\n    con.close();\n    throw e;\n  }\n}\n";
+    assert_eq!(summary(&found(&[("a.ts", ts)])), Vec::<String>::new());
 }
 
 // The JavaScript read only the first line of the body: `pass` followed by real

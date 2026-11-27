@@ -154,6 +154,50 @@ fn broken_typescript_near_the_fixes_is_still_an_error() {
     }
 }
 
+// `using` is a keyword only before a declared name; as a value it is a
+// plain name, in every dialect. vendor/tree-sitter-{javascript,typescript}.
+#[test]
+fn using_is_a_name_outside_a_declaration() {
+    let text = "using(x);\ng(using);\nusing.a = 1;\nlet z = using + 1;\nusing x = f();\nawait using y = g();\n";
+    for path in ["a.js", "a.jsx", "a.ts", "a.tsx"] {
+        let parsed = parse(&JAVASCRIPT, path, text, BUDGET);
+        assert!(parsed.issues.is_empty(), "{path}: {:?}", parsed.issues);
+        let tree = parsed.tree.unwrap();
+        let first = tree.root_node().named_child(0).unwrap().named_child(0).unwrap();
+        assert_eq!(first.kind(), "call_expression", "{path}");
+    }
+}
+
+// A `&` that starts no character reference is text, as TypeScript and
+// Babel read it; one that does is still a reference.
+#[test]
+fn a_bare_ampersand_in_jsx_text_is_text() {
+    let text = "export const A = () => <a href=\"/x\">Roles & access &amp; more&nope</a>;\n";
+    for path in ["a.jsx", "a.tsx"] {
+        let parsed = parse(&JAVASCRIPT, path, text, BUDGET);
+        assert!(parsed.issues.is_empty(), "{path}: {:?}", parsed.issues);
+        let sexp = parsed.tree.unwrap().root_node().to_sexp();
+        assert!(sexp.contains("(jsx_text) (html_character_reference) (jsx_text)"), "{path}: {sexp}");
+    }
+}
+
+// The nearest true positives: a broken call, a declaration with no name and an
+// unclosed element are still errors.
+#[test]
+fn broken_code_near_the_using_and_jsx_fixes_is_still_an_error() {
+    for (path, text) in [
+        ("a.js", "using(x;\n"),
+        ("a.ts", "using(x;\n"),
+        ("a.js", "using = ;\n"),
+        ("a.ts", "using = ;\n"),
+        ("a.jsx", "const a = <a>Roles & access</a;\n"),
+        ("a.tsx", "const a = <a>Roles & access</a;\n"),
+        ("a.tsx", "const a = <a>Roles & {</a>;\n"),
+    ] {
+        assert!(!parse(&JAVASCRIPT, path, text, BUDGET).issues.is_empty(), "{path}: {text}");
+    }
+}
+
 // A NUL is a valid character in a string; tree-sitter alone would stop there.
 #[test]
 fn a_nul_inside_a_string_is_not_a_syntax_error() {

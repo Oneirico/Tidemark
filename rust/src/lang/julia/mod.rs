@@ -11,6 +11,8 @@ mod modules;
 mod mutation;
 mod seams;
 mod testing;
+#[cfg(test)]
+mod tests;
 mod text;
 
 pub static JULIA: Pack = Pack {

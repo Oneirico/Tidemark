@@ -122,3 +122,18 @@ fn julia_one_rule_at_a_time() {
         ],
     );
 }
+
+#[test]
+fn julia_a_method_extending_another_modules_function_keeps_its_arity_a_function_of_its_own_does_not() {
+    // #119: Logging's interface sets the nine; the method cannot cut them.
+    let extends = lines(&[&[
+        "import Logging",
+        "function Logging.handle_message(l::MyLogger, level, message, _mod, group, id, file, line; kwargs...)",
+        "    nothing",
+        "end",
+        "Base.show(io, x, y) = print(io, x)",
+    ]]);
+    assert_eq!(rules_of("src/log.jl", &extends), Vec::<String>::new());
+    let own = lines(&[&["function handle_message(l, level, message, _mod, group)", "    nothing", "end"]]);
+    assert_eq!(rules_of("src/log.jl", &own), ["parameters"]);
+}

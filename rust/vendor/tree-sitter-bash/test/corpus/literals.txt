@@ -1855,3 +1855,35 @@ x=$((10#$d + 1))
           (simple_expansion
             (variable_name)))
         (number)))))
+
+================================================================================
+Here-string after a file redirect
+================================================================================
+
+cat >f <<<x
+cat 2>/dev/null >f <<<"$y"
+
+--------------------------------------------------------------------------------
+
+(program
+  (redirected_statement
+    (command
+      (command_name
+        (word)))
+    (file_redirect
+      (word))
+    (herestring_redirect
+      (word)))
+  (redirected_statement
+    (command
+      (command_name
+        (word)))
+    (file_redirect
+      (file_descriptor)
+      (word))
+    (file_redirect
+      (word))
+    (herestring_redirect
+      (string
+        (simple_expansion
+          (variable_name))))))

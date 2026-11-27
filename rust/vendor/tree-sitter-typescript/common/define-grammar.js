@@ -231,11 +231,20 @@ module.exports = function defineGrammar(dialect) {
         field('arguments', optional($.arguments)),
       )),
 
-      assignment_expression: $ => prec.right('assign', seq(
-        optional('using'),
-        field('left', choice($.parenthesized_expression, $._lhs_expression)),
-        '=',
-        field('right', $.expression),
+      // Tidemark: `using` declares a name, never a pattern or a member, so
+      // `using(x)` stays a call to a function named `using`.
+      assignment_expression: $ => prec.right('assign', choice(
+        seq(
+          field('left', choice($.parenthesized_expression, $._lhs_expression)),
+          '=',
+          field('right', $.expression),
+        ),
+        seq(
+          'using',
+          field('left', $.identifier),
+          '=',
+          field('right', $.expression),
+        ),
       )),
 
       _augmented_assignment_lhs: ($, previous) => choice(previous, $.non_null_expression),
@@ -1134,6 +1143,9 @@ module.exports = function defineGrammar(dialect) {
         'object',
         'new',
         'readonly',
+        // Tidemark: `using` is a keyword only before a declaration's name;
+        // `using(x)` and `g(using)` are a plain name.
+        'using',
         previous,
       ),
     },

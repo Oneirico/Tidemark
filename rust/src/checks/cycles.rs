@@ -16,7 +16,7 @@ use super::context::{Ctx, SourceFile};
 use super::fields::{Object, Problems, list};
 use super::finding::{Finding, Severity};
 use super::{Check, Output, parallel};
-use crate::lang::modules::{Binds, dirname, imports_of, join};
+use crate::lang::modules::{Binds, Modules, dirname, imports_of, join};
 
 #[cfg(test)]
 mod tests;
@@ -103,18 +103,25 @@ fn edges(file: &SourceFile, id: &str, roots: &[String], ids: &BTreeSet<&str>) ->
         if import.binds != Binds::Load {
             continue;
         }
-        // A relative target names one file; an absolute one is tried under
-        // each source root, and a package outside them is not a node.
-        let target = match (cap.relative)(&import.target, &file.rel) {
-            Some(path) => ids.contains(path.as_str()).then_some(path),
-            None => (cap.rooted)(&import.target)
-                .and_then(|tail| roots.iter().map(|r| join(r, &tail)).find(|c| ids.contains(c.as_str()))),
-        };
-        if let Some(target) = target.filter(|t| t != id) {
-            out.insert(target);
-        }
+        // `from . import data` imports the module `data`, not a name of the
+        // package's `__init__` (#120); a name no module is comes from the package.
+        let subs: Vec<String> = import.submodules.iter().filter_map(|s| node(cap, s, &file.rel, roots, ids)).collect();
+        let whole = subs.len() < import.submodules.len() || subs.is_empty();
+        let package = if whole { node(cap, &import.target, &file.rel, roots, ids) } else { None };
+        out.extend(subs.into_iter().chain(package).filter(|t| t != id));
     }
     out
+}
+
+/// The node of the graph `target` names, imported from `rel`: a relative
+/// target names one file; an absolute one is tried under each source root,
+/// and a package outside them is not a node.
+fn node(cap: &Modules, target: &str, rel: &str, roots: &[String], ids: &BTreeSet<&str>) -> Option<String> {
+    match (cap.relative)(target, rel) {
+        Some(path) => ids.contains(path.as_str()).then_some(path),
+        None => (cap.rooted)(target)
+            .and_then(|tail| roots.iter().map(|r| join(r, &tail)).find(|c| ids.contains(c.as_str()))),
+    }
 }
 
 /// Each node folded into its directory; an edge within one directory is dropped.

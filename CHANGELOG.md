@@ -156,6 +156,80 @@ versions: [docs/releasing.md](docs/releasing.md).
 - The file read and the checks that look across files also run on every
   core (#77): a report on ~5,000 source files fell from ~7 s to ~5 s on 16
   cores. The output is unchanged.
+- In a git repository a full `check`, `report`, `baseline` or `init` reads
+  only what git tracks or would track (#123): what `.gitignore` or
+  `.git/info/exclude` ignores is skipped, a tracked file under an ignored
+  folder is still read, and your own `core.excludesFile` is not applied, so
+  a checkout and CI's clone read the same files. Outside git the walk is as
+  before. Entries for ignored files fall out of the mark: `check` says so,
+  and `baseline` lowers it. `exclude` entries kept only for git-ignored
+  folders (agent worktrees, scratch) can go.
+- The Action downloads its binary through the GitHub API with a new `token`
+  input, the job's `github.token` by default (#122), still checked against
+  the SHA-256 in `action.yml`. A private Tidemark used from another
+  repository needs a token with Contents read on it, given as `token`, in
+  place of `source: true`: [docs/adopting.md §4](docs/adopting.md#4-gate-in-ci).
+  The adoption guide now covers installing the binary, the aarch64-only
+  releases (#125) and agent worktrees (#124).
+
+### Fixed
+- `parse/syntax` no longer reports valid code as broken (#110): `using` as a
+  plain name in JavaScript and TypeScript (`using(x)`, `g(using)`); a `&` in
+  JSX text that starts no entity (`Roles & access`); a here-string after a
+  file redirect in shell (`cat >f <<<x`); a macro call's keyword arguments
+  after an operator in Julia (`p || @m a b=1 c=2`, which with one argument was
+  also misread); and a keyword quoted as a symbol in a Julia list
+  (`f(x, :for)`; `return a, :end` was misread without an error). The JavaScript and Julia grammars are now patched copies
+  too, each in `rust/vendor/` with a `TIDEMARK.md` saying what differs.
+  Keys are unchanged; the other checks now read these files' trees whole, so
+  they may find what the broken tree hid.
+- `tag-dispatch` (#111): one switch on `"id"`, `"name"` and `"label"` no
+  longer makes every `{ id, name, label }` literal a per-member table. A
+  literal counts only when every key is a tag a branch compares and no two
+  members share a value (Prisma's `select: { id: true, … }`, a row whose
+  name is its label, are records); tables join branches, never each other,
+  so records with fields in common no longer chain branches into one
+  vocabulary; and a vocabulary needs a branch of `arms` tags, not a table
+  alone. In the pilot repository the check's findings fell from 1,023 to
+  480. Keys keep their shape; vocabularies that records had merged now
+  report under their own tags, so a few findings move to a new key.
+- `config-in-code` (#112): a key ending in `secret` that holds a Kubernetes
+  object's name (`PULL_SECRET = "registry-pull"`) names a Secret and is not a
+  credential; nor is a regular expression (`_TOKEN = r"[A-Z][\w-]+"`). A set
+  of loopback names (`new Set(["127.0.0.1", "localhost"])`) recognises
+  loopback as a comparison does and is not an endpoint. `0.0.0.0` alone binds
+  every interface and is no longer reported; in a URL it is an
+  `unspecified-address` endpoint, not loopback. Remaining keys are unchanged.
+- `env` (#113): the variables Windows sets for every process (`APPDATA`,
+  `PROGRAMDATA`, `SYSTEMROOT`, `USERPROFILE`, …, any case) are the platform's,
+  like `HOME` and `PATH`: neither `undeclared` nor `outside-boundary`.
+- `test-assertions` (#114): a helper that asserts in a module the test file
+  imports (`from helpers import holds`, `import { holds } from "./world.js"`)
+  counts, as one beside the test does; the import is resolved, so a helper of
+  the same name the file never imports does not. The check now reads the
+  whole run, not a chunk of it.
+- `test-tautology` (#115): `self-equal` no longer reports a side that calls
+  (`build("x") == build("x")` is a determinism test), and `constant-echo` no
+  longer reports a member of a name the file assigns (`out.TMPDIR` after
+  `const out = judgeEnv(…)`). Keys of what remains are unchanged.
+- `escape-hatches` (#117): `{ skip: true }` is a skip only as a test call's
+  options, and a `pytest.skip()` under an `if`, an `except` or a conditional
+  is not counted as unconditional.
+False positives found adopting v0.5.1; keys are unchanged, so a baseline
+holding one sees it as fixed.
+- `source-pins` (#116): a walk over a tree (`rglob`, `readdirSync`, …) that
+  names one file only to leave it out no longer pins that file.
+- `error-handling` (#118): a broad Python handler that cleans up and goes on
+  with the error (`raise`, `raise e`, `raise … from e`) is not `broad-catch`,
+  as the TypeScript `catch` that rethrows never was. `raise … from None`
+  replaces the error, and is still reported.
+- `complexity` (#119): a Julia method extending another module's function
+  (`function Logging.handle_message(…)`) is not told to cut parameters its
+  interface sets; they no longer count toward the health score either.
+- `cycles` (#120): `from . import data` imports `pkg/data.py`, not
+  `pkg/__init__.py`; a name that is no module still comes from the package.
+- `test-only-code` (#121): a file a `package.json` script runs by path is
+  wired in, not test-only.
 
 ### Adopters must
 - Re-baseline, or switch the check off (`"test-mocks": false`): what it finds

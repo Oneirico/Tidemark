@@ -190,6 +190,60 @@ fn a_record_is_not_a_table() {
     assert!(run(&files).is_empty(), "values of every kind are a record's fields, not what each member maps to");
 }
 
+/// #111's reproduction: one real switch on "id", "name" and "label".
+fn purpose_switch() -> (String, String) {
+    file(
+        "src/seed.ts",
+        "export function f(c) { switch (c.purpose) { case \"id\": return 1; case \"name\": return 2; case \"label\": return 3; } }\n",
+    )
+}
+
+#[test]
+fn records_with_the_switched_on_names_as_fields_are_not_tables() {
+    let mut files = vec![purpose_switch()];
+    for i in 1..=12 {
+        files.push(file(
+            &format!("src/f{i}.ts"),
+            &format!("export const row{i} = {{ id: \"r{i}\", name: \"Row\", label: \"Row\" }};\n"),
+        ));
+    }
+    // Prisma's selects, a column spec, a row: each has a field no branch
+    // compares, or gives two of them one value.
+    files.push(file(
+        "src/q.ts",
+        "export const q = () => db.user.findMany({ select: { id: true, name: true, label: true } });\n",
+    ));
+    files.push(file(
+        "src/p.ts",
+        "export const p = () => db.user.findMany({ select: { id: true, name: true, slug: true } });\n",
+    ));
+    files.push(file("src/c.ts", "export const C = [{ id: \"a\", name: \"A\", label: \"Alpha\", width: \"90px\" }];\n"));
+    files.push(file("pkg/r.py", "ROW = {\"id\": \"r1\", \"name\": \"Row\", \"label\": \"Row\"}\n"));
+    assert!(run(&files).is_empty(), "{:?}", keys(&run(&files)));
+    // The switch spread across files is still dispatch, and the records
+    // beside it are still not tables.
+    let mut spread_ = spread(6, "c.purpose", &["id", "name", "label"], "s");
+    spread_.extend(files);
+    let fs = run(&spread_);
+    let mut want: Vec<String> = (0..6).map(|i| format!("src/s{i}.ts:medium:id|label|name=1")).collect();
+    want.push("src/seed.ts:medium:id|label|name=1".to_owned());
+    assert_eq!(keys(&fs), want);
+    assert!(!fs[0].message.contains("tables"), "{}", fs[0].message);
+}
+
+#[test]
+fn records_do_not_chain_into_one_vocabulary() {
+    // Each record shares half its fields with the next, and the first and
+    // last each touch a different switch: records joined each other once,
+    // and bridged the two switches into one vocabulary.
+    let mut files = spread(3, "x.kind", &CHAIN, "m");
+    files.extend(spread(3, "op", &["eq", "gt", "lt"], "op"));
+    files.push(file("src/r1.ts", "export const A = { copy: 1, fork: 2, snapshot: 3, eq: 4, gt: 5 };\n"));
+    files.push(file("src/r2.ts", "export const B = { fork: 1, snapshot: 2, eq: 3, gt: 4, lt: 5 };\n"));
+    let found: BTreeSet<String> = run(&files).into_iter().map(|f| f.key).collect();
+    assert_eq!(found, BTreeSet::from(["copy|fork|snapshot".to_owned(), "eq|gt|lt".to_owned()]));
+}
+
 #[test]
 fn a_wide_table_does_not_bridge_two_vocabularies() {
     let keys_: Vec<String> = ["copy", "fork", "snapshot", "eq", "gt", "lt", "a", "b", "c", "d", "e", "f"]
