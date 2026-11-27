@@ -5,6 +5,18 @@ to that version. An entry under **Adopters must** means CI goes red until the
 step is taken. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions: [docs/releasing.md](docs/releasing.md).
 
+## [Unreleased]
+
+### Added
+- With `--base`, `report` and the JSON (`testFollowsCode`) list the tests
+  that follow the code (#94): a test file whose assertion literals were
+  rewritten in at least 9 of every 10 commits since the base that changed its
+  subject (3 commits or more), so it pins what the code does today rather than
+  what it should do. The subject is the source of the same language named as
+  the test without its mark (`a.test.ts` → `a.ts`, `test_a.py` → `a.py`),
+  nearest by directory. JavaScript/TypeScript, Python and Julia; report only,
+  never a gate, and read from git's objects as the hotspots are.
+
 ## [0.5.1] — 2026-11-27
 
 ### Changed

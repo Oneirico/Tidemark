@@ -269,6 +269,7 @@ What the JSON gives the portal:
 | `summary` | One sentence of at most 500 characters: how many, and the worst by name (`complexity/cyclomatic whatsNext in server/…`) |
 | `mark` | What the run was judged against: `{ "kind": "commit", "commit", "ref" }` |
 | `hotspots` | With `--base`: the files changed in most commits since, with their size and complexity, for whoever plans the cleanup |
+| `testFollowsCode` | With `--base`: each test file whose assertion literals changed in ≥ 90 % of its subject's commits since (3 or more): `test`, `subject`, `commits`, `followed` |
 
 The `Oneirico/tidemark` Action stays the repository's plain gate against its
 committed baseline (section 4). This job adds the story and feature view

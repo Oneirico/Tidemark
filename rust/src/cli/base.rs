@@ -1,5 +1,6 @@
 //! What a run is judged against, when it is not the committed baseline (#51),
-//! which files it judges (#52), and the files a feature keeps changing (#53).
+//! which files it judges (#52), the files a feature keeps changing (#53), and
+//! the tests that follow the code (#94).
 //! All through the read-only git reader (`crate::git`): the old tree is read
 //! from git's objects into memory and run by today's config.
 use std::collections::BTreeSet;
@@ -14,9 +15,11 @@ use crate::engine::run::{RunOptions, Tree, run_checks, run_with};
 use crate::git::{self, GitError};
 use crate::report::{Changed, Mark, View};
 
+mod follows;
 mod hotspots;
 mod scratch;
 
+use follows::follows;
 use hotspots::hotspots;
 use scratch::Scratch;
 
@@ -111,9 +114,12 @@ pub(super) fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
     let was = was.map(|b| in_files(b, scope.changed.as_ref()));
     let shrunk = compare(&mut run.findings, was.as_ref(), Some(&run.ran));
     let fell = compare_floors(&run.floors, was.as_ref(), Some(&run.ran));
-    let hot = match args.base {
-        Some(_) => Some(hotspots(&args.root, &scope.commit, &run.sources, &run.findings).map_err(git_error)?),
-        None => None,
+    let (hot, follow) = match args.base {
+        Some(_) => (
+            Some(hotspots(&args.root, &scope.commit, &run.sources, &run.findings).map_err(git_error)?),
+            Some(follows(&args.root, &scope.commit, &run.sources).map_err(git_error)?),
+        ),
+        _ => (None, None),
     };
     let gating = args.command == Command::Check;
     // A count that fell is not a finding in a file; it is shown, and gates, like one.
@@ -137,6 +143,7 @@ pub(super) fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         mark,
         changed,
         hotspots: hot.as_deref(),
+        follows: follow.as_deref(),
         health: run.health.as_ref(),
     };
     let body = render(args.format, &view);
