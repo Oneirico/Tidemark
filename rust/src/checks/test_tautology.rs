@@ -1,10 +1,15 @@
 //! `test-tautology` (#41). Tests that pass whatever the code does:
 //!
 //!   self-equal     the same expression on both sides of an equality
-//!                  (`assert.equal(slug(d), slug(d))`) — low;
+//!                  (`assert.equal(total, total)`) — low. Not one that
+//!                  calls: `f(x) == f(x)` evaluates twice, and is how a
+//!                  determinism test is written (#115);
 //!   constant-echo  a CONSTANT asserted equal to a literal
 //!                  (`assert.equal(MAX_COMPARE, 4)`): a second copy of the
-//!                  value, checked against the first; nothing reads it — low;
+//!                  value, checked against the first; nothing reads it — low.
+//!                  Not a member of a name the file assigns: `out.TMPDIR`,
+//!                  after `const out = judgeEnv(…)`, is what the code made of
+//!                  its input (#115);
 //!   self-golden    a test that writes its golden fixture when the fixture is
 //!                  missing, then compares the code with what the code just
 //!                  wrote — medium: delete the fixture and the test passes.
@@ -27,6 +32,9 @@ const ID: &str = "test-tautology";
 
 /// `MAX`, `mod.MAX` — not `row.totals.USD`, which is data.
 static CONSTANT: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"^(?:[\w$]+\.)?[A-Z][A-Z0-9_]{2,}$").ok());
+/// Evaluates something: a call, a construction, an await, a macro.
+static EVALUATES: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r"[\w$)\]!]\s*\(|\b(?:new|await)\b|^@|\s@").ok());
 static LITERAL: LazyLock<Option<Regex>> = LazyLock::new(|| {
     Regex::new(
         r#"^(?:-?[\d_]+(?:\.[\d_]+)?|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`|true|false|True|False)$"#,
@@ -81,7 +89,8 @@ fn equalities(file: &SourceFile, cap: &Testing) -> Vec<Finding> {
             continue;
         };
         let side = |n| text_of(&n, &file.text).trim();
-        if let Some((rule, key, message)) = tautology(side(left), side(right)) {
+        let assigned = |name: &str| assigns(file, name);
+        if let Some((rule, key, message)) = tautology(side(left), side(right), &assigned) {
             out.push(Finding::new(ID, rule, Severity::Low, &file.rel, line_of(&assert), &key, &message));
         }
     }
@@ -92,9 +101,24 @@ fn norm(s: &str) -> String {
     s.split_whitespace().collect()
 }
 
+/// Whether the file's code binds `name` by assignment, other than to an
+/// import (`const cfg = require("./cfg")` is a module): a value it computed.
+fn assigns(file: &SourceFile, name: &str) -> bool {
+    let Ok(binding) = Regex::new(&format!(r"(?:^|[^\w$.])(?:{})\s*(?::[^=]*)?=([^=>].*)?$", regex::escape(name)))
+    else {
+        return false;
+    };
+    file.code().iter().filter_map(|line| binding.captures(line)).any(|c| {
+        let value = c.get(1).map_or("", |v| v.as_str()).trim_start();
+        !(value.starts_with("require(") || value.starts_with("import(") || value.starts_with("await import("))
+    })
+}
+
 /// What an equality's two sides say when it cannot fail: (rule, key, message).
-fn tautology(a: &str, b: &str) -> Option<(&'static str, String, String)> {
-    if !a.is_empty() && norm(a) == norm(b) {
+/// `assigned` says whether the file assigns a name.
+fn tautology(a: &str, b: &str, assigned: &dyn Fn(&str) -> bool) -> Option<(&'static str, String, String)> {
+    let evaluates = |s: &str| EVALUATES.as_ref().is_none_or(|r| r.is_match(s));
+    if !a.is_empty() && norm(a) == norm(b) && !evaluates(a) {
         let shown: String = a.chars().take(60).collect();
         return Some(("self-equal", norm(a), format!("{shown} is asserted equal to itself — it cannot fail")));
     }
@@ -106,6 +130,9 @@ fn tautology(a: &str, b: &str) -> Option<(&'static str, String, String)> {
     } else {
         return None;
     };
+    if name.split_once('.').is_some_and(|(holder, _)| assigned(holder)) {
+        return None;
+    }
     let shown: String = value.chars().take(40).collect();
     let message = format!(
         "{name} is asserted equal to its own value, {shown} — a second copy, not a check of anything that reads it"

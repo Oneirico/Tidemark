@@ -11,7 +11,7 @@
 //! Helpers that assert on a test's behalf are named in `assertions` — and
 //! found on their own when they live in the test file: a local function whose
 //! body asserts is an assertion wherever a test calls it, as is one that calls
-//! such a helper.
+//! such a helper — or in a module the test file imports (`imported`).
 use std::collections::HashSet;
 
 use regex::Regex;
@@ -24,6 +24,7 @@ use super::{Check, Output};
 use crate::lang::functions::{ANONYMOUS, functions_of};
 use crate::lang::testing::{Asserts, Test, chain_of, tests_of};
 use crate::lang::{Span, captures, text_of};
+pub use imported::Imported;
 
 pub struct TestAssertions;
 
@@ -43,9 +44,7 @@ impl Check for TestAssertions {
     fn per_file(&self) -> bool {
         true
     }
-    fn by_chunk(&self) -> bool {
-        true
-    }
+    // Not by chunk: a test file's helpers may live in a file of another chunk.
     fn validate(&self, settings: &serde_json::Map<String, serde_json::Value>) -> Result<(), String> {
         for (key, value) in settings {
             if key != SETTING {
@@ -67,13 +66,15 @@ impl Check for TestAssertions {
     }
     fn run(&self, ctx: &Ctx, settings: &serde_json::Map<String, serde_json::Value>) -> Vec<Output> {
         let configured = configured(settings);
-        let mut out = Vec::new();
-        for file in ctx.files.iter().filter(|f| f.is_test) {
-            let Some(asserts) = file.pack.caps.testing.and_then(|c| c.asserts) else { continue };
-            let Some(tree) = &file.parsed().tree else { continue };
-            out.extend(judge(file, tree, asserts, &configured).into_iter().map(Output::Finding));
-        }
-        out
+        let all: Vec<&SourceFile> = ctx.files.iter().collect();
+        let imported = Imported::of(&all, &configured, ctx.workers);
+        let tests: Vec<&SourceFile> = all.into_iter().filter(|f| f.is_test).collect();
+        let judged = ctx.each(&tests, |file| {
+            let Some(asserts) = file.pack.caps.testing.and_then(|c| c.asserts) else { return Vec::new() };
+            let Some(tree) = &file.parsed().tree else { return Vec::new() };
+            judge(file, tree, asserts, &configured, &imported.of_file(&file.rel))
+        });
+        judged.into_iter().flatten().map(Output::Finding).collect()
     }
 }
 
@@ -113,18 +114,21 @@ pub(super) struct Asserted<'t> {
 }
 
 /// Every test with a body, and what it asserts — directly, or through a
-/// helper in the file or one `configured` names (`test-mocks` reads it too).
+/// helper in the file, one it imports (`imported`, by name), or one
+/// `configured` names (`test-mocks` reads it too).
 pub(super) fn asserted<'t>(
     file: &SourceFile,
     tree: &'t Tree,
     asserts: &Asserts,
     configured: &[Regex],
+    imported: &HashSet<String>,
 ) -> Vec<Asserted<'t>> {
     let tests: Vec<_> = tests_of(file.pack, tree, &file.text).into_iter().filter(|t| t.body.is_some()).collect();
     let (Some(_), Ok(callee)) = (tests.first(), Regex::new(asserts.callee)) else { return Vec::new() };
     let sites = sites(file, tree, asserts);
-    let mut rules = Rules { callee, configured, helpers: HashSet::new() };
-    rules.helpers = helpers(file, tree, &sites, &rules);
+    let functions = local_functions(file, tree);
+    let mut rules = Rules { callee: callee.clone(), configured, helpers: imported.clone() };
+    rules.helpers.extend(own_helpers(&functions, &sites, Rules { callee, configured, helpers: imported.clone() }));
     let mut out = Vec::new();
     for test in tests {
         let Some(body) = test.body else { continue };
@@ -142,7 +146,7 @@ pub(super) fn asserted<'t>(
 }
 
 /// The settings' helpers, as `helper_pattern`s.
-pub(super) fn configured(settings: &serde_json::Map<String, serde_json::Value>) -> Vec<Regex> {
+pub fn configured(settings: &serde_json::Map<String, serde_json::Value>) -> Vec<Regex> {
     settings
         .get(SETTING)
         .and_then(serde_json::Value::as_array)
@@ -154,19 +158,32 @@ pub(super) fn configured(settings: &serde_json::Map<String, serde_json::Value>) 
 
 /// Per test with a body in `file`: its name, and whether this check reports
 /// it (it asserts nothing, or nothing that can fail usefully). Coverage reads
-/// it to find code only such tests run (#106).
-pub fn assertion_free(file: &SourceFile, settings: &serde_json::Map<String, serde_json::Value>) -> Vec<(String, bool)> {
+/// it to find code only such tests run (#106); `imported` is
+/// `Imported::of` the run's files.
+pub fn assertion_free(
+    file: &SourceFile,
+    settings: &serde_json::Map<String, serde_json::Value>,
+    imported: &Imported,
+) -> Vec<(String, bool)> {
     let Some(asserts) = file.pack.caps.testing.and_then(|c| c.asserts) else { return Vec::new() };
     let (Some(tree), Ok(trivial)) = (&file.parsed().tree, Regex::new(asserts.trivial)) else { return Vec::new() };
     let configured = configured(settings);
-    let named = asserted(file, tree, asserts, &configured).into_iter().filter_map(|a| Some((a.test.name?, a.said)));
+    let named = asserted(file, tree, asserts, &configured, &imported.of_file(&file.rel))
+        .into_iter()
+        .filter_map(|a| Some((a.test.name?, a.said)));
     named.map(|(name, said)| (name, said.iter().all(|s| trivial.is_match(s)))).collect()
 }
 
-fn judge(file: &SourceFile, tree: &Tree, asserts: &Asserts, configured: &[Regex]) -> Vec<Finding> {
+fn judge(
+    file: &SourceFile,
+    tree: &Tree,
+    asserts: &Asserts,
+    configured: &[Regex],
+    imported: &HashSet<String>,
+) -> Vec<Finding> {
     let Ok(trivial) = Regex::new(asserts.trivial) else { return Vec::new() };
     let mut out = Vec::new();
-    for Asserted { test, said } in asserted(file, tree, asserts, configured) {
+    for Asserted { test, said } in asserted(file, tree, asserts, configured, imported) {
         let name = test.name.unwrap_or_else(|| "<unnamed>".to_owned());
         let line = u32::try_from(test.node.start_position().row.saturating_add(1)).unwrap_or(u32::MAX);
         let finding =
@@ -198,27 +215,33 @@ fn sites<'t>(file: &SourceFile, tree: &'t Tree, asserts: &Asserts) -> Vec<Site<'
         .collect()
 }
 
-/// The file's own functions that assert, directly or through each other.
-fn helpers(file: &SourceFile, tree: &Tree, sites: &[Site], rules: &Rules) -> HashSet<String> {
-    let functions: Vec<(String, Span)> = functions_of(file.pack, tree, &file.text)
+/// The file's named functions, by last name, and their bodies; not tests.
+fn local_functions(file: &SourceFile, tree: &Tree) -> Vec<(String, Span)> {
+    functions_of(file.pack, tree, &file.text)
         .into_iter()
         .filter(|f| f.name != ANONYMOUS && !f.name.starts_with("test"))
         .map(|f| (f.name.rsplit(['.', ':']).next().unwrap_or(&f.name).to_owned(), f.body))
-        .collect();
-    let mut found = Rules { callee: rules.callee.clone(), configured: rules.configured, helpers: HashSet::new() };
+        .collect()
+}
+
+/// Which of `functions` assert, directly or through each other, or through
+/// a helper `rules` already knows.
+fn own_helpers(functions: &[(String, Span)], sites: &[Site], mut rules: Rules) -> HashSet<String> {
+    let mut own = HashSet::new();
     // Each pass adds at least one name, or stops: it ends.
     loop {
         let more: Vec<String> = functions
             .iter()
             .filter(|(name, body)| {
-                !found.helpers.contains(name) && sites.iter().any(|s| within(&s.node, *body) && found.asserts(s))
+                !own.contains(name) && sites.iter().any(|s| within(&s.node, *body) && rules.asserts(s))
             })
             .map(|(name, _)| name.clone())
             .collect();
         if more.is_empty() {
-            return found.helpers;
+            return own;
         }
-        found.helpers.extend(more);
+        rules.helpers.extend(more.iter().cloned());
+        own.extend(more);
     }
 }
 
@@ -229,6 +252,8 @@ fn within(node: &Node, span: Span) -> bool {
 fn collapse(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
+
+mod imported;
 
 #[cfg(test)]
 mod tests;

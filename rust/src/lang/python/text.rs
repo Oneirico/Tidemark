@@ -1,7 +1,9 @@
 //! The `text` capability for this pack (see ../text.rs).
 use tree_sitter::Node;
 
+use crate::lang::modules::inside;
 use crate::lang::text::{Fault, Handler, Hatch, Level, Pair, Site, Text, is_log, key_of, statements};
+use crate::lang::text_of;
 
 pub(in crate::lang) static CAP: Option<&Text> = Some(&Text {
     comments: "(comment) @comment",
@@ -57,16 +59,32 @@ static HATCHES: &[Hatch] = &[
         kind: "test-skip",
         level: Level::Low,
         what: "a test is skipped unconditionally",
-        site: Site::Query(TEST_SKIP),
+        site: Site::Node(is_skip),
     },
     Hatch { kind: "test-xfail", level: Level::Low, what: "a test is expected to fail", site: Site::Query(TEST_XFAIL) },
 ];
 
-const TEST_SKIP: &str = r#"
-(decorator (attribute) @hatch (#match? @hatch "^(pytest\\.mark\\.skip|unittest\\.skip)$"))
-(decorator (call function: (attribute) @hatch (#match? @hatch "^(pytest\\.mark\\.skip|unittest\\.skip)$")))
-(call function: (attribute) @hatch (#eq? @hatch "pytest.skip"))
-"#;
+/// A skip mark on a test (`@pytest.mark.skip`, `@unittest.skip(…)`), or a
+/// `pytest.skip()` no condition guards. One under an `if`, an `except` or a
+/// conditional expression skips some runs only (#117): `dark-tests` reads
+/// that kind, a skip that depends on where it runs.
+fn is_skip(node: &Node, text: &str) -> bool {
+    if node.kind() != "attribute" {
+        return false;
+    }
+    let parent = node.parent();
+    let called = parent.filter(|p| p.kind() == "call" && p.child_by_field_name("function") == Some(*node));
+    // What the mark is applied by: the call it is the callee of, or itself.
+    let applied = called.map_or(parent, |c| c.parent());
+    let at = text_of(node, text);
+    if matches!(at, "pytest.mark.skip" | "unittest.skip") {
+        return applied.is_some_and(|p| p.kind() == "decorator");
+    }
+    at == "pytest.skip" && called.is_some() && !inside(node, CONDITIONS)
+}
+
+const CONDITIONS: &[&str] =
+    &["if_statement", "conditional_expression", "except_clause", "boolean_operator", "case_clause"];
 
 const TEST_XFAIL: &str = r#"
 (decorator (attribute) @hatch (#eq? @hatch "pytest.mark.xfail"))
