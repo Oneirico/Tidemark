@@ -54,6 +54,14 @@ impl SourceFile {
 /// neither the engine nor a check reads it.
 pub const MAX_BYTES: u64 = 1024 * 1024;
 
+/// A file read as text and nothing more: a Markdown document.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Text {
+    /// Repository-relative, forward slashes.
+    pub rel: String,
+    pub text: String,
+}
+
 pub struct Ctx<'a> {
     pub root: &'a Path,
     pub files: &'a [SourceFile],
@@ -61,6 +69,9 @@ pub struct Ctx<'a> {
     /// `AGENTS.md`), under the same exclusions as `files`, sorted: some checks
     /// read them as text.
     pub others: &'a [String],
+    /// Every Markdown file, whatever `exclude` says, sorted by `rel`: the
+    /// document checks' to choose among (ADR-0003 §7.2).
+    pub markdown: &'a [Text],
     /// The config's `ownDomains`: hosts that are the repository's own.
     pub own_domains: &'a [String],
     /// Threads a check may spread its work over with `each` (#77); 1 runs it here.
@@ -70,7 +81,7 @@ pub struct Ctx<'a> {
 impl<'a> Ctx<'a> {
     /// A run over `files` alone, with no other files and no own domains.
     pub fn new(root: &'a Path, files: &'a [SourceFile]) -> Ctx<'a> {
-        Ctx { root, files, others: &[], own_domains: &[], workers: 1 }
+        Ctx { root, files, others: &[], markdown: &[], own_domains: &[], workers: 1 }
     }
 
     /// `f` of each of `files`, in order, spread over `workers` threads: for

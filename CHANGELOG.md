@@ -8,6 +8,23 @@ versions: [docs/releasing.md](docs/releasing.md).
 ## [Unreleased]
 
 ### Added
+- `doc-overlap` (#89): documents that say the same thing twice. `restated`
+  (medium) — two Markdown files of 200+ words where 30% or more of the
+  smaller one's 8-word phrases are in the other, one finding per pair, filed
+  on the smaller and keyed by the other, so the baseline ratchets the number
+  of pairs; found through a phrase index, not every pair. `copied-code`
+  (low) — a fenced block of eleven or more words that half of one source
+  file holds; a test that holds it pins the copy and does not count.
+  `orphan` — a document no other document links to, outside `roots`
+  (README, AGENTS, CHANGELOG, `.github/**`, …): **report-only**, and with no
+  age, since a check has no history. Every `.md` in the tree is read,
+  whatever `exclude` says; `ignore` leaves archives and evidence out,
+  `templates` take their phrases out of every other document, and `mirrors`
+  (`source` → `copy` globs) exempt generated copies — the list's length is a
+  measure, so it may only shrink, and a mirror that copies nothing is
+  reported. On by default: a repository with restated documents sees them
+  on its next `baseline`, and as new findings on `check` until then; one
+  with an archive of spec changes wants `ignore` first.
 - A Markdown reader for the document checks to come (#86, ADR-0003 §7): front matter, headings and their sections, paragraphs, list
   items with their task box, quotes, fenced code, links and code spans. Hand-written,
   with no new dependency. No check reads Markdown yet, so a run's findings

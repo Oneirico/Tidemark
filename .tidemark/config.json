@@ -21,6 +21,11 @@
     }
   },
   "checks": {
+    "doc-overlap": {
+      "ignore": [
+        "rust/src/**/fixtures/**"
+      ]
+    },
     "env": {
       "boundary": [
         "rust/src/cli/**"

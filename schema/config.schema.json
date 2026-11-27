@@ -275,6 +275,90 @@
             }
           ]
         },
+        "doc-overlap": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch doc-overlap off."
+            },
+            {
+              "const": true,
+              "description": "Run doc-overlap with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Documents say a thing once",
+              "properties": {
+                "containment": {
+                  "description": "Share of the smaller document's 8-word phrases the other must hold to be reported (default 0.3).",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1,
+                  "type": "number"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "ignore": {
+                  "description": "Markdown that is not compared, and has no orphans: archives, evidence, fixtures (default: none). Unlike `exclude`, which only drops findings, an ignored document is not read at all.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "minWords": {
+                  "description": "Words below which a document is too short to compare (default 200).",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "mirrors": {
+                  "description": "Generated copies: a pair with one side in `source` and the other in `copy` is not reported. The list may only shrink: its length is a measure the baseline keeps.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "copy": {
+                        "description": "Glob of the documents written from it.",
+                        "type": "string"
+                      },
+                      "generator": {
+                        "description": "What writes the copies, for the reader.",
+                        "type": "string"
+                      },
+                      "source": {
+                        "description": "Glob of what is copied (documents or source files).",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "source",
+                      "copy"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "roots": {
+                  "description": "Documents a reader opens first, which need no inbound link (default: README.md, AGENTS.md, CLAUDE.md, CHANGELOG.md, CONTRIBUTING.md, SECURITY.md, CODE_OF_CONDUCT.md, LICENSE.md, .github/**).",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "templates": {
+                  "description": "Documents others are written from: not compared, and their phrases are not counted in any other document (default: none).",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "env": {
           "anyOf": [
             {

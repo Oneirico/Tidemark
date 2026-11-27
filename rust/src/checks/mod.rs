@@ -6,6 +6,7 @@ pub mod config_in_code;
 pub mod context;
 pub mod cycles;
 pub mod dark_tests;
+pub mod doc_overlap;
 pub mod documents;
 pub mod env;
 pub mod error_handling;
@@ -17,6 +18,7 @@ pub mod hidden_unicode;
 pub mod layers;
 pub mod parallel;
 pub mod parse;
+pub mod shingles;
 pub mod single_implementation;
 pub mod size;
 pub mod source_pins;
@@ -124,6 +126,7 @@ pub fn all() -> &'static [&'static dyn Check] {
         &test_only_code::TestOnlyCode,
         &tag_dispatch::TagDispatch,
         &single_implementation::SingleImplementation,
+        &doc_overlap::DocOverlap,
     ]
 }
 

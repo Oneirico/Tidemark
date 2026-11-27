@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use crate::checks::context::{MAX_BYTES, SourceFile};
+use crate::checks::context::{MAX_BYTES, SourceFile, Text};
 use crate::checks::finding::Scope;
 use crate::checks::glob::matches_any;
 use crate::checks::parallel;
@@ -31,6 +31,11 @@ const ALWAYS_SKIPPED_DIRS: &[&str] = &[
     "target",
 ];
 
+fn is_markdown(rel: &str) -> bool {
+    let lower = rel.to_ascii_lowercase();
+    lower.ends_with(".md") || lower.ends_with(".markdown")
+}
+
 fn always_skipped(name: &str) -> bool {
     ALWAYS_SKIPPED_DIRS.contains(&name) || name.starts_with(".next")
 }
@@ -51,6 +56,10 @@ pub struct Collected {
     pub files: Vec<SourceFile>,
     /// Every other file, by `rel`, sorted: some checks read these as text.
     pub others: Vec<String>,
+    /// Every Markdown file, whatever `exclude` says, sorted by `rel`: `exclude`
+    /// lists what is not code a person reads, and its defaults hold `docs/**`
+    /// (ADR-0003 §7.2). The document checks choose among them.
+    pub markdown: Vec<Text>,
 }
 
 /// Every file under `root` the config does not exclude: source files read
@@ -94,28 +103,36 @@ struct Sorter<'a> {
     config: &'a Config,
     files: Vec<SourceFile>,
     others: Vec<String>,
+    markdown: Vec<Text>,
 }
 
 impl<'a> Sorter<'a> {
     fn new(config: &'a Config) -> Sorter<'a> {
-        Sorter { config, files: Vec::new(), others: Vec::new() }
+        Sorter { config, files: Vec::new(), others: Vec::new(), markdown: Vec::new() }
     }
 
-    /// A source file the config does not exclude: its text is wanted. Any
-    /// other file it does not exclude is kept by path.
+    /// A source file the config does not exclude, or any Markdown file: its
+    /// text is wanted. Any other file it does not exclude is kept by path.
     fn wants(&mut self, rel: &str) -> bool {
+        let markdown = is_markdown(rel);
         if matches_any(rel, &self.config.exclude) {
-            return false;
+            return markdown;
         }
         if lang::pack_of(rel).is_none() {
             self.others.push(rel.to_owned());
-            return false;
+            return markdown;
         }
         true
     }
 
     /// `text`: None when too large, not UTF-8, or not ours to read.
     fn add(&mut self, abs: PathBuf, rel: String, text: Option<String>) {
+        if is_markdown(&rel) {
+            if let Some(text) = text {
+                self.markdown.push(Text { rel, text });
+            }
+            return;
+        }
         let (Some(pack), Some(text)) = (lang::pack_of(&rel), text) else { return };
         let config = self.config;
         let is_test = matches_any(&rel, &config.tests);
@@ -128,7 +145,8 @@ impl<'a> Sorter<'a> {
         // whole paths, and the contract is the whole path.
         self.files.sort_by(|a, b| a.rel.cmp(&b.rel));
         self.others.sort();
-        Collected { files: self.files, others: self.others }
+        self.markdown.sort_by(|a, b| a.rel.cmp(&b.rel));
+        Collected { files: self.files, others: self.others, markdown: self.markdown }
     }
 }
 
@@ -355,6 +373,28 @@ mod tests {
         assert_eq!(rels, ["node_modules_extra/k.js", "src/a.ts", "src/b.ts"]);
         assert_eq!(got.others, ["README.md"]);
         assert_eq!(got.files.first().map(|f| f.abs.clone()), Some(root.join("node_modules_extra/k.js")));
+    }
+
+    #[test]
+    fn every_markdown_file_is_read_whatever_exclude_says() {
+        let root = Path::new("/nowhere");
+        let config = load_config(root).unwrap();
+        let blobs: BTreeMap<String, Vec<u8>> = [
+            ("docs/arch/adr-0001.md", b"# One".as_slice()),
+            ("README.md", b"x"),
+            ("node_modules/p/README.md", b"x"),
+            ("docs/notes.txt", b"x"),
+            ("docs/bad.md", b"\xff"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v.to_vec()))
+        .collect();
+        let got = collect_blobs(root, &blobs, &config);
+        let rels: Vec<&str> = got.markdown.iter().map(|m| m.rel.as_str()).collect();
+        assert_eq!(rels, ["README.md", "docs/arch/adr-0001.md"]);
+        assert_eq!(got.markdown.last().map(|m| m.text.as_str()), Some("# One"));
+        // `exclude` still keeps them from the files other checks read.
+        assert_eq!(got.others, ["README.md"]);
     }
 
     #[test]
