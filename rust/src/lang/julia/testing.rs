@@ -53,7 +53,7 @@ fn definition<'t>(node: Node<'t>, text: &str) -> Option<Test<'t>> {
     let mut cursor = node.walk();
     let macro_name = node.named_children(&mut cursor).find(|c| c.kind() == "macro_identifier")?;
     let name = text_of(&macro_name, text).trim_start_matches('@');
-    MACROS.contains(&name).then_some(Test { node, name: None, body: None })
+    MACROS.contains(&name).then_some(Test { node, name: None, body: None, table: false })
 }
 
 /// ReferenceTests' `@test_reference`.

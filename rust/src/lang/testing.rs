@@ -17,6 +17,10 @@ pub struct Test<'t> {
     /// What runs, when the definition has a body to judge: a `.todo` or a
     /// skipped test has none, and a Julia `@test` is an assertion, not a body.
     pub body: Option<Node<'t>>,
+    /// Whether it runs once per row of a table its definition holds
+    /// (pytest's `parametrize`, `test.each`, `#[test_case]`): already one
+    /// table-driven test, whatever another's body.
+    pub table: bool,
 }
 
 /// What is an assertion inside a test's body.
