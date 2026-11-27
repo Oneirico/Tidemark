@@ -111,6 +111,9 @@ const SLEEPS: &str = r#"
 /// (`#[test_case(…)]`, `#[rstest]`). Each is one definition, however many cases.
 const TESTS: &[&str] = &["test", "test_case", "rstest", "wasm_bindgen_test"];
 
+/// A test run once per case its attributes list (`#[test_case(…)]`, rstest's `#[case(…)]`).
+const TABLES: &[&str] = &["test_case", "case"];
+
 /// It asserts by its attribute: the body is expected to panic, so the body has
 /// nothing more to show, and `test-assertions` does not judge it.
 const SHOULD_PANIC: &str = "should_panic";
@@ -126,7 +129,8 @@ fn definition<'t>(node: Node<'t>, text: &str) -> Option<Test<'t>> {
     let name = text_of(&node.child_by_field_name("name")?, text);
     let panics = attributes.iter().any(|a| a == SHOULD_PANIC);
     let body = node.child_by_field_name("body").filter(|_| !panics);
-    Some(Test { node, name: Some(qualified(node, name, text)), body })
+    let table = attributes.iter().any(|a| TABLES.contains(&a.rsplit("::").next().unwrap_or(a.as_str())));
+    Some(Test { node, name: Some(qualified(node, name, text)), body, table })
 }
 
 /// libtest collects a file's and a module's functions, not a `fn` nested in

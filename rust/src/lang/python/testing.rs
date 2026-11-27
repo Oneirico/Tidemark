@@ -138,7 +138,18 @@ fn definition<'t>(node: Node<'t>, text: &str) -> Option<Test<'t>> {
         "block" => holder.parent().is_some_and(|c| c.kind() == "class_definition"),
         _ => false,
     };
-    collected.then(|| Test { node, name: Some(name.to_owned()), body: node.child_by_field_name("body") })
+    let body = node.child_by_field_name("body");
+    collected.then(|| Test { node, name: Some(name.to_owned()), body, table: parametrized(node, text) })
+}
+
+/// `@pytest.mark.parametrize(…)`, however `pytest` was imported.
+fn parametrized(node: Node, text: &str) -> bool {
+    let Some(decorated) = node.parent().filter(|p| p.kind() == "decorated_definition") else { return false };
+    let mut cursor = decorated.walk();
+    decorated.named_children(&mut cursor).filter(|d| d.kind() == "decorator").any(|d| {
+        let called = d.named_child(0).map(|e| e.child_by_field_name("function").unwrap_or(e));
+        called.is_some_and(|c| text_of(&c, text).rsplit('.').next() == Some("parametrize"))
+    })
 }
 
 /// syrupy's and inline-snapshot's `== snapshot` / `== snapshot(…)`, and
