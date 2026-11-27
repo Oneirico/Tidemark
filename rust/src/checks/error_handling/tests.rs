@@ -87,7 +87,7 @@ fn julia_a_named_or_nothing_catch_is_swallowed_a_body_is_not() {
     assert_eq!(summary(&got), ["a.jl:swallowed@13:low", "a.jl:swallowed@1:medium", "a.jl:swallowed@4:medium"]);
 }
 
-// #83: a handler that answers with a default reads as a real answer.
+// Masked (#83): a handler that answers with a default reads as a real answer.
 #[test]
 fn a_handler_that_masks_the_failure_with_a_default_is_masked_in_every_pack() {
     let py = "try:\n    a()\nexcept Exception:\n    return []\n\
@@ -130,7 +130,7 @@ fn a_handler_that_converts_the_error_into_a_typed_result_is_not_masked() {
     assert_eq!(summary(&got), ["a.py:broad-catch@7:medium"]);
 }
 
-// #83: logged at every layer it passes, and handed on unchanged.
+// Log-and-rethrow (#83): logged at every layer it passes, and handed on unchanged.
 #[test]
 fn a_handler_that_only_logs_and_rethrows_is_log_rethrow_in_every_pack() {
     let py = "try:\n    a()\nexcept ValueError as e:\n    logger.error(e)\n    raise\n\

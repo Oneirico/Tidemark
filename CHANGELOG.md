@@ -8,6 +8,15 @@ versions: [docs/releasing.md](docs/releasing.md).
 ## [Unreleased]
 
 ### Added
+- `comment-narration` (#82): comments that tell how the code got here ("no
+  longer retries since #412", "this used to await …"), give an issue number
+  as the reason ("#123: …", "per #2766"), or defend a decision
+  ("deliberately", "never change …"). Counted per file and kind, never one
+  instance: past `allow` (default 1) sentences of a kind a file gets one low
+  finding whose measure the baseline ratchets. Upstream-bug references
+  (`owner/repo#N`, a URL, "upstream"), inline `code` and licence headers are
+  not counted. On by default; a repository with such files sees them on its
+  next `baseline`, and as new findings on `check` until then.
 - `error-handling` has two more rules (#83). `masked`: a handler that answers
   the failure with a literal or a default — `catch { return [] }`, `except
   Exception: return 0`, Julia's `catch; [] end`, Rust's `Err(_) => Ok(Vec::new())`.
