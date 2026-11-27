@@ -453,6 +453,22 @@ fn hotspots_list_the_files_changed_most_since_the_base_with_their_size_findings(
 }
 
 #[test]
+fn a_test_rewritten_with_each_change_of_its_subject_is_reported_as_following_the_code() {
+    let t = |n: u32| format!("import {{ f }} from './a.ts';\nit('a', () => {{ expect(f()).toBe({n}); }});\n");
+    let c = |n: u32| format!("export const f = () => {n};\n");
+    let (r, start) = git_repo("follows", &[("src/a.ts", &c(1)), ("src/a.test.ts", &t(1))]);
+    for n in 2..=4 {
+        r.commit(&[("src/a.ts", &c(n)), ("src/a.test.ts", &t(n))]);
+    }
+    let (_, json, _) = r.run(&["report", "--base", &start, "--format", "json"]);
+    let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let want = serde_json::json!([{ "test": "src/a.test.ts", "subject": "src/a.ts", "commits": 3, "followed": 3 }]);
+    assert_eq!(v["testFollowsCode"], want);
+    let (_, out, _) = r.run(&["report", "--base", &start]);
+    assert!(out.contains("      3/3 commits  src/a.test.ts  follows src/a.ts\n"), "{out}");
+}
+
+#[test]
 fn base_and_changed_judge_only_what_git_tracks_or_would() {
     let (r, start) = git_repo("ignored", &[(".gitignore", "gen/\n"), ("src/a.ts", &lines(2, "x"))]);
     r.write("src/b.ts", &lines(2, "y"));

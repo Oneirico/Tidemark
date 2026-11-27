@@ -1,7 +1,7 @@
 //! The `testing` capability for JavaScript and TypeScript (see ../testing.rs).
 use tree_sitter::Node;
 
-use crate::lang::testing::{Asserts, Golden, Test, Testing};
+use crate::lang::testing::{Asserts, Golden, Mocks, Test, Testing};
 use crate::lang::text_of;
 
 pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
@@ -10,6 +10,8 @@ pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
     equality: EQUALITY,
     golden: Golden { missing: MISSING, write: WRITE },
     sleeps: SLEEPS,
+    snapshots: SNAPSHOTS,
+    mocks: Some(&Mocks { calls: CALLS, callee: MOCKS, on_mock: ON_MOCK, bindings: BINDINGS, member: MEMBER }),
 });
 
 /// Calls, and `.should` chains, which assert without a call of their own.
@@ -94,6 +96,37 @@ const HEADS: &[&str] = &["it", "test"];
 /// skipped test is `escape-hatches`' to report.
 const IDLE: &[&str] = &["skip", "todo"];
 
+const CALLS: &str = "(call_expression function: (_) @callee arguments: (arguments) @args)";
+
+/// Vitest's and Jest's module mocks, spies and stand-ins, and sinon's. Not
+/// `vi.mocked(x)`, which only types `x` as the mock it already is, nor
+/// `vi.stubEnv`, which sets the environment.
+const MOCKS: &str = r"^(?:vi|jest)\.(?:mock|doMock|unstable_mockModule|spyOn|fn|stubGlobal|replaceProperty)$|^sinon\.(?:stub|spy|mock|fake|replace\w*|createStubInstance)$";
+
+/// A matcher about calls, or a sinon assertion, or what a spy recorded.
+const ON_MOCK: &str = r"^expect\(.*\) ?\. ?(?:not ?\. ?)?(?:toHaveBeenCalled\w*|toBeCalled\w*|toHaveBeenLastCalledWith|toHaveBeenNthCalledWith|lastCalledWith|nthCalledWith|toHaveReturned\w*|toReturn\w*)\(|^sinon\.assert\.|^expect\( ?[\w$.]+\.(?:mock\.(?:calls|results|lastCall)|callCount|called\w*|notCalled)\b";
+
+const BINDINGS: &str = r#"
+(import_statement (import_clause (identifier) @bound) source: (string (string_fragment) @module))
+(import_statement (import_clause (namespace_import (identifier) @bound)) source: (string (string_fragment) @module))
+(import_statement
+  (import_clause (named_imports (import_specifier name: (_) @name alias: (_)? @bound)))
+  source: (string (string_fragment) @module))
+(variable_declarator
+  name: (identifier) @bound
+  value: (call_expression
+    function: (identifier) @_require (#eq? @_require "require")
+    arguments: (arguments . (string (string_fragment) @module))))
+(variable_declarator
+  name: (object_pattern (shorthand_property_identifier_pattern) @name)
+  value: (call_expression
+    function: (identifier) @_require (#eq? @_require "require")
+    arguments: (arguments . (string (string_fragment) @module))))
+"#;
+
+/// `vi.mock("./db")` replaces the whole module.
+const MEMBER: Option<char> = None;
+
 fn definition<'t>(node: Node<'t>, text: &str) -> Option<Test<'t>> {
     if node.kind() != "call_expression" {
         return None;
@@ -152,6 +185,14 @@ fn unquote(literal: &str) -> &str {
 fn property<'s>(member: &Node, text: &'s str) -> Option<&'s str> {
     member.child_by_field_name("property").map(|p| text_of(&p, text))
 }
+
+/// Jest's and Vitest's snapshot matchers, inline or not.
+const SNAPSHOTS: &str = r#"
+(call_expression
+  function: (member_expression
+    property: (property_identifier) @_m
+    (#match? @_m "^(?:toMatch|toThrowErrorMatching)(?:Inline)?Snapshot$|^toMatchFileSnapshot$"))) @snapshot
+"#;
 
 #[cfg(test)]
 mod tests;

@@ -190,6 +190,7 @@ fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         mark: Mark::Baseline,
         changed: None,
         hotspots: None,
+        follows: None,
         health: run.health.as_ref(),
         coverage: run.coverage.as_ref(),
     };

@@ -1,7 +1,7 @@
 //! The `text` capability for this pack (see ../text.rs).
 use tree_sitter::Node;
 
-use crate::lang::text::{Fault, Handler, Hatch, Level, Pair, Site, Text, inside, key_of, statements};
+use crate::lang::text::{Fault, Handler, Hatch, Level, Pair, Site, Text, inside, is_log, key_of, statements};
 
 pub(in crate::lang) static CAP: Option<&Text> = Some(&Text {
     comments: "(comment) @comment",
@@ -150,13 +150,24 @@ fn comparison<'t>(node: &Node<'t>, _text: &str) -> Option<Pair<'t>> {
 }
 
 const EMPTY: &str = "an empty catch: the error is discarded without a trace";
+const MASKED: &str = "a catch that answers the failure with a default: the caller cannot tell it from a real answer";
+const LOG_RETHROW: &str = "the catch only logs and rethrows: let the error go on, and log it once where it is handled";
 
 fn handler(node: &Node, text: &str) -> Option<Handler> {
     match node.kind() {
         "catch_clause" => {
-            let body = node.child_by_field_name("body")?;
-            let row = node.start_position().row;
-            statements(&body).is_empty().then(|| swallowed(node, text, Level::Medium, EMPTY, (node.start_byte(), row)))
+            let body = statements(&node.child_by_field_name("body")?);
+            let from = (node.start_byte(), node.start_position().row);
+            let param = node.child_by_field_name("parameter").and_then(|p| text.get(p.byte_range()));
+            let (fault, level, message) = match body.as_slice() {
+                [] => (Fault::Swallowed, Level::Medium, EMPTY),
+                [only] if returned(only).is_some_and(|v| is_default(&v, text)) => {
+                    (Fault::Masked, Level::Medium, MASKED)
+                }
+                _ if logs_and_rethrows(&body, param, text) => (Fault::LogRethrow, Level::Low, LOG_RETHROW),
+                _ => return None,
+            };
+            Some(handled(node, text, (fault, level, message), from))
         }
         "call_expression" => promise_catch(node, text),
         _ => None,
@@ -164,7 +175,8 @@ fn handler(node: &Node, text: &str) -> Option<Handler> {
 }
 
 /// `.catch(() => {})` discards the error; `.catch(() => null)` turns it into a
-/// value the caller must handle — lossy but visible, so it counts low.
+/// value the caller must handle — lossy but visible, so it counts low, and so
+/// does `.catch(() => { return null; })`, which says the same.
 fn promise_catch(node: &Node, text: &str) -> Option<Handler> {
     let property = node.child_by_field_name("function")?.child_by_field_name("property")?;
     if text.get(property.byte_range()) != Some("catch") {
@@ -175,13 +187,60 @@ fn promise_catch(node: &Node, text: &str) -> Option<Handler> {
     let body = callback.child_by_field_name("body")?;
     // The key starts at `.catch`: what the receiver is does not change what the handler does.
     let from = (property.start_byte().saturating_sub(1), property.start_position().row);
-    if body.kind() == "statement_block" {
-        return statements(&body).is_empty().then(|| swallowed(node, text, Level::Medium, EMPTY, from));
+    let mapped = "a catch that maps the error to a value: the error itself is discarded";
+    if body.kind() != "statement_block" {
+        return is_plain_value(&body, text).then(|| handled(node, text, (Fault::Swallowed, Level::Low, mapped), from));
     }
-    is_plain_value(&body, text).then(|| {
-        let message = "a catch that maps the error to a value: the error itself is discarded";
-        swallowed(node, text, Level::Low, message, from)
-    })
+    let stmts = statements(&body);
+    let verdict = match stmts.as_slice() {
+        [] => (Fault::Swallowed, Level::Medium, EMPTY),
+        [only] if returned(only).is_some_and(|v| is_plain_value(&v, text)) => (Fault::Swallowed, Level::Low, mapped),
+        _ if logs_and_rethrows(&stmts, param_of(&callback, text), text) => (Fault::LogRethrow, Level::Low, LOG_RETHROW),
+        _ => return None,
+    };
+    Some(handled(node, text, verdict, from))
+}
+
+/// What a `return` statement returns.
+fn returned<'t>(stmt: &Node<'t>) -> Option<Node<'t>> {
+    stmt.named_child(0).filter(|_| stmt.kind() == "return_statement")
+}
+
+/// A literal that carries nothing of the error: `null`, `[]`, `{}`, `0`, `-1`,
+/// `""`. An object with fields (`{ ok: false, error: e }`) is a typed result;
+/// `return false` is a predicate's answer to "could it be done?". Neither is a
+/// default.
+fn is_default(value: &Node, text: &str) -> bool {
+    match value.kind() {
+        "true" | "false" => false,
+        "number" | "string" | "null" | "undefined" => true,
+        "array" | "object" => value.named_child_count() == 0,
+        "template_string" => !statements(value).iter().any(|c| c.kind() == "template_substitution"),
+        "unary_expression" => value.named_child(0).is_some_and(|v| v.kind() == "number"),
+        "parenthesized_expression" => value.named_child(0).is_some_and(|v| is_default(&v, text)),
+        _ => is_plain_value(value, text),
+    }
+}
+
+/// The callback's one parameter: `e => …`, `(e) => …`, `(e: unknown) => …`.
+fn param_of<'t>(callback: &Node, text: &'t str) -> Option<&'t str> {
+    let param = callback.child_by_field_name("parameter").or_else(|| {
+        let first = callback.child_by_field_name("parameters")?.named_child(0)?;
+        if first.kind() == "identifier" { Some(first) } else { first.child_by_field_name("pattern") }
+    })?;
+    text.get(param.byte_range())
+}
+
+/// A log call, then `throw e` of the caught name. `throw new Error("…", { cause:
+/// e })` says what failed at this layer: context, not a rethrow.
+fn logs_and_rethrows(stmts: &[Node], param: Option<&str>, text: &str) -> bool {
+    let [log, throw] = stmts else { return false };
+    let call = log.named_child(0).filter(|c| log.kind() == "expression_statement" && c.kind() == "call_expression");
+    let logs = call
+        .and_then(|c| c.child_by_field_name("function"))
+        .is_some_and(|f| text.get(f.byte_range()).is_some_and(is_log));
+    let thrown = throw.named_child(0).filter(|_| throw.kind() == "throw_statement");
+    logs && param.is_some() && thrown.is_some_and(|e| e.kind() == "identifier" && text.get(e.byte_range()) == param)
 }
 
 fn is_plain_value(value: &Node, text: &str) -> bool {
@@ -192,9 +251,9 @@ fn is_plain_value(value: &Node, text: &str) -> bool {
 }
 
 /// `from`: where the key starts, and the row the handler is reported at.
-fn swallowed(node: &Node, text: &str, level: Level, message: &str, from: (usize, usize)) -> Handler {
+fn handled(node: &Node, text: &str, (fault, level, message): (Fault, Level, &str), from: (usize, usize)) -> Handler {
     Handler {
-        fault: Fault::Swallowed,
+        fault,
         level,
         message: message.to_owned(),
         key: key_of(text.get(from.0..node.end_byte()).unwrap_or_default()),

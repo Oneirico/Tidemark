@@ -4,7 +4,6 @@ pub mod config;
 pub mod coverage;
 pub mod files;
 pub mod health;
-pub mod parallel;
 pub mod run;
 pub mod sarif;
 pub mod schema;

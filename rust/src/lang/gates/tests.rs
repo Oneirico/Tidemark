@@ -131,3 +131,24 @@ fn paths_join_and_climb() {
     assert_eq!(dirname("a/b/c.ts"), "a/b");
     assert_eq!(dirname("c.ts"), "");
 }
+
+fn pinned(path: &str, src: &str) -> Option<Vec<String>> {
+    let pack = pack_of(path).unwrap();
+    let parsed = parse(pack, path, src, Duration::from_secs(5));
+    assertion_literals(pack, parsed.tree.as_ref().unwrap(), src)
+}
+
+#[test]
+fn an_assertion_s_strings_and_numbers_are_its_literals_and_the_code_around_it_is_not() {
+    let js = "const x = 7;\nit('adds', () => {\n  expect(add(1, 2)).toBe(3);\n  assert.equal(name(), `a${b}`);\n});\n";
+    assert_eq!(pinned("a.test.js", js).unwrap(), ["1", "2", "3", "`a${b}`"]);
+    let py = "X = 9\ndef test_a():\n    assert total([1.5]) == 'one'\n";
+    assert_eq!(pinned("test_a.py", py).unwrap(), ["1.5", "'one'"]);
+    let jl = "y = 4\n@test f(2) == \"two\"\n";
+    assert_eq!(pinned("a_test.jl", jl).unwrap(), ["2", "\"two\""]);
+}
+
+#[test]
+fn a_language_that_cannot_say_what_an_assertion_is_has_no_literals_to_offer() {
+    assert_eq!(pinned("a.sh", "test 1 -eq 1\n"), None);
+}

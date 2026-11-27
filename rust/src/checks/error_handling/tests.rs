@@ -13,7 +13,7 @@ fn python_broad_and_swallowed_is_high_documented_is_lower_a_narrow_return_none_i
         "try:\n    a()\nexcept Exception:\n    pass",
         "try:\n    a()\nexcept Exception:  # optional cache, absence is normal\n    return None",
         "try:\n    a()\nexcept KeyError:\n    return None",
-        "try:\n    a()\nexcept Exception as e:\n    log(e)\n    raise",
+        "try:\n    a()\nexcept Exception as e:\n    report(e)\n    raise",
     ]
     .join("\n");
     let got = found(&[("a.py", &src)]);
@@ -85,6 +85,92 @@ fn julia_a_named_or_nothing_catch_is_swallowed_a_body_is_not() {
                try\n  a()\ncatch\n  @warn \"x\"\nend\ntry\n  a()\ncatch # retried by the caller\nend\n";
     let got = found(&[("a.jl", src)]);
     assert_eq!(summary(&got), ["a.jl:swallowed@13:low", "a.jl:swallowed@1:medium", "a.jl:swallowed@4:medium"]);
+}
+
+// Masked (#83): a handler that answers with a default reads as a real answer.
+#[test]
+fn a_handler_that_masks_the_failure_with_a_default_is_masked_in_every_pack() {
+    let py = "try:\n    a()\nexcept Exception:\n    return []\n\
+              try:\n    a()\nexcept:\n    return dict()\n";
+    let ts = "try { a(); } catch { return []; }\ntry { a(); } catch (e) { return -1; }\n";
+    let jl = "try\n  a()\ncatch\n  return []\nend\ntry\n  a()\ncatch e\n  0\nend\n";
+    let rs = "fn f() -> Result<Vec<u8>, E> {\n    match a() {\n        Ok(v) => Ok(v),\n        Err(_) => Ok(Vec::new()),\n    }\n}\n\
+              fn g() -> Result<(), E> {\n    match a() {\n        Ok(_) => {}\n        Err(e) => return Ok(()),\n    }\n    Ok(())\n}\n";
+    let got = found(&[("a.py", py), ("a.ts", ts), ("a.jl", jl), ("a.rs", rs)]);
+    assert_eq!(
+        summary(&got),
+        [
+            "a.jl:masked@3:medium",
+            "a.jl:masked@8:medium",
+            "a.py:masked@3:high",
+            "a.py:masked@7:high",
+            "a.rs:masked@10:medium",
+            "a.rs:masked@4:medium",
+            "a.ts:masked@1:medium",
+            "a.ts:masked@2:medium",
+        ]
+    );
+    assert_eq!(got.iter().find(|f| f.file == "a.rs").map(|f| f.key.as_str()), Some("Err(_) => Ok(Vec::new())"));
+}
+
+// The nearest false positive: the error converted into a typed result the caller
+// can tell from success, or a narrow handler's default for the failure it names.
+#[test]
+fn a_handler_that_converts_the_error_into_a_typed_result_is_not_masked() {
+    let py = "try:\n    a()\nexcept KeyError:\n    return 0\n\
+              try:\n    a()\nexcept Exception as e:\n    return f\"failed: {e}\"\n";
+    let ts =
+        "try { a(); } catch (e) { return { ok: false, error: e }; }\ntry { a(); } catch (e) { return fallback; }\n";
+    let jl = "try\n  a()\ncatch e\n  return Failure(e)\nend\ntry\n  a()\ncatch e\n  \"failed: $e\"\nend\n";
+    let rs = "fn f() -> Result<Option<u8>, E> {\n    match a() {\n        Ok(v) => Ok(Some(v)),\n        Err(Missing) => Ok(None),\n\
+              Err(e) => Err(Wrapped::new(e)),\n    }\n}\nfn h() -> Result<(), E> {\n    match a() {\n        Ok(_) => Ok(()),\n\
+              Err(e) if denied(&e) => return Ok(()),\n        Err(NotFound) => Ok(()),\n        Err(e) => Err(e),\n    }\n}\nfn g() -> Option<u8> {\n    match a() {\n        Ok(v) => Some(v),\n        Err(_) => None,\n    }\n}\n";
+    let got = found(&[("a.py", py), ("a.ts", ts), ("a.jl", jl), ("a.rs", rs)]);
+    // `except Exception` without a default is still the broad catch it was.
+    assert_eq!(summary(&got), ["a.py:broad-catch@7:medium"]);
+}
+
+// Log-and-rethrow (#83): logged at every layer it passes, and handed on unchanged.
+#[test]
+fn a_handler_that_only_logs_and_rethrows_is_log_rethrow_in_every_pack() {
+    let py = "try:\n    a()\nexcept ValueError as e:\n    logger.error(e)\n    raise\n\
+              try:\n    a()\nexcept Exception as err:\n    logging.exception('x')\n    raise err\n";
+    let ts =
+        "try { a(); } catch (e) { console.error(e); throw e; }\np.catch((err) => { log.warn(err); throw err; });\n";
+    let jl = "try\n  a()\ncatch e\n  @error \"x\" e\n  rethrow()\nend\ntry a() catch e; println(e); throw(e); end\n";
+    let rs = "fn f() -> Result<u8, E> {\n    match a() {\n        Ok(v) => Ok(v),\n        Err(e) => {\n            log::error!(\"{e}\");\n            return Err(e);\n        }\n    }\n}\n\
+              fn g() -> Result<u8, E> {\n    a().map_err(|e| {\n        warn!(\"{e}\");\n        e\n    })\n}\n";
+    let got = found(&[("a.py", py), ("a.ts", ts), ("a.jl", jl), ("a.rs", rs)]);
+    assert_eq!(
+        summary(&got),
+        [
+            "a.jl:log-rethrow@3:low",
+            "a.jl:log-rethrow@7:low",
+            "a.py:log-rethrow@3:low",
+            "a.py:log-rethrow@8:low",
+            "a.rs:log-rethrow@11:low",
+            "a.rs:log-rethrow@4:low",
+            "a.ts:log-rethrow@1:low",
+            "a.ts:log-rethrow@2:low",
+        ]
+    );
+    let rs: Vec<&str> = got.iter().filter(|f| f.file == "a.rs").map(|f| f.key.as_str()).collect();
+    assert_eq!(rs, ["Err(e) => { log::error!(\"{e}\"); return Err(e); }", "map_err(|e| { warn!(\"{e}\"); e })"]);
+}
+
+// The nearest false positive: context added before the error goes on, or a
+// handler that does more than log.
+#[test]
+fn a_handler_that_adds_context_before_rethrowing_is_not_log_rethrow() {
+    let py = "try:\n    a()\nexcept ValueError as e:\n    logger.error(e)\n    raise ConfigError('bad port') from e\n\
+              try:\n    a()\nexcept ValueError as e:\n    dialog.error(e)\n    raise\n";
+    let ts = "try { a(); } catch (e) { console.error(e); throw new Error('loading config', { cause: e }); }\n\
+              try { a(); } catch (e) { console.error(e); cleanup(); throw e; }\n";
+    let jl = "try\n  a()\ncatch e\n  @error \"x\" e\n  throw(ConfigError(\"bad port\", e))\nend\n\
+              try\n  a()\ncatch e\n  error(\"x\")\n  rethrow()\nend\n";
+    let rs = "fn f() -> Result<u8, E> {\n    match a() {\n        Ok(v) => Ok(v),\n        Err(e) => {\n            error!(\"{e}\");\n\
+              return Err(E::context(\"port\", e));\n        }\n    }\n}\nfn g() -> Result<u8, E> {\n    a().map_err(|e| E::context(\"port\", e))\n}\n";
+    assert!(found(&[("a.py", py), ("a.ts", ts), ("a.jl", jl), ("a.rs", rs)]).is_empty());
 }
 
 #[test]

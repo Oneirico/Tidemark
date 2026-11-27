@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use crate::checks::context::{MAX_BYTES, SourceFile};
 use crate::checks::finding::Scope;
 use crate::checks::glob::matches_any;
+use crate::checks::parallel;
 use crate::engine::Error;
 use crate::engine::config::Config;
 use crate::lang;
@@ -55,14 +56,19 @@ pub struct Collected {
 /// Every file under `root` the config does not exclude: source files read
 /// and parsed on demand, the rest by path.
 pub fn collect(root: &Path, config: &Config) -> Result<Collected, Error> {
+    collect_on(root, config, parallel::workers(None))
+}
+
+/// `collect`, reading the files on `workers` threads (#77). The first file
+/// that fails, in walk order, is the error, as it was read one at a time.
+pub fn collect_on(root: &Path, config: &Config, workers: usize) -> Result<Collected, Error> {
     let mut found = Vec::new();
     walk(root, "", &mut found)?;
     let mut sort = Sorter::new(config);
-    for (abs, rel) in found {
-        if sort.wants(&rel) {
-            let text = read_source(&abs)?;
-            sort.add(abs, rel, text);
-        }
+    found.retain(|(_, rel)| sort.wants(rel));
+    let texts = parallel::map(&found, 32, workers, |(abs, _)| read_source(abs));
+    for ((abs, rel), text) in found.into_iter().zip(texts) {
+        sort.add(abs, rel, text?);
     }
     Ok(sort.done())
 }
