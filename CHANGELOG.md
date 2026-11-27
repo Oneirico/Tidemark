@@ -15,6 +15,14 @@ versions: [docs/releasing.md](docs/releasing.md).
   layer without it is reported unmeasured (`perTest: false` in JSON, a line
   in the text report) rather than passing. Nothing to do on upgrade: a layer
   without `tests` reads as before.
+- A Markdown reader for the document checks to come (#86, ADR-0003 §7): front matter, headings and their sections, paragraphs, list
+  items with their task box, quotes, fenced code, links and code spans. Hand-written,
+  with no new dependency. No check reads Markdown yet, so a run's findings
+  are unchanged.
+- `documents` in `.tidemark/config.json` (#86): globs for decision records,
+  specs and spec changes, a record's number pattern and status field, and the
+  words for each status class. Optional; a misspelt key is refused like any
+  other. The schema has it.
 - `single-implementation` (#93): an interface, abstract class or trait with
   one implementation, and a free function that only passes its arguments on
   to one call and that one call site calls — counted across files, tests

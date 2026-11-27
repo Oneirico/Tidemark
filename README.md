@@ -187,6 +187,20 @@ never in Tidemark:
 check off. Every key is validated — a misspelt setting is an error naming its
 path, never a silent default. `"$schema"` gives your editor completion.
 
+`documents` says which Markdown files are decision records, specs and spec
+changes, and the words your records use for a status. No check reads it yet;
+the document checks will (ADR-0003 §7):
+
+```json
+"documents": {
+  "decisions": { "files": ["docs/arch/adr-*.md"], "number": "^adr-(\\d{4})-",
+                 "statuses": { "superseded": ["Superseded", "Partially superseded"] } },
+  "specs": ["openspec/specs/**/spec.md"],
+  "changes": { "dirs": ["openspec/changes/*"], "archived": ["openspec/changes/archive/*"],
+               "deltas": ["specs/**/spec.md"] }
+}
+```
+
 ### Waivers
 
 ```python

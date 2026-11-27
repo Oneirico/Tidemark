@@ -6,13 +6,16 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
+use crate::checks::documents::Documents;
 use crate::checks::finding::Severity;
 use crate::engine::Error;
 
 mod coverage;
+mod documents;
 mod mutate;
 use coverage::read_coverage;
 pub use coverage::{CoverageSettings, Layer, PerTest};
+use documents::read_documents;
 use mutate::read_mutate;
 pub use mutate::{MutateCommand, MutateSettings, mutate_settings};
 
@@ -69,6 +72,8 @@ pub struct Config {
     /// As written, and checked when the file is read; `mutate_settings`
     /// types it. Only `tidemark mutate` reads it.
     pub mutate: serde_json::Value,
+    /// Which Markdown files are decision records, specs and changes (#86).
+    pub documents: Documents,
     /// The test layers' LCOV files (#92); read only with `--coverage`.
     pub coverage: CoverageSettings,
 }
@@ -112,6 +117,7 @@ fn read_config(file: &Value, errors: &mut Vec<String>) -> Config {
         checks: BTreeMap::new(),
         sarif: BTreeMap::new(),
         mutate: Value::Object(Map::new()),
+        documents: Documents::default(),
         coverage: CoverageSettings::default(),
     };
     let Some(top) = file.as_object() else {
@@ -129,6 +135,7 @@ fn read_config(file: &Value, errors: &mut Vec<String>) -> Config {
             "tooling" => config.tooling = merge_list(DEFAULT_TOOLING, strings(value, key, errors)),
             "checks" => config.checks = checks(value, errors),
             "sarif" => config.sarif = sarif(value, errors),
+            "documents" => config.documents = read_documents(value, errors),
             "coverage" => config.coverage = read_coverage(value, errors),
             "mutate" => {
                 read_mutate(value, errors);
