@@ -11,7 +11,8 @@
 //!   - the assertion is positive. A ban (`doesNotMatch`, `not in`,
 //!     `!occursin`) fails when the forbidden thing appears — the property it
 //!     claims — so it is a guardrail, not a pin. So is a read inside a walk
-//!     over a directory (there is no literal path), and text handed to a
+//!     over a directory (there is no literal path) — the walk called
+//!     directly or through a helper, local or imported — and text handed to a
 //!     parser (an AST walk reads structure, not spelling);
 //!   - the path resolves to a runtime file of the run, not a test or a
 //!     fixture: a fixture read as text is input to the code under test.
@@ -31,6 +32,7 @@ use crate::lang::{captures, text_of};
 
 #[cfg(test)]
 mod tests;
+mod walks;
 
 pub struct SourcePins;
 
@@ -66,7 +68,7 @@ impl Check for SourcePins {
 /// One test file's findings: one per runtime file its text assertions read.
 fn pinned(file: &SourceFile, by_rel: &HashMap<&str, &SourceFile>) -> Vec<Finding> {
     let mut by_target: BTreeMap<&str, (u32, u64)> = BTreeMap::new();
-    for pin in pins_in(file) {
+    for pin in pins_in(file, by_rel) {
         let Some(target) = resolve(&pin.literal, &file.rel, by_rel) else { continue };
         if by_rel.get(target).is_some_and(|t| t.is_test) {
             continue;
@@ -99,11 +101,6 @@ const CODE_EXTENSIONS: &[&str] = &[".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs",
 // guardrail (ADR-0002 §2.1), not a pin on spelling.
 const PARSERS: &[&str] =
     &["createSourceFile", "parse", "parseModule", "parseScript", "parseExpression", "parseall", "tokenize", "compile"];
-
-// A read under one of these walks a tree: the files it reads are the ones
-// the walk finds, so a literal beside it names a file left out (#116).
-const WALKS: &[&str] =
-    &["readdir", "readdirSync", "glob", "globSync", "rglob", "iterdir", "listdir", "scandir", "walk", "walkdir"];
 
 /// A literal that names one source file: not a glob, which names many.
 fn is_path(s: &str) -> bool {
@@ -138,6 +135,8 @@ struct Reader<'a> {
     text: &'a str,
     /// Local functions that read the path they are given.
     readers: HashSet<String>,
+    /// Functions that walk a tree, the file's own or imported.
+    walkers: HashSet<String>,
 }
 
 impl Reader<'_> {
@@ -163,9 +162,7 @@ impl Reader<'_> {
 
     /// Whether `node` walks a directory tree.
     fn walks(&self, node: Node) -> bool {
-        descendants(node)
-            .into_iter()
-            .any(|n| (self.gates.callee)(n, self.text).is_some_and(|c| WALKS.contains(&c.name)))
+        walks::walks(self.gates, node, self.text, &self.walkers)
     }
 
     /// The literal paths `node` reads: none when it walks a tree, whose
@@ -275,12 +272,13 @@ fn events<'t>(file: &SourceFile, gates: &Gates, reads: &Reads, tree: &'t Tree) -
     out
 }
 
-/// The pins in one test file.
-pub(crate) fn pins_in(file: &SourceFile) -> Vec<Pin> {
+/// The pins in one test file; `by_rel`, the run's files, for the helpers it imports.
+pub(crate) fn pins_in(file: &SourceFile, by_rel: &HashMap<&str, &SourceFile>) -> Vec<Pin> {
     let Some(gates) = file.pack.caps.gates else { return Vec::new() };
     let Some(reads) = gates.reads else { return Vec::new() };
     let Some(tree) = file.parsed().tree.as_ref() else { return Vec::new() };
-    let mut reader = Reader { gates, reads, text: &file.text, readers: HashSet::new() };
+    let walkers = walks::walkers(file, by_rel);
+    let mut reader = Reader { gates, reads, text: &file.text, readers: HashSet::new(), walkers };
     // Names holding text read from literal paths; a fixed reader is one.
     let mut tainted = local_readers(&mut reader, tree, file);
     // Names holding literal paths: a list, or what a loop walks.
