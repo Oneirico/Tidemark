@@ -156,6 +156,21 @@ versions: [docs/releasing.md](docs/releasing.md).
 - The file read and the checks that look across files also run on every
   core (#77): a report on ~5,000 source files fell from ~7 s to ~5 s on 16
   cores. The output is unchanged.
+- In a git repository a full `check`, `report`, `baseline` or `init` reads
+  only what git tracks or would track (#123): what `.gitignore` or
+  `.git/info/exclude` ignores is skipped, a tracked file under an ignored
+  folder is still read, and your own `core.excludesFile` is not applied, so
+  a checkout and CI's clone read the same files. Outside git the walk is as
+  before. Entries for ignored files fall out of the mark: `check` says so,
+  and `baseline` lowers it. `exclude` entries kept only for git-ignored
+  folders (agent worktrees, scratch) can go.
+- The Action downloads its binary through the GitHub API with a new `token`
+  input, the job's `github.token` by default (#122), still checked against
+  the SHA-256 in `action.yml`. A private Tidemark used from another
+  repository needs a token with Contents read on it, given as `token`, in
+  place of `source: true`: [docs/adopting.md §4](docs/adopting.md#4-gate-in-ci).
+  The adoption guide now covers installing the binary, the aarch64-only
+  releases (#125) and agent worktrees (#124).
 
 ### Fixed
 - `parse/syntax` no longer reports valid code as broken (#110): `using` as a

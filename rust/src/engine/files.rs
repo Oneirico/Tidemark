@@ -1,5 +1,5 @@
 //! Which files a run looks at, read once: every check shares the result.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
@@ -69,14 +69,21 @@ pub struct Collected {
 /// Every file under `root` the config does not exclude: source files read
 /// and parsed on demand, the rest by path.
 pub fn collect(root: &Path, config: &Config) -> Result<Collected, Error> {
-    collect_on(root, config, parallel::workers(None))
+    collect_on(root, config, parallel::workers(None), None)
 }
 
-/// `collect`, reading the files on `workers` threads (#77). The first file
-/// that fails, in walk order, is the error, as it was read one at a time.
-pub fn collect_on(root: &Path, config: &Config, workers: usize) -> Result<Collected, Error> {
+/// `collect`, reading the files on `workers` threads (#77), and with `within`
+/// only those (what git tracks or would, #123), before any is read. The first
+/// file that fails, in walk order, is the error, as it was read one at a time.
+pub fn collect_on(
+    root: &Path,
+    config: &Config,
+    workers: usize,
+    within: Option<&BTreeSet<String>>,
+) -> Result<Collected, Error> {
     let mut found = Vec::new();
     walk(root, "", &mut found)?;
+    found.retain(|(_, rel)| within.is_none_or(|w| w.contains(rel)));
     let mut sort = Sorter::new(config);
     found.retain(|(_, rel)| sort.wants(rel));
     let texts = parallel::map(&found, 32, workers, |(abs, _)| read_source(abs));
@@ -282,6 +289,21 @@ mod tests {
             ("libs/other/o.ts", b"1"),
         ]);
         assert_eq!(rels(&r.0), [".github/scripts/h.js", "git/g.ts", "libs/other/o.ts", "src/a.ts"]);
+    }
+
+    #[test]
+    fn within_keeps_only_the_files_named_before_any_is_read() {
+        let r =
+            repo(&[("src/a.ts", b"1"), ("scratch/b.ts", b"1"), ("scratch/notes.txt", b"x"), ("scratch/n.md", b"x")]);
+        let config = load_config(&r.0).unwrap();
+        let within: BTreeSet<String> = ["src/a.ts".to_owned()].into();
+        let got = collect_on(&r.0, &config, 1, Some(&within)).unwrap();
+        let rels: Vec<&str> = got.files.iter().map(|f| f.rel.as_str()).collect();
+        assert_eq!(rels, ["src/a.ts"]);
+        assert!(got.others.is_empty() && got.markdown.is_empty(), "nothing outside `within` is seen");
+        assert_eq!(got.tree, ["src/a.ts"]);
+        let all = collect_on(&r.0, &config, 1, None).unwrap();
+        assert_eq!(all.tree.len(), 4, "without `within`, the walk is the whole tree");
     }
 
     #[test]

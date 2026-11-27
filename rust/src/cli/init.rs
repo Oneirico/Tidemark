@@ -58,7 +58,8 @@ pub fn run(args: &Args) -> Result<u8, Error> {
     std::fs::create_dir_all(&dir).map_err(io)?;
     std::fs::write(&config_path, starter_config(&args.own_domains)).map_err(io)?;
 
-    let run = run_checks(&args.root, &RunOptions::default())?;
+    let run =
+        run_checks(&args.root, &RunOptions { within: super::repository_files(&args.root)?, ..RunOptions::default() })?;
     let baseline = Baseline {
         entries: next_entries(&run.findings, None, false, Some(&run.ran)),
         floors: next_floors(&run.floors, None, false, None),

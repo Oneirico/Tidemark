@@ -31,8 +31,10 @@ pub struct RunOptions {
     /// makes an edit hook fast. A check that needs the whole repository is
     /// left to the full run, and `RunResult::skipped` names it.
     pub changed: Option<BTreeSet<String>>,
-    /// The run reads only these files: what git tracks or would, when judging
-    /// against a commit (an ignored build output is in no commit, #51).
+    /// The run reads only these files: what git tracks or would — in any run
+    /// in a git repository, so a checkout reads what CI's clone does (#123),
+    /// and when judging against a commit (an ignored build output is in no
+    /// commit, #51).
     pub within: Option<BTreeSet<String>>,
     /// How many threads the run uses; `None` for one per core (#77). The
     /// output is the same either way: one is for proving that.
@@ -156,7 +158,7 @@ fn parse_all(files: &[SourceFile], workers: usize) {
 /// The tree's files, limited to `within` when given.
 fn read(root: &Path, config: &Config, tree: Tree, options: &RunOptions) -> Result<Collected, Error> {
     let mut collected = match tree {
-        Tree::Disk => files::collect_on(root, config, parallel::workers(options.threads))?,
+        Tree::Disk => files::collect_on(root, config, parallel::workers(options.threads), options.within.as_ref())?,
         Tree::Memory(blobs) => files::collect_blobs(root, blobs, config),
     };
     if let Some(within) = &options.within {

@@ -16,9 +16,11 @@
 #       jscpd-sha256: "<sha256 of jscpd-linux-<x64|arm64>-gnu.tar.gz>"
 #
 # Or only install it (#68): `with: { install: true }` puts the verified
-# `tidemark` on the PATH for the job's later steps and runs nothing. While this
-# repository is private its release assets need a token to download; a job
-# without one adds `source: true`, which builds from the action's checkout.
+# `tidemark` on the PATH for the job's later steps and runs nothing. The
+# binary is fetched through the API with `token` (the job's own by default);
+# while this repository is private, a job in another repository passes a token
+# that can read it (docs/adopting.md), or adds `source: true`, which builds
+# from the action's checkout.
 #
 # Needs no Node and no Rust: the first step downloads the `tidemark` binary of
 # the release this ref of the action names, for the runner's OS and
@@ -82,6 +84,9 @@ inputs:
   install:
     description: "true: install tidemark on the PATH for later steps and run nothing — no gate, no wrapped tool, no SARIF upload. The binary is verified exactly as for a gate; its path is also the `path` output."
     default: "false"
+  token:
+    description: "Token the release binary is downloaded with, through the API: needs Contents read on the action's repository. The job's own token reads a public one; a private one in another repository needs a token that can read it. Empty: the public download URL, no token."
+    default: ${{ github.token }}
   source:
     description: "true: build tidemark from the action's own checkout (this ref's rust/, --locked) instead of downloading its release. For testing the action before a release exists; it trusts nothing the download does not."
     default: "false"
@@ -105,6 +110,7 @@ runs:
         TIDEMARK_VERSION: ""
         TIDEMARK_SHA256: ""
         SOURCE: ${{ inputs.source }}
+        TOKEN: ${{ inputs.token }}
         REPOSITORY: ${{ github.action_repository }}
       run: sh "$GITHUB_ACTION_PATH/.github/scripts/install-tidemark.sh"
     - name: Install only

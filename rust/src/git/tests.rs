@@ -162,6 +162,33 @@ fn work_files_are_tracked_or_untracked_but_never_ignored() {
 }
 
 #[test]
+fn work_files_skip_info_exclude_keep_a_tracked_file_in_an_ignored_folder_and_not_the_persons_excludes() {
+    let r = Repo::new();
+    r.write("gen/kept.js", "1\n");
+    r.git(&["add", "-f", "gen/kept.js"]);
+    r.commit(&[(".gitignore", "gen/\nscratch/\n")]);
+    r.write("gen/built.js", "2\n");
+    r.write("scratch/a.py", "3\n");
+    r.write("local/l.js", "4\n");
+    std::fs::write(r.0.join(".git/info/exclude"), "local/\n").unwrap();
+    // The person's own list, as `core.excludesFile` names it: not the repository's.
+    let mine = r.0.join("my-excludes");
+    std::fs::write(&mine, "mine.js\n").unwrap();
+    r.git(&["config", "core.excludesFile", &mine.display().to_string()]);
+    r.write("mine.js", "5\n");
+    assert_eq!(work_files(&r.0).unwrap(), set(&[".gitignore", "gen/kept.js", "mine.js", "my-excludes"]));
+    assert_eq!(repository_files(&r.0).unwrap(), Some(work_files(&r.0).unwrap()));
+}
+
+#[test]
+fn repository_files_outside_a_repository_are_none() {
+    let dir = std::env::temp_dir().join(format!("tidemark-nogit-files-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    assert_eq!(repository_files(&dir).unwrap(), None);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn counts_commits_per_file_since_a_commit() {
     let r = Repo::new();
     let start = r.commit(&[("hot.js", "1\n"), ("cold.js", "1\n")]);
