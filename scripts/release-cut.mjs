@@ -9,7 +9,7 @@
 //
 // 1. Gates origin/main, reading only: rust/Cargo.toml says X.Y.Z, the changelog
 //    has its section, action.yml names no release yet, no tag vX.Y.Z exists, and
-//    ci.yml passed on that commit.
+//    ci.yml passed on that commit (waited for while it runs).
 // 2. Builds: dispatches release-build.yml (the self-hosted runners) for that commit, waits, and
 //    downloads the binary it attached to the draft release of vX.Y.Z, refused
 //    unless its SHA-256 matches the one the run wrote and it says it is X.Y.Z.
@@ -98,10 +98,37 @@ function gate(version) {
   releaseActionYml(show(base, "action.yml"), version, `${"0".repeat(64)}  tidemark-check\n`);
   if (git("tag", "--list", `v${version}`)) fail(`tag v${version} exists here`);
   if (git("ls-remote", "--tags", "origin", `refs/tags/v${version}`)) fail(`tag v${version} exists on origin`);
-  const ci = JSON.parse(gh("run", "list", "--workflow", "ci.yml", "--commit", base, "--event", "push", "--json", "conclusion"));
-  if (!ci.some((r) => r.conclusion === "success")) fail(`ci.yml has not passed on ${base.slice(0, 7)} (a push to main)`);
+  awaitCi(base, {
+    list: () => JSON.parse(gh("run", "list", "--workflow", "ci.yml", "--commit", base, "--event", "push", "--json", "databaseId,status,conclusion")),
+    // The exit status is not trusted: the run's conclusion is read again after.
+    watch: (id) => spawnSync("gh", ["run", "watch", String(id), "--interval", "15"], { stdio: "inherit" }),
+  });
   console.log(`gate: origin/main ${base.slice(0, 7)} is ${version}, its CI passed`);
   return { base, notes };
+}
+
+/**
+ * ci.yml's push runs on `base` (`list`, newest first, as `gh run list` gives them) must have passed. A run
+ * still going is waited for (`watch`) and then judged; the merge commit's CI is usually still running when
+ * the cut starts. A failed run, or none, refuses at once.
+ */
+export function awaitCi(base, { list, watch }) {
+  const at = base.slice(0, 7);
+  let watched = null;
+  for (;;) {
+    const runs = list();
+    if (runs.some((r) => r.conclusion === "success")) return;
+    const going = runs.find((r) => r.status !== "completed");
+    if (!going) {
+      if (!runs.length) fail(`ci.yml has no run on ${at} (a push to main)`);
+      fail(`ci.yml has not passed on ${at}: run ${runs[0].databaseId} is ${runs[0].conclusion}`);
+    }
+    // A run that watch returned from yet is not completed: gh failed, not the run. Refuse rather than spin.
+    if (going.databaseId === watched) fail(`ci.yml run ${watched} on ${at} is still ${going.status} after watching it`);
+    console.log(`gate: ci.yml run ${going.databaseId} on ${at} is ${going.status}; waiting for it`);
+    watched = going.databaseId;
+    watch(watched);
+  }
 }
 
 const buildRuns = (base) =>
