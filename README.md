@@ -135,6 +135,7 @@ semgrep you install; any other tool's SARIF goes in through `import`:
 | `test-count` | A test file's number of tests falling — a test deleted to get to green | Implement TDD; automate test checks |
 | `test-assertions` | Tests that assert nothing, or only what cannot fail (`toBeDefined()`, `assert True`) | Consistent testing strategy |
 | `stubs` | TODO/FIXME left in runtime code (medium beside auth or validation), not-implemented raises, empty bodies | Decisions deferred into production |
+| `comment-narration` | Comments that narrate history ("no longer … since #412", "this used to …"), cite an issue as the reason ("#123: …"), or defend a decision ("deliberately") — counted per file, never one instance; upstream-bug references and licence headers pass | Comments say why the code is so; the history is in git |
 | `source-pins` | A test that reads one production file as text and asserts it *contains* something — it passes when the line becomes conditional. Bans (`doesNotMatch`) and walks over a whole tree are guardrails and pass | Test behaviour, not spelling ([ADR-0002](docs/arch/adr-0002-hollow-tests.md)) |
 | `dark-tests` | Tests skipped unless an environment variable is set that no CI file names — they run nowhere | Automate test checks |
 | `test-tautology` | An expression asserted equal to itself, a constant to its own literal, a golden fixture the test rewrites when missing | Tests that can fail |

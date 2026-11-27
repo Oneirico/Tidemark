@@ -5,6 +5,19 @@ to that version. An entry under **Adopters must** means CI goes red until the
 step is taken. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions: [docs/releasing.md](docs/releasing.md).
 
+## [Unreleased]
+
+### Added
+- `comment-narration` (#82): comments that tell how the code got here ("no
+  longer retries since #412", "this used to await …"), give an issue number
+  as the reason ("#123: …", "per #2766"), or defend a decision
+  ("deliberately", "never change …"). Counted per file and kind, never one
+  instance: past `allow` (default 1) sentences of a kind a file gets one low
+  finding whose measure the baseline ratchets. Upstream-bug references
+  (`owner/repo#N`, a URL, "upstream"), inline `code` and licence headers are
+  not counted. On by default; a repository with such files sees them on its
+  next `baseline`, and as new findings on `check` until then.
+
 ## [0.5.1] — 2026-11-27
 
 ### Changed
