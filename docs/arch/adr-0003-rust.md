@@ -228,10 +228,9 @@ held back by it.
 
 ## 7. Amendment 1 — Tidemark reads Markdown (#86)
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-11-27
-**Research:** `docs/research/agent-slop.md` §4, §5, §9.2 (draft PR #96,
-until #81 lands)
+**Research:** `docs/research/agent-slop.md` §4, §5, §9.2
 
 ### 7.1 Context
 
