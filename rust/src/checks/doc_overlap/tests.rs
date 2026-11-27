@@ -14,8 +14,7 @@ fn run(docs: &[(&str, String)], sources: &[(&str, &str)], settings: Value) -> Ve
 }
 
 fn run_aged(docs: &[(&str, String)], sources: &[(&str, &str)], settings: Value, ages: Option<&Ages>) -> Vec<Finding> {
-    let markdown: Vec<DocFile> =
-        docs.iter().map(|(rel, text)| DocFile::new((*rel).to_owned(), text.clone())).collect();
+    let markdown: Vec<DocFile> = docs.iter().map(|(rel, text)| DocFile::new((*rel).to_owned(), text.clone())).collect();
     let files: Vec<SourceFile> = sources
         .iter()
         .map(|(rel, text)| {
@@ -187,8 +186,11 @@ fn with_orphan_days_an_orphan_untouched_that_long_is_reported_and_a_fresh_or_new
     ];
     let day = |n: i64| n * 86_400;
     let last = [("docs/lost.md", day(5)), ("docs/fresh.md", day(80))];
-    let ages =
-        Ages { now: day(100), first: Default::default(), last: last.iter().map(|(p, t)| ((*p).to_owned(), *t)).collect() };
+    let ages = Ages {
+        now: day(100),
+        first: Default::default(),
+        last: last.iter().map(|(p, t)| ((*p).to_owned(), *t)).collect(),
+    };
     let got = run_aged(&docs, &[], json!({"orphanDays": 90}), Some(&ages));
     assert_eq!(found(&got), [("orphan", "docs/lost.md", "no inbound link")]);
     // Without git's ages, or without `orphanDays`, every orphan is shown.

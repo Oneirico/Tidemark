@@ -27,9 +27,13 @@ pub enum What {
     /// A code span's path, read from the root and from the record's folder:
     /// each reading, and where its first segment would be. A reading names a
     /// path only if that first segment is in the tree.
-    Path { candidates: Vec<(String, String)> },
+    Path {
+        candidates: Vec<(String, String)>,
+    },
     /// A link's target: relative to the record, as Markdown resolves it.
-    Link { target: String },
+    Link {
+        target: String,
+    },
     Script,
     Package(Registry),
     Key,
@@ -91,12 +95,15 @@ fn scoped(text: &str) -> Option<String> {
     let rest = text.strip_prefix('@')?;
     let (scope, name) = rest.split_once('/')?;
     let name = name.split('@').next().unwrap_or(name);
-    let part = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "-._~".contains(c));
+    let part = |s: &str| {
+        !s.is_empty() && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "-._~".contains(c))
+    };
     (part(scope) && part(name)).then(|| format!("@{scope}/{name}"))
 }
 
 /// Characters that make a span a pattern, a placeholder, a URL or code, not a path.
-const NOT_A_PATH: &[char] = &['…', '*', '?', '[', ']', '{', '}', '<', '>', '$', '=', '(', ')', '`', '"', '\'', ',', '|', ';', '\\'];
+const NOT_A_PATH: &[char] =
+    &['…', '*', '?', '[', ']', '{', '}', '<', '>', '$', '=', '(', ')', '`', '"', '\'', ',', '|', ';', '\\'];
 
 /// A URL, an elided or absolute path, a flag, a scope, a pattern.
 fn not_a_path(text: &str) -> bool {
@@ -164,8 +171,11 @@ fn in_link(target: &str, dir: &str) -> Option<(What, String)> {
 }
 
 /// The registries' own package pages.
-const PAGES: [(&str, Registry); 3] =
-    [("npmjs.com/package/", Registry::Npm), ("crates.io/crates/", Registry::Cargo), ("pypi.org/project/", Registry::Python)];
+const PAGES: [(&str, Registry); 3] = [
+    ("npmjs.com/package/", Registry::Npm),
+    ("crates.io/crates/", Registry::Cargo),
+    ("pypi.org/project/", Registry::Python),
+];
 
 fn registry_page(target: &str) -> Option<(Registry, String)> {
     let (_, rest) = target.split_once("://")?;
@@ -183,8 +193,24 @@ fn registry_page(target: &str) -> Option<(Registry, String)> {
 const NODE: [&str; 4] = ["npm", "pnpm", "yarn", "bun"];
 /// Flags whose value is the next word, not a package.
 const VALUED: [&str; 18] = [
-    "--features", "-F", "--rename", "--path", "--git", "--branch", "--tag", "--rev", "--registry", "-p", "--package",
-    "--manifest-path", "--group", "-G", "--extra", "--optional", "-i", "--index-url",
+    "--features",
+    "-F",
+    "--rename",
+    "--path",
+    "--git",
+    "--branch",
+    "--tag",
+    "--rev",
+    "--registry",
+    "-p",
+    "--package",
+    "--manifest-path",
+    "--group",
+    "-G",
+    "--extra",
+    "--optional",
+    "-i",
+    "--index-url",
 ];
 /// Flags after which the words are not this repository's packages: a global
 /// tool, a requirements file, a local path.
@@ -195,7 +221,9 @@ fn command(words: &[&str]) -> Vec<(What, String)> {
     let words: Vec<&str> = words.iter().map(|w| w.trim_matches(['"', '\''])).collect();
     let (registry, rest) = match words.as_slice() {
         [tool, "run", script, ..] if NODE.contains(tool) => return vec![(What::Script, (*script).to_owned())],
-        [tool, script @ ("test" | "start")] if NODE.contains(tool) => return vec![(What::Script, (*script).to_owned())],
+        [tool, script @ ("test" | "start")] if NODE.contains(tool) => {
+            return vec![(What::Script, (*script).to_owned())];
+        }
         [tool, "install" | "i" | "add", rest @ ..] if NODE.contains(tool) => (Registry::Npm, rest),
         ["cargo", "add", rest @ ..] => (Registry::Cargo, rest),
         ["pip" | "pip3", "install", rest @ ..]

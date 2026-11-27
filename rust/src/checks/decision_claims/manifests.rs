@@ -48,7 +48,8 @@ impl Known {
             }
         }
         for (_, text) in ctx.read_tree(&globs(&[".gitmodules"])) {
-            let paths = text.lines().filter_map(|l| l.trim().strip_prefix("path")?.trim().strip_prefix('=').map(str::trim));
+            let paths =
+                text.lines().filter_map(|l| l.trim().strip_prefix("path")?.trim().strip_prefix('=').map(str::trim));
             known.submodules.extend(paths.map(|p| p.trim_end_matches('/').to_owned()));
         }
         for (_, text) in ctx.read_tree(&globs(&PACKAGE_JSON)) {

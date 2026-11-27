@@ -141,7 +141,8 @@ fn a_change_no_commit_touched_for_stale_days_is_stale_and_one_being_written_is_n
         ("openspec/changes/0052-new-file/proposal.md", day(1)),
         ("openspec/changes/archive/0006-old/proposal.md", day(1)),
     ];
-    let ages = Ages { now: day(100), first: BTreeMap::new(), last: last.iter().map(|(p, t)| ((*p).to_owned(), *t)).collect() };
+    let ages =
+        Ages { now: day(100), first: BTreeMap::new(), last: last.iter().map(|(p, t)| ((*p).to_owned(), *t)).collect() };
     let found = run(&files, json!({"staleDays": 30}), Some(&ages));
     let idle = "openspec/changes/0050-idle";
     assert_eq!(found, [("stale".to_owned(), idle.to_owned(), format!("{idle}/proposal.md"))]);

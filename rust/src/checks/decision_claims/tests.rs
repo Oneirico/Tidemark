@@ -20,7 +20,10 @@ const CONFIG: &str = r#"{ "documents": { "decisions": { "files": ["docs/arch/adr
 const MANIFESTS: [(&str, &str); 5] = [
     ("package.json", r#"{ "scripts": { "check": "x" }, "devDependencies": { "@types/node": "1" } }"#),
     ("tools/package.json", r#"{ "dependencies": { "left-pad": "1" } }"#),
-    ("Cargo.toml", "[package]\nname = \"gate\"\n\n[dependencies]\nserde_json = \"1\"\nfoo = { package = \"real-foo\" }\n\n[dependencies.regex]\nversion = \"1\"\n"),
+    (
+        "Cargo.toml",
+        "[package]\nname = \"gate\"\n\n[dependencies]\nserde_json = \"1\"\nfoo = { package = \"real-foo\" }\n\n[dependencies.regex]\nversion = \"1\"\n",
+    ),
     ("pyproject.toml", "[project]\ndependencies = [\n  \"Requests[socks]>=2\",\n]\n"),
     ("requirements-dev.txt", "# tools\npytest==8\n-r base.txt\n"),
 ];
@@ -48,7 +51,9 @@ fn keys(files: &[(&str, &str)]) -> Vec<String> {
 }
 
 fn record(decision: &str) -> String {
-    format!("# ADR-0001\n\n**Status:** Accepted\n\n## 1. Context\n\nWe had `src/old.ts`.\n\n## 2. Decision\n\n{decision}\n\n## 3. Options considered\n\nWe rejected `npm install moment` and `src/rejected.ts`.\n")
+    format!(
+        "# ADR-0001\n\n**Status:** Accepted\n\n## 1. Context\n\nWe had `src/old.ts`.\n\n## 2. Decision\n\n{decision}\n\n## 3. Options considered\n\nWe rejected `npm install moment` and `src/rejected.ts`.\n"
+    )
 }
 
 #[test]
@@ -59,7 +64,10 @@ fn a_removed_package_script_and_path_fail() {
     );
     let got = findings(&[("docs/arch/adr-0001-x.md", &adr)], "{}");
     let keys: Vec<&str> = got.iter().map(|(_, k)| k.as_str()).collect();
-    assert_eq!(keys, ["missing-package:is-odd", "missing-script:lint", "missing-path:src/gone.ts", "missing-path:docs/guide.md"]);
+    assert_eq!(
+        keys,
+        ["missing-package:is-odd", "missing-script:lint", "missing-path:src/gone.ts", "missing-path:docs/guide.md"]
+    );
     assert!(got.iter().all(|(file, _)| file == "docs/arch/adr-0001-x.md"), "{got:?}");
 }
 
@@ -89,7 +97,9 @@ fn a_renamed_path_linked_to_its_new_name_passes() {
 
 #[test]
 fn a_name_the_decision_removes_passes() {
-    let adr = record("### 2.1 The lint script is removed\n\n`npm run lint` goes, with `src/lint.ts`.\n\n### 2.2 Kept\n\n`npm run fmt` stays.");
+    let adr = record(
+        "### 2.1 The lint script is removed\n\n`npm run lint` goes, with `src/lint.ts`.\n\n### 2.2 Kept\n\n`npm run fmt` stays.",
+    );
     assert_eq!(keys(&[("docs/arch/adr-0001-x.md", &adr)]), ["missing-script:fmt"]);
 }
 
@@ -129,7 +139,8 @@ fn a_submodule_holds_its_own_tree() {
 #[test]
 fn a_key_is_read_from_the_config_files_it_is_given() {
     let adr = record("Set `gate.limits.lines` and `gate.limits.depth`; call `serde.Serialize`.");
-    let files = [("docs/arch/adr-0001-x.md", adr.as_str()), ("conf/app.json", r#"{ "gate": { "limits": { "lines": 4 } } }"#)];
+    let files =
+        [("docs/arch/adr-0001-x.md", adr.as_str()), ("conf/app.json", r#"{ "gate": { "limits": { "lines": 4 } } }"#)];
     let got: Vec<String> = findings(&files, r#"{ "keys": ["conf/*.json"] }"#).into_iter().map(|(_, k)| k).collect();
     assert_eq!(got, ["missing-key:gate.limits.depth"]);
     assert_eq!(keys(&files), Vec::<String>::new(), "no key files: a dotted name is not a claim");

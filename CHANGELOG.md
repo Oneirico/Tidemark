@@ -16,8 +16,9 @@ versions: [docs/releasing.md](docs/releasing.md).
   (low) — a fenced block of eleven or more words that half of one source
   file holds; a test that holds it pins the copy and does not count.
   `orphan` — a document no other document links to, outside `roots`
-  (README, AGENTS, CHANGELOG, `.github/**`, …): **report-only**, and with no
-  age, since a check has no history. Every `.md` in the tree is read,
+  (README, AGENTS, CHANGELOG, `.github/**`, …): **report-only**; with
+  `orphanDays` and a git repository, only one no commit has touched for that
+  many days before HEAD's commit. Every `.md` in the tree is read,
   whatever `exclude` says; `ignore` leaves archives and evidence out,
   `templates` take their phrases out of every other document, and `mirrors`
   (`source` → `copy` globs) exempt generated copies — the list's length is a
@@ -58,8 +59,15 @@ versions: [docs/releasing.md](docs/releasing.md).
   a git repository, a live change no commit has touched for that many days
   before HEAD's commit is reported as stale. **Report-only** (`"advisory":
   true`). It reads `documents.changes` and `documents.specs`, and finds
-  nothing without them; a file `documents` names is now read even under
-  `exclude`. Nothing to do on upgrade.
+  nothing without them. Nothing to do on upgrade.
+- The document checks share one view of the Markdown (#87–#91): every `.md`
+  and `.markdown` file is read once, whatever `exclude` says (ADR-0003 §7.2),
+  parsed once on first use, and handed to each check with `documents`, the
+  list of every path in the tree, and the documents' ages. The ages —
+  `decision-records`' Proposed for `proposedDays`, `spec-folding`'s
+  `staleDays`, `doc-overlap`'s `orphanDays` — come from one read of git's
+  history, made only when one of them will use it, and only of the files
+  they name.
 - `decision-claims` (#91): a path, `npm run` script, package or config key
   that an accepted decision record's *Decision* section names, and the tree
   or its manifests (`package.json`, `Cargo.toml`, `pyproject.toml`,

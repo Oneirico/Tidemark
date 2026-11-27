@@ -11,7 +11,8 @@ use std::path::Path;
 use crate::checks::context::{Ages, DocFile};
 use crate::checks::decision_records::{ID, git_limits, status_of};
 use crate::checks::documents::{Decisions, Status};
-use crate::engine::config::{CheckSetting, Config};
+use crate::engine::config::CheckSetting;
+use crate::engine::run::RunResult;
 use crate::git::{self, Dated, GitError};
 use crate::lang::markdown;
 use crate::report::{Batch, Records, StaleRecord};
@@ -20,11 +21,10 @@ use crate::report::{Batch, Records, StaleRecord};
 pub(super) fn records(
     root: &Path,
     commit: &str,
-    config: &Config,
-    docs: &[DocFile],
-    ran: &[String],
+    run: &RunResult,
     ages: Option<&Ages>,
 ) -> Result<Option<Records>, GitError> {
+    let (config, docs, ran) = (&run.config, &run.markdown, &run.ran);
     let Some(decisions) = config.documents.decisions.as_ref() else { return Ok(None) };
     let CheckSetting::On { settings, .. } = config.check(ID) else { return Ok(None) };
     let records: Vec<&DocFile> = docs.iter().filter(|d| config.documents.is_decision(&d.rel)).collect();

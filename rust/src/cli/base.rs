@@ -127,7 +127,7 @@ pub(super) fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         Some(_) => (
             Some(hotspots(&args.root, &scope.commit, &run.sources, &run.findings).map_err(git_error)?),
             Some(follows(&args.root, &scope.commit, &run.sources).map_err(git_error)?),
-            records(&args.root, &scope.commit, &run.config, &run.markdown, &run.ran, options.ages.as_ref()).map_err(git_error)?,
+            records(&args.root, &scope.commit, &run, options.ages.as_ref()).map_err(git_error)?,
         ),
         _ => (None, None, None),
     };

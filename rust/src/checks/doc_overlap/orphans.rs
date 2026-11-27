@@ -5,8 +5,8 @@
 use std::collections::HashSet;
 
 use super::settings::Settings;
-use crate::checks::context::Ages;
 use super::{Doc, ID};
+use crate::checks::context::Ages;
 use crate::checks::finding::{Finding, Severity};
 use crate::checks::glob::matches_any;
 

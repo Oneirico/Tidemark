@@ -173,7 +173,9 @@ fn link_found(claim: &Claim, known: &Known) -> bool {
 
 fn exists(claim: &Claim, known: &Known) -> bool {
     match &claim.what {
-        What::Path { candidates } => candidates.iter().any(|(path, _)| known.tails.contains(path) || known.in_submodule(path)),
+        What::Path { candidates } => {
+            candidates.iter().any(|(path, _)| known.tails.contains(path) || known.in_submodule(path))
+        }
         What::Link { target } => known.paths.contains(target) || known.in_submodule(target),
         What::Script => known.scripts.contains(&claim.name),
         What::Package(registry) => known.has_package(*registry, &claim.name),
@@ -188,10 +190,15 @@ fn described(claim: &Claim) -> (&'static str, String) {
         What::Path { .. } | What::Link { .. } => {
             ("missing-path", format!("The decision names `{name}`, which is not in the tree: {tail}."))
         }
-        What::Script => ("missing-script", format!("The decision names the script `{name}`, which no package.json has: {tail}.")),
+        What::Script => {
+            ("missing-script", format!("The decision names the script `{name}`, which no package.json has: {tail}."))
+        }
         What::Package(registry) => (
             "missing-package",
-            format!("The decision names the {} package `{name}`, which no manifest declares: {tail}.", registry.as_str()),
+            format!(
+                "The decision names the {} package `{name}`, which no manifest declares: {tail}.",
+                registry.as_str()
+            ),
         ),
         What::Key => ("missing-key", format!("The decision names the key `{name}`, which no config file has: {tail}.")),
     }
