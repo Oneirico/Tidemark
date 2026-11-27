@@ -11,7 +11,16 @@ pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
     golden: Golden { missing: MISSING, write: WRITE },
     sleeps: SLEEPS,
     snapshots: SNAPSHOTS,
-    mocks: Some(&Mocks { calls: CALLS, callee: MOCKS, on_mock: ON_MOCK, bindings: BINDINGS, member: MEMBER }),
+    mocks: Some(&Mocks {
+        calls: CALLS,
+        callee: MOCKS,
+        on_mock: ON_MOCK,
+        bindings: BINDINGS,
+        member: MEMBER,
+        spies: None,
+        wraps: WRAPS,
+        restores: RESTORES,
+    }),
 });
 
 const ASSERTS: &str = r"
@@ -104,6 +113,12 @@ const BINDINGS: &str = r"
 /// `patch("app.db.connect")` replaces `connect` in `app.db`.
 const MEMBER: Option<char> = Some('.');
 
+/// pytest's and pytest-mock's undo, and `unittest.mock`'s.
+const RESTORES: &str = r"^monkeypatch\.undo$|^mocker\.stopall$|^(?:(?:unittest\.)?mock\.)?patch\.stopall$";
+
+/// `patch.object(orders, "place", wraps=orders.place)` records, and calls the real one.
+const WRAPS: Option<&str> = Some(r"(?:^|[(,])wraps=");
+
 fn definition<'t>(node: Node<'t>, text: &str) -> Option<Test<'t>> {
     if node.kind() != "function_definition" {
         return None;
@@ -123,7 +138,18 @@ fn definition<'t>(node: Node<'t>, text: &str) -> Option<Test<'t>> {
         "block" => holder.parent().is_some_and(|c| c.kind() == "class_definition"),
         _ => false,
     };
-    collected.then(|| Test { node, name: Some(name.to_owned()), body: node.child_by_field_name("body") })
+    let body = node.child_by_field_name("body");
+    collected.then(|| Test { node, name: Some(name.to_owned()), body, table: parametrized(node, text) })
+}
+
+/// `@pytest.mark.parametrize(…)`, however `pytest` was imported.
+fn parametrized(node: Node, text: &str) -> bool {
+    let Some(decorated) = node.parent().filter(|p| p.kind() == "decorated_definition") else { return false };
+    let mut cursor = decorated.walk();
+    decorated.named_children(&mut cursor).filter(|d| d.kind() == "decorator").any(|d| {
+        let called = d.named_child(0).map(|e| e.child_by_field_name("function").unwrap_or(e));
+        called.is_some_and(|c| text_of(&c, text).rsplit('.').next() == Some("parametrize"))
+    })
 }
 
 /// syrupy's and inline-snapshot's `== snapshot` / `== snapshot(…)`, and

@@ -35,7 +35,11 @@ const ROOTS: &[&str] = &[
     "SECURITY.md",
     "CODE_OF_CONDUCT.md",
     "LICENSE.md",
+    "NOTICE.md",
+    "NOTICES.md",
     ".github/**",
+    // Claude Code loads its agents, commands and skills by path.
+    ".claude/**",
 ];
 
 const KNOWN: &[&str] = &["ignore", "templates", "mirrors", "roots", "minWords", "containment", "orphanDays"];
@@ -94,7 +98,7 @@ impl Settings {
                     "additionalProperties": false
                 }
             },
-            "roots": list("Documents a reader opens first, which need no inbound link (default: README.md, AGENTS.md, CLAUDE.md, CHANGELOG.md, CONTRIBUTING.md, SECURITY.md, CODE_OF_CONDUCT.md, LICENSE.md, .github/**)."),
+            "roots": list("Documents a reader opens first, which need no inbound link (default: README.md, AGENTS.md, CLAUDE.md, CHANGELOG.md, CONTRIBUTING.md, SECURITY.md, CODE_OF_CONDUCT.md, LICENSE.md, NOTICE.md, NOTICES.md, .github/**, .claude/**). Specs and live changes declared in `documents` need none either."),
             "minWords": { "type": "integer", "minimum": 0, "description": "Words below which a document is too short to compare (default 200)." },
             "containment": { "type": "number", "exclusiveMinimum": 0, "maximum": 1, "description": "Share of the smaller document's 8-word phrases the other must hold to be reported (default 0.3)." },
             "orphanDays": { "type": "integer", "minimum": 1, "description": "Report an orphan only once no commit has touched it for this many days, judged from HEAD's commit time (default: none, every orphan; needs git)." }

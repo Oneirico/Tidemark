@@ -1,5 +1,7 @@
 //! Documents nothing links to: no other document's link reaches them, and a
-//! reader does not open them first (`roots`). Report-only. With `orphanDays`
+//! reader does not open them first (`roots`), and no tool reads them by path
+//! (the specs and live changes `documents` declares), and no generator writes
+//! them (a mirror's copy). Report-only. With `orphanDays`
 //! and git's ages, only an orphan no commit has touched for that long: one
 //! being written is not lost yet. Without the ages, every orphan is shown.
 use std::collections::HashSet;
@@ -21,8 +23,10 @@ pub(super) fn orphans(docs: &[Doc], settings: &Settings, ages: Option<&Ages>) ->
             }
         }
     }
+    let copies: Vec<String> = settings.mirrors.iter().map(|m| m.copy.clone()).collect();
     docs.iter()
-        .filter(|d| !d.template && !matches_any(d.rel, &settings.roots) && !linked.contains(d.rel))
+        .filter(|d| !d.template && !d.reached && !linked.contains(d.rel))
+        .filter(|d| !matches_any(d.rel, &settings.roots) && !matches_any(d.rel, &copies))
         .filter(|d| idle(d.rel, settings.orphan_days, ages))
         .map(|d| {
             let message =

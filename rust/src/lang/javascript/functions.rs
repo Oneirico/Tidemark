@@ -6,7 +6,7 @@ use crate::lang::{Span, text_of};
 
 pub(in crate::lang) static CAP: Option<&Functions> = Some(&Functions { describe });
 
-const KINDS: &[&str] = &[
+pub(super) const KINDS: &[&str] = &[
     "function_declaration",
     "generator_function_declaration",
     "function_expression",

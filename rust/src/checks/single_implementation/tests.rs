@@ -64,6 +64,47 @@ fn an_interface_nothing_implements_is_a_shape_and_one_extended_is_in_use() {
 }
 
 #[test]
+fn factories_returning_an_object_typed_as_the_interface_are_implementations() {
+    let keys_ = "export interface Keys { wrap(d: string): string }\n";
+    let local = "export function local(): Keys {\n  return { wrap: (d) => d };\n}\n";
+    let router = "export const router = (k: Keys): Keys => ({ wrap: (d) => k.wrap(d) });\n";
+    let vault = "export function vault(o): Keys {\n  if (!o) { return { wrap: (d) => '' }; }\n  return { wrap: (d) => o.seal(d) };\n}\n";
+    let files = [("src/keys.ts", keys_), ("src/local.ts", local), ("src/router.ts", router), ("src/vault.ts", vault)];
+    assert!(keys(&files).is_empty());
+    let class = ("src/pg.ts", "export class Pg implements Keys { wrap(d: string) { return d; } }\n");
+    assert!(keys(&[files[0], files[1], class]).is_empty());
+    // One that hands back what it was given makes nothing: the class is still alone.
+    let passes = ("src/pass.ts", "export function pass(k: Keys): Keys {\n  return k;\n}\n");
+    let nested = (
+        "src/nest.ts",
+        "export function nest(): Keys {\n  const f = () => { return { wrap: 1 }; };\n  return f();\n}\n",
+    );
+    assert_eq!(keys(&[files[0], class, passes, nested]), ["src/keys.ts:1:one-implementation:Keys"]);
+}
+
+#[test]
+fn an_object_alone_is_its_own_type_and_a_class_alone_is_a_seam() {
+    let typed = ("src/clock.ts", "export const system: Store = { get: (id) => id };\n");
+    let made = ("src/make.ts", "export function createStore(): Store {\n  return { get: (id) => id };\n}\n");
+    let satisfied = ("src/memory.ts", "export const memory = { get: (id: string) => id } satisfies Store;\n");
+    for one in [typed, made, satisfied] {
+        assert!(keys(&[("src/store.ts", STORE), one]).is_empty(), "{}", one.0);
+    }
+    assert_eq!(keys(&[("src/store.ts", STORE), ("src/pg.ts", PG)]), ["src/store.ts:1:one-implementation:Store"]);
+}
+
+#[test]
+fn a_data_shape_is_no_seam_and_behaviour_makes_one() {
+    let shapes = "export interface Tenant { id: string; name?: string }\nexport interface Section { title: string; items: string[] }\n";
+    let users = "class Row implements Tenant { id = '' }\ninterface TenantDetail extends Tenant { plan: string }\nconst work: Section = { title: 'w', items: [] };\n";
+    assert!(keys(&[("src/types.ts", shapes), ("src/use.ts", users)]).is_empty());
+    let property = "export interface Clock { now: () => number }\nexport interface Ctor { new (a: string): object }\n";
+    let classes = "class Wall implements Clock { now = () => 1 }\nclass Made implements Ctor {}\n";
+    let found = keys(&[("src/clock.ts", property), ("src/wall.ts", classes)]);
+    assert_eq!(found, ["src/clock.ts:1:one-implementation:Clock", "src/clock.ts:2:one-implementation:Ctor"]);
+}
+
+#[test]
 fn an_abstract_class_with_one_subclass_is_reported_and_with_two_is_not() {
     let base = ("src/shape.ts", "export abstract class Shape { abstract area(): number }\n");
     let circle = ("src/circle.ts", "class Circle extends Shape { area() { return 1; } }\n");
@@ -142,6 +183,30 @@ fn a_wrapper_called_twice_passed_along_or_doing_more_is_not() {
     assert!(keys(&[named, ("src/page.ts", "mint(f, 1);\n")]).is_empty());
     let unused = ("src/load.ts", LOAD);
     assert!(keys(&[unused]).is_empty());
+}
+
+#[test]
+fn a_question_about_the_modules_own_value_is_no_wrapper() {
+    let held = "const KINDS = ['a', 'b'];\nexport const isKind = (k) => KINDS.includes(k);\nconst isAsset = (p) => /\\.js$/.test(p);\n";
+    let callers = "isKind(1);\nisAsset('x');\n";
+    assert!(keys(&[("src/kinds.ts", held), ("src/page.ts", callers)]).is_empty());
+    // A receiver the module does not bind is still a pass-through.
+    let foreign = ("src/user.ts", "import * as api from './api';\nexport const user = (id) => api.fetchUser(id);\n");
+    assert_eq!(keys(&[foreign, ("src/main.ts", "user(1);\n")]), ["src/user.ts:2:one-caller:user"]);
+}
+
+#[test]
+fn a_default_a_reshaped_argument_a_directive_or_a_guard_is_work() {
+    let page = ("src/page.ts", "list(1);\nreads(1, 2);\nguard(3);\n");
+    let default = ("src/list.ts", "export function list(w, api = client()) {\n  return api.list(w);\n}\n");
+    let reshaped = ("src/reads.ts", "export const reads = (subject, page) => allowance({ subject, page });\n");
+    let guard = ("src/guard.ts", "export const guard = (v: unknown): v is Kind => known(v);\n");
+    assert!(keys(&[default, reshaped, guard, page]).is_empty());
+    let server = "\"use server\";\nexport async function finish(rows) {\n  return done(rows);\n}\n";
+    let strict = "'use strict';\nexport async function finish(rows) {\n  return done(rows);\n}\n";
+    let caller = ("src/runner.ts", "finish(rows);\n");
+    assert!(keys(&[("src/actions.ts", server), caller]).is_empty());
+    assert_eq!(keys(&[("src/actions.ts", strict), caller]), ["src/actions.ts:2:one-caller:finish"]);
 }
 
 #[test]

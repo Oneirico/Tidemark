@@ -47,7 +47,7 @@ fn callee<'t>(node: Node<'t>, _: &str) -> Option<Node<'t>> {
     }
 }
 
-fn plain(node: Node) -> Option<Node> {
+fn plain<'t>(node: Node<'t>, _: &str) -> Option<Node<'t>> {
     (node.kind() == "function_definition" && parent_is(&node, &["module"])).then_some(node)
 }
 

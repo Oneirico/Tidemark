@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use super::DocOverlap;
 use super::orphans::resolve;
 use crate::checks::context::{Ages, Ctx, DocFile, SourceFile};
+use crate::checks::documents::{Changes, Documents};
 use crate::checks::finding::{Finding, Scope};
 use crate::checks::{Check, Output};
 use crate::lang::pack_of;
@@ -14,6 +15,16 @@ fn run(docs: &[(&str, String)], sources: &[(&str, &str)], settings: Value) -> Ve
 }
 
 fn run_aged(docs: &[(&str, String)], sources: &[(&str, &str)], settings: Value, ages: Option<&Ages>) -> Vec<Finding> {
+    run_in(docs, sources, settings, ages, &Documents::default())
+}
+
+fn run_in(
+    docs: &[(&str, String)],
+    sources: &[(&str, &str)],
+    settings: Value,
+    ages: Option<&Ages>,
+    documents: &Documents,
+) -> Vec<Finding> {
     let markdown: Vec<DocFile> = docs.iter().map(|(rel, text)| DocFile::new((*rel).to_owned(), text.clone())).collect();
     let files: Vec<SourceFile> = sources
         .iter()
@@ -25,7 +36,7 @@ fn run_aged(docs: &[(&str, String)], sources: &[(&str, &str)], settings: Value, 
         .collect();
     let settings = settings.as_object().cloned().unwrap();
     DocOverlap.validate(&settings).unwrap();
-    let ctx = Ctx { markdown: &markdown, ages, ..Ctx::new(Path::new("."), &files) };
+    let ctx = Ctx { markdown: &markdown, ages, documents, ..Ctx::new(Path::new("."), &files) };
     let mut out: Vec<Finding> = DocOverlap
         .run(&ctx, &settings)
         .into_iter()
@@ -196,6 +207,99 @@ fn with_orphan_days_an_orphan_untouched_that_long_is_reported_and_a_fresh_or_new
     // Without git's ages, or without `orphanDays`, every orphan is shown.
     assert_eq!(run_aged(&docs, &[], json!({"orphanDays": 90}), None).len(), 3);
     assert_eq!(run_aged(&docs, &[], json!({}), Some(&ages)).len(), 3);
+}
+
+/// An OpenSpec-shaped layout, named in the config as a repository would.
+fn openspec() -> Documents {
+    let owned = |l: &[&str]| l.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    let changes = Changes {
+        dirs: owned(&["openspec/changes/*"]),
+        archived: owned(&["openspec/changes/archive/*"]),
+        deltas: owned(&["specs/**/spec.md"]),
+    };
+    Documents { specs: owned(&["openspec/specs/**/spec.md"]), changes: Some(changes), ..Documents::default() }
+}
+
+#[test]
+fn an_archived_change_is_history_and_a_live_document_that_restates_is_not() {
+    let spec = words("req", 300);
+    let docs = linked(&[
+        ("openspec/specs/billing/spec.md", spec.clone()),
+        ("openspec/changes/archive/2026-01-01-x/specs/billing/spec.md", spec.clone()),
+        ("docs/billing.md", spec),
+    ]);
+    let got = run_in(&docs, &[], json!({}), None, &openspec());
+    // The archived copy is neither compared nor an orphan; the live document is found.
+    assert_eq!(found(&got), [("restated", "openspec/specs/billing/spec.md", "restates docs/billing.md")]);
+    let undeclared = run(&docs, &[], json!({}));
+    assert_eq!(overlaps(&undeclared).len(), 3, "without `documents`, the archive is compared");
+}
+
+#[test]
+fn a_delta_restating_a_spec_or_another_delta_is_by_design_and_two_specs_are_not() {
+    let requirement = words("req", 300);
+    let mut docs = vec![
+        ("openspec/specs/billing/spec.md", requirement.clone()),
+        ("openspec/changes/a/specs/billing/spec.md", requirement.clone()),
+        ("openspec/changes/b/specs/billing/spec.md", requirement.clone()),
+    ];
+    assert_eq!(overlaps(&run_in(&docs, &[], json!({}), None, &openspec())), []);
+    // A delta restating a document is still found, and a spec restating a spec.
+    docs.push(("openspec/specs/invoices/spec.md", requirement.clone()));
+    docs.push(("docs/billing.md", format!("{requirement} {}", words("more", 50))));
+    let got = run_in(&docs, &[], json!({}), None, &openspec());
+    let pairs = overlaps(&got);
+    assert!(pairs.contains(&("restated", "openspec/changes/a/specs/billing/spec.md", "restates docs/billing.md")));
+    let specs = ("restated", "openspec/specs/invoices/spec.md", "restates openspec/specs/billing/spec.md");
+    assert!(pairs.contains(&specs), "{pairs:?}");
+    let by_design = |f: &&(&str, &str, &str)| f.1.contains("/changes/") && f.2.contains("openspec/");
+    assert_eq!(pairs.iter().filter(by_design).count(), 0, "{pairs:?}");
+}
+
+#[test]
+fn what_a_tool_or_generator_reads_by_path_is_no_orphan() {
+    let docs = vec![
+        ("openspec/specs/billing/spec.md", "A spec.".to_owned()),
+        ("openspec/changes/a/proposal.md", "A live change.".to_owned()),
+        ("openspec/changes/a/tasks.md", "Its tasks.".to_owned()),
+        ("openspec/changes/archive/2026-01-01-x/proposal.md", "History.".to_owned()),
+        (".claude/agents/tester.md", "Loaded by path.".to_owned()),
+        ("NOTICES.md", "Notices.".to_owned()),
+        ("bundle/guide.md", "A generated copy.".to_owned()),
+        // In no change's folder, and in no spec: lost.
+        ("openspec/changes/parked-notes.md", "Parked.".to_owned()),
+    ];
+    let mirror = json!({"mirrors": [{"source": "docs/**", "copy": "bundle/**"}]});
+    let orphans: Vec<_> =
+        run_in(&docs, &[], mirror, None, &openspec()).into_iter().filter(|f| f.rule == "orphan").collect();
+    assert_eq!(found(&orphans), [("orphan", "openspec/changes/parked-notes.md", "no inbound link")]);
+    let undeclared = run(&docs, &[], json!({}));
+    assert_eq!(undeclared.len(), 6, "without `documents` or a mirror, only the root and .claude pass");
+}
+
+const SCRIPT: &str = "// Usage:
+//   node scripts/report.mjs --env integration --tag <version> --confirm --by <role> [--only <area>]
+const USAGE = 'node scripts/report.mjs --since <date> --until <date> --format markdown --out <file>';
+export function report(rows) { return rows.filter((r) => r.active).map((r) => r.price * r.count); }
+";
+
+#[test]
+fn a_usage_comment_or_a_block_in_another_language_copies_nothing() {
+    let run_block = |fence: &str, body: &str| {
+        let doc = linked(&[("docs/run.md", format!("# Run\n\n```{fence}\n{body}\n```\n"))]);
+        let got = run(&doc, &[("scripts/report.mjs", SCRIPT)], json!({}));
+        got.into_iter().filter(|f| f.rule == "copied-code").map(|f| f.key).collect::<Vec<String>>()
+    };
+    let none: Vec<String> = Vec::new();
+    let comment = "node scripts/report.mjs --env integration --tag <version> --confirm --by <role> [--only <area>]";
+    let usage = "node scripts/report.mjs --since <date> --until <date> --format markdown --out <file>";
+    let code = "export function report(rows) { return rows.filter((r) => r.active).map((r) => r.price * r.count); }";
+    assert_eq!(run_block("bash", comment), none, "the comment is not code");
+    assert_eq!(run_block("", comment), none, "the comment is not code, whatever the fence");
+    assert_eq!(run_block("bash", usage), none, "a shell block runs the script");
+    // The nearest misses: the same line under no fence, and the code in its own language.
+    assert_eq!(run_block("", usage), ["copies scripts/report.mjs"]);
+    assert_eq!(run_block("js", code), ["copies scripts/report.mjs"]);
 }
 
 #[test]

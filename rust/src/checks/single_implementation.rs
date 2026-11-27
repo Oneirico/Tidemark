@@ -122,6 +122,9 @@ fn single_implementations(files: &[Parsed]) -> Vec<Finding> {
         let Some([only]) = implemented.get(name).map(Vec::as_slice).filter(|i| i.iter().all(|i| !i.open)) else {
             continue;
         };
+        if only.object {
+            continue;
+        }
         let message = format!(
             "`{name}` has one implementation (`{}`) and no test double — inline it until a second one is needed",
             only.by
@@ -198,10 +201,12 @@ fn wrappers_in<'a>(at: usize, p: &Parsed<'a>) -> Vec<Wrapper<'a>> {
     let mut out = Vec::new();
     for f in functions_of(file.pack, tree, text) {
         let node = root.descendant_for_byte_range(f.span.start_byte, f.span.end_byte);
-        let Some(whole) = node.and_then(p.seams.plain).filter(|_| f.name != ANONYMOUS) else { continue };
+        let Some(whole) = node.and_then(|n| (p.seams.plain)(n, text)).filter(|_| f.name != ANONYMOUS) else { continue };
         let Some(call) = only_call(&root, &f.body, p) else { continue };
         let Some(callee) = (p.seams.callee)(call, text) else { continue };
-        if forwards(&call, &callee, (f.span.start_byte, f.body.start_byte), p) && text_of(&callee, text) != f.name {
+        if forwards(&call, &callee, (f.span.start_byte, f.body.start_byte), &f.name, p)
+            && text_of(&callee, text) != f.name
+        {
             let callee = text_of(&callee, text);
             let own = (whole.start_byte(), whole.end_byte());
             out.push(Wrapper { at, name: f.name, line: line_of(&whole), own, calls: callee });
@@ -213,17 +218,45 @@ fn wrappers_in<'a>(at: usize, p: &Parsed<'a>) -> Vec<Wrapper<'a>> {
 /// Whether `call` passes on only what the function was given: every name
 /// after its callee is one its signature (`head`, the bytes before the body)
 /// names. A literal argument (`call("POST", "/tokens")`) names an operation,
-/// which is a reason for the function to exist.
-fn forwards(call: &Node, callee: &Node, head: (usize, usize), p: &Parsed) -> bool {
+/// which is a reason for the function to exist; so does a receiver that is a
+/// literal or a value the module binds (`/^a/.test(s)`, `KINDS.includes(k)`):
+/// the function names a question about the module's own value, and is often
+/// the only door to it. A call in the signature (`api = client()`) is work,
+/// and an argument built of what it was given (`f({ a, b })`) reshapes it.
+fn forwards(call: &Node, callee: &Node, head: (usize, usize), name: &str, p: &Parsed) -> bool {
     let text = &p.file.text;
     let leaves = |from: usize, to: usize| {
         p.nodes
             .iter()
             .filter(move |n| n.child_count() == 0 && n.is_named() && n.start_byte() >= from && n.end_byte() <= to)
-            .map(|n| text_of(n, text))
     };
-    let given: HashSet<&str> = leaves(head.0, head.1).collect();
-    leaves(callee.end_byte(), call.end_byte()).all(|w| given.contains(w))
+    let given: HashSet<&str> = leaves(head.0, head.1).map(|n| text_of(n, text)).collect();
+    // Julia's signature is itself a call (`function load(id)`): not work.
+    let computed = p.nodes.iter().any(|n| {
+        let within = n.start_byte() >= head.0 && n.end_byte() <= head.1;
+        within && (p.seams.callee)(*n, text).is_some_and(|c| text_of(&c, text) != name)
+    });
+    let receiver = leaves(call.start_byte(), callee.start_byte()).filter(|n| !given.contains(text_of(n, text)));
+    let held = receiver.into_iter().any(|n| !n.kind().contains("identifier") || binds(p, text_of(n, text)));
+    let built = descendants(*call).into_iter().any(|n| n.start_byte() >= callee.end_byte() && compound(&n));
+    !computed && !held && !built && leaves(callee.end_byte(), call.end_byte()).all(|n| given.contains(text_of(n, text)))
+}
+
+/// Whether the file binds `name` itself: a name its tree declares (the
+/// `name` or `left` of a declaration or assignment) outside an import.
+fn binds(p: &Parsed, name: &str) -> bool {
+    p.nodes.iter().any(|n| {
+        let declared = ["name", "left"]
+            .iter()
+            .any(|f| n.child_by_field_name(f).is_some_and(|c| text_of(&c, &p.file.text) == name));
+        declared && !in_import(n, p.seams)
+    })
+}
+
+/// A value built in place: an object, array, list, dictionary, tuple or struct.
+fn compound(node: &Node) -> bool {
+    let kind = node.kind();
+    kind == "list" || ["object", "array", "dictionary", "tuple", "struct", "vector"].iter().any(|k| kind.contains(k))
 }
 
 /// The call a body consists of, if it is one statement that is one call with

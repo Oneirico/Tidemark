@@ -11,9 +11,15 @@
 //! phrases are not counted anywhere, so documents written from it pass.
 //!
 //! Every Markdown file is read, whatever the global `exclude` says (ADR-0003
-//! §7.2); `ignore` leaves some out entirely. Orphans are report-only: a check
+//! §7.2); `ignore` leaves some out entirely, and so does `documents`: an
+//! archived change is history, which restates the specs it was folded into
+//! by design. A live change's delta restates the requirements it modifies, so
+//! a delta is not compared with a spec or another delta (`spec-folding` reads
+//! them). Specs and a live change's files are read by path by the tooling that
+//! keeps them, so they need no inbound link. Orphans are report-only: a check
 //! has no history, so it cannot tell a forgotten document from a new one.
 use crate::checks::context::{Ctx, DocFile};
+use crate::checks::documents::Documents;
 use crate::checks::finding::{Finding, Severity};
 use crate::checks::glob::matches_any;
 use crate::checks::shingles::{self, Index, Shingles};
@@ -56,7 +62,7 @@ impl Check for DocOverlap {
     }
     fn run(&self, ctx: &Ctx, settings: &serde_json::Map<String, serde_json::Value>) -> Vec<Output> {
         let Ok(settings) = Settings::read(settings) else { return Vec::new() };
-        let docs = read(ctx.markdown, &settings);
+        let docs = read(ctx.markdown, &settings, ctx.documents);
         let mut used = vec![false; settings.mirrors.len()];
         let mut found = restated(&docs, &settings, &mut used);
         found.extend(code::copied(ctx, &docs, &settings.mirrors, &mut used));
@@ -71,27 +77,43 @@ pub(super) struct Doc<'a> {
     pub rel: &'a str,
     pub doc: &'a Document,
     pub template: bool,
+    /// What `documents` says it is: a spec, and a live change's delta.
+    pub spec: bool,
+    pub delta: bool,
+    /// Read by path: a spec, or any file of a live change.
+    pub reached: bool,
     /// The prose's words, code left out.
     pub words: usize,
     /// The prose's shingles, a template's left out.
     pub shingles: Shingles,
 }
 
-/// Every Markdown file `ignore` leaves in, read, with its shingles.
-fn read<'a>(markdown: &'a [DocFile], settings: &Settings) -> Vec<Doc<'a>> {
+/// Every Markdown file `ignore` leaves in, but an archived change, read, with
+/// its shingles.
+fn read<'a>(markdown: &'a [DocFile], settings: &Settings, documents: &Documents) -> Vec<Doc<'a>> {
+    let changes = documents.changes.as_ref();
     let mut docs: Vec<Doc> = markdown
         .iter()
         .filter(|m| !matches_any(&m.rel, &settings.ignore))
-        .map(|m| {
+        .filter_map(|m| {
+            let change = changes.and_then(|c| Some((c, c.change_of(&m.rel)?)));
+            if change.as_ref().is_some_and(|(_, change)| change.archived) {
+                return None;
+            }
+            let delta = change.as_ref().is_some_and(|(c, change)| c.is_delta(change, &m.rel));
+            let spec = documents.is_spec(&m.rel);
             let doc = m.doc();
             let words = shingles::words(&prose(doc));
-            Doc {
+            Some(Doc {
                 rel: &m.rel,
                 template: matches_any(&m.rel, &settings.templates),
+                spec,
+                delta,
+                reached: spec || change.is_some(),
                 words: words.len(),
                 shingles: shingles::shingles(&words),
                 doc,
-            }
+            })
         })
         .collect();
     let boilerplate: Shingles = docs.iter().filter(|d| d.template).flat_map(|d| d.shingles.iter().copied()).collect();
@@ -134,7 +156,11 @@ fn restated(docs: &[Doc], settings: &Settings, used: &mut [bool]) -> Vec<Finding
     for ((a, b), shared) in Index::new(&sets).pairs() {
         let (Some(da), Some(db)) = (compared.get(a), compared.get(b)) else { continue };
         let share = shingles::containment(shared, da.shingles.len(), db.shingles.len());
-        if share < settings.containment || mirrored(&settings.mirrors, used, da.rel, db.rel) {
+        let by_design = |x: &Doc, y: &Doc| x.delta && (y.delta || y.spec);
+        if share < settings.containment || by_design(da, db) || by_design(db, da) {
+            continue;
+        }
+        if mirrored(&settings.mirrors, used, da.rel, db.rel) {
             continue;
         }
         // The smaller is the one held; of two the same size, the later path,

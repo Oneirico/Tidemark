@@ -1,7 +1,7 @@
 //! The `testing` capability for JavaScript and TypeScript (see ../testing.rs).
 use tree_sitter::Node;
 
-use crate::lang::testing::{Asserts, Golden, Mocks, Test, Testing};
+use crate::lang::testing::{Asserts, Golden, Mocks, Spies, Test, Testing};
 use crate::lang::text_of;
 
 pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
@@ -11,7 +11,16 @@ pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
     golden: Golden { missing: MISSING, write: WRITE },
     sleeps: SLEEPS,
     snapshots: SNAPSHOTS,
-    mocks: Some(&Mocks { calls: CALLS, callee: MOCKS, on_mock: ON_MOCK, bindings: BINDINGS, member: MEMBER }),
+    mocks: Some(&Mocks {
+        calls: CALLS,
+        callee: MOCKS,
+        on_mock: ON_MOCK,
+        bindings: BINDINGS,
+        member: MEMBER,
+        spies: Some(&Spies { callee: SPIES, replaces: REPLACES }),
+        wraps: None,
+        restores: RESTORES,
+    }),
 });
 
 /// Calls, and `.should` chains, which assert without a call of their own.
@@ -127,6 +136,15 @@ const BINDINGS: &str = r#"
 /// `vi.mock("./db")` replaces the whole module.
 const MEMBER: Option<char> = None;
 
+/// Vitest's, Jest's and sinon's restore of every spy and stub so far.
+const RESTORES: &str = r"^(?:vi|jest)\.(?:restoreAllMocks|unstubAllGlobals)$|^sinon\.restore$";
+
+/// A spy calls the real function until a `mock…` method, or sinon's
+/// `returns` and `callsFake`, tells it otherwise.
+const SPIES: &str = r"^(?:vi|jest)\.spyOn$|^sinon\.spy$";
+
+const REPLACES: &str = r"^(?:mockImplementation|mockImplementationOnce|mockReturnValue|mockReturnValueOnce|mockResolvedValue|mockResolvedValueOnce|mockRejectedValue|mockRejectedValueOnce|returns|resolves|rejects|callsFake|throws)$";
+
 fn definition<'t>(node: Node<'t>, text: &str) -> Option<Test<'t>> {
     if node.kind() != "call_expression" {
         return None;
@@ -137,7 +155,7 @@ fn definition<'t>(node: Node<'t>, text: &str) -> Option<Test<'t>> {
     if callee.kind() == "member_expression" && property(&callee, text) == Some("each") {
         return None;
     }
-    let idle = head(callee, text)?;
+    let (idle, table) = head(callee, text)?;
     let mut cursor = args.walk();
     let named: Vec<Node> = args.named_children(&mut cursor).collect();
     let name = named
@@ -149,16 +167,18 @@ fn definition<'t>(node: Node<'t>, text: &str) -> Option<Test<'t>> {
         .filter(|n| matches!(n.kind(), "arrow_function" | "function_expression"))
         .find_map(|f| f.child_by_field_name("body"))
         .filter(|_| !idle);
-    Some(Test { node, name, body })
+    Some(Test { node, name, body, table })
 }
 
-/// Whether `callee` is a test function, and whether it is one that does not run.
-fn head(callee: Node, text: &str) -> Option<bool> {
+/// Whether `callee` is a test function: whether it is one that does not run,
+/// and whether it runs once per row of an `.each` table.
+fn head(callee: Node, text: &str) -> Option<(bool, bool)> {
     let mut at = callee;
     let mut idle = false;
+    let mut table = false;
     loop {
         match at.kind() {
-            "identifier" => return HEADS.contains(&text_of(&at, text)).then_some(idle),
+            "identifier" => return HEADS.contains(&text_of(&at, text)).then_some((idle, table)),
             "member_expression" => {
                 let p = property(&at, text)?;
                 if !MODIFIERS.contains(&p) {
@@ -171,6 +191,7 @@ fn head(callee: Node, text: &str) -> Option<bool> {
             "call_expression" => {
                 at = at.child_by_field_name("function").filter(|f| property(f, text) == Some("each"))?;
                 at = at.child_by_field_name("object")?;
+                table = true;
             }
             _ => return None,
         }

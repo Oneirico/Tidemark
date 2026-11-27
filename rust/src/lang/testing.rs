@@ -17,6 +17,10 @@ pub struct Test<'t> {
     /// What runs, when the definition has a body to judge: a `.todo` or a
     /// skipped test has none, and a Julia `@test` is an assertion, not a body.
     pub body: Option<Node<'t>>,
+    /// Whether it runs once per row of a table its definition holds
+    /// (pytest's `parametrize`, `test.each`, `#[test_case]`): already one
+    /// table-driven test, whatever another's body.
+    pub table: bool,
 }
 
 /// What is an assertion inside a test's body.
@@ -52,6 +56,22 @@ pub struct Mocks {
     /// The separator after which a string target names a member of a module
     /// (Python's `app.db.connect`); None where a string target is a module.
     pub member: Option<char>,
+    /// Mocks that call the real function until told otherwise; None where
+    /// every mock replaces what it names.
+    pub spies: Option<&'static Spies>,
+    /// Arguments, whitespace removed, that make a mock call through to what
+    /// it replaces (Python's `wraps=`).
+    pub wraps: Option<&'static str>,
+    /// A callee that puts back everything mocked so far
+    /// (`monkeypatch.undo()`, `vi.restoreAllMocks()`).
+    pub restores: &'static str,
+}
+
+pub struct Spies {
+    /// A callee that watches what it is given (`vi.spyOn(orders, "place")`).
+    pub callee: &'static str,
+    /// A method of the spy that makes it stand in instead (`.mockReturnValue(…)`).
+    pub replaces: &'static str,
 }
 
 /// A test that writes its expected file when the file is missing.

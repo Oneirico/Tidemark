@@ -93,7 +93,7 @@ pub fn plan(root: &Path, only: Option<&[String]>) -> Result<Plan, Error> {
     let mut out = Vec::new();
     for file in all.iter().filter(|f| f.is_test && only.is_none_or(|g| matches_any(&f.rel, g))) {
         let assertions = assertions_by_line(file);
-        for pin in pins_in(file) {
+        for pin in pins_in(file, &by_rel) {
             let Some(target) = resolve(&pin.literal, &file.rel, &by_rel).and_then(|t| by_rel.get(t)) else { continue };
             if target.is_test {
                 continue;

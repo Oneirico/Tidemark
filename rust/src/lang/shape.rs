@@ -62,7 +62,9 @@ pub fn tokens<'s>(
             out.push(Token::Slot(bits));
         } else if mask && is_literal(at.kind()) && is_row(text_of(&at, text)) {
             out.push(Token::Literal);
-        } else if at.child_count() == 0 {
+        } else if at.child_count() == 0 || (is_literal(at.kind()) && !interpolates(&at)) {
+            // A string is its whole text: its children are its quotes and
+            // escapes, not the words between them.
             let leaf = text_of(&at, text).trim();
             if !leaf.is_empty() {
                 out.push(Token::Text(leaf));
@@ -81,6 +83,12 @@ pub fn tokens<'s>(
 pub fn is_literal(kind: &str) -> bool {
     ["string", "number", "integer", "float", "char_literal", "boolean"].iter().any(|k| kind.contains(k))
         || matches!(kind, "true" | "false" | "none" | "null" | "nil" | "nothing")
+}
+
+/// A string with code in it (`f"{x}"`, `` `${x}` ``), whose code is read.
+fn interpolates(node: &Node) -> bool {
+    let mut cursor = node.walk();
+    node.named_children(&mut cursor).any(|c| c.kind().contains("interpolation") || c.kind().contains("substitution"))
 }
 
 /// Longer than this, a literal is the test's subject, not a value of it.
@@ -129,6 +137,16 @@ pub fn returned<'t>(tree: &'t Tree, body: Span, comments: &[Span]) -> Option<Nod
         let mut cursor = only.walk();
         nodes = only.named_children(&mut cursor).collect();
     }
+}
+
+/// The statements a body runs, in order: a block's, or the one expression
+/// an arrow function's body is. Comments and docstrings are not run.
+pub fn statements<'t>(body: Node<'t>, comments: &[Span]) -> Vec<Node<'t>> {
+    if !matches!(body.kind(), "statement_block" | "block") {
+        return vec![body];
+    }
+    let mut cursor = body.walk();
+    body.named_children(&mut cursor).filter(|n| !is_comment(n, comments) && !is_docstring(n)).collect()
 }
 
 /// A string standing alone as a statement documents; it computes nothing.

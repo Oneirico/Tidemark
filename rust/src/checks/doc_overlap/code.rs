@@ -1,6 +1,12 @@
 //! Fenced code copied from a source file: a block whose shingles one source
 //! file mostly holds. The blocks are few and the source is large, so the
 //! blocks are indexed and each source file is read once against them.
+//!
+//! A block shows how to run a script, or what it prints, as often as it
+//! copies one, and the script says the same in its usage comment or string:
+//! so a source file's comments are left out, and a block whose fence names a
+//! language is compared only with files in it (a `bash` block that runs a
+//! `.mjs` script copies none of it).
 use std::collections::BTreeSet;
 
 use super::{Doc, ID, mirrored};
@@ -8,6 +14,7 @@ use crate::checks::context::{Ctx, SourceFile};
 use crate::checks::finding::{Finding, Severity};
 use crate::checks::shingles::{self, Index, Shingles};
 use crate::lang::markdown::Kind;
+use crate::lang::{Pack, pack_of_fence};
 
 use super::settings::Mirror;
 
@@ -21,6 +28,8 @@ const CONTAINMENT: f64 = 0.5;
 struct Block<'d> {
     doc: &'d str,
     line: u32,
+    /// The language its fence names, if it names one.
+    pack: Option<&'static Pack>,
     shingles: Shingles,
 }
 
@@ -53,11 +62,14 @@ fn blocks_of<'d>(docs: &'d [Doc]) -> Vec<Block<'d>> {
     docs.iter()
         .filter(|d| !d.template)
         .flat_map(|d| {
-            let code = d.doc.blocks.iter().filter(|b| matches!(b.kind, Kind::Code { .. }));
-            code.map(|b| Block {
-                doc: d.rel,
-                line: b.lines.start,
-                shingles: shingles::shingles(&shingles::words(&b.text)),
+            d.doc.blocks.iter().filter_map(|b| {
+                let Kind::Code { info, .. } = &b.kind else { return None };
+                Some(Block {
+                    doc: d.rel,
+                    line: b.lines.start,
+                    pack: info.as_deref().and_then(pack_of_fence),
+                    shingles: shingles::shingles(&shingles::words(&b.text)),
+                })
             })
         })
         .filter(|b| b.shingles.len() >= MIN_SHINGLES)
@@ -72,10 +84,14 @@ fn best_sources<'c>(ctx: &'c Ctx, blocks: &[Block]) -> Vec<(usize, Option<&'c st
     // A test that holds a document's example pins the copy to the code
     // rather than letting it drift, so only what the tests test is compared.
     let files: Vec<&SourceFile> = ctx.files.iter().filter(|f| !f.is_test).collect();
-    let shared = ctx.each(&files, |f| index.shared_with(&shingles::shingles(&shingles::words(&f.text))));
+    let shared = ctx.each(&files, |f| index.shared_with(&shingles::shingles(&shingles::words(&f.code().join("\n")))));
     let mut best: Vec<(usize, Option<&str>)> = vec![(0, None); blocks.len()];
     for (file, counts) in files.iter().zip(&shared) {
         for (block, n) in counts {
+            let other = blocks.get(*block).and_then(|b| b.pack).is_some_and(|p| p.id != file.pack.id);
+            if other {
+                continue;
+            }
             if let Some(b) = best.get_mut(*block).filter(|b| *n > b.0) {
                 *b = (*n, Some(file.rel.as_str()));
             }
