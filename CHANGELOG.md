@@ -5,6 +5,22 @@ to that version. An entry under **Adopters must** means CI goes red until the
 step is taken. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions: [docs/releasing.md](docs/releasing.md).
 
+## [Unreleased]
+
+### Added
+- `error-handling` has two more rules (#83). `masked`: a handler that answers
+  the failure with a literal or a default — `catch { return [] }`, `except
+  Exception: return 0`, Julia's `catch; [] end`, Rust's `Err(_) => Ok(Vec::new())`.
+  A typed result (`{ ok: false, error: e }`, `Err(_) => None`), a boolean
+  predicate's `return false`, and a narrow handler's default for the failure it
+  names (`except KeyError: return 0`, `Err(e) if denied(&e) => …`) are not
+  counted. `log-rethrow` (low): a handler whose only statements are a log line
+  and a rethrow of the same error; one that adds context (`raise … from e`,
+  `{ cause: e }`) is not counted. Bash has no handlers. A repository with
+  either pattern sees new findings; a broad Python handler that now reads as
+  `masked` or `log-rethrow` leaves its `broad-catch` entry, which the baseline
+  drops. Keys are unchanged.
+
 ## [0.5.1] — 2026-11-27
 
 ### Changed
