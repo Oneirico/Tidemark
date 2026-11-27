@@ -200,6 +200,20 @@ versions: [docs/releasing.md](docs/releasing.md).
 - `escape-hatches` (#117): `{ skip: true }` is a skip only as a test call's
   options, and a `pytest.skip()` under an `if`, an `except` or a conditional
   is not counted as unconditional.
+False positives found adopting v0.5.1; keys are unchanged, so a baseline
+holding one sees it as fixed.
+- `source-pins` (#116): a walk over a tree (`rglob`, `readdirSync`, …) that
+  names one file only to leave it out no longer pins that file.
+- `error-handling` (#118): a broad Python handler that cleans up and goes on
+  with the error (`raise`, `raise e`, `raise … from e`) is not `broad-catch`,
+  as the TypeScript `catch` that rethrows never was.
+- `complexity` (#119): a Julia method extending another module's function
+  (`function Logging.handle_message(…)`) is not told to cut parameters its
+  interface sets; they no longer count toward the health score either.
+- `cycles` (#120): `from . import data` imports `pkg/data.py`, not
+  `pkg/__init__.py`; a name that is no module still comes from the package.
+- `test-only-code` (#121): a file a `package.json` script runs by path is
+  wired in, not test-only.
 
 ### Adopters must
 - Re-baseline, or switch the check off (`"test-mocks": false`): what it finds

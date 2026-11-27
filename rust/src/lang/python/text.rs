@@ -182,6 +182,9 @@ fn classify(node: &Node, stmts: &[Node], broad: bool, text: &str) -> Option<(Fau
             format!("a broad exception handler that answers every failure with a default (`{said}`)"),
         ),
         _ if logs_and_rethrows(node, stmts, text) => (Fault::LogRethrow, Level::Low, LOG_RETHROW.to_owned()),
+        // Cleanup, then the error goes on (#118): nothing is handled, so
+        // nothing is caught too broadly — TypeScript's `catch` gives it nothing too.
+        (false, true) if stmts.last().is_some_and(|r| reraises(node, r, text)) => return None,
         (false, true) => {
             (Fault::Broad, Level::Medium, "catches every exception; name the failure being handled".to_owned())
         }
@@ -224,18 +227,22 @@ fn logs_and_rethrows(node: &Node, stmts: &[Node], text: &str) -> bool {
     let logs = call
         .and_then(|c| c.child_by_field_name("function"))
         .is_some_and(|f| text.get(f.byte_range()).is_some_and(is_log));
+    logs && raise.child_by_field_name("cause").is_none() && reraises(node, raise, text)
+}
+
+/// `raise`, `raise e` of the bound name, or `raise … from …`: the error goes on.
+fn reraises(node: &Node, raise: &Node, text: &str) -> bool {
     let bound = node
         .child_by_field_name("value")
         .filter(|v| v.kind() == "as_pattern")
         .and_then(|v| v.child_by_field_name("alias"))
         .and_then(|a| text.get(a.byte_range()));
-    let rethrows = raise.kind() == "raise_statement"
-        && raise.child_by_field_name("cause").is_none()
-        && match raise.named_child(0) {
-            None => true,
-            Some(e) => e.kind() == "identifier" && text.get(e.byte_range()) == bound,
-        };
-    logs && rethrows
+    raise.kind() == "raise_statement"
+        && (raise.child_by_field_name("cause").is_some()
+            || match raise.named_child(0) {
+                None => true,
+                Some(e) => e.kind() == "identifier" && text.get(e.byte_range()) == bound,
+            })
 }
 
 /// `Exception` or `BaseException`, alone, in a tuple, or bound with `as`.

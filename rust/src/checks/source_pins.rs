@@ -100,6 +100,11 @@ const CODE_EXTENSIONS: &[&str] = &[".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs",
 const PARSERS: &[&str] =
     &["createSourceFile", "parse", "parseModule", "parseScript", "parseExpression", "parseall", "tokenize", "compile"];
 
+// A read under one of these walks a tree: the files it reads are the ones
+// the walk finds, so a literal beside it names a file left out (#116).
+const WALKS: &[&str] =
+    &["readdir", "readdirSync", "glob", "globSync", "rglob", "iterdir", "listdir", "scandir", "walk", "walkdir"];
+
 /// A literal that names one source file: not a glob, which names many.
 fn is_path(s: &str) -> bool {
     !s.contains('*') && CODE_EXTENSIONS.iter().any(|e| s.ends_with(e))
@@ -154,6 +159,22 @@ impl Reader<'_> {
             at = n.parent();
         }
         (self.gates.callee)(within, self.text).is_some_and(|c| PARSERS.contains(&c.name))
+    }
+
+    /// Whether `node` walks a directory tree.
+    fn walks(&self, node: Node) -> bool {
+        descendants(node)
+            .into_iter()
+            .any(|n| (self.gates.callee)(n, self.text).is_some_and(|c| WALKS.contains(&c.name)))
+    }
+
+    /// The literal paths `node` reads: none when it walks a tree, whose
+    /// literals exclude files rather than name the one read.
+    fn read_paths(&self, node: Node, names: &HashMap<String, Vec<String>>) -> Vec<String> {
+        if !self.reads(node) || self.walks(node) {
+            return Vec::new();
+        }
+        self.held(node, names)
     }
 
     fn paths(&self, node: Node) -> Vec<String> {
@@ -279,7 +300,7 @@ pub(crate) fn pins_in(file: &SourceFile) -> Vec<Pin> {
             }
             Event::Assign { value, .. } if functions.contains(&value.start_byte()) => {}
             Event::Assign { name, value } => {
-                let read = if reader.reads(value) { reader.held(value, &paths) } else { Vec::new() };
+                let read = reader.read_paths(value, &paths);
                 let from = if read.is_empty() { reader.derives(value, &tainted, 64) } else { read };
                 // Reassigned: whatever the name held before is gone.
                 tainted.remove(&name);
@@ -295,7 +316,7 @@ pub(crate) fn pins_in(file: &SourceFile) -> Vec<Pin> {
             }
             Event::Assert(node) if (reads.negated)(node, &file.text) => {}
             Event::Assert(node) => {
-                let mut literals = if reader.reads(node) { reader.held(node, &paths) } else { Vec::new() };
+                let mut literals = reader.read_paths(node, &paths);
                 literals.extend(reader.through(node, &tainted));
                 literals.sort();
                 literals.dedup();

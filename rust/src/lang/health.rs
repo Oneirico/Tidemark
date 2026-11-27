@@ -16,7 +16,9 @@ pub struct Health {
     /// one continues the block around it (`else if`) and adds no level.
     pub blocks: &'static str,
     /// How many of the parameters a function `node` declares are not passed by
-    /// its caller: a receiver (`self`, `cls`), a separator (`*`, `/`).
+    /// its caller: a receiver (`self`, `cls`), a separator (`*`, `/`) — or
+    /// not its author's to choose: all of them, for a method another
+    /// module's function sets the arity of (Julia's `function Base.show(…)`).
     pub uncounted: fn(Node, &str) -> usize,
     pub stubs: Stubs,
 }
