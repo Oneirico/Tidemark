@@ -5,6 +5,23 @@ to that version. An entry under **Adopters must** means CI goes red until the
 step is taken. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions: [docs/releasing.md](docs/releasing.md).
 
+## [Unreleased]
+
+### Added
+- `test-mocks` (#84): tests that exercise their mocks rather than the code.
+  `subject` (medium) — a mock of the module the test file is named after
+  (`vi.mock`/`jest.mock` of it, `patch`, `patch.object`, `monkeypatch.setattr`
+  or `vi.spyOn` on a name the test takes from it and calls); mocking an HTTP
+  client, a database or any other collaborator passes. `only-mocks` (low) — a
+  test whose every assertion is about a mock (`toHaveBeenCalledWith`,
+  `assert_called_once_with`, `call_count`). `density` (low) — a file with
+  more than `maxPerTest` (default 3) mocks a test. JavaScript, TypeScript and
+  Python; `assertions` names helpers as `test-assertions` takes them.
+
+### Adopters must
+- Re-baseline, or switch the check off (`"test-mocks": false`): what it finds
+  is new on the first run.
+
 ## [0.5.1] — 2026-11-27
 
 ### Changed
