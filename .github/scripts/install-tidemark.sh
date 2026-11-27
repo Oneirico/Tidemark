@@ -6,7 +6,10 @@
 #                and refuse it unless its SHA-256 is the one $TIDEMARK_SHA256
 #                lists for it. Both are committed in action.yml at the ref the
 #                caller pinned, not read from the release: a replaced asset is
-#                refused.
+#                refused. With $TOKEN (the `token` input, the job's token by
+#                default) it is fetched through the API, which a private
+#                repository's release needs (#122); without one, from the
+#                public download URL.
 #   SOURCE=true  build it from the action's own checkout ($GITHUB_ACTION_PATH),
 #                --locked, with rustup pinned by checksum and the toolchain
 #                rust/rust-toolchain.toml names. The same ref the caller pinned,
@@ -22,6 +25,21 @@ case "$(uname -s)/$(uname -m)" in
   Darwin/x86_64) target=x86_64-apple-darwin; rustup_sha=9c331076f62b4d0edeae63d9d1c9442d5fe39b37b05025ec8d41c5ed35486496 ;;
   *) fail "tidemark has no build for $(uname -s) $(uname -m)" ;;
 esac
+
+# curl with $TOKEN as a header read from stdin, never an argument: a process
+# list shows arguments. Redirects (the asset's storage) do not get it.
+authed() {
+  printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" | curl -K - "$@"
+}
+
+# The API id of the asset named $2 in the release JSON in file $1. An asset
+# object lists its url (…/releases/assets/<id>) before its name; nothing
+# else in a release has a url of that shape. Empty when there is none.
+asset_id() {
+  grep -oE '"url": *"[^"]*/releases/assets/[0-9]+"|"name": *"[^"]*"' "$1" | awk -v want="\"$2\"" '
+    /\/releases\/assets\// { id = $0; sub(/"$/, "", id); sub(/.*\//, "", id); next }
+    { name = $0; sub(/^"name": */, "", name); if (name == want && id != "") { print id; exit } }'
+}
 
 sha256_of() {
   if command -v sha256sum > /dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1
@@ -61,7 +79,20 @@ else
   fi
   [ -n "$repository" ] || fail "the action's repository is not known; use it as owner/repo@vX.Y.Z"
   # The URL only says where to look; the checksum above decides what runs.
-  curl -fsSL --proto '=https' --retry 3 -o "$bin/$asset" "https://github.com/$repository/releases/download/v$version/$asset"
+  if [ -n "${TOKEN:-}" ]; then
+    api=${GITHUB_API_URL:-https://api.github.com}
+    authed -fsSL --proto '=https' --retry 3 -H 'Accept: application/vnd.github+json' -o "$bin/release.json" \
+      "$api/repos/$repository/releases/tags/v$version" ||
+      fail "could not read release v$version of $repository with the token given: it needs Contents read on that repository (docs/adopting.md)"
+    id=$(asset_id "$bin/release.json" "$asset")
+    rm -f "$bin/release.json"
+    [ -n "$id" ] || fail "release v$version of $repository has no $asset"
+    authed -fsSL --proto '=https' --retry 3 -H 'Accept: application/octet-stream' -o "$bin/$asset" \
+      "$api/repos/$repository/releases/assets/$id"
+  else
+    curl -fsSL --proto '=https' --retry 3 -o "$bin/$asset" "https://github.com/$repository/releases/download/v$version/$asset" ||
+      fail "could not download $asset v$version without a token: a private $repository needs the token input (docs/adopting.md)"
+  fi
   got=$(sha256_of "$bin/$asset")
   if [ "$got" != "$want" ]; then
     rm -f "$bin/$asset"
