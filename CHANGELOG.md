@@ -5,7 +5,7 @@ to that version. An entry under **Adopters must** means CI goes red until the
 step is taken. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions: [docs/releasing.md](docs/releasing.md).
 
-## [Unreleased]
+## [0.7.0] — 2026-11-27
 
 ### Added
 - An `x86_64-unknown-linux-gnu` binary in each release (#125), cross-built
