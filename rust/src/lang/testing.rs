@@ -1,6 +1,6 @@
 //! The `testing` capability (see caps.rs): what a test is, what it asserts,
 //! and the shapes of a test that cannot fail (`test-count`, `test-assertions`,
-//! `test-sleeps`, `test-tautology`, `test-mocks`). Read from the tree, so a test named in a
+//! `test-sleeps`, `test-tautology`, `test-mirror`, `test-mocks`). Read from the tree, so a test named in a
 //! comment or a string is not a test.
 use tree_sitter::{Node, Tree};
 
@@ -72,6 +72,9 @@ pub struct Testing {
     pub golden: Golden,
     /// A fixed wait, as `@sleep`; its key starts at `@from` when captured.
     pub sleeps: &'static str,
+    /// A snapshot assertion, as `@snapshot`: what the code printed last time,
+    /// written by the tool, inline or in a file beside the test.
+    pub snapshots: &'static str,
     /// None for a language whose tests do not mock by call (Rust, Julia).
     pub mocks: Option<&'static Mocks>,
 }

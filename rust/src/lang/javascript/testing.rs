@@ -10,6 +10,7 @@ pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
     equality: EQUALITY,
     golden: Golden { missing: MISSING, write: WRITE },
     sleeps: SLEEPS,
+    snapshots: SNAPSHOTS,
     mocks: Some(&Mocks { calls: CALLS, callee: MOCKS, on_mock: ON_MOCK, bindings: BINDINGS, member: MEMBER }),
 });
 
@@ -184,6 +185,14 @@ fn unquote(literal: &str) -> &str {
 fn property<'s>(member: &Node, text: &'s str) -> Option<&'s str> {
     member.child_by_field_name("property").map(|p| text_of(&p, text))
 }
+
+/// Jest's and Vitest's snapshot matchers, inline or not.
+const SNAPSHOTS: &str = r#"
+(call_expression
+  function: (member_expression
+    property: (property_identifier) @_m
+    (#match? @_m "^(?:toMatch|toThrowErrorMatching)(?:Inline)?Snapshot$|^toMatchFileSnapshot$"))) @snapshot
+"#;
 
 #[cfg(test)]
 mod tests;

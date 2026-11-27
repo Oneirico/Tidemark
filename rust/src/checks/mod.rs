@@ -16,12 +16,14 @@ pub mod hidden_unicode;
 pub mod layers;
 pub mod parallel;
 pub mod parse;
+pub mod single_implementation;
 pub mod size;
 pub mod source_pins;
 pub mod stubs;
 pub mod tag_dispatch;
 pub mod test_assertions;
 pub mod test_count;
+pub mod test_mirror;
 pub mod test_mocks;
 pub mod test_only_code;
 pub mod test_sleeps;
@@ -116,9 +118,11 @@ pub fn all() -> &'static [&'static dyn Check] {
         &source_pins::SourcePins,
         &dark_tests::DarkTests,
         &test_tautology::TestTautology,
+        &test_mirror::TestMirror,
         &test_sleeps::TestSleeps,
         &test_only_code::TestOnlyCode,
         &tag_dispatch::TagDispatch,
+        &single_implementation::SingleImplementation,
     ]
 }
 

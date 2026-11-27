@@ -10,6 +10,7 @@ pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
     equality: EQUALITY,
     golden: Golden { missing: MISSING, write: WRITE },
     sleeps: SLEEPS,
+    snapshots: SNAPSHOTS,
     mocks: Some(&Mocks { calls: CALLS, callee: MOCKS, on_mock: ON_MOCK, bindings: BINDINGS, member: MEMBER }),
 });
 
@@ -124,6 +125,19 @@ fn definition<'t>(node: Node<'t>, text: &str) -> Option<Test<'t>> {
     };
     collected.then(|| Test { node, name: Some(name.to_owned()), body: node.child_by_field_name("body") })
 }
+
+/// syrupy's and inline-snapshot's `== snapshot` / `== snapshot(…)`, and
+/// pytest-snapshot's `snapshot.assert_match(…)`.
+const SNAPSHOTS: &str = r#"
+(assert_statement
+  (comparison_operator
+    [(identifier) @_s (call function: (identifier) @_s)]
+    (#eq? @_s "snapshot"))) @snapshot
+(call
+  function: (attribute
+    object: (identifier) @_s (#eq? @_s "snapshot")
+    attribute: (identifier) @_m (#any-of? @_m "assert_match" "assert_match_dir"))) @snapshot
+"#;
 
 #[cfg(test)]
 mod tests;

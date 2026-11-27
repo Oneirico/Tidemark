@@ -7,7 +7,7 @@ use crate::lang::{BASH, JAVASCRIPT, JULIA, PYTHON, compile, packs, parse};
 fn every_query_compiles_on_every_grammar_of_its_pack() {
     for pack in packs() {
         let Some(cap) = pack.caps.testing else { continue };
-        let mut queries = vec![cap.equality, cap.golden.missing, cap.golden.write, cap.sleeps];
+        let mut queries = vec![cap.equality, cap.golden.missing, cap.golden.write, cap.sleeps, cap.snapshots];
         queries.extend(cap.asserts.map(|a| a.query));
         queries.extend(cap.mocks.iter().flat_map(|m| [m.calls, m.bindings]));
         for ext in pack.extensions {
