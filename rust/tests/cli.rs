@@ -417,6 +417,29 @@ fn changed_an_edit_that_grows_an_over_file_fails_one_that_does_not_passes() {
 }
 
 #[test]
+fn a_full_run_skips_what_git_ignores_and_reads_a_tracked_file_under_an_ignored_folder() {
+    let r = clean("full-ignored");
+    let bad = "export function bad( {\n  return 1;\n";
+    r.write("gen/kept.js", bad);
+    // Outside git, the walk reads every file, as it always has.
+    let (code, out, _) = r.run(&["check"]);
+    assert_eq!(code, 1, "{out}");
+    r.write(".gitignore", "gen/\nscratch/\n.claude/\n");
+    r.git(&["init", "-q", "-b", "main"]);
+    r.git(&["add", "-f", "gen/kept.js"]);
+    r.commit(&[]);
+    r.write("scratch/a.js", bad);
+    r.write(".claude/copy/src/bad.js", bad);
+    let (_, json, _) = r.run(&["report", "--format", "json"]);
+    let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let files: Vec<&str> = v["findings"].as_array().unwrap().iter().filter_map(|f| f["file"].as_str()).collect();
+    assert_eq!(files, ["gen/kept.js"], "{json}");
+    assert_eq!(r.code(&["baseline", "--accept-new"]), 0);
+    assert!(!r.read(BASELINE).contains("scratch/"), "the mark holds no ignored file");
+    assert_eq!(r.code(&["check"]), 0);
+}
+
+#[test]
 fn changed_outside_a_git_repository_exits_2_with_a_plain_message() {
     let r = clean("no-git");
     let (code, _, err) = r.run(&["check", "--changed"]);
@@ -469,13 +492,13 @@ fn a_test_rewritten_with_each_change_of_its_subject_is_reported_as_following_the
 }
 
 #[test]
-fn base_and_changed_judge_only_what_git_tracks_or_would() {
+fn base_changed_and_full_runs_judge_only_what_git_tracks_or_would() {
     let (r, start) = git_repo("ignored", &[(".gitignore", "gen/\n"), ("src/a.ts", &lines(2, "x"))]);
     r.write("src/b.ts", &lines(2, "y"));
     r.write("gen/client.ts", &lines(40, "g")); // what a build writes, never committed
     assert_eq!(r.code(&["check", "--base", &start]), 0);
     assert_eq!(r.code(&["check", "--changed"]), 0);
-    assert_eq!(r.code(&["check"]), 1, "the full run, without git, still reads it");
+    assert_eq!(r.code(&["check"]), 0, "the full run skips it too (#123)");
 }
 
 fn sarif(rules: &[&str]) -> String {

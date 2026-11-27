@@ -116,11 +116,24 @@ pub fn tree_of(root: &Path, commit: &str) -> Result<BTreeMap<String, Blob>, GitE
 }
 
 /// The files git tracks or would track under root, relative to it — not what
-/// `.gitignore` excludes, which a build writes and an old tree never has.
+/// `.gitignore` or `.git/info/exclude` excludes, which a build writes and an
+/// old tree never has. A tracked file is listed though its folder is ignored.
 /// Reads the index and walks the directory; never refreshes or writes.
 pub fn work_files(root: &Path) -> Result<BTreeSet<String>, GitError> {
-    let out = git(root, &["ls-files", "-z", "--cached", "--others", "--exclude-standard"], None)?;
+    // `core.excludesFile` is the person's own list, not the repository's: with
+    // it a checkout and CI's clone would read different files (#123).
+    let args = ["-c", "core.excludesFile=/dev/null", "ls-files", "-z", "--cached", "--others", "--exclude-standard"];
+    let out = git(root, &args, None)?;
     Ok(text(out)?.split('\0').filter(|p| !p.is_empty()).map(str::to_owned).collect())
+}
+
+/// `work_files` in a git repository; `None` outside one, where a run reads
+/// every file it finds (#123).
+pub fn repository_files(root: &Path) -> Result<Option<BTreeSet<String>>, GitError> {
+    if prefix_of(root).is_err() {
+        return Ok(None);
+    }
+    work_files(root).map(Some)
 }
 
 /// Of `candidates` (relative to root), those that differ from `commit` or are
