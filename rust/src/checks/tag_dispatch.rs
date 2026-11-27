@@ -15,6 +15,9 @@
 //!   Jaccard ≥ 0.5 alone, so one wide table does not bridge vocabularies. One
 //!   table is the registry — the cure, credited; tables in several files are
 //!   the knowledge about one member spread across them, and each is a site.
+//!   Tables join branches, never each other, and count only when every key
+//!   is a tag a branch compares: a record whose fields share the tags' names
+//!   (`{ id, name, label }`) is not keyed by them (#111).
 //! - Lookups (`PACKS[file.lang]`) are credited, never graded.
 //!
 //! What a language calls a comparison, a switch, a table and a lookup is its
@@ -243,10 +246,15 @@ fn shared(a: &BTreeSet<String>, b: &BTreeSet<String>) -> (usize, bool) {
 /// common word ("refused", "table") does not join two unions. A table joins
 /// by Jaccard alone: a twenty-key entity table shares three keys with many
 /// small vocabularies, and must not bridge them into one.
+/// Two tables never join each other: records with fields in common chain
+/// into one vocabulary no branch compares, and bridge the branches that
+/// each touches one of them (#111). A table joins the branches it is keyed by.
 fn joins(a: &Site, b: &Site) -> bool {
     let (common, half) = shared(&a.values, &b.values);
-    if a.form == Form::Table || b.form == Form::Table {
-        return half;
+    match (a.form, b.form) {
+        (Form::Table, Form::Table) => return false,
+        (Form::Table, _) | (_, Form::Table) => return half,
+        _ => {}
     }
     common >= 3 || (common >= 2 && half)
 }
@@ -293,8 +301,10 @@ fn judge(group: &[&Site], all: &All, rules: &Rules) -> Vec<Finding> {
     let branches: Vec<&Site> = group.iter().copied().filter(|s| s.form == Form::Branch).collect();
     let tags: BTreeSet<&String> = group.iter().flat_map(|s| &s.values).collect();
     let joined: Vec<&Site> = all.weak.iter().filter(|w| w.values.iter().all(|v| tags.contains(v))).collect();
-    // A vocabulary nobody branches on is data (a family of records), not dispatch.
-    if branches.is_empty() && joined.is_empty() {
+    // A vocabulary nobody branches on is data (a family of records), not
+    // dispatch. A table alone does not establish one for two-armed sites to
+    // join: each table is its own group, so each would count them again.
+    if branches.is_empty() {
         return Vec::new();
     }
     if rules.allowed.iter().any(|a| a.iter().all(|v| tags.contains(v))) {
@@ -302,8 +312,11 @@ fn judge(group: &[&Site], all: &All, rules: &Rules) -> Vec<Finding> {
     }
     // Tables keyed by this vocabulary, one per file (rows of one matrix are
     // one table): one is its registry; several are its knowledge scattered.
+    // Keyed by it means every key is a tag a branch compares: a literal with
+    // a field no branch names (`{ id, name, slug }`) is a record (#111).
+    let compared: BTreeSet<&String> = branches.iter().chain(&joined).flat_map(|s| &s.values).collect();
     let mut keyed: Vec<&Site> = Vec::new();
-    for t in group.iter().copied().filter(|s| s.form == Form::Table) {
+    for t in group.iter().copied().filter(|s| s.form == Form::Table && s.values.iter().all(|v| compared.contains(v))) {
         if !keyed.iter().any(|k| k.file == t.file) {
             keyed.push(t);
         }

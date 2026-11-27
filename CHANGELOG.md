@@ -168,6 +168,16 @@ versions: [docs/releasing.md](docs/releasing.md).
   too, each in `rust/vendor/` with a `TIDEMARK.md` saying what differs.
   Keys are unchanged; the other checks now read these files' trees whole, so
   they may find what the broken tree hid.
+- `tag-dispatch` (#111): one switch on `"id"`, `"name"` and `"label"` no
+  longer makes every `{ id, name, label }` literal a per-member table. A
+  literal counts only when every key is a tag a branch compares and no two
+  members share a value (Prisma's `select: { id: true, … }`, a row whose
+  name is its label, are records); tables join branches, never each other,
+  so records with fields in common no longer chain branches into one
+  vocabulary; and a vocabulary needs a branch of `arms` tags, not a table
+  alone. In the pilot repository the check's findings fell from 1,023 to
+  480. Keys keep their shape; vocabularies that records had merged now
+  report under their own tags, so a few findings move to a new key.
 
 ### Adopters must
 - Re-baseline, or switch the check off (`"test-mocks": false`): what it finds

@@ -54,12 +54,12 @@ fn entries(node: Node, text: &str) -> Vec<Entry> {
                     "string" => plain_string(key, text, "string_fragment"),
                     _ => None,
                 }?;
-                Some((name, entry.child_by_field_name("value").and_then(|v| shape(v, text))))
+                Some(Entry::of(name, entry.child_by_field_name("value"), text, shape))
             }
             // `{ copy() {…} }` maps a member to a handler as `copy: () => …` does.
             "method_definition" => {
                 let key = entry.child_by_field_name("name").filter(|k| k.kind() == "property_identifier")?;
-                Some((text_of(&key, text).to_owned(), Some(Shape::Function)))
+                Some(Entry { key: text_of(&key, text).to_owned(), shape: Some(Shape::Function), value: None })
             }
             _ => None,
         })

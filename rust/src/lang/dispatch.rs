@@ -27,7 +27,24 @@ pub struct Dispatch {
 }
 
 /// A table's key, with the shape of its value when it has one of note.
-pub type Entry = (String, Option<Shape>);
+pub struct Entry {
+    pub key: String,
+    pub shape: Option<Shape>,
+    /// The value as written, when it is an expression (not a method's body):
+    /// two members given the same one are a record's fields (#111).
+    pub value: Option<String>,
+}
+
+impl Entry {
+    /// The entry `key: value`, read from the value's node.
+    pub fn of(key: String, value: Option<Node>, text: &str, shape: fn(Node, &str) -> Option<Shape>) -> Entry {
+        Entry {
+            key,
+            shape: value.and_then(|v| shape(v, text)),
+            value: value.and_then(|v| text.get(v.byte_range())).map(str::to_owned),
+        }
+    }
+}
 
 /// What a table's value is. A per-member table maps every member to one
 /// shape (a label, a handler); a record's fields are of every kind.
