@@ -172,6 +172,294 @@ token that can read the repository's settings — `repo_token` with a
 fine-grained PAT — and `publish_results` must stay off. Without it those
 checks report "inconclusive" rather than failing.
 
+## Dead code: knip, vulture and cargo udeps (#95)
+
+An agent leaves its abandoned attempts behind: a file nothing imports, an
+export nobody calls, a dependency it added and then stopped using. Finding
+them needs a reachability analysis of the whole project, which these three
+tools already do; Tidemark only ratchets what they report. (Its own
+`test-only-code` check covers one narrow case.) Run them as earlier steps and
+import the files:
+
+```yaml
+- uses: Oneirico/tidemark@v0.4.0
+  with:
+    import: |
+      knip.sarif
+      vulture.sarif
+      udeps.sarif
+```
+
+Import a file only when its tool finished. Each recipe fails its step on a
+crash instead of writing a report with no results, which would read as "all
+dead code is gone".
+
+Reachability tools cannot see what is reached by name at run time (reflection,
+plugin registries, framework hooks). Tell the tool about those in its own
+configuration, as below; keep Tidemark waivers for the odd one left over.
+
+### knip — unused files, exports and dependencies (JavaScript, TypeScript)
+
+knip writes SARIF itself (`--reporter sarif`). Pin it as a dev dependency, so
+the lockfile fixes it and everything it brings
+(`npm install --save-dev --save-exact knip@6.48.0`), install the project's
+dependencies, and run it **from the repository root**: its paths are relative
+to where it ran.
+
+```yaml
+- run: |
+    npm ci --ignore-scripts
+    npx --no knip -- --reporter sarif --output-file knip.raw.sarif --no-exit-code --no-progress
+    jq '.runs[].results[] |= . + {partialFingerprints: {"knip/v1": .message.text}}' \
+      knip.raw.sarif > knip.sarif
+```
+
+`--no-exit-code` lets the step pass when knip finds something; a broken
+configuration still exits 2. **knip runs the repository's code**: it loads
+`knip.ts` and tool configs such as `vite.config.ts`. Give it the same trust as
+the test step: no secrets in its environment on pull requests you don't trust.
+
+**Why the `jq` step.** knip's SARIF has no fingerprint, so Tidemark would key
+each result on the text of the flagged line. In `package.json` that line holds
+the version and the comma: bumping an unused dependency, or adding one after
+it, would turn old debt into a new finding. Editing an unused export's
+signature would too. knip's message (`Unused export: parseOld`) names the
+finding and no line, so use it as the fingerprint. Decide before the first
+baseline: changing this later changes every `sarif:knip` key.
+
+The check is `sarif:knip`, and a baseline key is
+`sarif:knip|<rule>|<file>|<message>`:
+
+| knip rule | Key's last part (the message) |
+|---|---|
+| `knip/files` | `Unused file: src/old-v2.ts` |
+| `knip/dependencies`, `knip/devDependencies` | `Unused dependency: left-pad`, `Unused devDependency: rimraf` |
+| `knip/unlisted`, `knip/unresolved` | `Unlisted dependency: lodash`, `Unresolved import: ./missing.js` |
+| `knip/exports`, `knip/types` | `Unused export: parseOld`, `Unused exported type: OldShape` |
+| `knip/enumMembers` | `Unused exported enum member: Blue (Color)` |
+| `knip/duplicates` | `Duplicate export: parse, default` |
+
+knip's other issue types follow the same pattern, `knip/<type>`. It marks its
+findings `error` unless its config says otherwise, so they arrive as `high`;
+lower a rule under `sarif.knip.severity`, by the ids above.
+
+False positives belong in `knip.json`: list files the framework loads by
+convention under `entry`, and packages used without an import under
+`ignoreDependencies`. A Tidemark waiver cannot help with `package.json`, which
+takes no comments.
+
+### vulture — unused Python code
+
+vulture has no SARIF output, and we found no published converter to pin. Copy
+this script into your repository (say `scripts/vulture_sarif.py`), where it is
+reviewed like any other code. It needs only the standard library, runs vulture
+with the arguments you give it, and fails if vulture could not read a file or
+printed anything it does not recognise.
+
+```python
+#!/usr/bin/env python3
+"""Run vulture, print its findings as SARIF. Arguments go to vulture."""
+import json
+import re
+import subprocess
+import sys
+from urllib.parse import quote
+
+LINE = re.compile(r"(.+?):(\d+): (.+) \(\d+% confidence\)")
+
+run = subprocess.run(
+    [sys.executable, "-m", "vulture", *sys.argv[1:]],
+    capture_output=True, text=True,
+)
+# 0: nothing found, 3: dead code. A file vulture could not read is only
+# reported on stderr when it also found dead code, so check both.
+if run.returncode not in (0, 3) or run.stderr.strip():
+    sys.exit(f"vulture failed (exit {run.returncode}):\n{run.stderr}")
+
+results = []
+for text in run.stdout.splitlines():
+    found = LINE.fullmatch(text)
+    if not found:
+        sys.exit(f"unexpected line from vulture: {text}")
+    path, line, message = found.groups()
+    words = message.split()
+    rule = f"unused-{words[1]}" if words[0] == "unused" else "unreachable-code"
+    results.append({
+        "ruleId": rule,
+        "level": "warning",
+        "message": {"text": message},
+        # What was found, not where: the key survives edits to the line.
+        "partialFingerprints": {"vulture/v1": message},
+        "locations": [{"physicalLocation": {
+            "artifactLocation": {"uri": quote(path.replace("\\", "/"))},
+            "region": {"startLine": int(line)},
+        }}],
+    })
+
+json.dump({"version": "2.1.0", "runs": [
+    {"tool": {"driver": {"name": "vulture"}}, "results": results},
+]}, sys.stdout, indent=2)
+```
+
+```yaml
+- run: |
+    pip install vulture==2.16
+    python scripts/vulture_sarif.py src tests --min-confidence 80 > vulture.sarif
+```
+
+Run it from the repository root with relative paths. vulture only parses the
+code; it never imports it. Scan the tests along with the code: a name only the
+tests use is otherwise reported as unused.
+
+A syntax error in one file does not make vulture exit with an error when it
+also found dead code (it exits 3, as usual), and the names that file used then
+look unused. That is why the script treats anything on stderr as a failure.
+
+**`--min-confidence` decides what you get.** vulture 2.16 gives each kind of
+finding a fixed confidence:
+
+| Confidence | Findings |
+|---|---|
+| 100 | unused function parameters, unreachable code |
+| 90 | unused imports |
+| 60 | unused functions, classes, methods, properties, attributes, other variables |
+
+- **`--min-confidence 80`** (start here) keeps imports, parameters and
+  unreachable code. It drops every 60, which is where nearly all dynamic
+  Python lands: route handlers, fixtures, `visit_*` methods, `getattr`
+  dispatch. It also drops the abandoned function or class, however dead.
+  Any value from 61 to 90 gives the same result.
+- **`--min-confidence 60`** (vulture's default) finds those too. Expect false
+  positives, and name them to vulture:
+  `--ignore-decorators "@app.route,@pytest.fixture"`,
+  `--ignore-names "visit_*"`, or a whitelist module
+  (`vulture src tests --make-whitelist > whitelist.py`, review it, then pass
+  `whitelist.py` as one more path; generate it at 60 and keep only the names
+  that really are used). The ratchet records what is there today, but each new
+  dynamic use will go red until someone names it.
+
+Even at 100 a parameter that an override or callback must accept is reported.
+vulture skips names that start with `_`, so rename it `_force` if callers pass
+it by position. These settings can live in `[tool.vulture]` in
+`pyproject.toml`.
+
+The check is `sarif:vulture`. The fingerprint is vulture's message without the
+confidence, so a key survives moved lines and edits around the name:
+`sarif:vulture|<rule>|<file>|<message>`. Two unused `force` parameters in one
+file share a key with a count of 2.
+
+| Rule | Key's last part |
+|---|---|
+| `unused-import` | `unused import 'json'` |
+| `unused-variable` (parameters too) | `unused variable 'force'` |
+| `unused-function`, `unused-class`, `unused-method`, `unused-property`, `unused-attribute` | `unused function 'attempt_two'` |
+| `unreachable-code` | `unreachable code after 'return'`, `unsatisfiable 'if' condition` |
+
+All arrive as `medium`; change a rule under `sarif.vulture.severity`.
+
+### cargo udeps — unused Rust dependencies
+
+cargo-udeps prints text or its own JSON, not SARIF, and again we found no
+converter to pin. Copy this one (say `scripts/udeps_sarif.py`). It runs
+`cargo udeps --output json` with the arguments you give it, and fails when
+there is no report, for example because the build broke.
+
+```python
+#!/usr/bin/env python3
+"""Run cargo udeps, print its findings as SARIF.
+
+Arguments go to cargo, with an optional +toolchain first.
+"""
+import json
+import os
+import subprocess
+import sys
+
+KINDS = {
+    "normal": "unused-dependency",
+    "development": "unused-dev-dependency",
+    "build": "unused-build-dependency",
+}
+
+args = sys.argv[1:]
+toolchain = [args.pop(0)] if args and args[0].startswith("+") else []
+run = subprocess.run(
+    ["cargo", *toolchain, "udeps", *args, "--output", "json"],
+    stdout=subprocess.PIPE, text=True,
+)
+# 0: nothing unused, 1: something is. A failed build also exits non-zero,
+# but prints no report.
+try:
+    report = json.loads(run.stdout)
+except ValueError:
+    sys.exit(f"cargo udeps gave no report (exit {run.returncode})")
+if run.returncode != (0 if report["success"] else 1):
+    sys.exit(f"cargo udeps failed (exit {run.returncode})")
+
+root = os.path.realpath(os.getcwd())
+results = []
+for crate in report["unused_deps"].values():
+    manifest = os.path.relpath(os.path.realpath(crate["manifest_path"]), root)
+    for kind, rule in KINDS.items():
+        for name in crate[kind]:
+            results.append({
+                "ruleId": rule,
+                "level": "warning",
+                "message": {"text": f"{rule.replace('-', ' ')}: {name}"},
+                "partialFingerprints": {"cargoUdeps/v1": name},
+                "locations": [{"physicalLocation": {"artifactLocation": {
+                    "uri": manifest.replace(os.sep, "/"),
+                }}}],
+            })
+# udeps lists crates in no fixed order; keep the file stable.
+results.sort(key=lambda r: (json.dumps(r["locations"]), r["ruleId"], r["message"]["text"]))
+
+json.dump({"version": "2.1.0", "runs": [
+    {"tool": {"driver": {"name": "cargo-udeps"}}, "results": results},
+]}, sys.stdout, indent=2)
+```
+
+```yaml
+- run: |
+    rustup toolchain install nightly-2026-11-20 --profile minimal
+    cargo install cargo-udeps --version 0.1.61 --locked
+    python3 scripts/udeps_sarif.py +nightly-2026-11-20 --workspace --all-targets --all-features > udeps.sarif
+```
+
+Run it from the repository root. It needs a nightly toolchain (pin one by
+date), and it **builds the project**, so `build.rs` files and procedural
+macros run: trust it as far as the build step.
+
+- Keep `--all-targets`. Without it, tests, examples and benches are not built,
+  and unused dev-dependencies are not reported.
+- Keep `--all-features` if your features can be on together. Without it, an
+  optional dependency that the default features leave off is never reported.
+  If some features exclude each other, name a set with `--features` instead.
+- A dependency used only by doc tests is reported as unused. Tell cargo-udeps,
+  in that crate's `Cargo.toml`:
+
+  ```toml
+  [package.metadata.cargo-udeps.ignore]
+  normal = ["that-crate"]   # also: development, build
+  ```
+
+- It misses some unused crates (its README lists which), so a clean report is
+  not proof.
+
+The check is `sarif:cargo-udeps`. A key is the manifest and the dependency's
+name, so a version change does not make it new:
+`sarif:cargo-udeps|<rule>|<path to Cargo.toml>|<name>`.
+
+| Rule | From `Cargo.toml` |
+|---|---|
+| `unused-dependency` | `[dependencies]` |
+| `unused-dev-dependency` | `[dev-dependencies]` |
+| `unused-build-dependency` | `[build-dependencies]` |
+
+All arrive as `medium`; change a rule under `sarif.cargo-udeps.severity`. The
+results name no line, so a Tidemark waiver cannot reach them; use the ignore
+table.
+
 ## Any other tool
 
 Run it in an earlier step with SARIF output and pass the file:
