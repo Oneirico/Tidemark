@@ -44,7 +44,7 @@ your `PATH`.
 **What a run reads.** In a git repository, only what git tracks or would
 track: a file `.gitignore` or `.git/info/exclude` ignores is not read, so your
 checkout and CI's clone see the same files; a tracked file under an ignored
-folder still is (in releases after v0.5.1; up to it, every file on disk). A folder
+folder still is (from v0.6.0; up to v0.5.1, every file on disk). A folder
 with a `.git` of its own — an agent's worktree under `.claude/worktrees/`, a
 submodule, a nested clone — is another repository and never read. So agent
 worktrees and scratch folders need nothing in Tidemark's config: ignore them
@@ -149,7 +149,7 @@ jobs:
             owner: Oneirico
             repositories: tidemark
             permission-contents: read
-        - uses: Oneirico/tidemark@vX.Y.Z  # a release after v0.5.1: the token input
+        - uses: Oneirico/tidemark@vX.Y.Z  # v0.6.0 or later: the token input
           with:
             token: ${{ steps.tidemark-token.outputs.token }}
   ```
