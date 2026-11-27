@@ -85,6 +85,37 @@
             }
           ]
         },
+        "comment-narration": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch comment-narration off."
+            },
+            {
+              "const": true,
+              "description": "Run comment-narration with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Comments say why the code is so, not how it got here",
+              "properties": {
+                "allow": {
+                  "description": "Sentences of one kind a file may have before it is counted (default 1).",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "complexity": {
           "anyOf": [
             {

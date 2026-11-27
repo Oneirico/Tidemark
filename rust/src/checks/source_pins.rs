@@ -58,23 +58,23 @@ impl Check for SourcePins {
     }
     fn run(&self, ctx: &Ctx, _settings: &serde_json::Map<String, serde_json::Value>) -> Vec<Output> {
         let by_rel: HashMap<&str, &SourceFile> = ctx.files.iter().map(|f| (f.rel.as_str(), f)).collect();
-        let mut out = Vec::new();
-        for file in ctx.files.iter().filter(|f| f.is_test) {
-            let mut by_target: BTreeMap<&str, (u32, u64)> = BTreeMap::new();
-            for pin in pins_in(file) {
-                let Some(target) = resolve(&pin.literal, &file.rel, &by_rel) else { continue };
-                if by_rel.get(target).is_some_and(|t| t.is_test) {
-                    continue;
-                }
-                let entry = by_target.entry(target).or_insert((pin.line, 0));
-                entry.1 = entry.1.saturating_add(1);
-            }
-            out.extend(
-                by_target.into_iter().map(|(target, (line, pins))| Output::Finding(finding(file, target, line, pins))),
-            );
-        }
-        out
+        let tests: Vec<&SourceFile> = ctx.files.iter().filter(|f| f.is_test).collect();
+        ctx.each(&tests, |file| pinned(file, &by_rel)).into_iter().flatten().map(Output::Finding).collect()
     }
+}
+
+/// One test file's findings: one per runtime file its text assertions read.
+fn pinned(file: &SourceFile, by_rel: &HashMap<&str, &SourceFile>) -> Vec<Finding> {
+    let mut by_target: BTreeMap<&str, (u32, u64)> = BTreeMap::new();
+    for pin in pins_in(file) {
+        let Some(target) = resolve(&pin.literal, &file.rel, by_rel) else { continue };
+        if by_rel.get(target).is_some_and(|t| t.is_test) {
+            continue;
+        }
+        let entry = by_target.entry(target).or_insert((pin.line, 0));
+        entry.1 = entry.1.saturating_add(1);
+    }
+    by_target.into_iter().map(|(target, (line, pins))| finding(file, target, line, pins)).collect()
 }
 
 fn finding(file: &SourceFile, target: &str, line: u32, pins: u64) -> Finding {

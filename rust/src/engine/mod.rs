@@ -3,7 +3,6 @@ pub mod baseline;
 pub mod config;
 pub mod files;
 pub mod health;
-pub mod parallel;
 pub mod run;
 pub mod sarif;
 pub mod schema;

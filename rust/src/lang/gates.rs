@@ -3,7 +3,10 @@
 //! source files it reads as text (`source-pins`), the modules it imports
 //! (`test-only-code`). A pack answers per node; the checks hold the logic, so
 //! each language says only what its syntax is.
-use tree_sitter::Node;
+use tree_sitter::{Node, Tree};
+
+use super::Pack;
+use super::query::text_of;
 
 pub struct Gates {
     /// What `node` is, read as a value (see `Value`).
@@ -175,6 +178,38 @@ pub fn join(dir: &str, rel: &str) -> String {
 pub fn first_named<'t>(node: &Node<'t>) -> Option<Node<'t>> {
     let mut cursor = node.walk();
     node.named_children(&mut cursor).find(|c| !c.kind().contains("comment"))
+}
+
+/// A number as each grammar names it: what an assertion pins besides strings.
+const NUMBERS: &[&str] = &["number", "integer", "float", "integer_literal", "float_literal"];
+
+/// The string and number literals in the outermost assertions of `tree`, as
+/// written, in source order: what a test file pins (#94). `None` where the
+/// language cannot say what an assertion is.
+pub fn assertion_literals(pack: &Pack, tree: &Tree, text: &str) -> Option<Vec<String>> {
+    let reads = pack.caps.gates?.reads?;
+    let string = pack.caps.text.map(|t| t.literal);
+    let mut out = Vec::new();
+    let mut inside = 0;
+    for node in descendants(tree.root_node()) {
+        if node.start_byte() < inside || !(reads.assertion)(node, text) {
+            continue;
+        }
+        inside = node.end_byte();
+        // A string is one literal: what its template holds is part of it.
+        let mut within = 0;
+        for n in descendants(node) {
+            if n.start_byte() < within {
+                continue;
+            }
+            let is_string = string.is_some_and(|literal| literal(&n, text).is_some());
+            if is_string || (n.child_count() == 0 && NUMBERS.contains(&n.kind())) {
+                within = n.end_byte();
+                out.push(text_of(&n, text).to_owned());
+            }
+        }
+    }
+    Some(out)
 }
 
 #[cfg(test)]

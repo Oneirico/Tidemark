@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use super::context::{Ctx, SourceFile};
 use super::fields::{Object, Problems, list};
 use super::finding::{Finding, Severity};
-use super::{Check, Output};
+use super::{Check, Output, parallel};
 use crate::lang::modules::{Binds, dirname, imports_of, join};
 
 #[cfg(test)]
@@ -74,8 +74,9 @@ impl Check for Cycles {
         }
         let ids: BTreeSet<&str> = where_.keys().copied().collect();
         let mut graph = Graph::new();
-        for (id, f) in &source {
-            graph.entry(id.clone()).or_default().extend(edges(f, id, &settings.roots, &ids));
+        let found = parallel::map(&source, 16, ctx.workers, |(id, f)| edges(f, id, &settings.roots, &ids));
+        for ((id, _), edges) in source.iter().zip(found) {
+            graph.entry(id.clone()).or_default().extend(edges);
         }
         let graph = if settings.dirs { fold(&graph) } else { graph };
         let what = if settings.dirs { "directories" } else { "modules" };
