@@ -246,3 +246,13 @@ fn comments_are_blanked_in_every_pack() {
         assert!(code.iter().all(|l| !l.contains('#')), "{path}: {code:?}");
     }
 }
+
+#[test]
+fn a_fence_names_a_pack_by_its_first_word() {
+    assert_eq!(super::pack_of_fence("bash").map(|p| p.id), Some(BASH.id));
+    assert_eq!(super::pack_of_fence("TypeScript title=x.ts").map(|p| p.id), Some(JAVASCRIPT.id));
+    assert_eq!(super::pack_of_fence("py{.line-numbers}").map(|p| p.id), Some(PYTHON.id));
+    // A fence that names no pack's language, or none at all.
+    assert!(super::pack_of_fence("text").is_none());
+    assert!(super::pack_of_fence("").is_none());
+}

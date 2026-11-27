@@ -16,6 +16,7 @@ mod text;
 pub static RUST: Pack = Pack {
     id: "rust",
     extensions: &[".rs"],
+    fences: &["rs", "rust"],
     grammar,
     comment,
     caps: Caps {
