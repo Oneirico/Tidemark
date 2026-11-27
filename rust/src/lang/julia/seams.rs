@@ -42,7 +42,7 @@ fn callee<'t>(node: Node<'t>, _: &str) -> Option<Node<'t>> {
     }
 }
 
-fn plain(node: Node) -> Option<Node> {
+fn plain<'t>(node: Node<'t>, _: &str) -> Option<Node<'t>> {
     let function = node.kind() == "function_definition"
         || (node.kind() == "assignment" && node.named_child(0).is_some_and(|c| c.kind() == "call_expression"));
     (function && parent_is(&node, &["source_file", "module_definition"])).then_some(node)
