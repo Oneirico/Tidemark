@@ -1,7 +1,7 @@
 //! The text report, and the one-sentence summary the JSON carries.
 use std::collections::BTreeMap;
 
-use super::{Changed, Hotspot, Mark, View, against, counts, plural, short, sorted, total_waived};
+use super::{Changed, Follows, Hotspot, Mark, View, against, counts, plural, short, sorted, total_waived};
 use crate::checks::finding::Finding;
 use crate::engine::health::{Health, lowest};
 use crate::engine::run::waiver_rates;
@@ -112,6 +112,22 @@ fn hotspot_text(hotspots: &[Hotspot], mark: Mark) -> Vec<String> {
     lines
 }
 
+fn follows_text(follows: &[Follows], mark: Mark) -> Vec<String> {
+    let Mark::Commit { commit, reference } = mark else { return Vec::new() };
+    if follows.is_empty() {
+        return Vec::new();
+    }
+    let mut lines = vec![format!(
+        "\ntests that follow the code since {} ({reference}) — assertion literals rewritten with nearly every change to what they test; report only",
+        short(commit)
+    )];
+    for f in follows {
+        let of = format!("{}/{}", f.followed, f.commits);
+        lines.push(format!("  {of:>7} commits  {}  follows {}", f.test, f.subject));
+    }
+    lines
+}
+
 // The few least healthy functions, each with what costs it most (#59).
 const LOWEST: usize = 5;
 
@@ -154,6 +170,7 @@ pub fn text(view: &View) -> String {
     }
     if !view.gating {
         lines.extend(hotspot_text(view.hotspots.unwrap_or_default(), view.mark));
+        lines.extend(follows_text(view.follows.unwrap_or_default(), view.mark));
         lines.extend(view.health.map(health_text).unwrap_or_default());
     }
     lines.extend(footer(view, fresh.len()));
@@ -296,6 +313,21 @@ mod tests {
         assert!(summary(&v).starts_with("1 finding above the mark at 0123456789 (main): "));
         v.gating = true;
         assert!(!text(&v).contains("hotspots"), "the gate shows only what fails it");
+    }
+
+    #[test]
+    fn tests_that_follow_the_code_are_listed_in_the_report_at_a_commit_and_never_in_the_gate() {
+        let (ran, waived) = (ran(), BTreeMap::new());
+        let follows = [Follows { test: "a.test.js".to_owned(), subject: "a.js".to_owned(), commits: 4, followed: 4 }];
+        let mut v = view(&[], &ran, &waived, false);
+        v.follows = Some(&follows);
+        assert!(!text(&v).contains("follow the code"), "without a commit there is no history to speak of");
+        v.mark = Mark::Commit { commit: COMMIT, reference: "main" };
+        let out = text(&v);
+        assert!(out.starts_with("tests that follow the code since 0123456789 (main) — "), "{out}");
+        assert!(out.contains("\n      4/4 commits  a.test.js  follows a.js\n"), "{out}");
+        v.gating = true;
+        assert!(!text(&v).contains("follow the code"), "a report, never a gate");
     }
 
     #[test]
