@@ -136,13 +136,24 @@ fn documents() -> Value {
         "required": ["dirs"],
         "additionalProperties": false,
     });
+    let homes = json!({
+        "type": "object",
+        "description": "Where Markdown may live (#88): a closed list. `doc-homes` fails Markdown anywhere else, and `tidemark hook write` refuses to create it. Absent, Markdown may live anywhere.",
+        "properties": {
+            "files": globs("Where a person writes Markdown: folders and files."),
+            "generated": globs("Markdown a generator writes, allowed where it lands."),
+        },
+        "required": ["files"],
+        "additionalProperties": false,
+    });
     json!({
         "type": "object",
-        "description": "Which Markdown files are decision records, specs and changes (#86). Read by the document checks; absent, they have nothing to read.",
+        "description": "Which Markdown files are decision records, specs and changes (#86), and where Markdown may live (#88). Read by the document checks; absent, they have nothing to read.",
         "properties": {
             "decisions": decisions,
             "specs": globs("The specs: the current truth a change is folded into."),
             "changes": changes,
+            "homes": homes,
         },
         "additionalProperties": false,
     })

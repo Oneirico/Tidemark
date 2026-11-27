@@ -4,6 +4,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use crate::checks::context::{MAX_BYTES, SourceFile};
+use crate::checks::documents::is_markdown;
 use crate::checks::finding::Scope;
 use crate::checks::glob::matches_any;
 use crate::checks::parallel;
@@ -35,6 +36,11 @@ fn always_skipped(name: &str) -> bool {
     ALWAYS_SKIPPED_DIRS.contains(&name) || name.starts_with(".next")
 }
 
+/// Whether the walk descends into `dir`, named `name`: what a check sees.
+pub fn walked(name: &str, dir: &Path) -> bool {
+    !always_skipped(name) && !another_repository(dir)
+}
+
 /// A file the run may not read is skipped, as git would skip it; any other
 /// failure is real and the run must not pretend it saw the file.
 fn denied(e: &std::io::Error) -> bool {
@@ -51,6 +57,8 @@ pub struct Collected {
     pub files: Vec<SourceFile>,
     /// Every other file, by `rel`, sorted: some checks read these as text.
     pub others: Vec<String>,
+    /// Every Markdown file, by `rel`, sorted, `exclude` or not (ADR-0003 §7.2).
+    pub markdown: Vec<String>,
 }
 
 /// Every file under `root` the config does not exclude: source files read
@@ -94,16 +102,20 @@ struct Sorter<'a> {
     config: &'a Config,
     files: Vec<SourceFile>,
     others: Vec<String>,
+    markdown: Vec<String>,
 }
 
 impl<'a> Sorter<'a> {
     fn new(config: &'a Config) -> Sorter<'a> {
-        Sorter { config, files: Vec::new(), others: Vec::new() }
+        Sorter { config, files: Vec::new(), others: Vec::new(), markdown: Vec::new() }
     }
 
     /// A source file the config does not exclude: its text is wanted. Any
     /// other file it does not exclude is kept by path.
     fn wants(&mut self, rel: &str) -> bool {
+        if is_markdown(rel) {
+            self.markdown.push(rel.to_owned());
+        }
         if matches_any(rel, &self.config.exclude) {
             return false;
         }
@@ -128,7 +140,8 @@ impl<'a> Sorter<'a> {
         // whole paths, and the contract is the whole path.
         self.files.sort_by(|a, b| a.rel.cmp(&b.rel));
         self.others.sort();
-        Collected { files: self.files, others: self.others }
+        self.markdown.sort();
+        Collected { files: self.files, others: self.others, markdown: self.markdown }
     }
 }
 
@@ -165,7 +178,7 @@ fn walk(dir: &Path, prefix: &str, out: &mut Vec<(PathBuf, String)>) -> Result<()
         let Some(name) = entry.file_name().to_str().map(str::to_owned) else { continue };
         let rel = if prefix.is_empty() { name.clone() } else { format!("{prefix}/{name}") };
         let kind = entry.file_type().map_err(|e| io_error(&entry.path(), &e))?;
-        if kind.is_dir() && !always_skipped(&name) && !another_repository(&entry.path()) {
+        if kind.is_dir() && walked(&name, &entry.path()) {
             walk(&entry.path(), &rel, out)?;
         } else if kind.is_file() {
             out.push((entry.path(), rel));

@@ -5,7 +5,7 @@
 use serde_json::Value;
 
 use super::strings;
-use crate::checks::documents::{Changes, Decisions, Documents, Status};
+use crate::checks::documents::{Changes, Decisions, Documents, Homes, Status};
 
 pub(super) fn read_documents(value: &Value, errors: &mut Vec<String>) -> Documents {
     let mut out = Documents::default();
@@ -19,6 +19,7 @@ pub(super) fn read_documents(value: &Value, errors: &mut Vec<String>) -> Documen
             "decisions" => out.decisions = Some(decisions(v, &at, errors)),
             "specs" => out.specs = strings(v, &at, errors),
             "changes" => out.changes = Some(changes(v, &at, errors)),
+            "homes" => out.homes = Some(homes(v, &at, errors)),
             _ => errors.push(format!("{at}: unknown setting")),
         }
     }
@@ -126,6 +127,26 @@ fn changes(value: &Value, at: &str, errors: &mut Vec<String>) -> Changes {
             "dirs" => out.dirs = strings(v, &here, errors),
             "archived" => out.archived = strings(v, &here, errors),
             "deltas" => out.deltas = strings(v, &here, errors),
+            _ => errors.push(format!("{here}: unknown setting")),
+        }
+    }
+    out
+}
+
+fn homes(value: &Value, at: &str, errors: &mut Vec<String>) -> Homes {
+    let mut out = Homes::default();
+    let Some(fields) = value.as_object() else {
+        errors.push(format!("{at}: must be an object"));
+        return out;
+    };
+    if !fields.contains_key("files") {
+        errors.push(format!("{at}.files: required"));
+    }
+    for (key, v) in fields {
+        let here = format!("{at}.{key}");
+        match key.as_str() {
+            "files" => out.files = strings(v, &here, errors),
+            "generated" => out.generated = strings(v, &here, errors),
             _ => errors.push(format!("{here}: unknown setting")),
         }
     }

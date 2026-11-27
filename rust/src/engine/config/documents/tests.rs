@@ -125,3 +125,18 @@ fn the_conventions_and_the_reader_sort_a_repository_s_documents() {
         statuses.iter().filter_map(|(name, _)| number.captures(name)?.get(1)).map(|m| m.as_str()).collect();
     assert_eq!(numbers, vec!["0001", "0002", "0003"]);
 }
+
+#[test]
+fn homes_are_a_closed_list_with_generated_files_apart() {
+    let d = parse(json!({ "homes": { "files": ["docs/**"], "generated": ["site/**"] } })).unwrap();
+    let homes = d.homes.unwrap();
+    assert!(homes.allows("docs/a.md") && homes.allows("site/b.md") && !homes.allows("BRIEF.md"));
+    assert!(parse(json!({})).unwrap().homes.is_none(), "absent, there are no homes");
+    for (bad, says) in [
+        (json!({ "homes": ["docs/**"] }), "documents.homes: must be an object"),
+        (json!({ "homes": { "generated": [] } }), "documents.homes.files: required"),
+        (json!({ "homes": { "files": [], "mirrors": [] } }), "documents.homes.mirrors: unknown setting"),
+    ] {
+        assert!(parse(bad).unwrap_err().iter().any(|e| e == says), "{says}");
+    }
+}

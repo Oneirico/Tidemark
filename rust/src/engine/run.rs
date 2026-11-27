@@ -74,7 +74,7 @@ pub fn run_checks(root: &Path, options: &RunOptions) -> Result<RunResult, Error>
 /// Run every check `config` enables over `tree`. A commit's tree is judged by
 /// today's config (#51), so the config is given, not read from the tree.
 pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -> Result<RunResult, Error> {
-    let Collected { files, mut others } = read(root, &config, tree, options)?;
+    let Collected { files, mut others, mut markdown } = read(root, &config, tree, options)?;
     let count = files.len();
     // Partitioned rather than filtered: the files outside `changed` are still
     // the run's (hotspots read them), only not the checks'.
@@ -82,9 +82,18 @@ pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -
     let (judged, rest): (Vec<SourceFile>, Vec<SourceFile>) =
         files.into_iter().partition(|f| changed.is_none_or(|c| c.contains(&f.rel)));
     others.retain(|rel| changed.is_none_or(|c| c.contains(rel)));
+    markdown.retain(|rel| changed.is_none_or(|c| c.contains(rel)));
     let workers = parallel::workers(options.threads);
     parse_all(&judged, workers);
-    let ctx = Ctx { root, files: &judged, others: &others, own_domains: &config.own_domains, workers };
+    let ctx = Ctx {
+        root,
+        files: &judged,
+        others: &others,
+        markdown: &markdown,
+        documents: &config.documents,
+        own_domains: &config.own_domains,
+        workers,
+    };
     let mut acc = Acc::default();
     run_each(&ctx, &config, options, &mut acc);
     if !options.imports.is_empty() {
@@ -141,6 +150,7 @@ fn read(root: &Path, config: &Config, tree: Tree, options: &RunOptions) -> Resul
     if let Some(within) = &options.within {
         collected.files.retain(|f| within.contains(&f.rel));
         collected.others.retain(|rel| within.contains(rel));
+        collected.markdown.retain(|rel| within.contains(rel));
     }
     Ok(collected)
 }

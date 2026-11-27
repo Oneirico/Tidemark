@@ -41,7 +41,15 @@ fn repo(files: &[(&str, &str)]) -> (Repo, Vec<SourceFile>) {
 fn keys(files: &[(&str, &str)], settings: serde_json::Value) -> Vec<String> {
     let (repo, sources) = repo(files);
     let (others, own_domains) = crate::checks::escape_hatches::testkit::run_extras(files);
-    let ctx = Ctx { root: &repo.0, files: &sources, others: &others, own_domains: &own_domains, workers: 1 };
+    let ctx = Ctx {
+        root: &repo.0,
+        files: &sources,
+        others: &others,
+        markdown: &[],
+        documents: &crate::checks::documents::NONE,
+        own_domains: &own_domains,
+        workers: 1,
+    };
     let settings = settings.as_object().cloned().unwrap_or_default();
     assert_eq!(DarkTests.validate(&settings), Ok(()));
     let mut out: Vec<String> = DarkTests

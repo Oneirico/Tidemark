@@ -16,6 +16,11 @@ versions: [docs/releasing.md](docs/releasing.md).
   specs and spec changes, a record's number pattern and status field, and the
   words for each status class. Optional; a misspelt key is refused like any
   other. The schema has it.
+- `doc-homes` (#88): Markdown outside `documents.homes`, a closed list of globs
+  (`files`, and `generated` for what a generator writes), fails, whatever
+  `exclude` says. `tidemark hook write`, a PreToolUse hook on Write that
+  `init --agent-hooks` now installs, refuses a new Markdown file outside the
+  homes before it is written. Without `homes`, nothing changes.
 - `single-implementation` (#93): an interface, abstract class or trait with
   one implementation, and a free function that only passes its arguments on
   to one call and that one call site calls — counted across files, tests

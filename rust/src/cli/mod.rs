@@ -42,9 +42,11 @@ tidemark <command> [options]
   mutate     Plant a bug under each test that pins source text, run that
              test file alone, ratchet the survivors (#42): `tidemark mutate
              --help`. Runs the repository's own test commands.
-  hook       `hook edit` / `hook stop`: Claude Code's hooks (#54) — the
-             changed files after an edit, the full check before stopping;
-             exit 2 hands the findings to the agent.
+  hook       `hook edit` / `hook stop` / `hook write`: Claude Code's hooks
+             (#54, #88) — the changed files after an edit, the full check
+             before stopping, and a new Markdown file outside
+             documents.homes refused before it is written; exit 2 hands
+             the findings to the agent.
 
 Options: --root <dir> (default: cwd) · --format text|json|sarif ·
          --output <file> · --only <id,id> · --accept-new ·

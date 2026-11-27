@@ -107,6 +107,28 @@ impl Changes {
     }
 }
 
+/// Where Markdown may live (#88): the closed list `doc-homes` holds every
+/// Markdown file to, and the write hook every new one.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Homes {
+    /// Globs of the folders and files a person writes Markdown in.
+    pub files: Vec<String>,
+    /// Globs of the Markdown a generator writes: allowed where it lands.
+    pub generated: Vec<String>,
+}
+
+impl Homes {
+    pub fn allows(&self, path: &str) -> bool {
+        matches_any(path, &self.files) || matches_any(path, &self.generated)
+    }
+}
+
+/// Whether `path` is a Markdown file: what the document checks read.
+pub fn is_markdown(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
+    name.ends_with(".md") || name.ends_with(".markdown")
+}
+
 /// `documents` in the config. Absent, a repository has no documents the
 /// checks know the kind of.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -115,7 +137,12 @@ pub struct Documents {
     /// Globs of the specs: the current truth a change is folded into.
     pub specs: Vec<String>,
     pub changes: Option<Changes>,
+    /// Absent, Markdown may live anywhere.
+    pub homes: Option<Homes>,
 }
+
+/// No conventions: what a context built outside the engine is given.
+pub static NONE: Documents = Documents { decisions: None, specs: Vec::new(), changes: None, homes: None };
 
 impl Documents {
     pub fn is_decision(&self, path: &str) -> bool {

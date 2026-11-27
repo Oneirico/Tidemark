@@ -134,6 +134,10 @@ kept, and running it again changes nothing:
 ```json
 {
   "hooks": {
+    "PreToolUse": [
+      { "matcher": "Write",
+        "hooks": [{ "type": "command", "command": "tidemark hook write", "timeout": 10 }] }
+    ],
     "PostToolUse": [
       { "matcher": "Edit|MultiEdit|Write|NotebookEdit",
         "hooks": [{ "type": "command", "command": "tidemark hook edit", "timeout": 60 }] }
@@ -148,6 +152,7 @@ kept, and running it again changes nothing:
 | Hook | Runs | When something is above the mark |
 |---|---|---|
 | `hook edit` (after every edit) | `check --changed`: the files that differ from `HEAD`, with the checks that read one file at a time — a third of a second on a 300-file repository | Exits 2. Claude Code hands stderr to the agent: one line per thing to fix, with what to do |
+| `hook write` (before a Write) | With `documents.homes` set: whether the file is new Markdown outside the homes — the same list `doc-homes` reads | Exits 2 and the file is not written; the agent is told where Markdown lives. A file already there, or outside the repository, is let through |
 | `hook stop` (before the agent finishes) | The full `check`, and `check --base $TIDEMARK_BASE` when that is set (the feature's start commit) | Exits 2 once: the agent goes back and fixes it. A second stop is let through, with the findings left for you to decide |
 
 If Tidemark itself cannot run (a broken config, not a git repository), the

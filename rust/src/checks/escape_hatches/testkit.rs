@@ -47,7 +47,15 @@ pub fn run(check: &dyn Check, files: &[(&str, &str)], settings: serde_json::Valu
     let settings = settings.as_object().cloned().unwrap_or_default();
     check.validate(&settings).unwrap();
     let (others, own_domains) = run_extras(files);
-    let ctx = Ctx { root: &repo.0, files: &sources, others: &others, own_domains: &own_domains, workers: 1 };
+    let ctx = Ctx {
+        root: &repo.0,
+        files: &sources,
+        others: &others,
+        markdown: &[],
+        documents: &crate::checks::documents::NONE,
+        own_domains: &own_domains,
+        workers: 1,
+    };
     check
         .run(&ctx, &settings)
         .into_iter()

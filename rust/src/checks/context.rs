@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
 
+use crate::checks::documents::{self, Documents};
 use crate::checks::finding::Scope;
 use crate::checks::glob::matches_any;
 use crate::checks::parallel;
@@ -61,6 +62,11 @@ pub struct Ctx<'a> {
     /// `AGENTS.md`), under the same exclusions as `files`, sorted: some checks
     /// read them as text.
     pub others: &'a [String],
+    /// Every Markdown file's repository-relative path, sorted, whatever
+    /// `exclude` says (ADR-0003 §7.2): its defaults hold `docs/**`.
+    pub markdown: &'a [String],
+    /// The config's `documents`: which Markdown is which, and where it may live.
+    pub documents: &'a Documents,
     /// The config's `ownDomains`: hosts that are the repository's own.
     pub own_domains: &'a [String],
     /// Threads a check may spread its work over with `each` (#77); 1 runs it here.
@@ -70,7 +76,7 @@ pub struct Ctx<'a> {
 impl<'a> Ctx<'a> {
     /// A run over `files` alone, with no other files and no own domains.
     pub fn new(root: &'a Path, files: &'a [SourceFile]) -> Ctx<'a> {
-        Ctx { root, files, others: &[], own_domains: &[], workers: 1 }
+        Ctx { root, files, others: &[], markdown: &[], documents: &documents::NONE, own_domains: &[], workers: 1 }
     }
 
     /// `f` of each of `files`, in order, spread over `workers` threads: for
