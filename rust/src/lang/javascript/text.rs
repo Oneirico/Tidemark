@@ -1,7 +1,10 @@
 //! The `text` capability for this pack (see ../text.rs).
 use tree_sitter::Node;
 
+mod answers;
+
 use crate::lang::text::{Fault, Handler, Hatch, Level, Pair, Site, Text, inside, is_log, key_of, statements};
+use answers::answers;
 
 pub(in crate::lang) static CAP: Option<&Text> = Some(&Text {
     comments: "(comment) @comment",
@@ -169,7 +172,7 @@ fn handler(node: &Node, text: &str) -> Option<Handler> {
             let param = node.child_by_field_name("parameter").and_then(|p| text.get(p.byte_range()));
             let (fault, level, message) = match body.as_slice() {
                 [] => (Fault::Swallowed, Level::Medium, EMPTY),
-                [only] if returned(only).is_some_and(|v| is_default(&v, text)) => {
+                [only] if returned(only).is_some_and(|v| is_default(&v, text) && !answers(node, &v, text)) => {
                     (Fault::Masked, Level::Medium, MASKED)
                 }
                 _ if logs_and_rethrows(&body, param, text) => (Fault::LogRethrow, Level::Low, LOG_RETHROW),

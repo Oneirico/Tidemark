@@ -35,6 +35,8 @@ pub struct Pack {
     pub id: &'static str,
     /// With the dot: ".ts".
     pub extensions: &'static [&'static str],
+    /// The words a Markdown fence names the language with: ```` ```bash ````.
+    pub fences: &'static [&'static str],
     /// The grammar for an extension of this pack.
     grammar: fn(&str) -> Option<Language>,
     /// Whether a node is not code (a comment, a docstring): blanked from `code()`.
@@ -111,6 +113,12 @@ fn extension(path: &str) -> Option<&str> {
 pub fn pack_of(path: &str) -> Option<&'static Pack> {
     let ext = extension(path)?;
     packs().iter().copied().find(|p| p.extensions.contains(&ext))
+}
+
+/// The pack a Markdown fence's info string names, by its first word.
+pub fn pack_of_fence(info: &str) -> Option<&'static Pack> {
+    let word = info.split(|c: char| c.is_whitespace() || c == ',' || c == '{').next()?.to_ascii_lowercase();
+    packs().iter().copied().find(|p| p.fences.contains(&word.as_str()))
 }
 
 /// Parse `text` (the file at `path`, whose extension picks the grammar).

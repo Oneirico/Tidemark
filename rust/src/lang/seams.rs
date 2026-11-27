@@ -15,9 +15,10 @@ pub struct Seams {
     pub callee: for<'t> fn(Node<'t>, &str) -> Option<Node<'t>>,
     /// If `node`, a function, is a free function at the top of its module
     /// that runs as written — not a method or a nested function, with no
-    /// decorator or attribute around it — its whole definition, name included
+    /// decorator, attribute or module directive around it, and no claim to
+    /// the type checker (a type guard) — its whole definition, name included
     /// (`const load = () => …` for the arrow function).
-    pub plain: for<'t> fn(Node<'t>) -> Option<Node<'t>>,
+    pub plain: for<'t> fn(Node<'t>, &str) -> Option<Node<'t>>,
     /// Whether `node` is an import: the names in it are no use of them.
     pub import: fn(Node) -> bool,
 }
@@ -29,8 +30,14 @@ pub struct Implements {
     /// What implements it, bare: a class, a type, the name an object is bound to.
     pub by: String,
     /// It implements the abstraction for types the code does not name: a
-    /// blanket `impl<T> Tr for T`, so it counts as many.
+    /// blanket `impl<T> Tr for T`, or an interface built on it, so it counts
+    /// as many.
     pub open: bool,
+    /// It is an object typed as the abstraction (`const memory: Store = { … }`,
+    /// a factory returning one), not a type of its own. It counts towards a
+    /// second, but alone the abstraction is that object's type — the name a
+    /// class would have given it — not one ahead of need.
+    pub object: bool,
 }
 
 /// A name as written, bare: generics and arguments dropped, then the last
@@ -43,7 +50,7 @@ pub fn bare(written: &str) -> String {
 
 /// An implementation of `seam` by `by`, both as written.
 pub(in crate::lang) fn implements(seam: &str, by: &str) -> Implements {
-    Implements { seam: bare(seam), by: bare(by), open: false }
+    Implements { seam: bare(seam), by: bare(by), open: false, object: false }
 }
 
 /// Whether `node`'s parent is of one of `kinds`.

@@ -188,3 +188,61 @@ fn javascript_a_walk_that_filters_one_file_out_does_not_pin_it_and_a_read_of_it_
     let pin = "test(\"t\", () => { assert.match(readFileSync(\"src/tokens.ts\", \"utf8\"), /red/); });\n";
     assert_eq!(keys(&[files[0], files[1], ("test/tokens.test.ts", pin)]), ["test/tokens.test.ts:pin:src/tokens.ts=1"]);
 }
+
+// A walk behind a helper, the test file's own or a sibling's, reads what it finds too.
+const TOKENS: [(&str, &str); 2] =
+    [("src/tokens.ts", "export const red = \"#f00\";\n"), ("src/a.ts", "export const a = 1;\n")];
+const SOURCES: &str = r#"function sources(dir) {
+  return readdirSync(dir).flatMap((name) => {
+    const full = path.join(dir, name);
+    return statSync(full).isDirectory() ? sources(full) : [full];
+  });
+}
+"#;
+const OFFENDERS: &str = r#"test("no raw colours", () => {
+  const offenders = tree("src")
+    .filter((f) => !f.endsWith("tokens.ts"))
+    .filter((f) => /#[0-9a-f]{3}/.test(readFileSync(f, "utf8")));
+  assert.deepEqual(offenders, []);
+});
+"#;
+const PIN: &str = "test(\"t\", () => { assert.match(readFileSync(\"src/tokens.ts\", \"utf8\"), /red/); });\n";
+
+#[test]
+fn javascript_a_walk_through_a_local_helper_does_not_pin_the_file_it_leaves_out_and_a_read_beside_it_does() {
+    let walk = format!("{SOURCES}const tree = (d) => sources(d);\n{OFFENDERS}");
+    assert_eq!(keys(&[TOKENS[0], TOKENS[1], ("test/tokens.test.ts", &walk)]), Vec::<String>::new());
+    let both = format!("{walk}{PIN}");
+    assert_eq!(
+        keys(&[TOKENS[0], TOKENS[1], ("test/tokens.test.ts", &both)]),
+        ["test/tokens.test.ts:pin:src/tokens.ts=1"]
+    );
+}
+
+#[test]
+fn javascript_a_walk_through_an_imported_helper_does_not_pin_and_a_helper_that_does_not_walk_does() {
+    let helper = format!("export {SOURCES}");
+    let test = format!("import {{ sources as tree }} from \"./helpers\";\n{OFFENDERS}");
+    let walk = [TOKENS[0], TOKENS[1], ("test/helpers.ts", helper.as_str()), ("test/tokens.test.ts", &test)];
+    assert_eq!(keys(&walk), Vec::<String>::new());
+    // The same name, no walk: the literal is the file the test reads.
+    let fixed = "export function sources(dir) { return [dir + \"/tokens.ts\"]; }\n";
+    let read = [TOKENS[0], TOKENS[1], ("test/helpers.ts", fixed), ("test/tokens.test.ts", &test)];
+    assert_eq!(keys(&read), ["test/tokens.test.ts:pin:src/tokens.ts=1"]);
+}
+
+#[test]
+fn python_a_walk_through_a_sibling_helper_does_not_pin_and_a_read_beside_it_does() {
+    let helper = "def sources(root):\n    return sorted(root.rglob(\"*.py\"))\n";
+    let test = r#"from helpers import sources
+def test_only_the_door_constructs_a_cursor():
+    found = [p.name for p in sources(SRC) if p.name != "door.py" and "Cursor(" in p.read_text()]
+    assert found == []
+"#;
+    let files = [("src/pkg/door.py", "c = Cursor()\n"), ("src/pkg/other.py", "x = 1\n"), ("tests/helpers.py", helper)];
+    let walk = [files[0], files[1], files[2], ("tests/test_door.py", test)];
+    assert_eq!(keys(&walk), Vec::<String>::new());
+    let both = format!("{test}def test_door():\n    assert \"Cursor(\" in (SRC / \"door.py\").read_text()\n");
+    let read = [files[0], files[1], files[2], ("tests/test_door.py", both.as_str())];
+    assert_eq!(keys(&read), ["tests/test_door.py:pin:src/pkg/door.py=1"]);
+}

@@ -37,7 +37,7 @@ fn got(fs: &[Finding]) -> Vec<String> {
 
 #[test]
 fn every_pattern_compiles() {
-    for p in [&ANCHOR, &CHANGE, &NARRATION, &TICKET, &DEFENCE, &UPSTREAM, &LICENCE] {
+    for p in [&ANCHOR, &CHANGE, &NARRATION, &TICKET, &DEFENCE, &REASON, &PRESENT, &UPSTREAM, &LICENCE] {
         assert!(p.is_some());
     }
 }
@@ -60,15 +60,15 @@ fn narration_is_found_in_every_packs_comment_syntax() {
 #[test]
 fn ticket_and_defence_are_their_own_kinds() {
     let ts = [
-        "// #123: the queue drains first.",
-        "// Kept per #2766 so the order holds.",
-        "// The route is the point of #1027's work.",
+        "// Kept per #2766.",
+        "// Retried because of #12.",
+        "// Sorted due to #40 and #41.",
         "// Deliberately synchronous.",
         "// Never change this order; it is on purpose.",
     ]
-    .join("\n");
+    .join("\n\n");
     let fs = run(&[("a.ts", &ts)]);
-    assert_eq!(got(&fs), ["a.ts:1:ticket:3", "a.ts:4:defence:2"]);
+    assert_eq!(got(&fs), ["a.ts:1:ticket:3", "a.ts:7:defence:2"]);
 }
 
 #[test]
@@ -140,4 +140,47 @@ fn settings_are_validated() {
     assert!(CommentNarration.validate(&bad).is_err());
     let unknown: Map<String, Value> = serde_json::from_str(r#"{"alow": 2}"#).unwrap();
     assert!(CommentNarration.validate(&unknown).is_err());
+}
+
+/// #131: what the pilots reported that is a "why" with its source, or a
+/// description worded like a change.
+#[test]
+fn a_reference_or_a_decision_that_carries_its_reason_passes() {
+    let ts = [
+        "// #123: the queue drains first.",
+        "// #4406 — never sleep past the case.",
+        "// Kept per #2766 so the order holds.",
+        "// Each one carries #691's failure columns with #691's meanings.",
+        "// The content's floor is 360px (decision on #444).",
+        "// The whole point of #1163: an edit with no surface cannot be taken back.",
+        "//",
+        "// Ordered so the most specific refusal is reported: dirtiness outranks",
+        "// the PR's state deliberately, because a merge never discards work.",
+        "// Public on purpose: a signed-in person must reach the way out.",
+        "// It deliberately does not ask the API — an outage would spread.",
+        "// Scoped narrowly ON PURPOSE. A hook on every document is turned off.",
+        "// Never change the order without the parser, since it reads the same table.",
+        "// A move must never change what the scenario means.",
+    ]
+    .join("\n");
+    let py = [
+        "# A save names the session it was made in (#4063).",
+        "# A row it did not take is shown with its refusal (#4510).",
+        "# The scenario that now exists is the one reported (#1397).",
+        "# A copy of the head as it now is (#4068).",
+        "# Rows the product would no longer write (#410) are kept.",
+        "# The id must be safe for one it did not choose, since 2026-01-01.",
+    ]
+    .join("\n");
+    let fs = run(&[("a.ts", &ts), ("b.py", &py)]);
+    assert!(fs.is_empty(), "{:?}", got(&fs));
+}
+
+/// The nearest neighbours of #131's passes still fail.
+#[test]
+fn a_bare_reference_or_decision_beside_them_still_fails() {
+    let ts = "// Coarse on purpose.\nconst a = 1;\n// Deliberately not a sign.\n// Never change it.\n";
+    assert_eq!(got(&run(&[("a.ts", ts)])), ["a.ts:1:defence:3"]);
+    let py = "# It did not retry.\nx = 1\n# The parser no longer recurses (#4060).\n# It now reads the head (#12).\n";
+    assert_eq!(got(&run(&[("a.py", py)])), ["a.py:1:history:3"]);
 }

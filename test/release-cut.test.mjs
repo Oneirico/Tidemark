@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { LINUX, cargoVersion, changelogSection, draftOf, draftSha, releaseActionYml, releaseCommit, runsHere, sha256sums } from "../scripts/release-cut.mjs";
+import { LINUX, awaitCi, cargoVersion, changelogSection, draftOf, draftSha, releaseActionYml, releaseCommit, runsHere, sha256sums } from "../scripts/release-cut.mjs";
 
 const A = "a".repeat(64);
 const B = "b".repeat(64);
@@ -141,4 +141,43 @@ test("runsHere is the one target this machine runs, so the cut never runs a cros
   assert.equal(runsHere("aarch64-unknown-linux-gnu", "linux", "x64"), false);
   assert.equal(runsHere("aarch64-unknown-linux-gnu", "darwin", "arm64"), false);
   assert.equal(runsHere("aarch64-unknown-linux-gnu", "win32", "arm64"), false);
+});
+
+/** awaitCi over a scripted `gh run list`: each list() call gives the next state; watch() is recorded. */
+function ci(...states) {
+  const watched = [];
+  let i = 0;
+  const list = () => states[Math.min(i++, states.length - 1)];
+  return { watched, run: () => awaitCi(SHA, { list, watch: (id) => watched.push(id) }) };
+}
+const going = { databaseId: 7, status: "in_progress", conclusion: "" };
+const done = (conclusion) => ({ databaseId: 7, status: "completed", conclusion });
+
+test("awaitCi waits for a running ci.yml run and passes when it passes", () => {
+  const c = ci([going], [done("success")]);
+  c.run();
+  assert.deepEqual(c.watched, [7]);
+});
+
+test("awaitCi waits for a running run and refuses when it fails", () => {
+  const c = ci([{ ...going, status: "queued" }], [done("failure")]);
+  assert.throws(c.run, /not passed on cccccc.*run 7 is failure/);
+  assert.deepEqual(c.watched, [7]);
+});
+
+test("awaitCi refuses at once, waiting for nothing, when the run failed or there is none", () => {
+  const failed = ci([done("failure")]);
+  assert.throws(failed.run, /run 7 is failure/);
+  const none = ci([]);
+  assert.throws(none.run, /no run on cccccc/);
+  assert.deepEqual([...failed.watched, ...none.watched], []);
+});
+
+test("awaitCi passes on a passed run without waiting, and refuses a run watching did not finish", () => {
+  const passed = ci([done("success")]);
+  passed.run();
+  assert.deepEqual(passed.watched, []);
+  const stuck = ci([going]);
+  assert.throws(stuck.run, /still in_progress after watching/);
+  assert.deepEqual(stuck.watched, [7]);
 });

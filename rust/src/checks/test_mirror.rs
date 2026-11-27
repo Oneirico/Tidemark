@@ -6,8 +6,11 @@
 //!                   beside `total = (xs) => xs.reduce((s, i) => s + i, 0)`):
 //!                   it agrees with any bug in that body — medium;
 //!   duplicate       a test whose body is another's in the same file once
-//!                   literals are masked: one table-driven test says it once,
-//!                   and a reader sees what varies — low;
+//!                   literals are masked, most of its statements copied word
+//!                   for word: one table-driven test says it once, and a
+//!                   reader sees what varies — low. A parametrised test is
+//!                   already that table; a body whose literals sit in most of
+//!                   its statements is a case named for what it shows;
 //!   snapshot-count  more snapshot assertions in a test file than
 //!                   `maxSnapshots`: each records what the code printed last
 //!                   time, and an update rewrites them all — low, measured;
@@ -31,7 +34,7 @@ use super::finding::{Finding, Severity};
 use super::size::{Setting, limit, line_of, validate_settings};
 use super::{Check, Output};
 use crate::lang::functions::{Function, functions_of};
-use crate::lang::shape::{Token, argued_shape, call_of, returned_shape, same, tokens};
+use crate::lang::shape::{Token, argued_shape, call_of, is_literal, returned_shape, same, statements, tokens};
 use crate::lang::testing::{Testing, tests_of};
 use crate::lang::{captures, text_of};
 
@@ -159,39 +162,57 @@ fn definitions<'s>(files: &'s [SourceFile], names: &BTreeSet<&str>) -> Definitio
 fn mirrored(test: &SourceFile, side: &Side, def: &SourceFile, function: &Function) -> Option<String> {
     let tree = def.parsed().tree.as_ref()?;
     let (body, node) = returned_shape(tree, function, &def.text, &def.parsed().comments, side.args.len())?;
-    if body.len() < MIN_MIRROR_TOKENS {
+    // A literal with the parameters in it (`` `reg-${run}.example` ``) is how
+    // the expected value of a formatter is written: it computes nothing to copy.
+    if body.len() < MIN_MIRROR_TOKENS || is_literal(node.kind()) {
         return None;
     }
     let expected = argued_shape(side.expected, &side.args, &test.text, &test.parsed().comments);
     same(&body, &expected).then(|| text_of(&node, &def.text).split_whitespace().collect::<Vec<_>>().join(" "))
 }
 
+/// A test already seen with a body's shape: its name and its statements.
+type Seen<'a> = (String, Vec<Vec<Token<'a>>>);
+
 fn duplicates(file: &SourceFile, min_tokens: usize) -> Vec<Finding> {
     let Some(tree) = &file.parsed().tree else { return Vec::new() };
     let comments = &file.parsed().comments;
-    let mut seen: HashMap<Vec<Token>, String> = HashMap::new();
+    let mut seen: HashMap<Vec<Token>, Vec<Seen<'_>>> = HashMap::new();
     let mut out = Vec::new();
-    for test in tests_of(file.pack, tree, &file.text) {
+    // A parametrised test is already the table the finding asks for.
+    for test in tests_of(file.pack, tree, &file.text).into_iter().filter(|t| !t.table) {
         let Some(body) = test.body else { continue };
         let shape = tokens(body, &file.text, comments, &|_| 0, true);
         if shape.iter().filter(|t| t.is_word()).count() < min_tokens {
             continue;
         }
         let name = test.name.unwrap_or_else(|| "<unnamed>".to_owned());
-        match seen.get(&shape) {
-            Some(first) => {
-                let message = format!(
-                    "\"{name}\" is \"{first}\" with other literals — one table-driven test says it once, and shows what varies"
-                );
-                let line = line_of(test.node.start_position().row);
-                out.push(Finding::new(ID, "duplicate", Severity::Low, &file.rel, line, &name, &message));
-            }
-            None => {
-                seen.insert(shape, name);
-            }
+        let verbatim: Vec<Vec<Token>> =
+            statements(body, comments).into_iter().map(|s| tokens(s, &file.text, comments, &|_| 0, false)).collect();
+        let earlier = seen.entry(shape).or_default();
+        if let Some((first, copied)) = earlier.iter().find_map(|(n, s)| Some((n, copied(s, &verbatim)?))) {
+            let message = format!(
+                "\"{name}\" is \"{first}\" with other literals, {copied} of its {} statements copied word for word — one table-driven test says them once, and shows what varies",
+                verbatim.len()
+            );
+            let line = line_of(test.node.start_position().row);
+            out.push(Finding::new(ID, "duplicate", Severity::Low, &file.rel, line, &name, &message));
+        } else {
+            earlier.push((name, verbatim));
         }
     }
     out
+}
+
+/// How many statements two bodies of one shape share word for word, when
+/// they are most of them. A statement where a literal differs is
+/// what its test is about; where most do, each test is a case named for what
+/// it shows (`assert slug("A b") == "a-b"`), and a table would only move the
+/// literals away from their names. The copied setup around them is what one
+/// table says once.
+fn copied(a: &[Vec<Token>], b: &[Vec<Token>]) -> Option<usize> {
+    let shared = a.iter().zip(b).filter(|(x, y)| x == y).count();
+    (a.len() == b.len() && shared.saturating_mul(2) > a.len()).then_some(shared)
 }
 
 fn snapshots(file: &SourceFile, cap: &Testing, max_count: u64, max_lines: u64) -> Vec<Finding> {

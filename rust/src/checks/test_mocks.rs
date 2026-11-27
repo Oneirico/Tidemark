@@ -18,6 +18,11 @@
 //! judged on its assertions and its count alone. A mock's target is resolved
 //! as the `modules` capability resolves an import, so `vi.mock("../orders")`
 //! and `import … from "../orders.js"` name the same module.
+//!
+//! A member of the subject is mocked as the subject only where the test the
+//! mock is in force for calls it, through the same object (#134): stubbing
+//! `orders.now` while the test calls `orders.place` stubs the clock, and a spy
+//! that calls through to the real `orders.place` watches it (`reach`).
 use std::collections::HashSet;
 
 use regex::Regex;
@@ -28,9 +33,11 @@ use super::fields::{integer, list};
 use super::finding::{Finding, Severity};
 use super::test_assertions::{self, Asserted, asserted};
 use super::{Check, Output};
+use crate::lang::functions::{ANONYMOUS, functions_of};
 use crate::lang::modules::Modules;
 use crate::lang::testing::{Mocks, tests_of};
-use crate::lang::{captures, text_of};
+use crate::lang::{Span, captures, text_of};
+use reach::{Call, Layout, Mocked, Reach, calls_through, head, last, reach};
 
 pub struct TestMocks;
 
@@ -86,13 +93,20 @@ impl Check for TestMocks {
             };
             let (Some(mocks), Some(tree)) = (testing.mocks, &file.parsed().tree) else { continue };
             let Ok(callee) = Regex::new(mocks.callee) else { continue };
+            let tests: Vec<Span> = tests_of(file.pack, tree, &file.text).iter().map(|t| Span::of(&t.node)).collect();
             let read = Read { file, tree, mocks, modules, string: gates.string };
-            let sites = read.sites(&callee);
+            let helpers: Vec<(String, Span)> = functions_of(file.pack, tree, &file.text)
+                .into_iter()
+                .filter(|f| f.name != ANONYMOUS && !tests.iter().any(|t| t.start_byte == f.span.start_byte))
+                .map(|f| (f.name, f.span))
+                .collect();
+            let layout = Layout { tests: &tests, helpers: &helpers, text: &file.text };
+            let sites = read.sites(&callee, &layout);
             let mut found = read.subject_mocked(&sites);
             if let Some(asserts) = testing.asserts {
                 found.extend(read.only_mocks(asserted(file, tree, asserts, &configured, &HashSet::new())));
             }
-            found.extend(read.density(&sites, limit));
+            found.extend(read.density(&sites, tests.len(), limit));
             out.extend(found.into_iter().map(Output::Finding));
         }
         out
@@ -112,12 +126,19 @@ enum Target {
 struct Site {
     line: u32,
     target: Target,
+    callee: String,
+    /// The mock call's bytes, and where it is in force.
+    call: (usize, usize),
+    reach: Reach,
+    /// Where its arguments after the target begin, and the arguments, whitespace removed.
+    rest: usize,
+    args: String,
 }
 
-/// One file's calls: its mocks, and the last name of everything else it calls.
+/// One file's calls: its mocks, and everything else it calls.
 struct Sites {
     mocks: Vec<Site>,
-    called: HashSet<String>,
+    calls: Vec<Call>,
 }
 
 /// What the test file is named after, as it imports it.
@@ -140,26 +161,42 @@ struct Read<'a, 't> {
 }
 
 impl Read<'_, '_> {
-    fn sites(&self, callee: &Regex) -> Sites {
+    fn sites(&self, callee: &Regex, layout: &Layout) -> Sites {
         let text = &self.file.text;
-        let mut out = Sites { mocks: Vec::new(), called: HashSet::new() };
+        let mut out = Sites { mocks: Vec::new(), calls: Vec::new() };
+        let mut found = Vec::new();
         for m in captures(self.file.pack, &self.file.rel, self.tree, text, self.mocks.calls) {
             let (Some(head), Some(args)) = (m.get("callee"), m.get("args")) else { continue };
             let name: String = text_of(&head, text).split_whitespace().collect();
             if !callee.is_match(&name) {
-                let last = name.rsplit(['.', '?']).next().unwrap_or(&name);
-                out.called.insert(last.to_owned());
+                out.calls.push(Call { start: head.start_byte(), callee: name });
                 continue;
             }
             let line = u32::try_from(head.start_position().row.saturating_add(1)).unwrap_or(u32::MAX);
-            out.mocks.push(Site { line, target: self.target(&args) });
+            found.push((line, name, args));
+        }
+        // A mock's reach ends where the test puts it back: every call is needed first.
+        let Ok(restores) = Regex::new(self.mocks.restores) else { return out };
+        for (line, name, args) in found {
+            let call = args.parent().unwrap_or(args);
+            let (target, rest) = self.target(&args);
+            out.mocks.push(Site {
+                line,
+                target,
+                callee: name,
+                call: (call.start_byte(), call.end_byte()),
+                reach: reach(call, &out.calls, &restores, layout),
+                rest,
+                args: text_of(&args, text).split_whitespace().collect(),
+            });
         }
         out
     }
 
     /// A string first argument names its target; an object followed by a
-    /// string names a member; anything else makes a stand-in.
-    fn target(&self, args: &Node) -> Target {
+    /// string names a member; anything else makes a stand-in. With it, where
+    /// the arguments after the target begin.
+    fn target(&self, args: &Node) -> (Target, usize) {
         let mut cursor = args.walk();
         let positional: Vec<Node> = args
             .named_children(&mut cursor)
@@ -167,14 +204,16 @@ impl Read<'_, '_> {
             .collect();
         let text = &self.file.text;
         let string = |n: Option<&Node>| n.and_then(|n| (self.string)(*n, text));
+        let after = |n: Option<&Node>| n.map_or(args.end_byte(), Node::end_byte);
         if let Some(named) = string(positional.first()) {
-            return Target::Named(named);
+            return (Target::Named(named), after(positional.first()));
         }
         match (positional.first(), string(positional.get(1))) {
             (Some(object), Some(name)) => {
-                Target::Member { object: text_of(object, text).split_whitespace().collect(), name }
+                let object = text_of(object, text).split_whitespace().collect();
+                (Target::Member { object, name }, after(positional.get(1)))
             }
-            _ => Target::Made,
+            _ => (Target::Made, args.end_byte()),
         }
     }
 
@@ -217,7 +256,6 @@ impl Read<'_, '_> {
         if subject.modules.is_empty() {
             return Vec::new();
         }
-        let tested = |name: &str| subject.names.contains(name) || sites.called.contains(name);
         let mut seen = HashSet::new();
         let mut out = Vec::new();
         for site in &sites.mocks {
@@ -225,7 +263,10 @@ impl Read<'_, '_> {
                 Target::Made => continue,
                 Target::Named(target) => {
                     let hit = match self.mocks.member.and_then(|sep| target.rsplit_once(sep)) {
-                        Some((module, name)) => subject.modules.contains(&self.resolve(module)) && tested(name),
+                        Some((module, name)) => {
+                            subject.modules.contains(&self.resolve(module))
+                                && self.replaces_what_it_calls(&subject, sites, site, name, None)
+                        }
                         None => self.mocks.member.is_none() && subject.modules.contains(&self.resolve(target)),
                     };
                     if !hit {
@@ -234,8 +275,10 @@ impl Read<'_, '_> {
                     target.clone()
                 }
                 Target::Member { object, name } => {
-                    let head = object.split('.').next().unwrap_or(object);
-                    if !(subject.holders.contains(object) || subject.holders.contains(head)) || !tested(name) {
+                    let first = head(object);
+                    if !(subject.holders.contains(object) || subject.holders.contains(first))
+                        || !self.replaces_what_it_calls(&subject, sites, site, name, Some(object))
+                    {
                         continue;
                     }
                     format!("{object}.{name}")
@@ -249,6 +292,35 @@ impl Read<'_, '_> {
             }
         }
         out
+    }
+
+    /// Whether the test `site` is in force for calls the `name` it mocks, on
+    /// the object it mocked it on, and the mock stands in for it. A name
+    /// taken from the subject is called bare; a class taken from it may be
+    /// called on an instance; a module's member is called on the module.
+    fn replaces_what_it_calls(
+        &self,
+        subject: &Subject,
+        sites: &Sites,
+        site: &Site,
+        name: &str,
+        object: Option<&str>,
+    ) -> bool {
+        let taken = subject.names.contains(name);
+        let class = object.is_some_and(|o| subject.names.contains(o));
+        let on = |callee: &str| match object {
+            Some(o) => class || head(callee) == head(o),
+            None => subject.holders.contains(head(callee)),
+        };
+        let called = sites
+            .calls
+            .iter()
+            .filter(|c| site.reach.meets(c.start))
+            .any(|c| last(&c.callee) == name && if c.callee == name { taken } else { on(&c.callee) });
+        let text = &self.file.text;
+        let rest = text.get(site.rest..site.call.1).unwrap_or("");
+        let mocked = Mocked { callee: &site.callee, call: site.call, rest, args: &site.args, name };
+        called && !calls_through(self.mocks, &mocked, text, &site.reach, &sites.calls)
     }
 
     fn only_mocks(&self, tests: Vec<Asserted>) -> Vec<Finding> {
@@ -268,8 +340,8 @@ impl Read<'_, '_> {
         out
     }
 
-    fn density(&self, sites: &Sites, limit: u64) -> Vec<Finding> {
-        let tests = u64::try_from(tests_of(self.file.pack, self.tree, &self.file.text).len()).unwrap_or(u64::MAX);
+    fn density(&self, sites: &Sites, tests: usize, limit: u64) -> Vec<Finding> {
+        let tests = u64::try_from(tests).unwrap_or(u64::MAX);
         let mocks = u64::try_from(sites.mocks.len()).unwrap_or(u64::MAX);
         if tests == 0 || mocks <= limit.saturating_mul(tests) {
             return Vec::new();
@@ -293,6 +365,8 @@ fn stem(rel: &str) -> &str {
 fn last_segment(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
+
+mod reach;
 
 #[cfg(test)]
 mod tests;

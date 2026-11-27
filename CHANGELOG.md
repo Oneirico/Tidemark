@@ -12,6 +12,39 @@ versions: [docs/releasing.md](docs/releasing.md).
   on the the self-hosted runners runners beside the aarch64 one, its SHA-256 committed in
   `action.yml` like the others: the Action runs on `ubuntu-latest` without
   `source: true`. Like the aarch64 binary it needs glibc 2.39 or newer.
+- `documents.changes` (#132): `dirs`, `archived` and `deltas` globs for a
+  repository's change folders (OpenSpec's layout is the README's example).
+  With it, archived changes are not read, a delta is not compared with a spec
+  or another delta, and a live change's files and the specs need no inbound
+  link. Packs gain `fences`, the info-string names of their language.
+
+### Fixed
+False positives the pilots found in 0.6.0's new checks. Every finding key is
+unchanged, so a baseline only loses entries. On the first pilot 10,710 findings fall
+to 8,904; on the second pilot 370 fall to 321, and no new ones appear.
+- `comment-narration` (#131): citing an issue with the constraint it sets
+  (`#N: …`), or a decision followed by its reason, is no longer narration;
+  `history` drops descriptive look-alikes ("as it now is", "would no
+  longer").
+- `doc-overlap` (#132): `.claude/**`, `NOTICE.md` and `NOTICES.md` join the
+  default `roots`; a declared mirror's copy is no orphan; `copied-code`
+  leaves out a source's comments and docstrings, and compares a fenced block
+  that names a language only with files in it.
+- `single-implementation` (#133): a factory returning an object literal
+  typed as the interface is an implementation; an interface of fields only,
+  or one another interface extends, is not a seam; a call on a bound value
+  or literal, a directive or a type guard is work, not a pass-through.
+- `test-mocks` (#134): a mock counts against the subject only where a test
+  calls it, on the same object; a spy that calls through passes.
+- `test-mirror` (#135): a `duplicate` needs most statements copied word for
+  word, and a parametrised test is already the table; a `mirror` written as
+  a template literal holding the parameters passes; a string with escapes is
+  read as its whole text.
+- `error-handling/masked` (#136), JavaScript: a `catch` returning a value the
+  function also returns elsewhere, that its declared return type admits, or
+  that a one-statement parse or storage read falls back to, is not masked.
+- `source-pins` (#137): a tree walk through a helper, the test file's own or
+  one it imports, names no file by the files it excludes.
 
 ## [0.6.0] — 2026-11-27
 

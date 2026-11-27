@@ -7,10 +7,14 @@
 //!            ("no longer retries since #412", "moved here 2026-10-03"), or
 //!            narration that needs neither ("this used to await …",
 //!            "instead of the old parser");
-//!   ticket   an issue number as the reason: a sentence that opens `#N:`,
-//!            or "per #N", "because of #N", "on #N";
-//!   defence  "deliberately", "on purpose", "never change …": an argument
-//!            against an alternative the reader was not weighing.
+//!   ticket   an issue number as the reason: "per #N", "because of #N",
+//!            "due to #N", with no reason of its own beside it;
+//!   defence  "deliberately", "on purpose", "never change …" with no reason:
+//!            an argument against an alternative the reader was not weighing.
+//!
+//! A reference or a "deliberately" that carries its reason — `#N: the queue
+//! drains first`, "deliberately, because …", or a next sentence that says why
+//! — is a "why" with its source (#131), not narration.
 //!
 //! One instance is often a good "why", so a file is counted, not a line: past
 //! `allow` sentences of one kind it gets one finding, whose measure is the
@@ -104,21 +108,31 @@ pub(super) static CHANGE: LazyLock<Option<Regex>> = LazyLock::new(|| {
     let verbs =
         "changed|replaced|removed|moved|renamed|rewrote|rewritten|dropped|reverted|switched|introduced|added|fixed";
     re(&format!(
-        r"\bno longer\b|\b(?:we|it|this|that) now\b|^(?:{verbs})\b|\b(?:was|were|been|got|we)\s+(?:\w+ly\s+)?(?:{verbs}|made)\b"
+        r"\bno longer\b|\b(?:we|it|this) now\b|^(?:{verbs})\b|\b(?:was|were|been|got|we)\s+(?:\w+ly\s+)?(?:{verbs})\b"
     ))
+});
+/// What holds now, worded like a change: "as it now is", "would no longer
+/// fit". Taken out before `CHANGE` is asked.
+static PRESENT: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    re(r"\bas (?:it|this|they) now (?:is|are|stands?)\b|\b(?:would|could|can|will|may|might|must|should)\s+no longer\b")
 });
 pub(super) static NARRATION: LazyLock<Option<Regex>> = LazyLock::new(|| {
     re(
-        r"\b(?:it|this|we|that|they|which|code)\s+(?:used to|previously|formerly)\b|\bused to be\b|\binstead of the old\b|\bit did not\b",
+        r"\b(?:it|this|we|that|they|which|code)\s+(?:used to|previously|formerly)\b|\bused to be\b|\binstead of the old\b|^it did not\b",
     )
 });
-pub(super) static TICKET: LazyLock<Option<Regex>> = LazyLock::new(|| {
-    re(r"^[(\[]?#\d+\s*(?::|—|–|-\s)|\b(?:per|because of|due to|on|after|as of|point of)\s+#\d+\b|#\d+'s\b")
-});
+pub(super) static TICKET: LazyLock<Option<Regex>> = LazyLock::new(|| re(r"\b(?:per|because of|due to)\s+#\d+\b"));
+/// "Never change …" orders the reader only as an imperative; "a move must
+/// never change what it means" states an invariant.
 pub(super) static DEFENCE: LazyLock<Option<Regex>> = LazyLock::new(|| {
     re(
-        r"\b(?:deliberately|on purpose|intentionally|purposely|purposefully)\b|\b(?:do not|don't|never)\s+(?:change|remove|touch|revert|delete|simplify)\b",
+        r"\b(?:deliberately|on purpose|intentionally|purposely|purposefully)\b|(?:^|;\s*)(?:do not|don't|never)\s+(?:change|remove|touch|revert|delete|simplify)\b",
     )
+});
+/// A reason given in the sentence itself: an explanation after a colon or
+/// dash, or a causal word.
+pub(super) static REASON: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    re(r":(?:\s|$)|\s(?:—|–|--?)\s|\b(?:because|so|since|otherwise|lest|rather than|which would|or else)\b")
 });
 /// An upstream bug is a constraint outside the code, not our history.
 pub(super) static UPSTREAM: LazyLock<Option<Regex>> =
@@ -139,8 +153,12 @@ pub(super) fn kinds(sentence: &str) -> Vec<Kind> {
     if hit(&UPSTREAM, sentence) {
         return Vec::new();
     }
-    let history = hit(&NARRATION, sentence) || (hit(&CHANGE, sentence) && hit(&ANCHOR, sentence));
-    let found = [history, hit(&TICKET, sentence), hit(&DEFENCE, sentence)];
+    let present = PRESENT.as_ref().map(|r| r.replace_all(sentence, "_")).unwrap_or_default();
+    let history = hit(&NARRATION, sentence) || (hit(&CHANGE, &present) && hit(&ANCHOR, sentence));
+    // "because of #12" is the ticket itself, not a reason beside it.
+    let rest = TICKET.as_ref().map(|r| r.replace_all(sentence, "_")).unwrap_or_default();
+    let reasoned = hit(&REASON, &rest);
+    let found = [history, hit(&TICKET, sentence) && !reasoned, hit(&DEFENCE, sentence) && !reasoned];
     KINDS.iter().zip(found).filter(|(_, f)| *f).map(|(k, _)| *k).collect()
 }
 
@@ -230,7 +248,13 @@ fn counted(file: &SourceFile) -> Vec<(Kind, Sentence)> {
         if all.iter().any(|(_, s)| hit(&LICENCE, s)) {
             continue;
         }
-        out.extend(all.into_iter().flat_map(|s| kinds(&s.1).into_iter().map(move |k| (k, s.clone()))));
+        let each: Vec<Vec<Kind>> = all.iter().map(|s| kinds(&s.1)).collect();
+        for (i, (sentence, of)) in all.iter().zip(&each).enumerate() {
+            // "Coarse on purpose. A finer age would …": the next sentence is the reason.
+            let explained = each.get(i.saturating_add(1)).is_some_and(|next| !next.contains(&Kind::Defence));
+            let counts = of.iter().filter(|k| !(**k == Kind::Defence && explained));
+            out.extend(counts.map(|k| (*k, sentence.clone())));
+        }
     }
     out
 }
