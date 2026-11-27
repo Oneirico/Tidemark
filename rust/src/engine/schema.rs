@@ -96,6 +96,30 @@ fn coverage() -> Value {
                 "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" }, "minItems": 1 }],
                 "description": "The LCOV file(s) this layer's CI run wrote, relative to the repository root. Each must exist.",
             },
+            "tests": {
+                "oneOf": [
+                    {
+                        "type": "object",
+                        "properties": { "contexts": {
+                            "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" }, "minItems": 1 }],
+                            "description": "coverage.py's JSON report(s), written by `coverage json --show-contexts` from a run with --cov-context=test.",
+                        } },
+                        "required": ["contexts"],
+                        "additionalProperties": false,
+                    },
+                    {
+                        "type": "object",
+                        "properties": { "v8": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A directory of V8 coverage files, one per test: {\"test\": \"<file>::<name>\", \"result\": [...]}.",
+                        } },
+                        "required": ["v8"],
+                        "additionalProperties": false,
+                    },
+                ],
+                "description": "Which test ran each line (#106): code only assertion-free tests run is reported as padded. Without it the layer's padding is unmeasured.",
+            },
             "endToEnd": {
                 "type": "boolean",
                 "description": "Drives the product from outside (a browser, a campaign): code only such layers run is reported as covered only end to end. Default false.",

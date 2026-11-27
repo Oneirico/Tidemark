@@ -152,6 +152,17 @@ pub(super) fn configured(settings: &serde_json::Map<String, serde_json::Value>) 
         .collect()
 }
 
+/// Per test with a body in `file`: its name, and whether this check reports
+/// it (it asserts nothing, or nothing that can fail usefully). Coverage reads
+/// it to find code only such tests run (#106).
+pub fn assertion_free(file: &SourceFile, settings: &serde_json::Map<String, serde_json::Value>) -> Vec<(String, bool)> {
+    let Some(asserts) = file.pack.caps.testing.and_then(|c| c.asserts) else { return Vec::new() };
+    let (Some(tree), Ok(trivial)) = (&file.parsed().tree, Regex::new(asserts.trivial)) else { return Vec::new() };
+    let configured = configured(settings);
+    let named = asserted(file, tree, asserts, &configured).into_iter().filter_map(|a| Some((a.test.name?, a.said)));
+    named.map(|(name, said)| (name, said.iter().all(|s| trivial.is_match(s)))).collect()
+}
+
 fn judge(file: &SourceFile, tree: &Tree, asserts: &Asserts, configured: &[Regex]) -> Vec<Finding> {
     let Ok(trivial) = Regex::new(asserts.trivial) else { return Vec::new() };
     let mut out = Vec::new();

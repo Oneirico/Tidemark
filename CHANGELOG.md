@@ -8,6 +8,13 @@ versions: [docs/releasing.md](docs/releasing.md).
 ## [Unreleased]
 
 ### Added
+- `coverage/padded` (#106): with `--coverage`, a function every test that
+  ran it asserts nothing (as `test-assertions` reads it), from a layer's
+  per-test coverage — `coverage.layers.<name>.tests`: coverage.py's JSON
+  report with `--show-contexts`, or a directory of V8 files, one per test. A
+  layer without it is reported unmeasured (`perTest: false` in JSON, a line
+  in the text report) rather than passing. Nothing to do on upgrade: a layer
+  without `tests` reads as before.
 - `single-implementation` (#93): an interface, abstract class or trait with
   one implementation, and a free function that only passes its arguments on
   to one call and that one call site calls — counted across files, tests

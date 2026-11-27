@@ -95,7 +95,11 @@ pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -
     }
     let shares = if options.coverage {
         let all: Vec<&SourceFile> = judged.iter().chain(&rest).collect();
-        let read = import_coverage(root, &all, &config.coverage)?;
+        let assertions = match config.check("test-assertions") {
+            CheckSetting::On { settings, .. } => settings,
+            CheckSetting::Off => serde_json::Map::new(),
+        };
+        let read = import_coverage(root, &all, &config.coverage, &assertions)?;
         let mine = read.findings.into_iter().filter(|f| changed.is_none_or(|c| c.contains(&f.file)));
         acc.findings.extend(mine.map(|f| downgrade_imported(f, &config)));
         acc.ran.push(coverage::CHECK.to_owned());

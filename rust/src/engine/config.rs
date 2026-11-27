@@ -12,7 +12,7 @@ use crate::engine::Error;
 mod coverage;
 mod mutate;
 use coverage::read_coverage;
-pub use coverage::{CoverageSettings, Layer};
+pub use coverage::{CoverageSettings, Layer, PerTest};
 use mutate::read_mutate;
 pub use mutate::{MutateCommand, MutateSettings, mutate_settings};
 

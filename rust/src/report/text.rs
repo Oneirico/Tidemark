@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 
 use super::{Changed, Follows, Hotspot, Mark, View, against, counts, plural, short, sorted, total_waived};
 use crate::checks::finding::Finding;
+use crate::engine::coverage::Shares;
 use crate::engine::health::{Health, lowest};
 use crate::engine::run::waiver_rates;
 
@@ -144,6 +145,20 @@ fn health_text(health: &Health) -> Vec<String> {
     lines
 }
 
+// A layer that says no line's test leaves padding unjudged there (#106):
+// said in the gate as well, so a pass never hides it.
+fn unmeasured_text(shares: &Shares) -> Vec<String> {
+    let names: Vec<&str> = shares.layers.iter().filter(|l| !l.per_test).map(|l| l.name.as_str()).collect();
+    if names.is_empty() {
+        return Vec::new();
+    }
+    let names = names.join(", ");
+    vec![format!(
+        "
+coverage/padded unmeasured in {names}: no per-test coverage (coverage.layers.<name>.tests)"
+    )]
+}
+
 /// Findings grouped by check, worst first; `check` shows only those above the mark.
 pub fn text(view: &View) -> String {
     if let Some(changed) = &view.changed {
@@ -173,6 +188,7 @@ pub fn text(view: &View) -> String {
         lines.extend(follows_text(view.follows.unwrap_or_default(), view.mark));
         lines.extend(view.health.map(health_text).unwrap_or_default());
     }
+    lines.extend(view.coverage.map(unmeasured_text).unwrap_or_default());
     lines.extend(footer(view, fresh.len()));
     let body = lines.join("\n");
     format!("{}\n", body.strip_prefix('\n').unwrap_or(&body))

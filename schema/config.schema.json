@@ -1021,6 +1021,49 @@
                   }
                 ],
                 "description": "The LCOV file(s) this layer's CI run wrote, relative to the repository root. Each must exist."
+              },
+              "tests": {
+                "description": "Which test ran each line (#106): code only assertion-free tests run is reported as padded. Without it the layer's padding is unmeasured.",
+                "oneOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "contexts": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "items": {
+                              "type": "string"
+                            },
+                            "minItems": 1,
+                            "type": "array"
+                          }
+                        ],
+                        "description": "coverage.py's JSON report(s), written by `coverage json --show-contexts` from a run with --cov-context=test."
+                      }
+                    },
+                    "required": [
+                      "contexts"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "v8": {
+                        "description": "A directory of V8 coverage files, one per test: {\"test\": \"<file>::<name>\", \"result\": [...]}.",
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "v8"
+                    ],
+                    "type": "object"
+                  }
+                ]
               }
             },
             "required": [

@@ -504,12 +504,13 @@ names (a collector that never loaded it) is covered by no layer rather than
 left out. Test files are never judged.
 
 Each line LCOV counts belongs to the innermost named function holding it (a
-callback's lines are its owner's). Two findings, ratcheted like any other:
+callback's lines are its owner's). Three findings, ratcheted like any other:
 
 | Rule | Severity | Means |
 |---|---|---|
 | `coverage/uncovered` | medium | no layer ran a line of the function |
 | `coverage/end-to-end-only` | low | only `endToEnd` layers ran it: a regression there is found late, far from its cause |
+| `coverage/padded` | medium | every test that ran it asserts nothing, or only what cannot fail usefully (`test-assertions`' reading): it raises the coverage figure and constrains nothing |
 
 The key is the function's name, never its line. In JSON, `coverage` holds,
 in total and per module (a source file's directory), the lines counted, the
@@ -523,8 +524,78 @@ no test needs. `SF` paths may be relative to the repository root or absolute
 under it. With `--base`, the mark for `coverage` is the baseline file as
 committed then, as for imported SARIF: an old tree's tests are not re-run.
 
-Not yet: lines covered only by tests that assert nothing on them. LCOV does
-not say which test ran a line; that needs coverage.py's per-test contexts.
+### Coverage padding: which test ran each line (#106)
+
+LCOV adds every test's hits up, so it cannot say which test ran a line.
+`coverage/padded` needs a layer that can, named in its `tests`:
+
+```json
+"layers": {
+  "unit": { "lcov": "coverage/unit/lcov.info", "tests": { "contexts": "coverage/unit/contexts.json" } },
+  "node": { "lcov": "coverage/node/lcov.info", "tests": { "v8": "coverage/node/tests" } },
+  "e2e":  { "lcov": "coverage/e2e/lcov.info", "endToEnd": true }
+}
+```
+
+Each test the data names is matched with a test Tidemark reads, by file and
+name, and judged as `test-assertions` judges it (its `assertions` helpers
+included). A function is padded when every test that ran a line of its body
+is one that check reports. The `def` or `function` line itself is left out:
+it runs when the module loads, under whichever test loaded it.
+
+A layer without `tests` is **unmeasured**: a function it also runs may be
+checked there, so it is no finding, and the report says so — JSON's
+`coverage.layers[].perTest` is `false`, and the text report, the gate's
+included, ends with `coverage/padded unmeasured in e2e: …`. Per-test data
+Tidemark cannot use is an error (exit 2), never a pass: a report written
+without contexts, contexts that name no test (only the static one), a test
+id no test file answers to, a V8 file naming no test, or offsets past a
+file's end (coverage of compiled code, not of the source).
+
+**Python — coverage.py dynamic contexts.** Record the test as each line's
+context, and export it as JSON with the contexts (Tidemark reads no SQLite):
+
+```bash
+pytest --cov=src --cov-context=test --cov-report=lcov:coverage/unit/lcov.info tests/unit
+coverage json --show-contexts -o coverage/unit/contexts.json
+```
+
+Without pytest-cov, `dynamic_context = test_function` under `[run]` in
+`.coveragerc` does the same (`tests.test_calc.test_add` rather than
+`tests/test_calc.py::test_add|run`; both are read).
+
+**Node — V8, one file per test.** `inspector`'s
+`Profiler.takePreciseCoverage` returns the counts since it was last taken,
+so a hook around each test writes that test's coverage with its name:
+
+```js
+// test/setup/per-test-coverage.js — node --import ./test/setup/per-test-coverage.js --test
+import { Session } from 'node:inspector/promises';
+import { beforeEach, afterEach } from 'node:test';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { relative } from 'node:path';
+
+const dir = 'coverage/node/tests';
+mkdirSync(dir, { recursive: true });
+const session = new Session();
+session.connect();
+await session.post('Profiler.enable');
+await session.post('Profiler.startPreciseCoverage', { callCount: true, detailed: true });
+let n = 0;
+beforeEach(() => session.post('Profiler.takePreciseCoverage'));
+afterEach(async (t) => {
+  const { result } = await session.post('Profiler.takePreciseCoverage');
+  const file = relative(process.cwd(), t.filePath ?? '');
+  writeFileSync(`${dir}/${process.pid}-${n++}.json`, JSON.stringify({ test: `${file}::${t.name}`, result }));
+});
+```
+
+Each file is `{"test": "<test file>::<test name>", "result": [...]}`, where
+`result` is V8's own list of scripts. Offsets must be into the source as
+written: plain JavaScript, or TypeScript under Node's type stripping (which
+keeps every offset); code compiled before it ran is refused. Playwright's
+`page.coverage.stopJSCoverage()` returns the same entries for the browser,
+written per test the same way.
 
 ### Collecting one LCOV per layer
 
