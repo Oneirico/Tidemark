@@ -171,10 +171,13 @@ fn mirrored(test: &SourceFile, side: &Side, def: &SourceFile, function: &Functio
     same(&body, &expected).then(|| text_of(&node, &def.text).split_whitespace().collect::<Vec<_>>().join(" "))
 }
 
+/// A test already seen with a body's shape: its name and its statements.
+type Seen<'a> = (String, Vec<Vec<Token<'a>>>);
+
 fn duplicates(file: &SourceFile, min_tokens: usize) -> Vec<Finding> {
     let Some(tree) = &file.parsed().tree else { return Vec::new() };
     let comments = &file.parsed().comments;
-    let mut seen: HashMap<Vec<Token>, Vec<(String, Vec<Vec<Token>>)>> = HashMap::new();
+    let mut seen: HashMap<Vec<Token>, Vec<Seen<'_>>> = HashMap::new();
     let mut out = Vec::new();
     // A parametrised test is already the table the finding asks for.
     for test in tests_of(file.pack, tree, &file.text).into_iter().filter(|t| !t.table) {

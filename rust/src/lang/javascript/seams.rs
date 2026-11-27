@@ -25,15 +25,14 @@ fn abstraction<'t>(node: Node<'t>, _: &str) -> Option<Node<'t>> {
 fn behaves(interface: &Node) -> bool {
     let Some(body) = interface.child_by_field_name("body") else { return false };
     let mut cursor = body.walk();
-    let found = body.named_children(&mut cursor).any(|member| match member.kind() {
+    body.named_children(&mut cursor).any(|member| match member.kind() {
         "method_signature" | "call_signature" | "construct_signature" => true,
         "property_signature" => member
             .child_by_field_name("type")
             .and_then(|t| t.named_child(0))
             .is_some_and(|t| t.kind() == "function_type"),
         _ => false,
-    });
-    found
+    })
 }
 
 fn implemented(node: Node, text: &str) -> Vec<Implements> {
