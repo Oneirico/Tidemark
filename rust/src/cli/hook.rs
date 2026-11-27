@@ -5,7 +5,9 @@
 //!                        agent touched, the per-file checks, a short answer;
 //!   tidemark hook stop   before the agent says it is done: the full `check`,
 //!                        and `check --base $TIDEMARK_BASE` when that is set
-//!                        (the feature's start commit).
+//!                        (the feature's start commit);
+//!   tidemark hook write  before Write: a new Markdown file outside
+//!                        `documents.homes` is refused (#88, `write.rs`).
 //!
 //! Exit 2 (Claude Code: "show stderr to the agent") when something is above
 //! the mark; 1 (shown to the person, not the agent) when Tidemark itself could
@@ -21,6 +23,7 @@ use std::process::ExitCode;
 use super::{error_text, judged, parse_args};
 
 mod settings;
+mod write;
 
 pub(super) use settings::{RUNNER, write_agent_hooks};
 
@@ -40,16 +43,14 @@ fn parse_input(text: &str) -> Input {
     }
 }
 
-fn hook_input() -> Input {
+/// What Claude Code wrote on stdin; nothing from a terminal or a failed read.
+fn stdin_text() -> String {
     let mut stdin = std::io::stdin();
-    if stdin.is_terminal() {
-        return Input::default();
-    }
     let mut text = String::new();
-    match stdin.read_to_string(&mut text) {
-        Ok(_) => parse_input(&text),
-        Err(_) => Input::default(),
+    if stdin.is_terminal() || stdin.read_to_string(&mut text).is_err() {
+        return String::new();
     }
+    text
 }
 
 /// Tidemark's exit codes, as Claude Code reads a hook's: findings (1) go to
@@ -101,12 +102,20 @@ fn var(name: &str) -> Option<String> {
 
 pub(super) fn main(argv: &[String], cwd: &Path) -> ExitCode {
     let kind = argv.first().map(String::as_str);
-    let Some(kind @ ("edit" | "stop")) = kind else {
-        eprintln!("tidemark hook: say edit or stop");
+    let Some(kind @ ("edit" | "stop" | "write")) = kind else {
+        eprintln!("tidemark hook: say edit, stop or write");
         return ExitCode::from(1);
     };
-    let input = hook_input();
+    let text = stdin_text();
+    let input = parse_input(&text);
     let root = var("CLAUDE_PROJECT_DIR").or(input.cwd).map_or_else(|| cwd.to_path_buf(), PathBuf::from);
+    if kind == "write" {
+        let value = serde_json::from_str(&text).unwrap_or_default();
+        let Some(path) = write::file_path(&value) else { return ExitCode::from(0) };
+        let verdict = write::judge(&root, &path);
+        eprint!("{}", if verdict.err.is_empty() { String::new() } else { verdict.err + "\n" });
+        return ExitCode::from(verdict.code);
+    }
     let base = var("TIDEMARK_BASE");
     let worst = plan(kind, base.as_deref()).into_iter().map(|run| run_one(run, &root, cwd)).max().unwrap_or(0);
     if worst == 2 && kind == "stop" && input.stop_hook_active {

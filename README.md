@@ -52,7 +52,7 @@ Node 20+; this README describes the binary.
 | `baseline` | Lowers the mark to what is left. Shrink-only; `--accept-new` raises it, visibly, in the baseline's diff |
 | `init` | Writes a starter `.tidemark/config.json` naming every check, records the first baseline, suggests your own domains. `--own-domain a.com,b.com`; `--force` to start over |
 | `checks` | Lists the checks and the practice each serves |
-| `hook edit` / `hook stop` | Claude Code's hooks: the changed files after each edit, the full check before the agent stops; exit 2 hands the findings to the agent. `init --agent-hooks` writes them into `.claude/settings.json`: [docs/adopting.md §7](docs/adopting.md#7-the-code-health-loop-an-agent-a-story-a-feature) |
+| `hook edit` / `hook stop` / `hook write` | Claude Code's hooks: the changed files after each edit, the full check before the agent stops, and new Markdown outside `documents.homes` refused before it is written; exit 2 hands the findings to the agent. `init --agent-hooks` writes them into `.claude/settings.json`: [docs/adopting.md §7](docs/adopting.md#7-the-code-health-loop-an-agent-a-story-a-feature) |
 | `schema` | Prints the config's JSON Schema (also at `schema/config.schema.json`) |
 | `mutate` | Plants a bug under each test that pins source text, runs that test file alone in a throwaway copy, and ratchets the survivors. Runs your own test commands, on a schedule: [docs/mutate.md](docs/mutate.md) |
 
@@ -144,6 +144,7 @@ semgrep you install; any other tool's SARIF goes in through `import`:
 | `test-sleeps` | Fixed sleeps in tests (`setTimeout` promises, `waitForTimeout`, `time.sleep`) | Wait for the condition |
 | `test-only-code` | Runtime modules that only tests import | Dead code kept alive by its suite |
 | `tag-dispatch` | One vocabulary of tags (`copy/fork/snapshot`, `js/py/jl`) switched on across files — `===` ladders, `switch`, `match`, `in (…)`, and per-member tables keyed by it in several files — graded by spread: low from 3 sites in 2 files, medium 6 in 3, high 12 in 6. Grouped by tags, not by the subject's name. One registry table is credited as the cure; `allow` names a sanctioned convention with its reason | Build on an interface; Replace Conditional with Polymorphism |
+| `doc-homes` | Markdown outside the closed list of globs in `documents.homes` — an agent's brief, draft or salvaged notes — wherever `exclude` says; `hook write` refuses the file before it is written. Nothing without `homes` | Documents have homes |
 | `single-implementation` | An interface, abstract class (TS, Python `ABC`), trait or Julia abstract type with one implementation; a top-level function that only passes its arguments to one other call and that one call site calls. Counted across files, tests included, so a seam with a test double passes. **Report-only**: shown and baselined, never failing, until `ceiling` is set and the count passes it | Abstraction when it is needed (YAGNI) |
 | `decision-records` | Over `documents.decisions`: a record whose body opens "Superseded by ADR-N" while its status is Proposed or Accepted; a supersede that the other record does not name back (by link, path or number); two records with one number; a record over `maxBytes` (40,000) or `maxAmendments` (3). With `--base`, **report only**: records Proposed longer than `proposedDays` (30), and a commit that accepted `acceptedAtOnce` (5) or more at once | A decision record says what its status says (`docs/research/agent-slop.md` §4) |
 
@@ -189,9 +190,10 @@ check off. Every key is validated — a misspelt setting is an error naming its
 path, never a silent default. `"$schema"` gives your editor completion.
 
 `documents` says which Markdown files are decision records, specs and spec
-changes, and the words your records use for a status, for the document
-checks (ADR-0003 §7); `decision-records` reads `decisions`. A file it names is
-read whatever `exclude` says:
+changes, the words your records use for a status, and where Markdown may live
+(`homes`, read by `doc-homes`; `generated` lists Markdown a generator writes),
+for the document checks (ADR-0003 §7). Every Markdown file is read whatever
+`exclude` says:
 
 ```json
 "documents": {
@@ -199,7 +201,9 @@ read whatever `exclude` says:
                  "statuses": { "superseded": ["Superseded", "Partially superseded"] } },
   "specs": ["openspec/specs/**/spec.md"],
   "changes": { "dirs": ["openspec/changes/*"], "archived": ["openspec/changes/archive/*"],
-               "deltas": ["specs/**/spec.md"] }
+               "deltas": ["specs/**/spec.md"] },
+  "homes": { "files": ["*.md", "**/README.md", "docs/arch/**", "openspec/**"],
+             "generated": ["docs/reference/**"] }
 }
 ```
 

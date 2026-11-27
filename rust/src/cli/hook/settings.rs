@@ -7,7 +7,9 @@ use serde_json::{Value, json};
 use crate::engine::Error;
 
 const EDIT_MATCHER: &str = "Edit|MultiEdit|Write|NotebookEdit";
+const WRITE_MATCHER: &str = "Write";
 const EDIT_TIMEOUT: u32 = 60;
+const WRITE_TIMEOUT: u32 = 10;
 const STOP_TIMEOUT: u32 = 300;
 
 /// The released binary, found on PATH: what the action installs and what a
@@ -15,15 +17,16 @@ const STOP_TIMEOUT: u32 = 300;
 pub(in crate::cli) const RUNNER: &str = "tidemark";
 
 /// The entries that run `runner hook …`, by Claude Code event.
-fn agent_hooks(runner: &str) -> [(&'static str, Value); 2] {
+fn agent_hooks(runner: &str) -> [(&'static str, Value); 3] {
     let command = |kind: &str, timeout: u32| json!({ "type": "command", "command": format!("{runner} hook {kind}"), "timeout": timeout });
     [
+        ("PreToolUse", json!({ "matcher": WRITE_MATCHER, "hooks": [command("write", WRITE_TIMEOUT)] })),
         ("PostToolUse", json!({ "matcher": EDIT_MATCHER, "hooks": [command("edit", EDIT_TIMEOUT)] })),
         ("Stop", json!({ "hooks": [command("stop", STOP_TIMEOUT)] })),
     ]
 }
 
-/// A command that runs Tidemark's own hook: `… tidemark … hook edit|stop`,
+/// A command that runs Tidemark's own hook: `… tidemark … hook edit|stop|write`,
 /// whichever way it is installed.
 fn is_ours(command: &str) -> bool {
     let words: Vec<&str> = command.split_whitespace().collect();
@@ -31,7 +34,7 @@ fn is_ours(command: &str) -> bool {
         return false;
     };
     let rest = words.get(at + 1..).unwrap_or_default();
-    rest.windows(2).any(|w| matches!(w, ["hook", "edit" | "stop"]))
+    rest.windows(2).any(|w| matches!(w, ["hook", "edit" | "stop" | "write"]))
 }
 
 /// The Tidemark command a hook entry runs, if any.
@@ -112,8 +115,9 @@ pub(in crate::cli) fn write_agent_hooks(root: &Path, runner: &str, force: bool) 
             std::fs::create_dir_all(&dir).map_err(io)?;
             let text = serde_json::to_string_pretty(&settings).map_err(|e| Error::Io(e.to_string()))? + "\n";
             std::fs::write(&path, text).map_err(io)?;
-            let out =
-                format!("tidemark: wrote Tidemark's hooks into .claude/settings.json ({runner} hook edit, hook stop)");
+            let out = format!(
+                "tidemark: wrote Tidemark's hooks into .claude/settings.json ({runner} hook write, hook edit, hook stop)"
+            );
             Ok(Outcome { code: 0, out, err: String::new() })
         }
     }

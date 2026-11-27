@@ -52,7 +52,8 @@ impl SourceFile {
     }
 }
 
-/// A Markdown file `documents` names (ADR-0003 §7), read on first use.
+/// A Markdown file, read whatever `exclude` says (ADR-0003 §7.2), and
+/// parsed on first use.
 pub struct DocFile {
     /// Repository-relative, forward slashes.
     pub rel: String,
@@ -81,12 +82,14 @@ pub struct Ctx<'a> {
     /// `AGENTS.md`), under the same exclusions as `files`, sorted: some checks
     /// read them as text.
     pub others: &'a [String],
+    /// Every Markdown file, sorted by `rel`, whatever `exclude` says
+    /// (ADR-0003 §7.2: its defaults hold `docs/**`): the document checks
+    /// choose among them by `documents`.
+    pub markdown: &'a [DocFile],
+    /// The config's `documents`: which Markdown is which, and where it may live.
+    pub documents: &'a Documents,
     /// The config's `ownDomains`: hosts that are the repository's own.
     pub own_domains: &'a [String],
-    /// The config's `documents`: which files are records, specs and changes.
-    pub documents: &'a Documents,
-    /// The files `documents` names, sorted by `rel`, whatever `exclude` says.
-    pub docs: &'a [DocFile],
     /// Threads a check may spread its work over with `each` (#77); 1 runs it here.
     pub workers: usize,
 }
@@ -94,7 +97,7 @@ pub struct Ctx<'a> {
 impl<'a> Ctx<'a> {
     /// A run over `files` alone, with no other files, documents or own domains.
     pub fn new(root: &'a Path, files: &'a [SourceFile]) -> Ctx<'a> {
-        Ctx { root, files, others: &[], own_domains: &[], documents: &NO_DOCUMENTS, docs: &[], workers: 1 }
+        Ctx { root, files, others: &[], markdown: &[], documents: &NO_DOCUMENTS, own_domains: &[], workers: 1 }
     }
 
     /// `f` of each of `files`, in order, spread over `workers` threads: for

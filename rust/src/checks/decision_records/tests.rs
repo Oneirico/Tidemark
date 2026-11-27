@@ -18,7 +18,7 @@ fn decisions(statuses: &[(Status, &[&str])]) -> Documents {
 fn run_on(documents: &Documents, files: &[(&str, &str)], settings: Value) -> Vec<Finding> {
     let docs: Vec<DocFile> =
         files.iter().map(|(rel, text)| DocFile::new((*rel).to_owned(), (*text).to_owned())).collect();
-    let ctx = Ctx { documents, docs: &docs, ..Ctx::new(Path::new("."), &[]) };
+    let ctx = Ctx { documents, markdown: &docs, ..Ctx::new(Path::new("."), &[]) };
     let settings = settings.as_object().cloned().unwrap_or_default();
     assert_eq!(DecisionRecords.validate(&settings), Ok(()));
     let out = DecisionRecords.run(&ctx, &settings);

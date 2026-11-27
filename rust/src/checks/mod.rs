@@ -7,6 +7,7 @@ pub mod context;
 pub mod cycles;
 pub mod dark_tests;
 pub mod decision_records;
+pub mod doc_homes;
 pub mod documents;
 pub mod env;
 pub mod error_handling;
@@ -126,6 +127,7 @@ pub fn all() -> &'static [&'static dyn Check] {
         &tag_dispatch::TagDispatch,
         &single_implementation::SingleImplementation,
         &decision_records::DecisionRecords,
+        &doc_homes::DocHomes,
     ]
 }
 

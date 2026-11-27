@@ -84,7 +84,7 @@ impl Check for DecisionRecords {
     }
     fn run(&self, ctx: &Ctx, settings: &Map<String, Value>) -> Vec<Output> {
         let Some(decisions) = ctx.documents.decisions.as_ref() else { return Vec::new() };
-        let records: Vec<&DocFile> = ctx.docs.iter().filter(|d| ctx.documents.is_decision(&d.rel)).collect();
+        let records: Vec<&DocFile> = ctx.markdown.iter().filter(|d| ctx.documents.is_decision(&d.rel)).collect();
         let mut out = numbers_shared(&records, decisions);
         out.extend(drift(&records, decisions));
         out.extend(budgets(&records, settings));

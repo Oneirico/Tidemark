@@ -18,6 +18,16 @@
         "docs/arch/adr-*.md"
       ],
       "number": "^adr-(\\d{4})-"
+    },
+    "homes": {
+      "files": [
+        "AGENTS.md",
+        "CHANGELOG.md",
+        "CLAUDE.md",
+        "README.md",
+        "docs/**",
+        "**/fixtures/**"
+      ]
     }
   },
   "checks": {
