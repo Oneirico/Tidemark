@@ -84,7 +84,8 @@ fn scan(file: &SourceFile, classifier: &Classifier) -> Vec<Finding> {
         }
         if let Some(value) = literal(cap, &n, text).filter(|_| !prose.contains(&n.start_byte())) {
             let inside_default = reported.iter().any(|(a, b)| *a <= n.start_byte() && n.end_byte() <= *b);
-            if !inside_default && !compared.contains(&n.start_byte()) {
+            let recognised = n.parent().is_some_and(|p| loopback_names(cap, &p, text));
+            if !inside_default && !compared.contains(&n.start_byte()) && !recognised {
                 found.extend(rules::endpoint(value, classifier).map(|f| (row, f)));
             }
             found.extend(rules::url_credential(value).map(|f| (row, f)));
@@ -109,6 +110,15 @@ fn scan(file: &SourceFile, classifier: &Classifier) -> Vec<Finding> {
             Finding::new(ID, f.rule, f.severity, &file.rel, line, &f.key, &f.message)
         })
         .collect()
+}
+
+/// `node` holds only string literals, two or more, each a name of this
+/// machine: `new Set(["127.0.0.1", "localhost"])` recognises loopback the way
+/// `host === "localhost"` does. One address to connect to is not a set of them.
+fn loopback_names(cap: &Text, node: &Node, text: &str) -> bool {
+    let mut cursor = node.walk();
+    let items: Vec<Node> = node.named_children(&mut cursor).filter(|c| !c.is_extra()).collect();
+    items.len() >= 2 && items.iter().all(|c| literal(cap, c, text).is_some_and(rules::is_loopback_name))
 }
 
 /// A comparison of `side` with the literal `value`.

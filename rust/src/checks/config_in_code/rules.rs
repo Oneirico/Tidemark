@@ -46,19 +46,30 @@ pattern!(
     namespace_host,
     r"(?i)^(?:schemas\.[\w.-]+|json\.schemastore\.org|[\w-]+\.github\.io|www\.w3\.org|xmlns\.[\w.-]+)$"
 );
-pattern!(loopback, r"(?i)^(?:localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[?::1\]?|host\.docker\.internal)$");
+pattern!(loopback, r"(?i)^(?:localhost|127\.\d+\.\d+\.\d+|\[?::1\]?|host\.docker\.internal)$");
+// Not loopback: the unspecified address. A server binds it to listen on every
+// interface, the same in every deploy; nothing connects to it.
+pattern!(unspecified, r"^0\.0\.0\.0$");
 pattern!(private_ip, r"^(?:10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+)$");
 // A URL that opens the string: scheme, optional credentials, host, port.
 pattern!(
     url,
     r#"(?i)^(?:https?|wss?|postgres(?:ql)?|redis|amqp|mongodb|grpc|mysql)://(?:[^/:"'`\s@]+(?::[^@"'`\s]*)?@)?([^/:"'`\s?#]+)(?::(\d+))?[^"'`\s]*"#
 );
-pattern!(bare_loopback, r"(?i)^(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?$");
+pattern!(bare_loopback, r"(?i)^(?:localhost|127\.0\.0\.1)(?::\d+)?$");
+// One of the names this machine goes by, as a host alone: what a set of them recognises.
+pattern!(loopback_name, r"(?i)^(?:localhost|127\.\d+\.\d+\.\d+|\[?::1\]?)$");
 pattern!(url_credential_re, r#"://[^/:@\s"'`]+:([^@\s"'`]+)@"#);
 // The key must END in the secret word: `token = …` holds one; `tokenize`,
 // `TOKEN_HOST`, `token_key` and `credentials: "same-origin"` do not.
 pattern!(secret_key, r"(?i)(?:secret|passw(?:or)?d|passwd|pwd|token|api[_-]?key|private[_-]?key)$");
 pattern!(identifier, r"^[A-Za-z_][\w-]*$");
+// A Kubernetes object's name (`registry-pull`): a key ending in `secret` that
+// holds one names a Secret; its value lives in the cluster.
+pattern!(object_name, r"^[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)+$");
+pattern!(secret_word, r"(?i)secret$");
+// A regular expression (`[A-Z][\w-]+`): a lexer's token pattern, not a token.
+pattern!(regex_shaped, r"\\[wdsWDSb]|\[[^\]]*\w-\w[^\]]*\]");
 pattern!(
     placeholder,
     r"(?i)^(?:__[A-Z0-9_]+__|<[^>]+>|changeme|change-me|x{4,}|\*+|redacted|dummy|placeholder|your[-_ ].*|none|null|undefined|bearer|basic)$"
@@ -87,6 +98,9 @@ impl Classifier {
     fn classify(&self, host: &str, port: Option<&str>) -> Option<(&'static str, Severity)> {
         if is(loopback(), host) {
             return Some(("loopback", Severity::Medium));
+        }
+        if is(unspecified(), host) {
+            return Some(("unspecified-address", Severity::Medium));
         }
         if is(private_ip(), host) {
             return Some(("private-ip", Severity::High));
@@ -120,6 +134,11 @@ pub fn endpoint(value: &str, classifier: &Classifier) -> Option<Found> {
         .then(|| found("endpoint-literal", Severity::Medium, value, format!("loopback address in code: {value}")))
 }
 
+/// One of the names of this machine, alone: `localhost`, `127.0.0.1`, `[::1]`.
+pub fn is_loopback_name(value: &str) -> bool {
+    is(loopback_name(), value)
+}
+
 /// Credentials inside a URL: `postgres://user:pass@host`.
 pub fn url_credential(value: &str) -> Option<Found> {
     let secret = url_credential_re().and_then(|r| r.captures(value))?.get(1)?.as_str();
@@ -134,6 +153,9 @@ pub fn assigned_secret(key: &str, value: &str) -> Option<Found> {
         return None;
     }
     if is(placeholder(), value) || is(reference(), value) || is(constant_name(), value) {
+        return None;
+    }
+    if is(regex_shaped(), value) || (is(secret_word(), key) && is(object_name(), value)) {
         return None;
     }
     // More than two words is prose: a message, not a value.
@@ -187,6 +209,11 @@ pub(super) fn every_pattern() -> Vec<Option<&'static Regex>> {
         not_a_deploy_host(),
         namespace_host(),
         loopback(),
+        unspecified(),
+        loopback_name(),
+        object_name(),
+        secret_word(),
+        regex_shaped(),
         private_ip(),
         url(),
         bare_loopback(),
