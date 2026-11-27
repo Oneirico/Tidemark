@@ -18,6 +18,7 @@ mod text;
 pub static BASH: Pack = Pack {
     id: "shell",
     extensions: &[".sh", ".bash"],
+    fences: &["sh", "bash", "shell", "zsh", "console", "shell-session", "shellsession"],
     grammar,
     comment,
     caps: Caps {

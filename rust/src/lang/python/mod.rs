@@ -16,6 +16,7 @@ mod text;
 pub static PYTHON: Pack = Pack {
     id: "python",
     extensions: &[".py", ".pyi"],
+    fences: &["py", "python", "python3", "py3", "pycon", "pyi"],
     grammar,
     comment,
     caps: Caps {

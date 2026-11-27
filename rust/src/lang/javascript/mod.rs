@@ -18,6 +18,7 @@ mod text;
 pub static JAVASCRIPT: Pack = Pack {
     id: "javascript",
     extensions: &[".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts"],
+    fences: &["js", "javascript", "ts", "typescript", "jsx", "tsx", "mjs", "cjs"],
     grammar,
     comment,
     caps: Caps {

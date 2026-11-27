@@ -18,6 +18,7 @@ mod text;
 pub static JULIA: Pack = Pack {
     id: "julia",
     extensions: &[".jl"],
+    fences: &["jl", "julia", "jldoctest"],
     grammar,
     comment,
     caps: Caps {

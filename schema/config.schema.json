@@ -462,7 +462,7 @@
                   "type": "integer"
                 },
                 "roots": {
-                  "description": "Documents a reader opens first, which need no inbound link (default: README.md, AGENTS.md, CLAUDE.md, CHANGELOG.md, CONTRIBUTING.md, SECURITY.md, CODE_OF_CONDUCT.md, LICENSE.md, .github/**).",
+                  "description": "Documents a reader opens first, which need no inbound link (default: README.md, AGENTS.md, CLAUDE.md, CHANGELOG.md, CONTRIBUTING.md, SECURITY.md, CODE_OF_CONDUCT.md, LICENSE.md, NOTICE.md, NOTICES.md, .github/**, .claude/**). Specs and live changes declared in `documents` need none either.",
                   "items": {
                     "type": "string"
                   },
