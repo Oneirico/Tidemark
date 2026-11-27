@@ -90,7 +90,7 @@ impl Check for TestMocks {
             let sites = read.sites(&callee);
             let mut found = read.subject_mocked(&sites);
             if let Some(asserts) = testing.asserts {
-                found.extend(read.only_mocks(asserted(file, tree, asserts, &configured)));
+                found.extend(read.only_mocks(asserted(file, tree, asserts, &configured, &HashSet::new())));
             }
             found.extend(read.density(&sites, limit));
             out.extend(found.into_iter().map(Output::Finding));

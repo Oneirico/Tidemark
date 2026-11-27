@@ -188,6 +188,18 @@ versions: [docs/releasing.md](docs/releasing.md).
 - `env` (#113): the variables Windows sets for every process (`APPDATA`,
   `PROGRAMDATA`, `SYSTEMROOT`, `USERPROFILE`, …, any case) are the platform's,
   like `HOME` and `PATH`: neither `undeclared` nor `outside-boundary`.
+- `test-assertions` (#114): a helper that asserts in a module the test file
+  imports (`from helpers import holds`, `import { holds } from "./world.js"`)
+  counts, as one beside the test does; the import is resolved, so a helper of
+  the same name the file never imports does not. The check now reads the
+  whole run, not a chunk of it.
+- `test-tautology` (#115): `self-equal` no longer reports a side that calls
+  (`build("x") == build("x")` is a determinism test), and `constant-echo` no
+  longer reports a member of a name the file assigns (`out.TMPDIR` after
+  `const out = judgeEnv(…)`). Keys of what remains are unchanged.
+- `escape-hatches` (#117): `{ skip: true }` is a skip only as a test call's
+  options, and a `pytest.skip()` under an `if`, an `except` or a conditional
+  is not counted as unconditional.
 
 ### Adopters must
 - Re-baseline, or switch the check off (`"test-mocks": false`): what it finds

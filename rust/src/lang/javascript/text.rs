@@ -67,12 +67,20 @@ fn is_any(node: &Node, text: &str) -> bool {
     node.kind() == "predefined_type" && text.get(node.byte_range()) == Some("any")
 }
 
+// `{ skip: true }` is a skip only as a test's options (#117): elsewhere it is data.
 const TEST_SKIP: &str = r#"
 (call_expression
   function: (member_expression object: (identifier) @_o property: (property_identifier) @_p) @hatch
   (#match? @_o "^(it|test|describe)$") (#eq? @_p "skip"))
 (call_expression function: (identifier) @hatch (#match? @hatch "^(xit|xdescribe|xtest)$"))
-(pair key: (property_identifier) @_k value: (true) (#eq? @_k "skip")) @hatch
+(call_expression
+  function: [
+    (identifier) @_t
+    (member_expression object: (identifier) @_t)
+    (member_expression property: (property_identifier) @_t)
+  ]
+  arguments: (arguments (object (pair key: (property_identifier) @_k value: (true)) @hatch))
+  (#match? @_t "^(it|test|describe|suite)$") (#eq? @_k "skip"))
 "#;
 
 const TEST_ONLY: &str = r#"

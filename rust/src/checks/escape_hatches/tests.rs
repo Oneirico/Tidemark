@@ -132,3 +132,23 @@ fn the_key_is_the_kind_and_the_message_says_what_it_does() {
     assert_eq!((f[0].check.as_str(), f[0].key.as_str()), ("escape-hatches", "noqa-bare"));
     assert!(f[0].message.contains("every rule"));
 }
+
+#[test]
+fn a_skip_object_outside_a_test_call_and_a_conditional_pytest_skip_are_not_hatches() {
+    // the second pilot's cases (#117), beside the skips they resemble.
+    let lib = "export function cols(h) { return h.length ? { m: 0 } : { skip: true }; }\n";
+    let js = "test('a', { skip: true }, f);\ndescribe.only('b', { skip: true }, f);\nt.test('c', { skip: true }, f);\nrun({ skip: true });\n";
+    let py = "def test_a() -> None:\n    if 1 + 1 == 3:\n        pytest.skip(\"never\")\n    assert 1 + 1 == 2\n\n\
+              def test_b():\n    try:\n        import x\n    except ImportError:\n        pytest.skip('no x')\n\n\
+              def test_c():\n    pytest.skip('always')\n";
+    assert_eq!(
+        found(&[("lib/owners.mjs", lib), ("a.test.mjs", js), ("test/a.py", py)]),
+        [
+            "a.test.mjs:test-only@2:high",
+            "a.test.mjs:test-skip@1:low",
+            "a.test.mjs:test-skip@2:low",
+            "a.test.mjs:test-skip@3:low",
+            "test/a.py:test-skip@13:low",
+        ]
+    );
+}
