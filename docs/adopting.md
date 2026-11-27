@@ -15,7 +15,7 @@ install no longer applies.
 ## 0. Install it
 
 Each release carries `tidemark-aarch64-apple-darwin` (Apple silicon),
-`tidemark-aarch64-unknown-linux-gnu` and, from the first release after v0.6.0,
+`tidemark-aarch64-unknown-linux-gnu` and, from v0.7.0,
 `tidemark-x86_64-unknown-linux-gnu` (Oneirico/tidemark#125). v0.6.0 and
 earlier have no x86_64 Linux binary. There is none for an Intel Mac; build it
 there (below).
@@ -118,9 +118,9 @@ jobs:
 ```
 
 - **The runner**: Linux on x86_64 or aarch64, or Apple-silicon macOS. The
-  x86_64 Linux binary arrives in the first release after v0.6.0
+  x86_64 Linux binary arrives in v0.7.0
   (Oneirico/tidemark#125); on `ubuntu-latest` with v0.6.0 or earlier the
-  install step stops with "names no released binary". Pin a later release,
+  install step stops with "names no released binary". Pin v0.7.0 or later,
   or add `source: true`, and the Action builds the binary from its own
   checkout (a few minutes, `--locked`). Both Linux binaries need glibc 2.39
   or newer (Ubuntu 24.04): on `ubuntu-22.04`, use `source: true`.
