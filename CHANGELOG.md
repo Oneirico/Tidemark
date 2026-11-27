@@ -60,6 +60,13 @@ versions: [docs/releasing.md](docs/releasing.md).
   true`). It reads `documents.changes` and `documents.specs`, and finds
   nothing without them; a file `documents` names is now read even under
   `exclude`. Nothing to do on upgrade.
+- `decision-claims` (#91): a path, `npm run` script, package or config key
+  that an accepted decision record's *Decision* section names, and the tree
+  or its manifests (`package.json`, `Cargo.toml`, `pyproject.toml`,
+  `requirements*.txt`) no longer have. Reads only the records
+  `documents.decisions` names, so a run without `documents` is unchanged;
+  `sections` names the decision's heading, `keys` the JSON files whose dotted
+  keys count.
 - `single-implementation` (#93): an interface, abstract class or trait with
   one implementation, and a free function that only passes its arguments on
   to one call and that one call site calls — counted across files, tests

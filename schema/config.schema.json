@@ -275,6 +275,46 @@
             }
           ]
         },
+        "decision-claims": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch decision-claims off."
+            },
+            {
+              "const": true,
+              "description": "Run decision-claims with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "What a decision names still exists",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "keys": {
+                  "description": "Globs of JSON config files whose dotted keys (`a.b.c`) a decision may name (default none).",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "sections": {
+                  "description": "Headings whose section is the decision, ignoring case and a leading number (default \"Decision\", \"Decision outcome\").",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "decision-records": {
           "anyOf": [
             {
