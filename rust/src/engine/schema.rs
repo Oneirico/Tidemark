@@ -88,6 +88,38 @@ fn mutate() -> Value {
     })
 }
 
+fn coverage() -> Value {
+    let layer = json!({
+        "type": "object",
+        "properties": {
+            "lcov": {
+                "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" }, "minItems": 1 }],
+                "description": "The LCOV file(s) this layer's CI run wrote, relative to the repository root. Each must exist.",
+            },
+            "endToEnd": {
+                "type": "boolean",
+                "description": "Drives the product from outside (a browser, a campaign): code only such layers run is reported as covered only end to end. Default false.",
+            },
+        },
+        "required": ["lcov"],
+        "additionalProperties": false,
+    });
+    json!({
+        "type": "object",
+        "description": "Test layers' LCOV, read with --coverage (#92): code no layer runs, or only end-to-end layers do, is ratcheted; per-module shares go in the JSON report.",
+        "properties": {
+            "layers": {
+                "type": "object",
+                "description": "Per layer, in the repository's own words (unit, integration, e2e, campaign): its LCOV.",
+                "additionalProperties": layer,
+            },
+            "files": globs("Source the layers should cover: a file here that no LCOV names is covered by no layer."),
+            "exclude": globs("Source no layer is asked to cover."),
+        },
+        "additionalProperties": false,
+    })
+}
+
 /// The whole schema. serde_json's map is sorted here, so keys print in
 /// alphabetical order; JSON Schema does not depend on it.
 pub fn config_schema() -> Value {
@@ -106,6 +138,7 @@ pub fn config_schema() -> Value {
             "checks": { "type": "object", "properties": checks, "additionalProperties": false },
             "sarif": sarif(),
             "mutate": mutate(),
+            "coverage": coverage(),
         },
         "additionalProperties": false,
     })

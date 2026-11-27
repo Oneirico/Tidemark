@@ -31,6 +31,8 @@ pub struct Args {
     pub own_domains: Vec<String>,
     pub force: bool,
     pub imports: Vec<PathBuf>,
+    /// `--coverage`: read the test layers' LCOV files the config names (#92).
+    pub coverage: bool,
     /// `--base <commit>`: judge against the mark as it stood at that commit.
     pub base: Option<String>,
     /// `--changed`: only the files that differ from HEAD, or from `--base`.
@@ -70,6 +72,20 @@ fn format_of(v: &str) -> Result<Format, String> {
     }
 }
 
+/// A flag that takes no value; false when `flag` is not one.
+fn switch(a: &mut Args, flag: &str) -> bool {
+    match flag {
+        "--accept-new" => a.accept_new = true,
+        "--force" => a.force = true,
+        "--coverage" => a.coverage = true,
+        "--version" => a.command = Command::Version,
+        "--changed" => a.changed = true,
+        "--agent-hooks" => a.agent_hooks = true,
+        _ => return false,
+    }
+    true
+}
+
 /// `argv` without the program name; `cwd` resolves a relative `--root`.
 pub fn parse_args(argv: &[String], cwd: &Path) -> Result<Args, String> {
     let mut a = Args {
@@ -82,6 +98,7 @@ pub fn parse_args(argv: &[String], cwd: &Path) -> Result<Args, String> {
         own_domains: Vec::new(),
         force: false,
         imports: Vec::new(),
+        coverage: false,
         base: None,
         changed: false,
         agent_hooks: false,
@@ -92,6 +109,9 @@ pub fn parse_args(argv: &[String], cwd: &Path) -> Result<Args, String> {
     }
     // `mutate` and `hook` read their own arguments (cli/mutate.rs, cli/hook.rs).
     while let Some(flag) = rest.next() {
+        if switch(&mut a, flag) {
+            continue;
+        }
         let mut value = || match rest.next() {
             Some(v) if !v.starts_with("--") => Ok(v.as_str()),
             _ => Err(format!("{flag} needs a value")),
@@ -101,14 +121,9 @@ pub fn parse_args(argv: &[String], cwd: &Path) -> Result<Args, String> {
             "--format" => a.format = format_of(value()?)?,
             "--output" => a.output = Some(PathBuf::from(value()?)),
             "--only" => a.only = Some(value()?.split(',').map(str::to_owned).collect()),
-            "--accept-new" => a.accept_new = true,
             "--own-domain" => a.own_domains = list(value()?),
-            "--force" => a.force = true,
             "--import" => a.imports.push(PathBuf::from(value()?)),
-            "--version" => a.command = Command::Version,
             "--base" => a.base = Some(value()?.to_owned()),
-            "--changed" => a.changed = true,
-            "--agent-hooks" => a.agent_hooks = true,
             f => return Err(format!("unknown option \"{f}\"")),
         }
     }

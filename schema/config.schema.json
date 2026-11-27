@@ -840,6 +840,59 @@
       },
       "type": "object"
     },
+    "coverage": {
+      "additionalProperties": false,
+      "description": "Test layers' LCOV, read with --coverage (#92): code no layer runs, or only end-to-end layers do, is ratcheted; per-module shares go in the JSON report.",
+      "properties": {
+        "exclude": {
+          "description": "Source no layer is asked to cover.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "files": {
+          "description": "Source the layers should cover: a file here that no LCOV names is covered by no layer.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "layers": {
+          "additionalProperties": {
+            "additionalProperties": false,
+            "properties": {
+              "endToEnd": {
+                "description": "Drives the product from outside (a browser, a campaign): code only such layers run is reported as covered only end to end. Default false.",
+                "type": "boolean"
+              },
+              "lcov": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                ],
+                "description": "The LCOV file(s) this layer's CI run wrote, relative to the repository root. Each must exist."
+              }
+            },
+            "required": [
+              "lcov"
+            ],
+            "type": "object"
+          },
+          "description": "Per layer, in the repository's own words (unit, integration, e2e, campaign): its LCOV.",
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
     "exclude": {
       "description": "Paths never read. Extends the defaults; start with \"!defaults\" to replace them.",
       "items": {

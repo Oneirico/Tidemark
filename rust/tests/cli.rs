@@ -266,6 +266,25 @@ fn an_engine_error_exits_2_never_0() {
 }
 
 #[test]
+fn coverage_a_missing_layer_file_exits_2_and_a_present_one_gates_and_reports_shares() {
+    let r = clean("coverage");
+    r.write(".tidemark/config.json", r#"{"coverage": {"layers": {"unit": {"lcov": "lcov.info"}}}}"#);
+    r.write("src/a.js", "export function a() {\n  return 1;\n}\n");
+    let (code, _, err) = r.run(&["check", "--coverage"]);
+    assert_eq!(code, 2);
+    assert!(err.starts_with("tidemark: coverage.layers.unit: lcov.info: "), "{err}");
+    r.write("lcov.info", "SF:src/a.js\nDA:2,0\nend_of_record\n");
+    let (code, out, _) = r.run(&["check", "--coverage", "--format", "json"]);
+    assert_eq!(code, 1, "{out}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["findings"][0]["rule"], "uncovered");
+    assert_eq!(v["coverage"]["modules"]["src"]["uncovered"].as_f64(), Some(1.0));
+    // The nearest pass: the same run without the flag reads no LCOV.
+    let (code, out, _) = r.run(&["check", "--format", "json"]);
+    assert!(code == 0 && !out.contains("\"coverage\""), "{out}");
+}
+
+#[test]
 fn the_committed_schema_is_what_tidemark_schema_prints() {
     let r = Repo::new("schema");
     let (code, printed, _) = r.run(&["schema"]);

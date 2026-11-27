@@ -182,3 +182,131 @@ Run it in an earlier step with SARIF output and pass the file:
   with:
     import: semgrep.sarif
 ```
+
+## Coverage by test layer: LCOV (#92)
+
+Nobody can say what share of the code each test layer covers, and no source
+gives a measured healthy ratio (research: `docs/research/agent-slop.md` §7).
+So Tidemark measures rather than sets a target: the repository's CI runs each
+layer with coverage into its own LCOV file, and `--coverage` reads them as
+`--import` reads SARIF. Tidemark runs no test and reaches nothing; it only
+reads the files named here.
+
+```json
+"coverage": {
+  "layers": {
+    "unit":        { "lcov": "coverage/unit/lcov.info" },
+    "integration": { "lcov": ["coverage/api/lcov.info", "coverage/db/lcov.info"] },
+    "e2e":         { "lcov": "coverage/e2e/lcov.info", "endToEnd": true },
+    "campaign":    { "lcov": "coverage/campaign/lcov.info", "endToEnd": true }
+  },
+  "files": ["src/**"],
+  "exclude": ["src/generated/**"]
+}
+```
+
+```bash
+tidemark check --coverage --format json
+```
+
+The layer names are the repository's own words. `endToEnd` marks a layer that
+drives the product from outside — a browser, a regression campaign. `files`
+names the source the layers are meant to cover: a file there that no LCOV
+names (a collector that never loaded it) is covered by no layer rather than
+left out. Test files are never judged.
+
+Each line LCOV counts belongs to the innermost named function holding it (a
+callback's lines are its owner's). Two findings, ratcheted like any other:
+
+| Rule | Severity | Means |
+|---|---|---|
+| `coverage/uncovered` | medium | no layer ran a line of the function |
+| `coverage/end-to-end-only` | low | only `endToEnd` layers ran it: a regression there is found late, far from its cause |
+
+The key is the function's name, never its line. In JSON, `coverage` holds,
+in total and per module (a source file's directory), the lines counted, the
+share each layer ran, the share none ran (`uncovered`) and the share only
+end-to-end layers ran (`endToEndOnly`) — report only, never gating.
+
+A configured file that is missing, is not LCOV, or names no source file
+Tidemark reads under the root is an error (exit 2), never a pass: a collector
+that wrote nothing, or wrote another checkout's paths, must not read as code
+no test needs. `SF` paths may be relative to the repository root or absolute
+under it. With `--base`, the mark for `coverage` is the baseline file as
+committed then, as for imported SARIF: an old tree's tests are not re-run.
+
+Not yet: lines covered only by tests that assert nothing on them. LCOV does
+not say which test ran a line; that needs coverage.py's per-test contexts.
+
+### Collecting one LCOV per layer
+
+Run each layer on its own, each into its own directory, and write LCOV with
+paths relative to the repository root.
+
+**Node — c8 / V8.** Any runner under `c8` (or `NODE_V8_COVERAGE` and
+`c8 report` afterwards):
+
+```bash
+npx c8 --all --src src --reporter=lcov --report-dir coverage/unit node --test test/unit/
+npx c8 --all --src src --reporter=lcov --report-dir coverage/api  node --test test/api/
+```
+
+`--all` makes c8 list the files no test loaded; without it, name them in
+`coverage.files`. Vitest: `vitest run --coverage.provider=v8
+--coverage.reporter=lcov --coverage.reportsDirectory=coverage/unit`.
+
+**Python — coverage.py.** One data file per layer, each with a context:
+
+```bash
+coverage run --data-file=.coverage.unit --context=unit -m pytest tests/unit
+coverage lcov --data-file=.coverage.unit -o coverage/unit/lcov.info
+coverage run --data-file=.coverage.int --context=integration -m pytest tests/integration
+coverage lcov --data-file=.coverage.int -o coverage/integration/lcov.info
+```
+
+`pytest-cov` does the same with `--cov=src --cov-report=lcov:coverage/unit/lcov.info`.
+
+**End to end — Playwright plus the server.** An end-to-end run executes code
+in two places, and both count:
+
+- *The browser*: `page.coverage.startJSCoverage()` before each test and
+  `stopJSCoverage()` after it (Chromium only), in a fixture that writes the
+  raw V8 entries to `coverage/e2e/raw/`.
+- *The server* the browser talks to: start it with
+  `NODE_V8_COVERAGE=coverage/e2e/server` and stop it cleanly (SIGINT, not
+  SIGKILL) so V8 writes its data. Without this the e2e layer shows only the
+  client.
+
+Then merge both into one LCOV with monocart-coverage-reports, which reads V8
+and Istanbul data, resolves source maps and drops what is not yours:
+
+```js
+// mcr.e2e.config.js
+export default {
+  inputDir: ['coverage/e2e/raw', 'coverage/e2e/server'],
+  outputDir: 'coverage/e2e',
+  reports: ['lcovonly'],
+  entryFilter: { '**/node_modules/**': false, '**/*': true },
+  sourceFilter: { '**/src/**': true },
+};
+```
+
+```bash
+npx mcr --config mcr.e2e.config.js
+```
+
+A regression campaign that exports LCOV is one more `endToEnd` layer. The
+usual pitfall is two runtimes writing different paths for the same file
+(a build directory, a container's `/app`): normalise to repository-relative
+paths before Tidemark reads them, or the layer names no file and the run says so.
+
+In the Action, collect the layers in earlier steps, put the binary on the
+PATH and pass the flag:
+
+```yaml
+- run: npm run test:unit:coverage && npm run test:e2e:coverage
+- uses: Oneirico/tidemark@vX.Y.Z
+  with:
+    install: true
+- run: tidemark check --coverage
+```

@@ -1,6 +1,7 @@
-//! Files, config, baseline, waivers, imported SARIF, and the run.
+//! Files, config, baseline, waivers, imported SARIF and LCOV, and the run.
 pub mod baseline;
 pub mod config;
+pub mod coverage;
 pub mod files;
 pub mod health;
 pub mod parallel;
@@ -20,6 +21,8 @@ pub enum Error {
     Baseline(String),
     /// An `--import`ed SARIF file is unreadable or not SARIF 2.1.0.
     Sarif(String),
+    /// A configured layer's LCOV file is missing, malformed or names no source (#92).
+    Coverage(String),
     /// Reading or writing a file failed.
     Io(String),
 }
@@ -27,7 +30,9 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::Config(m) | Error::Baseline(m) | Error::Sarif(m) | Error::Io(m) => f.write_str(m),
+            Error::Config(m) | Error::Baseline(m) | Error::Sarif(m) | Error::Coverage(m) | Error::Io(m) => {
+                f.write_str(m)
+            }
         }
     }
 }

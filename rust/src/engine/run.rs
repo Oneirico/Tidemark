@@ -11,6 +11,7 @@ use crate::checks::glob::matches_any;
 use crate::checks::{self, Check, Output};
 use crate::engine::Error;
 use crate::engine::config::{CheckSetting, Config, load_config};
+use crate::engine::coverage::{self, Shares, import_coverage};
 use crate::engine::files::{self, Collected};
 use crate::engine::health::{Health, Measured, health_of};
 use crate::engine::parallel;
@@ -23,6 +24,8 @@ pub struct RunOptions {
     pub only: Option<Vec<String>>,
     /// `--import`: SARIF files.
     pub imports: Vec<PathBuf>,
+    /// `--coverage` (#92): read the LCOV files `coverage.layers` names.
+    pub coverage: bool,
     /// `--changed` (#52): only the checks that read one file at a time run,
     /// given only these files, and only findings in them are kept — what
     /// makes an edit hook fast. A check that needs the whole repository is
@@ -59,6 +62,8 @@ pub struct RunResult {
     pub sources: Vec<SourceFile>,
     /// Every function's score (#59); `None` when `complexity` did not run.
     pub health: Option<Health>,
+    /// With `coverage`: per module, the share of lines each layer ran.
+    pub coverage: Option<Shares>,
 }
 
 /// Run every enabled check over `root`, by its own config.
@@ -87,6 +92,16 @@ pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -
         acc.findings.extend(mine.map(|f| downgrade_imported(f, &config)));
         acc.ran.extend(read.drivers);
     }
+    let shares = if options.coverage {
+        let all: Vec<&SourceFile> = judged.iter().chain(&rest).collect();
+        let read = import_coverage(root, &all, &config.coverage)?;
+        let mine = read.findings.into_iter().filter(|f| changed.is_none_or(|c| c.contains(&f.file)));
+        acc.findings.extend(mine.map(|f| downgrade_imported(f, &config)));
+        acc.ran.push(coverage::CHECK.to_owned());
+        Some(read.shares)
+    } else {
+        None
+    };
     let waived = apply_waivers(root, acc.findings, &judged);
     // The engine's own rule: always runs, so its baseline entries are always judged.
     acc.ran.push("waivers".to_owned());
@@ -104,6 +119,7 @@ pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -
         skipped: acc.skipped,
         sources,
         health,
+        coverage: shares,
     })
 }
 
@@ -358,6 +374,7 @@ mod tests {
             checks: BTreeMap::new(),
             sarif: BTreeMap::new(),
             mutate: serde_json::Value::Null,
+            coverage: crate::engine::config::CoverageSettings::default(),
         };
         let mut secret = Finding::new("sarif:x", "s", Severity::High, "scripts/a.sh", 1, "k", "m");
         secret.no_accept = true;

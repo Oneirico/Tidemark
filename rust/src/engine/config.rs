@@ -9,7 +9,10 @@ use serde_json::{Map, Value};
 use crate::checks::finding::Severity;
 use crate::engine::Error;
 
+mod coverage;
 mod mutate;
+use coverage::read_coverage;
+pub use coverage::{CoverageSettings, Layer};
 use mutate::read_mutate;
 pub use mutate::{MutateCommand, MutateSettings, mutate_settings};
 
@@ -66,6 +69,8 @@ pub struct Config {
     /// As written, and checked when the file is read; `mutate_settings`
     /// types it. Only `tidemark mutate` reads it.
     pub mutate: serde_json::Value,
+    /// The test layers' LCOV files (#92); read only with `--coverage`.
+    pub coverage: CoverageSettings,
 }
 
 impl Config {
@@ -107,6 +112,7 @@ fn read_config(file: &Value, errors: &mut Vec<String>) -> Config {
         checks: BTreeMap::new(),
         sarif: BTreeMap::new(),
         mutate: Value::Object(Map::new()),
+        coverage: CoverageSettings::default(),
     };
     let Some(top) = file.as_object() else {
         errors.push("(root): must be an object".to_owned());
@@ -123,6 +129,7 @@ fn read_config(file: &Value, errors: &mut Vec<String>) -> Config {
             "tooling" => config.tooling = merge_list(DEFAULT_TOOLING, strings(value, key, errors)),
             "checks" => config.checks = checks(value, errors),
             "sarif" => config.sarif = sarif(value, errors),
+            "coverage" => config.coverage = read_coverage(value, errors),
             "mutate" => {
                 read_mutate(value, errors);
                 config.mutate = value.clone();
