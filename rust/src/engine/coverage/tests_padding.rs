@@ -74,6 +74,7 @@ fn a_layer_without_per_test_data_is_reported_unmeasured() {
         changed: None,
         hotspots: None,
         follows: None,
+        records: None,
         health: None,
         coverage: Some(shares),
     };
