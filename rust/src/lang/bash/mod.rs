@@ -9,6 +9,7 @@ mod gates;
 mod health;
 mod modules;
 mod mutation;
+mod seams;
 mod testing;
 #[cfg(test)]
 mod tests;
@@ -28,6 +29,7 @@ pub static BASH: Pack = Pack {
         dispatch: dispatch::CAP,
         gates: gates::CAP,
         mutation: mutation::CAP,
+        seams: seams::CAP,
     },
 };
 

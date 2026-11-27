@@ -9,6 +9,7 @@ mod gates;
 mod health;
 mod modules;
 mod mutation;
+mod seams;
 mod testing;
 mod text;
 
@@ -26,6 +27,7 @@ pub static JULIA: Pack = Pack {
         dispatch: dispatch::CAP,
         gates: gates::CAP,
         mutation: mutation::CAP,
+        seams: seams::CAP,
     },
 };
 

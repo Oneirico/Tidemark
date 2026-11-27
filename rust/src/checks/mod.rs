@@ -14,6 +14,7 @@ pub mod glob;
 pub mod hidden_unicode;
 pub mod layers;
 pub mod parse;
+pub mod single_implementation;
 pub mod size;
 pub mod source_pins;
 pub mod stubs;
@@ -114,6 +115,7 @@ pub fn all() -> &'static [&'static dyn Check] {
         &test_sleeps::TestSleeps,
         &test_only_code::TestOnlyCode,
         &tag_dispatch::TagDispatch,
+        &single_implementation::SingleImplementation,
     ]
 }
 

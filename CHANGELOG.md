@@ -5,6 +5,19 @@ to that version. An entry under **Adopters must** means CI goes red until the
 step is taken. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions: [docs/releasing.md](docs/releasing.md).
 
+## [Unreleased]
+
+### Added
+- `single-implementation` (#93): an interface, abstract class or trait with
+  one implementation, and a free function that only passes its arguments on
+  to one call and that one call site calls — counted across files, tests
+  included, so a seam whose second implementation is a test double passes.
+  TypeScript, Python (`ABC`, `ABCMeta`; not `Protocol`), Rust and Julia; the
+  shell is skipped. **Report-only**: its findings are shown and baselined but
+  never fail `check`, unless `checks.single-implementation.ceiling` is set
+  and the repository holds more than that many. Such findings carry
+  `"advisory": true` in JSON. Nothing to do on upgrade.
+
 ## [0.5.1] — 2026-11-27
 
 ### Changed

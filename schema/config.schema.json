@@ -493,6 +493,37 @@
             }
           ]
         },
+        "single-implementation": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch single-implementation off."
+            },
+            {
+              "const": true,
+              "description": "Run single-implementation with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Abstractions have more than one user",
+              "properties": {
+                "ceiling": {
+                  "description": "How many the repository may hold and the check only report; above it, a new one gates (default: none, report-only).",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "size": {
           "anyOf": [
             {

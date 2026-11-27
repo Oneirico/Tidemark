@@ -2,7 +2,7 @@
 //! the file's pack and skips the file when its language has none (#44, #45).
 //! Each capability's types live in its own module; each pack sets its own in
 //! `<pack>/<capability>.rs`.
-use super::{dispatch, functions, gates, health, modules, mutation, testing, text};
+use super::{dispatch, functions, gates, health, modules, mutation, seams, testing, text};
 
 pub struct Caps {
     /// Where functions begin and end (`size`, `complexity`, `stubs`, …).
@@ -23,4 +23,6 @@ pub struct Caps {
     pub gates: Option<&'static gates::Gates>,
     /// Where a bug that keeps the text may be planted (`mutate`, #42).
     pub mutation: Option<&'static mutation::Mutation>,
+    /// Abstractions, what implements them, and calls (`single-implementation`).
+    pub seams: Option<&'static seams::Seams>,
 }
