@@ -358,6 +358,7 @@ mod tests {
             checks: BTreeMap::new(),
             sarif: BTreeMap::new(),
             mutate: serde_json::Value::Null,
+            documents: crate::checks::documents::Documents::default(),
         };
         let mut secret = Finding::new("sarif:x", "s", Severity::High, "scripts/a.sh", 1, "k", "m");
         secret.no_accept = true;

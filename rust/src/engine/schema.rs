@@ -3,6 +3,7 @@
 //! as `schema/config.schema.json`; a test fails when the two differ.
 use serde_json::{Map, Value, json};
 
+use crate::checks::documents::Status;
 use crate::checks::{self, Check};
 
 /// Where the committed schema is published.
@@ -88,6 +89,65 @@ fn mutate() -> Value {
     })
 }
 
+fn documents() -> Value {
+    let words = json!({ "type": "array", "items": { "type": "string" } });
+    let statuses: Map<String, Value> = Status::ALL
+        .iter()
+        .map(|s| {
+            let mut w = words.clone();
+            if let Some(o) = w.as_object_mut() {
+                let says = format!("Words that mean {}; they replace the default, \"{}\".", s.as_str(), s.as_str());
+                o.insert("description".to_owned(), Value::String(says));
+            }
+            (s.as_str().to_owned(), w)
+        })
+        .collect();
+    let decisions = json!({
+        "type": "object",
+        "description": "Decision records (ADRs).",
+        "properties": {
+            "files": globs("The decision records."),
+            "number": {
+                "type": "string",
+                "description": "A regular expression over a record's file name whose one group is its number: two records with one number collide.",
+            },
+            "statusField": {
+                "type": "string",
+                "description": "The front-matter key or `**Key:**` line that holds a record's status. Default \"Status\" (matched ignoring case).",
+            },
+            "statuses": {
+                "type": "object",
+                "description": "Per class, the words a status starts with. A status takes the class of the longest word it starts with, ignoring case.",
+                "properties": statuses,
+                "additionalProperties": false,
+            },
+        },
+        "required": ["files"],
+        "additionalProperties": false,
+    });
+    let changes = json!({
+        "type": "object",
+        "description": "Spec changes kept in a folder each until they are archived.",
+        "properties": {
+            "dirs": globs("A live change's folder. A folder holding archived changes is not one."),
+            "archived": globs("An archived change's folder."),
+            "deltas": globs("Inside a change's folder, the files that change a spec."),
+        },
+        "required": ["dirs"],
+        "additionalProperties": false,
+    });
+    json!({
+        "type": "object",
+        "description": "Which Markdown files are decision records, specs and changes (#86). Read by the document checks; absent, they have nothing to read.",
+        "properties": {
+            "decisions": decisions,
+            "specs": globs("The specs: the current truth a change is folded into."),
+            "changes": changes,
+        },
+        "additionalProperties": false,
+    })
+}
+
 /// The whole schema. serde_json's map is sorted here, so keys print in
 /// alphabetical order; JSON Schema does not depend on it.
 pub fn config_schema() -> Value {
@@ -106,6 +166,7 @@ pub fn config_schema() -> Value {
             "checks": { "type": "object", "properties": checks, "additionalProperties": false },
             "sarif": sarif(),
             "mutate": mutate(),
+            "documents": documents(),
         },
         "additionalProperties": false,
     })

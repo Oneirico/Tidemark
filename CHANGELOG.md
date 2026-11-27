@@ -5,6 +5,19 @@ to that version. An entry under **Adopters must** means CI goes red until the
 step is taken. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions: [docs/releasing.md](docs/releasing.md).
 
+## [Unreleased]
+
+### Added
+- A Markdown reader for the document checks to come (#86, ADR-0003 §7,
+  proposed): front matter, headings and their sections, paragraphs, list
+  items with their task box, quotes, fenced code, links and code spans. Hand-written,
+  with no new dependency. No check reads Markdown yet, so a run's findings
+  are unchanged.
+- `documents` in `.tidemark/config.json` (#86): globs for decision records,
+  specs and spec changes, a record's number pattern and status field, and the
+  words for each status class. Optional; a misspelt key is refused like any
+  other. The schema has it.
+
 ## [0.5.1] — 2026-11-27
 
 ### Changed

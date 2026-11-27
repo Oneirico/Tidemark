@@ -225,3 +225,108 @@ held back by it.
 - **Name resolution across files**, for `calls`, `layers` and `cycles`: a tree
   per file is decided here, a model of the whole program is not.
 - **Shared types with a sibling tool.**
+
+## 7. Amendment 1 — Tidemark reads Markdown (#86)
+
+**Status:** Proposed
+**Date:** 2026-11-27
+**Research:** `docs/research/agent-slop.md` §4, §5, §9.2 (draft PR #96,
+until #81 lands)
+
+### 7.1 Context
+
+The slop measured in the first adopter's repository is mostly in documents:
+3,010 tracked Markdown files beside 38.4 MB of source, decision records whose
+banner and status disagree, spec changes folded into the specs but never
+archived. The document checks (#87 `decision-records`, #88 `doc-homes`, #89
+`doc-overlap`, #90 `spec-folding`, #91 `decision-claims`) need to read
+Markdown, and §2.2 gives only code a reader.
+
+What they ask of a document is shallow: its front matter and `**Status:**`
+lines, its headings and the sections under them, its fenced code, its links
+and code spans, and the prose of its paragraphs and list items (with a
+task's box). None of them asks for emphasis, nested containers or the HTML a
+renderer would produce.
+
+### 7.2 Decision
+
+**A hand-written reader, `lang/markdown`, and no new dependency.** §2.4's list
+is unchanged.
+
+- It reads, line by line: front matter (top-level `key: value` only), ATX and
+  setext headings, paragraphs, list items with their task box, block quotes,
+  fenced and indented code, HTML comments, reference definitions and
+  thematic breaks. Inside the prose: inline, reference and angle-bracket links,
+  images, code spans, and the plain text with the markup removed.
+- It sits in `lang/` under the same rule as the packs: it imports nothing of
+  Tidemark's. It is not a pack: a document is not code, so the code checks
+  never see one, and a pack's capabilities (§2.2) do not apply.
+- Every text is a document. There is no `parse` finding for Markdown, because
+  there is no syntax error to report.
+- It is linear in the text: brackets and backticks are paired in one pass, and
+  nothing else looks further ahead than 2 KB. A gate does not hang on a
+  paragraph of `[`.
+- Where it departs from CommonMark, it departs toward reading prose as prose:
+  a quote's contents stay one quote, an HTML block other than a comment is a
+  paragraph, and every list item is one block whatever its nesting. A
+  departure that makes a check wrong is a bug in the reader, fixed there with
+  a planted case (ADR-0001 §5).
+
+**A repository's conventions are config, under `documents`.** Where its
+decision records live, how their number is written, which field holds the
+status and the words for each status, which files are specs, and which folders
+are changes and archived changes differ from one repository to the next.
+Nothing in `rust/src/` names one.
+
+```json
+"documents": {
+  "decisions": {
+    "files": ["docs/arch/adr-*.md"],
+    "number": "^adr-(\\d{4})-",
+    "statusField": "Status",
+    "statuses": { "superseded": ["Superseded", "Partially superseded"] }
+  },
+  "specs": ["openspec/specs/**/spec.md"],
+  "changes": {
+    "dirs": ["openspec/changes/*"],
+    "archived": ["openspec/changes/archive/*"],
+    "deltas": ["specs/**/spec.md"]
+  }
+}
+```
+
+- `documents` is one top-level key rather than each check's settings, because
+  several checks read the same conventions: #87 and #91 the decision records,
+  #89 and #90 the specs and changes. It is written once.
+- A status has a class: `proposed`, `accepted`, `rejected`, `deprecated` or
+  `superseded` (MADR's and Nygard's). Each class's words default to its own
+  name; a class the file names takes the file's words instead. A status value
+  takes the class of the longest word it starts with, ignoring case, so
+  `Proposed — implemented` is proposed and `Partially superseded by ADR-9` can
+  be told from `Superseded`. A word in two classes is refused.
+- A change is the shortest folder above a file that `dirs` names; one that
+  `archived` names is archived; a folder that holds archived changes is not a
+  change itself.
+- Without `documents` the document checks have nothing to read and find
+  nothing. There are no default globs: a default would be a layout.
+- Like the rest of the file, a misspelt key, a `number` without exactly one
+  group, or an unknown status class is refused when the file is read.
+- A file `documents` names is read whatever `exclude` says: `exclude` lists
+  what is not source a person reads as code, and its defaults hold `docs/**`.
+  The checks receive the conventions and these files through their context
+  when the first of them lands (#87).
+
+### 7.3 Options considered
+
+| Option | Outcome |
+|---|---|
+| A. `tree-sitter-md` (the tree-sitter-grammars Markdown grammar, MIT) | Rejected. Two grammars, block and inline, each with an external C scanner; the inline one is run again on every inline range. A third and fourth grammar to keep on the runtime's ABI (§2.4), for a language with no syntax errors to recover from, which is most of what §2.2 chose tree-sitter for. It reads front matter as an opaque block, so a reader of it would be written anyway. |
+| B. `pulldown-cmark` or `comrak` (MIT, BSD-2) | Rejected. Full CommonMark, and a dependency that renders HTML, for checks that read lines. Positions are byte ranges of events, not lines, and front matter is an extension each handles differently. |
+| **C. A hand-written reader** | **Proposed.** About 760 lines of code (and 400 of tests), no dependency, linear, and only what the checks ask for. Not CommonMark-complete, by design (§7.2). |
+
+### 7.4 When to stop
+
+If a document check needs what a line reader cannot give it (nested lists as
+a tree, emphasis, link reference rules to the letter), or the reader's code
+passes 1,000 lines, this amendment is reopened and option A or B is weighed
+again against that need.
