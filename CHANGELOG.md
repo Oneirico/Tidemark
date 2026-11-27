@@ -8,8 +8,7 @@ versions: [docs/releasing.md](docs/releasing.md).
 ## [Unreleased]
 
 ### Added
-- A Markdown reader for the document checks to come (#86, ADR-0003 §7,
-  proposed): front matter, headings and their sections, paragraphs, list
+- A Markdown reader for the document checks to come (#86, ADR-0003 §7): front matter, headings and their sections, paragraphs, list
   items with their task box, quotes, fenced code, links and code spans. Hand-written,
   with no new dependency. No check reads Markdown yet, so a run's findings
   are unchanged.
@@ -17,6 +16,87 @@ versions: [docs/releasing.md](docs/releasing.md).
   specs and spec changes, a record's number pattern and status field, and the
   words for each status class. Optional; a misspelt key is refused like any
   other. The schema has it.
+- `single-implementation` (#93): an interface, abstract class or trait with
+  one implementation, and a free function that only passes its arguments on
+  to one call and that one call site calls — counted across files, tests
+  included, so a seam whose second implementation is a test double passes.
+  TypeScript, Python (`ABC`, `ABCMeta`; not `Protocol`), Rust and Julia; the
+  shell is skipped. **Report-only**: its findings are shown and baselined but
+  never fail `check`, unless `checks.single-implementation.ceiling` is set
+  and the repository holds more than that many. Such findings carry
+  `"advisory": true` in JSON. Nothing to do on upgrade.
+- `comment-narration` (#82): comments that tell how the code got here ("no
+  longer retries since #412", "this used to await …"), give an issue number
+  as the reason ("#123: …", "per #2766"), or defend a decision
+  ("deliberately", "never change …"). Counted per file and kind, never one
+  instance: past `allow` (default 1) sentences of a kind a file gets one low
+  finding whose measure the baseline ratchets. Upstream-bug references
+  (`owner/repo#N`, a URL, "upstream"), inline `code` and licence headers are
+  not counted. On by default; a repository with such files sees them on its
+  next `baseline`, and as new findings on `check` until then.
+- `error-handling` has two more rules (#83). `masked`: a handler that answers
+  the failure with a literal or a default — `catch { return [] }`, `except
+  Exception: return 0`, Julia's `catch; [] end`, Rust's `Err(_) => Ok(Vec::new())`.
+  A typed result (`{ ok: false, error: e }`, `Err(_) => None`), a boolean
+  predicate's `return false`, and a narrow handler's default for the failure it
+  names (`except KeyError: return 0`, `Err(e) if denied(&e) => …`) are not
+  counted. `log-rethrow` (low): a handler whose only statements are a log line
+  and a rethrow of the same error; one that adds context (`raise … from e`,
+  `{ cause: e }`) is not counted. Bash has no handlers. A repository with
+  either pattern sees new findings; a broad Python handler that now reads as
+  `masked` or `log-rethrow` leaves its `broad-catch` entry, which the baseline
+  drops. Keys are unchanged.
+- With `--base`, `report` and the JSON (`testFollowsCode`) list the tests
+  that follow the code (#94): a test file whose assertion literals were
+  rewritten in at least 9 of every 10 commits since the base that changed its
+  subject (3 commits or more), so it pins what the code does today rather than
+  what it should do. The subject is the source of the same language named as
+  the test without its mark (`a.test.ts` → `a.ts`, `test_a.py` → `a.py`),
+  nearest by directory. JavaScript/TypeScript, Python and Julia; report only,
+  never a gate, and read from git's objects as the hotspots are.
+- `test-mocks` (#84): tests that exercise their mocks rather than the code.
+  `subject` (medium) — a mock of the module the test file is named after
+  (`vi.mock`/`jest.mock` of it, `patch`, `patch.object`, `monkeypatch.setattr`
+  or `vi.spyOn` on a name the test takes from it and calls); mocking an HTTP
+  client, a database or any other collaborator passes. `only-mocks` (low) — a
+  test whose every assertion is about a mock (`toHaveBeenCalledWith`,
+  `assert_called_once_with`, `call_count`). `density` (low) — a file with
+  more than `maxPerTest` (default 3) mocks a test. JavaScript, TypeScript and
+  Python; `assertions` names helpers as `test-assertions` takes them.
+- A check, `test-mirror` (#85), on by default. `mirror` (medium): an
+  equality whose expected side is the body of the function the other side
+  calls, with the call's arguments in its parameters' places —
+  `expect(add(2, 3)).toBe(2 + 3)` beside `add = (a, b) => a + b`; it agrees
+  with any bug in that body. Read in JS/TS, Python and Julia; Rust's
+  `assert_eq!` holds a token tree and is not read. `duplicate` (low): a test
+  whose body is another's in the same file once short, one-line literals
+  are masked; a test driven by a table, `test.each` or `parametrize` is one
+  test, and tests that differ in a fixture (a multi-line or long literal)
+  are separate cases. `snapshot-count` and `snapshot-size` (low, measured):
+  more than `maxSnapshots` (20) snapshot assertions in a test file, and the
+  lines of the snapshots over `maxSnapshotLines` (50) — Jest/Vitest, syrupy,
+  inline-snapshot, pytest-snapshot, insta, ReferenceTests.
+- Coverage by test layer (#92): `coverage.layers` in `.tidemark/config.json`
+  names one LCOV file (or several) per layer — unit, integration, e2e,
+  campaign, in the repository's words — and `--coverage` reads them. A named
+  function no layer runs is `coverage/uncovered`; one only `endToEnd` layers
+  run is `coverage/end-to-end-only`; both ratchet, keyed by the function's
+  name. The JSON report's `coverage` gives, per module, the share of lines
+  each layer ran. A configured file that is missing or names no source is an
+  error, not a pass. Without `--coverage` nothing changes. How to collect
+  per-layer LCOV: [docs/wrapped-tools.md](docs/wrapped-tools.md).
+
+### Changed
+- The file read and the checks that look across files also run on every
+  core (#77): a report on ~5,000 source files fell from ~7 s to ~5 s on 16
+  cores. The output is unchanged.
+
+### Adopters must
+- Re-baseline, or switch the check off (`"test-mocks": false`): what it finds
+  is new on the first run.
+- Expect new findings from `test-mirror` on the first run. Run
+  `tidemark report`, then `tidemark baseline --accept-new` to record them,
+  and review the baseline's diff.
 
 ## [0.5.1] — 2026-11-27
 

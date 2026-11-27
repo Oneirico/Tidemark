@@ -65,6 +65,9 @@ pub struct Finding {
     /// May not be recorded wholesale by `--accept-new` (a leaked secret).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub no_accept: bool,
+    /// Shown and baselined, never gating: a check that only reports (#93).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub advisory: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub baseline: Option<BaselineState>,
 }
@@ -91,6 +94,7 @@ impl Finding {
             message: message.to_owned(),
             measure: None,
             no_accept: false,
+            advisory: false,
             baseline: None,
         }
     }
@@ -100,7 +104,8 @@ impl Finding {
         [self.check.as_str(), &self.rule, &self.file, &self.key].join("|")
     }
 
+    /// Above the mark, and so gating; an advisory finding never is.
     pub fn is_new(&self) -> bool {
-        self.baseline == Some(BaselineState::New)
+        self.baseline == Some(BaselineState::New) && !self.advisory
     }
 }

@@ -4,9 +4,10 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use super::{Changed, Counts, Hotspot, Mark, View, counts, sorted, summary, total_waived};
+use super::{Changed, Counts, Follows, Hotspot, Mark, View, counts, sorted, summary, total_waived};
 use crate::checks::finding::Finding;
 use crate::engine::config::{BASELINE_FILE, CONFIG_DIR};
+use crate::engine::coverage::Shares;
 use crate::engine::health::Health;
 use crate::engine::run::waiver_rates;
 
@@ -73,6 +74,8 @@ struct Scorecard<'a> {
     changed: Option<Changed<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     hotspots: Option<&'a [Hotspot]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    test_follows_code: Option<&'a [Follows]>,
     checks: InRunOrder<'a>,
     totals: Tally,
     waived: u64,
@@ -82,6 +85,9 @@ struct Scorecard<'a> {
     /// `tidemark/health@1` (docs/health.md), a sibling tool's input.
     #[serde(skip_serializing_if = "Option::is_none")]
     health: Option<&'a Health>,
+    /// `--coverage` (#92): per module, the share of lines each test layer ran.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    coverage: Option<&'a Shares>,
 }
 
 /// A whole rate (0, 1) is written as an integer, as the JavaScript wrote it.
@@ -111,6 +117,7 @@ pub fn json(view: &View) -> String {
         summary: summary(view),
         changed: view.changed,
         hotspots: view.hotspots,
+        test_follows_code: view.follows,
         checks: InRunOrder(checks),
         totals: Tally::of(counts(view.findings), fresh.len()),
         waived: total_waived(view.waived),
@@ -118,6 +125,7 @@ pub fn json(view: &View) -> String {
         baseline_fell: view.shrunk,
         findings: sorted(view.findings),
         health: view.health,
+        coverage: view.coverage,
     };
     // Serialising plain structs of strings and numbers cannot fail; an empty
     // object would still be valid JSON if it somehow did.
@@ -186,6 +194,14 @@ mod tests {
             serde_json::json!([{ "file": "a.js", "commits": 2, "lines": 5, "test": false, "findings": [] }])
         );
         assert!(got["summary"].as_str().unwrap().contains("above the mark at abc (main)"));
+        assert!(got.get("testFollowsCode").is_none());
+        let follows = [Follows { test: "a.test.js".to_owned(), subject: "a.js".to_owned(), commits: 3, followed: 3 }];
+        v.follows = Some(&follows);
+        let got: serde_json::Value = serde_json::from_str(&json(&v)).unwrap();
+        assert_eq!(
+            got["testFollowsCode"],
+            serde_json::json!([{ "test": "a.test.js", "subject": "a.js", "commits": 3, "followed": 3 }])
+        );
     }
 
     #[test]

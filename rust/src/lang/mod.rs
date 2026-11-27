@@ -14,6 +14,8 @@ pub mod markdown;
 pub mod modules;
 pub mod mutation;
 mod query;
+pub mod seams;
+pub mod shape;
 pub mod testing;
 pub mod text;
 

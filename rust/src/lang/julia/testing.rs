@@ -11,6 +11,8 @@ pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
     equality: EQUALITY,
     golden: Golden { missing: MISSING, write: WRITE },
     sleeps: SLEEPS,
+    snapshots: SNAPSHOTS,
+    mocks: None,
 });
 
 /// `@test a == b`, and `@test(a == b)`.
@@ -53,6 +55,12 @@ fn definition<'t>(node: Node<'t>, text: &str) -> Option<Test<'t>> {
     let name = text_of(&macro_name, text).trim_start_matches('@');
     MACROS.contains(&name).then_some(Test { node, name: None, body: None })
 }
+
+/// ReferenceTests' `@test_reference`.
+const SNAPSHOTS: &str = r#"
+(macrocall_expression
+  (macro_identifier (identifier) @_m (#eq? @_m "test_reference"))) @snapshot
+"#;
 
 #[cfg(test)]
 mod tests;

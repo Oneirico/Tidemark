@@ -8,12 +8,13 @@ use std::path::{Path, PathBuf};
 use crate::checks::context::{Ctx, SourceFile};
 use crate::checks::finding::{Finding, Scope};
 use crate::checks::glob::matches_any;
+use crate::checks::parallel;
 use crate::checks::{self, Check, Output};
 use crate::engine::Error;
 use crate::engine::config::{CheckSetting, Config, load_config};
+use crate::engine::coverage::{self, Shares, import_coverage};
 use crate::engine::files::{self, Collected};
 use crate::engine::health::{Health, Measured, health_of};
-use crate::engine::parallel;
 use crate::engine::sarif::import_sarif;
 use crate::engine::waivers::apply_waivers;
 
@@ -23,6 +24,8 @@ pub struct RunOptions {
     pub only: Option<Vec<String>>,
     /// `--import`: SARIF files.
     pub imports: Vec<PathBuf>,
+    /// `--coverage` (#92): read the LCOV files `coverage.layers` names.
+    pub coverage: bool,
     /// `--changed` (#52): only the checks that read one file at a time run,
     /// given only these files, and only findings in them are kept — what
     /// makes an edit hook fast. A check that needs the whole repository is
@@ -59,6 +62,8 @@ pub struct RunResult {
     pub sources: Vec<SourceFile>,
     /// Every function's score (#59); `None` when `complexity` did not run.
     pub health: Option<Health>,
+    /// With `coverage`: per module, the share of lines each layer ran.
+    pub coverage: Option<Shares>,
 }
 
 /// Run every enabled check over `root`, by its own config.
@@ -69,7 +74,7 @@ pub fn run_checks(root: &Path, options: &RunOptions) -> Result<RunResult, Error>
 /// Run every check `config` enables over `tree`. A commit's tree is judged by
 /// today's config (#51), so the config is given, not read from the tree.
 pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -> Result<RunResult, Error> {
-    let Collected { files, mut others } = read(root, &config, tree, options.within.as_ref())?;
+    let Collected { files, mut others } = read(root, &config, tree, options)?;
     let count = files.len();
     // Partitioned rather than filtered: the files outside `changed` are still
     // the run's (hotspots read them), only not the checks'.
@@ -77,8 +82,9 @@ pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -
     let (judged, rest): (Vec<SourceFile>, Vec<SourceFile>) =
         files.into_iter().partition(|f| changed.is_none_or(|c| c.contains(&f.rel)));
     others.retain(|rel| changed.is_none_or(|c| c.contains(rel)));
-    parse_all(&judged, parallel::workers(options.threads));
-    let ctx = Ctx { root, files: &judged, others: &others, own_domains: &config.own_domains };
+    let workers = parallel::workers(options.threads);
+    parse_all(&judged, workers);
+    let ctx = Ctx { root, files: &judged, others: &others, own_domains: &config.own_domains, workers };
     let mut acc = Acc::default();
     run_each(&ctx, &config, options, &mut acc);
     if !options.imports.is_empty() {
@@ -87,6 +93,16 @@ pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -
         acc.findings.extend(mine.map(|f| downgrade_imported(f, &config)));
         acc.ran.extend(read.drivers);
     }
+    let shares = if options.coverage {
+        let all: Vec<&SourceFile> = judged.iter().chain(&rest).collect();
+        let read = import_coverage(root, &all, &config.coverage)?;
+        let mine = read.findings.into_iter().filter(|f| changed.is_none_or(|c| c.contains(&f.file)));
+        acc.findings.extend(mine.map(|f| downgrade_imported(f, &config)));
+        acc.ran.push(coverage::CHECK.to_owned());
+        Some(read.shares)
+    } else {
+        None
+    };
     let waived = apply_waivers(root, acc.findings, &judged);
     // The engine's own rule: always runs, so its baseline entries are always judged.
     acc.ran.push("waivers".to_owned());
@@ -104,31 +120,25 @@ pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -
         skipped: acc.skipped,
         sources,
         health,
+        coverage: shares,
     })
 }
-
-/// Files to a job when parsing: enough that taking one is cheap beside it.
-const PARSE_CHUNK: usize = 16;
 
 /// Parse every file and blank its comments, on `workers` threads, before any
 /// check asks: a check then reads what is already there.
 fn parse_all(files: &[SourceFile], workers: usize) {
-    let jobs = files.len().div_ceil(PARSE_CHUNK);
-    parallel::ordered(jobs, workers, |job| {
-        let start = job * PARSE_CHUNK;
-        for file in files.iter().skip(start).take(PARSE_CHUNK) {
-            file.code();
-        }
+    parallel::map(files, 16, workers, |file| {
+        file.code();
     });
 }
 
 /// The tree's files, limited to `within` when given.
-fn read(root: &Path, config: &Config, tree: Tree, within: Option<&BTreeSet<String>>) -> Result<Collected, Error> {
+fn read(root: &Path, config: &Config, tree: Tree, options: &RunOptions) -> Result<Collected, Error> {
     let mut collected = match tree {
-        Tree::Disk => files::collect(root, config)?,
+        Tree::Disk => files::collect_on(root, config, parallel::workers(options.threads))?,
         Tree::Memory(blobs) => files::collect_blobs(root, blobs, config),
     };
-    if let Some(within) = within {
+    if let Some(within) = &options.within {
         collected.files.retain(|f| within.contains(&f.rel));
         collected.others.retain(|rel| within.contains(rel));
     }
@@ -151,7 +161,7 @@ fn run_each(ctx: &Ctx, config: &Config, options: &RunOptions, acc: &mut Acc) {
         acc.ran.push(check.id().to_owned());
         enabled.push(Enabled { check, exclude, settings });
     }
-    let outs = run_all(ctx, &enabled, parallel::workers(options.threads));
+    let outs = run_all(ctx, &enabled);
     for (on, out) in enabled.iter().zip(outs) {
         collect(on.check, out, &on.exclude, &by_rel, changed, acc);
     }
@@ -171,7 +181,8 @@ const CHECK_CHUNK: usize = 64;
 /// together in file order; the rest run whole, from the same parsed files.
 /// On one thread every check runs whole, as it always did: what the
 /// equivalence test compares the chunked run with.
-fn run_all(ctx: &Ctx, enabled: &[Enabled], workers: usize) -> Vec<Vec<Output>> {
+fn run_all(ctx: &Ctx, enabled: &[Enabled]) -> Vec<Vec<Output>> {
+    let workers = ctx.workers;
     let n = ctx.files.len();
     let chunked = |on: &Enabled| workers > 1 && n > 0 && on.check.by_chunk();
     // (check, files): the checks that run whole first, as the longest jobs
@@ -359,6 +370,7 @@ mod tests {
             sarif: BTreeMap::new(),
             mutate: serde_json::Value::Null,
             documents: crate::checks::documents::Documents::default(),
+            coverage: crate::engine::config::CoverageSettings::default(),
         };
         let mut secret = Finding::new("sarif:x", "s", Severity::High, "scripts/a.sh", 1, "k", "m");
         secret.no_accept = true;

@@ -85,6 +85,37 @@
             }
           ]
         },
+        "comment-narration": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch comment-narration off."
+            },
+            {
+              "const": true,
+              "description": "Run comment-narration with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Comments say why the code is so, not how it got here",
+              "properties": {
+                "allow": {
+                  "description": "Sentences of one kind a file may have before it is counted (default 1).",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "complexity": {
           "anyOf": [
             {
@@ -493,6 +524,37 @@
             }
           ]
         },
+        "single-implementation": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch single-implementation off."
+            },
+            {
+              "const": true,
+              "description": "Run single-implementation with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Abstractions have more than one user",
+              "properties": {
+                "ceiling": {
+                  "description": "How many the repository may hold and the check only report; above it, a new one gates (default: none, report-only).",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "size": {
           "anyOf": [
             {
@@ -752,6 +814,85 @@
             }
           ]
         },
+        "test-mirror": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch test-mirror off."
+            },
+            {
+              "const": true,
+              "description": "Run test-mirror with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Tests constrain the code",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "maxSnapshotLines": {
+                  "description": "Lines a snapshot assertion may span (default 50).",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "maxSnapshots": {
+                  "description": "Snapshot assertions a test file may have (default 20).",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "minDuplicateTokens": {
+                  "description": "Names and literals a test body needs before it is compared with the others (default 4).",
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
+        "test-mocks": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch test-mocks off."
+            },
+            {
+              "const": true,
+              "description": "Run test-mocks with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Tests exercise the code, not its mocks",
+              "properties": {
+                "assertions": {
+                  "description": "Regular expressions naming helpers that assert on a test's behalf, as test-assertions takes them.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "maxPerTest": {
+                  "description": "Mocks a test file may average per test (default 3).",
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "test-only-code": {
           "anyOf": [
             {
@@ -836,6 +977,59 @@
               "type": "object"
             }
           ]
+        }
+      },
+      "type": "object"
+    },
+    "coverage": {
+      "additionalProperties": false,
+      "description": "Test layers' LCOV, read with --coverage (#92): code no layer runs, or only end-to-end layers do, is ratcheted; per-module shares go in the JSON report.",
+      "properties": {
+        "exclude": {
+          "description": "Source no layer is asked to cover.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "files": {
+          "description": "Source the layers should cover: a file here that no LCOV names is covered by no layer.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "layers": {
+          "additionalProperties": {
+            "additionalProperties": false,
+            "properties": {
+              "endToEnd": {
+                "description": "Drives the product from outside (a browser, a campaign): code only such layers run is reported as covered only end to end. Default false.",
+                "type": "boolean"
+              },
+              "lcov": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                ],
+                "description": "The LCOV file(s) this layer's CI run wrote, relative to the repository root. Each must exist."
+              }
+            },
+            "required": [
+              "lcov"
+            ],
+            "type": "object"
+          },
+          "description": "Per layer, in the repository's own words (unit, integration, e2e, campaign): its LCOV.",
+          "type": "object"
         }
       },
       "type": "object"

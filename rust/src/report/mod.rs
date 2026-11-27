@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use crate::checks::finding::{Finding, Severity};
+use crate::engine::coverage::Shares;
 use crate::engine::health::Health;
 
 mod json;
@@ -34,8 +35,12 @@ pub struct View<'a> {
     pub changed: Option<Changed<'a>>,
     /// `--base`: the files changed in most commits since then (#53).
     pub hotspots: Option<&'a [Hotspot]>,
+    /// `--base`: the tests rewritten with their subject's every change (#94).
+    pub follows: Option<&'a [Follows]>,
     /// Every function's score (#59), when `complexity` ran: report only.
     pub health: Option<&'a Health>,
+    /// `--coverage` (#92): per module, the share of lines each test layer ran.
+    pub coverage: Option<&'a Shares>,
 }
 
 impl View<'_> {
@@ -77,6 +82,18 @@ pub struct Hotspot {
     pub lines: usize,
     pub test: bool,
     pub findings: Vec<HotFinding>,
+}
+
+/// A test file whose assertion literals changed in nearly every commit that
+/// changed its subject (#94): it follows the code instead of constraining it.
+#[derive(Clone, Debug, Serialize)]
+pub struct Follows {
+    pub test: String,
+    pub subject: String,
+    /// The subject's commits since the base.
+    pub commits: u32,
+    /// Those that also rewrote the test's assertion literals.
+    pub followed: u32,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -173,7 +190,9 @@ pub(crate) mod fixture {
             mark: Mark::Baseline,
             changed: None,
             hotspots: None,
+            follows: None,
             health: None,
+            coverage: None,
         }
     }
 }

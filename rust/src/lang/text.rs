@@ -42,6 +42,12 @@ pub enum Fault {
     Swallowed,
     /// The handler catches every exception.
     Broad,
+    /// The handler answers the failure with a literal or a default, so the
+    /// caller cannot tell it from a real answer.
+    Masked,
+    /// The handler's only statements are a log line and a rethrow: the error
+    /// goes on as it came, and is logged again at every layer it passes.
+    LogRethrow,
 }
 
 /// An error handler worth a finding.
@@ -113,6 +119,29 @@ pub fn inside(node: &Node, open: usize, close: usize) -> Option<(usize, usize)> 
 /// A handler's key: its source with whitespace collapsed, at most 80 characters.
 pub fn key_of(source: &str) -> String {
     source.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(80).collect()
+}
+
+/// The last segment of a call that only reports, after a logger receiver
+/// (`logger.warning`, `console.error`, `log::debug!`).
+pub const LOG_LEVELS: &[&str] =
+    &["log", "trace", "debug", "info", "notice", "warn", "warning", "error", "exception", "critical", "fatal"];
+
+/// Whether `callee`, as written, is a call that only reports: a level on a
+/// logger (`logger.error`, `self._log.info`, `console.warn`, `log::error`), or
+/// `log`, `print` and their kin alone. A bare `error` is not one: Julia's
+/// `error(…)` throws.
+pub fn is_log(callee: &str) -> bool {
+    let parts: Vec<&str> = callee.split(['.', ':']).filter(|p| !p.is_empty()).collect();
+    let Some((last, receiver)) = parts.split_last() else { return false };
+    let last = last.to_ascii_lowercase();
+    if receiver.is_empty() {
+        return matches!(last.as_str(), "log" | "print" | "println" | "eprint" | "eprintln" | "printf");
+    }
+    let logger = receiver.iter().any(|p| {
+        let p = p.trim_matches('_').to_ascii_lowercase();
+        matches!(p.as_str(), "log" | "logger" | "logging" | "console" | "tracing") || p.ends_with("logger")
+    });
+    logger && LOG_LEVELS.contains(&last.as_str())
 }
 
 /// The named children of `node` that are not comments.
