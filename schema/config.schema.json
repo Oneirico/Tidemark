@@ -1034,6 +1034,118 @@
       },
       "type": "object"
     },
+    "documents": {
+      "additionalProperties": false,
+      "description": "Which Markdown files are decision records, specs and changes (#86). Read by the document checks; absent, they have nothing to read.",
+      "properties": {
+        "changes": {
+          "additionalProperties": false,
+          "description": "Spec changes kept in a folder each until they are archived.",
+          "properties": {
+            "archived": {
+              "description": "An archived change's folder.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "deltas": {
+              "description": "Inside a change's folder, the files that change a spec.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "dirs": {
+              "description": "A live change's folder. A folder holding archived changes is not one.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "dirs"
+          ],
+          "type": "object"
+        },
+        "decisions": {
+          "additionalProperties": false,
+          "description": "Decision records (ADRs).",
+          "properties": {
+            "files": {
+              "description": "The decision records.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "number": {
+              "description": "A regular expression over a record's file name whose one group is its number: two records with one number collide.",
+              "type": "string"
+            },
+            "statusField": {
+              "description": "The front-matter key or `**Key:**` line that holds a record's status. Default \"Status\" (matched ignoring case).",
+              "type": "string"
+            },
+            "statuses": {
+              "additionalProperties": false,
+              "description": "Per class, the words a status starts with. A status takes the class of the longest word it starts with, ignoring case.",
+              "properties": {
+                "accepted": {
+                  "description": "Words that mean accepted; they replace the default, \"accepted\".",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "deprecated": {
+                  "description": "Words that mean deprecated; they replace the default, \"deprecated\".",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "proposed": {
+                  "description": "Words that mean proposed; they replace the default, \"proposed\".",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "rejected": {
+                  "description": "Words that mean rejected; they replace the default, \"rejected\".",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "superseded": {
+                  "description": "Words that mean superseded; they replace the default, \"superseded\".",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "files"
+          ],
+          "type": "object"
+        },
+        "specs": {
+          "description": "The specs: the current truth a change is folded into.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "exclude": {
       "description": "Paths never read. Extends the defaults; start with \"!defaults\" to replace them.",
       "items": {

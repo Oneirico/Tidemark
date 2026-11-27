@@ -12,6 +12,14 @@
     "**/harness.rs",
     "**/testkit.rs"
   ],
+  "documents": {
+    "decisions": {
+      "files": [
+        "docs/arch/adr-*.md"
+      ],
+      "number": "^adr-(\\d{4})-"
+    }
+  },
   "checks": {
     "env": {
       "boundary": [

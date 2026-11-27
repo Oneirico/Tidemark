@@ -6,6 +6,7 @@ pub mod config_in_code;
 pub mod context;
 pub mod cycles;
 pub mod dark_tests;
+pub mod documents;
 pub mod env;
 pub mod error_handling;
 pub mod escape_hatches;
