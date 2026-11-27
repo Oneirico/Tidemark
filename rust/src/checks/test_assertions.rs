@@ -22,13 +22,13 @@ use super::fields::list;
 use super::finding::{Finding, Severity};
 use super::{Check, Output};
 use crate::lang::functions::{ANONYMOUS, functions_of};
-use crate::lang::testing::{Asserts, chain_of, tests_of};
+use crate::lang::testing::{Asserts, Test, chain_of, tests_of};
 use crate::lang::{Span, captures, text_of};
 
 pub struct TestAssertions;
 
 const ID: &str = "test-assertions";
-const SETTING: &str = "assertions";
+pub(super) const SETTING: &str = "assertions";
 
 impl Check for TestAssertions {
     fn id(&self) -> &'static str {
@@ -66,13 +66,7 @@ impl Check for TestAssertions {
         })
     }
     fn run(&self, ctx: &Ctx, settings: &serde_json::Map<String, serde_json::Value>) -> Vec<Output> {
-        let configured: Vec<Regex> = settings
-            .get(SETTING)
-            .and_then(serde_json::Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(|v| helper_pattern(v.as_str()?).ok())
-            .collect();
+        let configured = configured(settings);
         let mut out = Vec::new();
         for file in ctx.files.iter().filter(|f| f.is_test) {
             let Some(asserts) = file.pack.caps.testing.and_then(|c| c.asserts) else { continue };
@@ -84,7 +78,7 @@ impl Check for TestAssertions {
 }
 
 /// A configured helper, called bare or as a method: `expectSnapshot(…)`, `t.expectSnapshot(…)`.
-fn helper_pattern(pattern: &str) -> Result<Regex, regex::Error> {
+pub(super) fn helper_pattern(pattern: &str) -> Result<Regex, regex::Error> {
     Regex::new(&format!(r"^(?:.*\.)?(?:{pattern})$"))
 }
 
@@ -112,12 +106,22 @@ impl Rules<'_> {
     }
 }
 
-fn judge(file: &SourceFile, tree: &Tree, asserts: &Asserts, configured: &[Regex]) -> Vec<Finding> {
+/// A test, and its assertions: each whole chain's text, whitespace collapsed.
+pub(super) struct Asserted<'t> {
+    pub test: Test<'t>,
+    pub said: Vec<String>,
+}
+
+/// Every test with a body, and what it asserts — directly, or through a
+/// helper in the file or one `configured` names (`test-mocks` reads it too).
+pub(super) fn asserted<'t>(
+    file: &SourceFile,
+    tree: &'t Tree,
+    asserts: &Asserts,
+    configured: &[Regex],
+) -> Vec<Asserted<'t>> {
     let tests: Vec<_> = tests_of(file.pack, tree, &file.text).into_iter().filter(|t| t.body.is_some()).collect();
-    let (Some(_), Ok(callee), Ok(trivial)) = (tests.first(), Regex::new(asserts.callee), Regex::new(asserts.trivial))
-    else {
-        return Vec::new();
-    };
+    let (Some(_), Ok(callee)) = (tests.first(), Regex::new(asserts.callee)) else { return Vec::new() };
     let sites = sites(file, tree, asserts);
     let mut rules = Rules { callee, configured, helpers: HashSet::new() };
     rules.helpers = helpers(file, tree, &sites, &rules);
@@ -125,15 +129,35 @@ fn judge(file: &SourceFile, tree: &Tree, asserts: &Asserts, configured: &[Regex]
     for test in tests {
         let Some(body) = test.body else { continue };
         let mut seen = HashSet::new();
-        let found: Vec<Node> = sites
+        let said = sites
             .iter()
             .filter(|s| within(&s.node, Span::of(&body)) && rules.asserts(s))
             .map(|s| chain_of(s.node))
             .filter(|c| seen.insert(c.id()))
+            .map(|n| collapse(text_of(&n, &file.text)))
             .collect();
+        out.push(Asserted { test, said });
+    }
+    out
+}
+
+/// The settings' helpers, as `helper_pattern`s.
+pub(super) fn configured(settings: &serde_json::Map<String, serde_json::Value>) -> Vec<Regex> {
+    settings
+        .get(SETTING)
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|v| helper_pattern(v.as_str()?).ok())
+        .collect()
+}
+
+fn judge(file: &SourceFile, tree: &Tree, asserts: &Asserts, configured: &[Regex]) -> Vec<Finding> {
+    let Ok(trivial) = Regex::new(asserts.trivial) else { return Vec::new() };
+    let mut out = Vec::new();
+    for Asserted { test, said } in asserted(file, tree, asserts, configured) {
         let name = test.name.unwrap_or_else(|| "<unnamed>".to_owned());
         let line = u32::try_from(test.node.start_position().row.saturating_add(1)).unwrap_or(u32::MAX);
-        let said: Vec<String> = found.iter().map(|n| collapse(text_of(n, &file.text))).collect();
         let finding =
             |rule, severity, message: String| Finding::new(ID, rule, severity, &file.rel, line, &name, &message);
         if said.is_empty() {

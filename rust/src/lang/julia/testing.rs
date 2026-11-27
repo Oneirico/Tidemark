@@ -12,6 +12,7 @@ pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
     golden: Golden { missing: MISSING, write: WRITE },
     sleeps: SLEEPS,
     snapshots: SNAPSHOTS,
+    mocks: None,
 });
 
 /// `@test a == b`, and `@test(a == b)`.

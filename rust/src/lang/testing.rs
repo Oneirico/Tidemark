@@ -1,6 +1,6 @@
 //! The `testing` capability (see caps.rs): what a test is, what it asserts,
 //! and the shapes of a test that cannot fail (`test-count`, `test-assertions`,
-//! `test-sleeps`, `test-tautology`, `test-mirror`). Read from the tree, so a test named in a
+//! `test-sleeps`, `test-tautology`, `test-mirror`, `test-mocks`). Read from the tree, so a test named in a
 //! comment or a string is not a test.
 use tree_sitter::{Node, Tree};
 
@@ -31,6 +31,29 @@ pub struct Asserts {
     pub trivial: &'static str,
 }
 
+/// What replaces real code with a stand-in (`test-mocks`, #84).
+pub struct Mocks {
+    /// Every call, what it calls as `@callee` and its arguments as `@args`.
+    pub calls: &'static str,
+    /// A callee, as written with whitespace removed, that mocks: patches a
+    /// target (`vi.mock("./db")`, `patch("app.db.connect")`,
+    /// `monkeypatch.setattr(obj, "name", …)`) or makes a stand-in (`vi.fn()`,
+    /// `MagicMock()`). The arguments say which.
+    pub callee: &'static str,
+    /// An assertion, whitespace collapsed to single spaces, about a mock
+    /// rather than about what the code did: `expect(fn).toHaveBeenCalled()`,
+    /// `m.assert_called_once_with(…)`, `assert m.called`.
+    pub on_mock: &'static str,
+    /// What a file binds from each module it imports: `@module` as written,
+    /// the name taken from it as `@name`, the local name as `@bound`. A match
+    /// without `@name` binds the module itself — to `@bound`, or to the
+    /// module's own text (Python's `import app.db`).
+    pub bindings: &'static str,
+    /// The separator after which a string target names a member of a module
+    /// (Python's `app.db.connect`); None where a string target is a module.
+    pub member: Option<char>,
+}
+
 /// A test that writes its expected file when the file is missing.
 pub struct Golden {
     /// A check that a file is missing, its path expression as `@path`.
@@ -52,6 +75,8 @@ pub struct Testing {
     /// A snapshot assertion, as `@snapshot`: what the code printed last time,
     /// written by the tool, inline or in a file beside the test.
     pub snapshots: &'static str,
+    /// None for a language whose tests do not mock by call (Rust, Julia).
+    pub mocks: Option<&'static Mocks>,
 }
 
 /// Every test in `tree`, in source order.

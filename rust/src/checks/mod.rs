@@ -1,5 +1,6 @@
 //! One module per check. A check is a pure function of the files it is given.
 pub mod calls;
+pub mod comment_narration;
 pub mod complexity;
 pub mod config_in_code;
 pub mod context;
@@ -13,6 +14,7 @@ pub mod finding;
 pub mod glob;
 pub mod hidden_unicode;
 pub mod layers;
+pub mod parallel;
 pub mod parse;
 pub mod size;
 pub mod source_pins;
@@ -21,6 +23,7 @@ pub mod tag_dispatch;
 pub mod test_assertions;
 pub mod test_count;
 pub mod test_mirror;
+pub mod test_mocks;
 pub mod test_only_code;
 pub mod test_sleeps;
 pub mod test_tautology;
@@ -108,7 +111,9 @@ pub fn all() -> &'static [&'static dyn Check] {
         &hidden_unicode::HiddenUnicode,
         &test_count::TestCount,
         &test_assertions::TestAssertions,
+        &test_mocks::TestMocks,
         &stubs::Stubs,
+        &comment_narration::CommentNarration,
         &source_pins::SourcePins,
         &dark_tests::DarkTests,
         &test_tautology::TestTautology,

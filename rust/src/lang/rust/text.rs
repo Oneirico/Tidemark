@@ -221,45 +221,67 @@ fn comparison<'t>(node: &Node<'t>, text: &str) -> Option<Pair<'t>> {
     Some((node.child_by_field_name("left")?, node.child_by_field_name("right")?))
 }
 
+/// A node kind, what makes one of them a handler, and what it does wrong.
+type Rule = (&'static str, fn(&Node, &str) -> bool, Fault, &'static str);
+
 /// What in Rust drops an error: `let _ = call();`, `call().ok();` as a
 /// statement, an empty `if let Err(_) = … {}`, an `Err(_) => {}` arm. Each is
 /// medium, as an empty `catch` is. `catch_unwind` is the broad catch: a panic
-/// is a bug, and it catches every one.
+/// is a bug, and it catches every one. The first rule that holds is the one.
+static RULES: &[Rule] = &[
+    (
+        "let_declaration",
+        |n, _| discards(n),
+        Fault::Swallowed,
+        "`let _ =` discards what the call returns: an error in it goes without a trace",
+    ),
+    ("expression_statement", drops_ok, Fault::Swallowed, "`.ok();` turns the error into a `None` and drops it"),
+    ("if_expression", empty_if_err, Fault::Swallowed, "an empty `if let Err(…)`: the error is matched and discarded"),
+    ("match_arm", empty_err_arm, Fault::Swallowed, "an empty `Err(…)` arm: the error is matched and discarded"),
+    (
+        "match_arm",
+        answers::masks,
+        Fault::Masked,
+        "an `Err(…)` arm that answers `Ok` with a default: the failure reads as success",
+    ),
+    ("match_arm", answers::logs_and_rethrows_arm, Fault::LogRethrow, LOG_RETHROW),
+    ("call_expression", answers::logs_and_rethrows_map, Fault::LogRethrow, LOG_RETHROW),
+    (
+        "call_expression",
+        is_catch_unwind,
+        Fault::Broad,
+        "`catch_unwind` catches every panic; a panic is a bug, not a failure to handle",
+    ),
+];
+
 fn handler(node: &Node, text: &str) -> Option<Handler> {
-    let (fault, message) = match node.kind() {
-        "let_declaration" if discards(node) => {
-            (Fault::Swallowed, "`let _ =` discards what the call returns: an error in it goes without a trace")
-        }
-        "expression_statement" if drops_ok(node, text) => {
-            (Fault::Swallowed, "`.ok();` turns the error into a `None` and drops it")
-        }
-        "if_expression" if empty_if_err(node, text) => {
-            (Fault::Swallowed, "an empty `if let Err(…)`: the error is matched and discarded")
-        }
-        "match_arm" if empty_err_arm(node, text) => {
-            (Fault::Swallowed, "an empty `Err(…)` arm: the error is matched and discarded")
-        }
-        "call_expression" if is_catch_unwind(node, text) => {
-            (Fault::Broad, "`catch_unwind` catches every panic; a panic is a bug, not a failure to handle")
-        }
-        _ => return None,
-    };
+    let &(_, _, fault, message) = RULES.iter().find(|(kind, holds, ..)| node.kind() == *kind && holds(node, text))?;
     if in_test(node, text) {
         return None;
     }
-    // A broad catch is the call, whatever the closure holds; anything else is
-    // the discard as written.
-    let keyed = if fault == Fault::Broad { node.child_by_field_name("function")? } else { *node };
+    // A broad catch is the call, whatever the closure holds; a `.map_err` is
+    // what follows its receiver; anything else is the handler as written.
+    let from = match node.kind() {
+        "call_expression" if fault == Fault::Broad => node.child_by_field_name("function")?.byte_range(),
+        "call_expression" => {
+            node.child_by_field_name("function")?.child_by_field_name("field")?.start_byte()..node.end_byte()
+        }
+        _ => node.byte_range(),
+    };
     Some(Handler {
         fault,
-        level: Level::Medium,
+        // Logging twice is noise, not a lost error.
+        level: if fault == Fault::LogRethrow { Level::Low } else { Level::Medium },
         message: message.to_owned(),
         // An arm's trailing comma is layout.
-        key: key_of(text_of(&keyed, text).trim_end_matches(',')),
+        key: key_of(text.get(from).unwrap_or_default().trim_end_matches(',')),
         row: node.start_position().row,
         why: (reason_above(node).unwrap_or(node.start_byte()), node.end_byte()),
     })
 }
+
+const LOG_RETHROW: &str =
+    "the handler only logs and rethrows: let the error go on, and log it once where it is handled";
 
 /// `let _ = f();`, `let _ = f().await;`: the result of a call bound to nothing.
 /// A name, even `_guard`, keeps the value; `f()?` hands the error on; a macro
@@ -375,5 +397,6 @@ fn is_test(item: &Node, text: &str) -> bool {
     source == "test" || source.ends_with("::test") || source == "cfg(test)"
 }
 
+mod answers;
 #[cfg(test)]
 mod tests;

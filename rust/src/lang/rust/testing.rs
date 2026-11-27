@@ -18,6 +18,7 @@ pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
     golden: Golden { missing: MISSING, write: WRITE },
     sleeps: SLEEPS,
     snapshots: SNAPSHOTS,
+    mocks: None,
 });
 
 /// Macros, and calls: a call reaches the file's own helpers that assert.
