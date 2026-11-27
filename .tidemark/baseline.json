@@ -31,7 +31,7 @@
     },
     "complexity|cyclomatic|rust/src/checks/source_pins.rs|pins_in": {
       "n": 1,
-      "m": 18
+      "m": 16
     },
     "complexity|cyclomatic|rust/src/lang/javascript/gates.rs|value": {
       "n": 1,
