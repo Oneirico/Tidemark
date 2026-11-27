@@ -52,6 +52,22 @@ pub struct Mocks {
     /// The separator after which a string target names a member of a module
     /// (Python's `app.db.connect`); None where a string target is a module.
     pub member: Option<char>,
+    /// Mocks that call the real function until told otherwise; None where
+    /// every mock replaces what it names.
+    pub spies: Option<&'static Spies>,
+    /// Arguments, whitespace removed, that make a mock call through to what
+    /// it replaces (Python's `wraps=`).
+    pub wraps: Option<&'static str>,
+    /// A callee that puts back everything mocked so far
+    /// (`monkeypatch.undo()`, `vi.restoreAllMocks()`).
+    pub restores: &'static str,
+}
+
+pub struct Spies {
+    /// A callee that watches what it is given (`vi.spyOn(orders, "place")`).
+    pub callee: &'static str,
+    /// A method of the spy that makes it stand in instead (`.mockReturnValue(…)`).
+    pub replaces: &'static str,
 }
 
 /// A test that writes its expected file when the file is missing.
