@@ -39,7 +39,7 @@ fn callee<'t>(node: Node<'t>, _: &str) -> Option<Node<'t>> {
 }
 
 /// An attribute (`#[inline]`, `#[cfg(test)]`) changes how a function is built.
-fn plain(node: Node) -> Option<Node> {
+fn plain<'t>(node: Node<'t>, _: &str) -> Option<Node<'t>> {
     let attributed = node.prev_named_sibling().is_some_and(|s| s.kind() == "attribute_item");
     (node.kind() == "function_item" && parent_is(&node, &["source_file"]) && !attributed).then_some(node)
 }
