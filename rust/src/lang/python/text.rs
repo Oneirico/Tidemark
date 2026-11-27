@@ -1,7 +1,7 @@
 //! The `text` capability for this pack (see ../text.rs).
 use tree_sitter::Node;
 
-use crate::lang::text::{Fault, Handler, Hatch, Level, Pair, Site, Text, key_of, statements};
+use crate::lang::text::{Fault, Handler, Hatch, Level, Pair, Site, Text, is_log, key_of, statements};
 
 pub(in crate::lang) static CAP: Option<&Text> = Some(&Text {
     comments: "(comment) @comment",
@@ -132,32 +132,92 @@ fn handler(node: &Node, text: &str) -> Option<Handler> {
     let body = statements(node).into_iter().find(|c| c.kind() == "block")?;
     let stmts = statements(&body);
     let first = stmts.first()?;
+    let (fault, level, message) = classify(node, &stmts, broad, text)?;
+    // The header, `except Exception:`: the body is what changes, not what is caught.
+    let header = text.get(node.start_byte()..body.start_byte()).unwrap_or_default();
+    Some(Handler {
+        fault,
+        level,
+        message,
+        key: key_of(header),
+        row: node.start_position().row,
+        why: (node.start_byte(), first.end_byte()),
+    })
+}
+
+fn classify(node: &Node, stmts: &[Node], broad: bool, text: &str) -> Option<(Fault, Level, String)> {
+    let first = stmts.first()?;
     let said = text.get(first.byte_range()).unwrap_or_default().trim();
-    let swallowed = stmts.len() == 1 && does_nothing(first, broad);
-    let header_end = body.start_byte();
-    let (fault, level, message) = match (swallowed, broad) {
+    let only = stmts.len() == 1;
+    Some(match (only && does_nothing(first, broad), broad) {
         (true, true) => {
             (Fault::Swallowed, Level::High, format!("a broad exception handler that does nothing (`{said}`)"))
         }
         (true, false) => {
             (Fault::Swallowed, Level::Medium, format!("an exception handler that does nothing (`{said}`)"))
         }
+        // A narrow handler's default answers the failure it names (`except
+        // KeyError: return 0`); a broad one answers every bug the same way.
+        _ if broad && only && masks(first, text) => (
+            Fault::Masked,
+            Level::High,
+            format!("a broad exception handler that answers every failure with a default (`{said}`)"),
+        ),
+        _ if logs_and_rethrows(node, stmts, text) => (Fault::LogRethrow, Level::Low, LOG_RETHROW.to_owned()),
         (false, true) => {
             (Fault::Broad, Level::Medium, "catches every exception; name the failure being handled".to_owned())
         }
         (false, false) => return None,
-    };
-    // The header, `except Exception:`: the body is what changes, not what is caught.
-    let header = text.get(node.start_byte()..header_end).unwrap_or_default();
-    let key = key_of(header);
-    Some(Handler {
-        fault,
-        level,
-        message,
-        key,
-        row: node.start_position().row,
-        why: (node.start_byte(), first.end_byte()),
     })
+}
+
+const LOG_RETHROW: &str =
+    "the handler only logs and rethrows: let the error go on, and log it once where it is handled";
+
+/// `return []`, `return 0`, `return ""`, `return {}`, `return dict()`. `return
+/// None` is the handler doing nothing, counted as swallowed; `return False` is
+/// a predicate's answer to "could it be done?", not a default.
+fn masks(stmt: &Node, text: &str) -> bool {
+    let value = stmt.named_child(0).filter(|_| stmt.kind() == "return_statement");
+    value.is_some_and(|v| is_default(&v, text))
+}
+
+fn is_default(value: &Node, text: &str) -> bool {
+    match value.kind() {
+        "integer" | "float" => true,
+        "list" | "dictionary" | "tuple" | "set" => value.named_child_count() == 0,
+        // An f-string carries what went wrong; a plain one does not.
+        "string" => !statements(value).iter().any(|c| c.kind() == "interpolation"),
+        "unary_operator" => value.named_child(0).is_some_and(|v| matches!(v.kind(), "integer" | "float")),
+        "call" => {
+            let empty = value.child_by_field_name("arguments").is_some_and(|a| a.named_child_count() == 0);
+            let name = value.child_by_field_name("function").and_then(|f| text.get(f.byte_range()));
+            empty && matches!(name, Some("list" | "dict" | "set" | "tuple" | "str" | "int" | "float"))
+        }
+        _ => false,
+    }
+}
+
+/// A log call, then `raise` or `raise e` of the bound name. `raise X(…) from e`
+/// says what failed at this layer: context, not a rethrow.
+fn logs_and_rethrows(node: &Node, stmts: &[Node], text: &str) -> bool {
+    let [log, raise] = stmts else { return false };
+    let call = log.named_child(0).filter(|c| log.kind() == "expression_statement" && c.kind() == "call");
+    let logs = call
+        .and_then(|c| c.child_by_field_name("function"))
+        .is_some_and(|f| text.get(f.byte_range()).is_some_and(is_log));
+    let bound = node
+        .child_by_field_name("value")
+        .filter(|v| v.kind() == "as_pattern")
+        .and_then(|v| v.child_by_field_name("alias"))
+        .and_then(|a| text.get(a.byte_range()));
+    let rethrows = raise.kind() == "raise_statement"
+        && raise.child_by_field_name("cause").is_none()
+        && match raise.named_child(0) {
+            None => true,
+            Some(e) => e.kind() == "identifier" && text.get(e.byte_range()) == bound,
+        };
+    logs && rethrows
 }
 
 /// `Exception` or `BaseException`, alone, in a tuple, or bound with `as`.

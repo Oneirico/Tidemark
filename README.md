@@ -127,7 +127,7 @@ semgrep you install; any other tool's SARIF goes in through `import`:
 | `escape-hatches` | `# noqa`, `type: ignore`, `@ts-ignore`, `eslint-disable`, `any`, skipped and `.only` tests — counted, so the count can only fall | Automate coding standards |
 | `size` | Files over 400 code lines; functions over 80 in Python, TS/JS and Julia — growth of an over-limit one fails | Refactor; reduce coupling |
 | `complexity` | Per function in Python, TS/JS and Julia: cyclomatic complexity over 15, control blocks nested over 4 deep, a *bumpy road* (two or more top-level statements each nested 2 deep), over 5 parameters, a condition with over 2 boolean operators. Each message says what to do; a function over a limit fails again when it gets worse. Every function also gets a report-only [health score](docs/health.md), 1–10, with its deductions | Refactor; CodeScene's code-health smells (Complex Method, Deep Nesting, Bumpy Road, Excess Function Arguments, Complex Conditional) |
-| `error-handling` | `except Exception`, handlers that swallow (`pass`, empty `catch {}`) — a documented one counts lower | Fail loudly, fail closed |
+| `error-handling` | `except Exception`, handlers that swallow (`pass`, empty `catch {}`), mask the failure with a default (`catch { return [] }`), or only log and rethrow — a documented one counts lower | Fail loudly, fail closed |
 | `layers` | Imports that cross a boundary *you* declare | Functional core / imperative shell; loose coupling |
 | `cycles` | Modules that import each other, directly or round a loop — one finding per cycle | Reduce coupling between abstractions |
 | `calls` | A call (`fetch(`, `prisma.`, `os.environ`) made outside the files *you* allow it in | Decouple from third parties; one place per concern |

@@ -4,7 +4,13 @@
 //!   along with the failure it meant to handle;
 //! - `swallowed`: a handler that does nothing: `except …: pass`, an empty
 //!   `catch {}`, `.catch(() => {})`, Julia's `catch; end`. The error is gone
-//!   and so is the evidence.
+//!   and so is the evidence;
+//! - `masked`: a handler that answers the failure with a literal or a default
+//!   (`catch { return [] }`, `Err(_) => Ok(Vec::new())`): the caller gets what
+//!   looks like a real answer;
+//! - `log-rethrow`: a handler whose only statements are a log line and a
+//!   rethrow. The error goes on unchanged, logged once per layer it crosses.
+//!   One that adds context (`raise … from e`, `{ cause: e }`) is not counted.
 //!
 //! A linter's own suppression (`# noqa: BLE001`) does not waive these: that
 //! comment is exactly the habit this check counts; `tidemark: allow` does. A
@@ -32,7 +38,7 @@ impl Check for ErrorHandling {
         "Errors fail loudly"
     }
     fn description(&self) -> &'static str {
-        "Broad exception handlers and handlers that swallow the error."
+        "Broad exception handlers, and handlers that swallow, mask, or only log and rethrow the error."
     }
     fn per_file(&self) -> bool {
         true
@@ -72,6 +78,8 @@ fn finding(file: &SourceFile, comments: &[Span], h: Handler) -> Finding {
     let rule = match h.fault {
         Fault::Swallowed => "swallowed",
         Fault::Broad => "broad-catch",
+        Fault::Masked => "masked",
+        Fault::LogRethrow => "log-rethrow",
     };
     let mut severity = severity(h.level);
     if documented(&file.text, comments, h.why) {

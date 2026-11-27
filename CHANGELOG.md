@@ -8,6 +8,18 @@ versions: [docs/releasing.md](docs/releasing.md).
 ## [Unreleased]
 
 ### Added
+- `error-handling` has two more rules (#83). `masked`: a handler that answers
+  the failure with a literal or a default — `catch { return [] }`, `except
+  Exception: return 0`, Julia's `catch; [] end`, Rust's `Err(_) => Ok(Vec::new())`.
+  A typed result (`{ ok: false, error: e }`, `Err(_) => None`), a boolean
+  predicate's `return false`, and a narrow handler's default for the failure it
+  names (`except KeyError: return 0`, `Err(e) if denied(&e) => …`) are not
+  counted. `log-rethrow` (low): a handler whose only statements are a log line
+  and a rethrow of the same error; one that adds context (`raise … from e`,
+  `{ cause: e }`) is not counted. Bash has no handlers. A repository with
+  either pattern sees new findings; a broad Python handler that now reads as
+  `masked` or `log-rethrow` leaves its `broad-catch` entry, which the baseline
+  drops. Keys are unchanged.
 - With `--base`, `report` and the JSON (`testFollowsCode`) list the tests
   that follow the code (#94): a test file whose assertion literals were
   rewritten in at least 9 of every 10 commits since the base that changed its
