@@ -197,3 +197,12 @@ fn a_repository_fsmonitor_or_external_diff_is_never_run() {
     read_tree(&r.0, &start).unwrap();
     assert!(!marker.exists(), "a program the repository names was run");
 }
+
+#[test]
+fn last_commits_read_only_the_folders_named() {
+    let r = Repo::new();
+    r.commit(&[("changes/x/a.md", "a"), ("other/c.md", "c")]);
+    let (now, last) = last_commits(&r.0, &["changes/*".to_owned()]).unwrap();
+    assert!(now > 0);
+    assert_eq!(last.keys().collect::<Vec<_>>(), ["changes/x/a.md"], "only the folders named");
+}

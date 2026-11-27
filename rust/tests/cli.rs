@@ -628,3 +628,50 @@ fn health_is_in_the_report_judged_against_a_commit_too() {
     assert_eq!(v["health"]["model"], "tidemark/health@1");
     assert_eq!(v["health"]["mean"].to_string(), "10");
 }
+
+#[test]
+fn spec_folding_reports_a_folded_change_and_one_git_has_not_touched_for_stale_days() {
+    let r = Repo::new("spec-folding");
+    let requirement = "### Requirement: Invoices are numbered\nEvery invoice SHALL carry a number one greater than the last invoice of its workspace, and a number SHALL never be reused.\n";
+    r.write(
+        ".tidemark/config.json",
+        r#"{"checks": {"spec-folding": {"staleDays": 30}},
+            "documents": {"specs": ["specs/**/spec.md"],
+                          "changes": {"dirs": ["changes/*"], "deltas": ["specs/**/spec.md"]}}}"#,
+    );
+    r.write("specs/billing/spec.md", &format!("# Billing\n\n{requirement}"));
+    r.write("changes/folded/specs/billing/spec.md", &format!("## ADDED Requirements\n\n{requirement}"));
+    r.write("changes/idle/proposal.md", "Why: one day, credit notes.");
+    r.git(&["init", "-q", "-b", "main"]);
+    let commit_on = |date: &str| {
+        r.git(&["add", "-A"]);
+        let out = Command::new("git")
+            .args(["commit", "-q", "--allow-empty", "-m", "c"])
+            .current_dir(&r.dir)
+            .envs(GIT_ENV.iter().copied())
+            .env("GIT_COMMITTER_DATE", date)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    };
+    commit_on("2026-01-01T00:00:00Z");
+    r.write("changes/folded/tasks.md", "- [x] Number the invoices.");
+    commit_on("2026-03-01T00:00:00Z");
+    let (code, out, _) = r.run(&["report", "--format", "json"]);
+    assert_eq!(code, 0);
+    let json: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let mut found: Vec<(String, String)> = json["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["check"] == "spec-folding")
+        .map(|f| (f["rule"].as_str().unwrap().to_owned(), f["key"].as_str().unwrap().to_owned()))
+        .collect();
+    found.sort();
+    assert_eq!(
+        found,
+        [("folded".to_owned(), "changes/folded".to_owned()), ("stale".to_owned(), "changes/idle".to_owned())]
+    );
+    // Report-only: `check` does not fail on them.
+    assert_eq!(r.code(&["check"]), 0);
+}

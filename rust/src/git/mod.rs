@@ -16,7 +16,7 @@ mod exec;
 mod history;
 
 use exec::git;
-pub use history::{Commit, Touch, blobs, touches_since};
+pub use history::{Commit, Touch, blobs, last_commits, touches_since};
 
 /// A git problem, said plainly: not a repository, not a commit, git missing.
 #[derive(Debug, Clone, PartialEq, Eq)]

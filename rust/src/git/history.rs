@@ -98,6 +98,34 @@ pub fn blobs(root: &Path, oids: &[&str]) -> Result<BTreeMap<String, Vec<u8>>, Gi
     parse_blobs(&git(root, &["cat-file", "--batch"], Some(input.into_bytes()))?)
 }
 
+/// `log -z --format=%x01%ct --name-only`, newest first: per commit its time,
+/// then the paths it touched. A path's first sighting is its last commit.
+fn parse_times(log: &str) -> BTreeMap<String, i64> {
+    let mut last = BTreeMap::new();
+    for chunk in log.split('\u{1}').skip(1) {
+        let mut fields = chunk.split('\0').map(|f| f.trim_start_matches('\n'));
+        let Some(time) = fields.next().and_then(|t| t.trim().parse::<i64>().ok()) else { continue };
+        for path in fields.filter(|p| !p.is_empty()) {
+            last.entry(path.to_owned()).or_insert(time);
+        }
+    }
+    last
+}
+
+/// HEAD's commit time, and when each file under a directory `dirs` names was
+/// last committed (#90). `dirs` are globs, given to git as `:(glob)` pathspecs
+/// so it reads only those folders' history.
+pub fn last_commits(root: &Path, dirs: &[String]) -> Result<(i64, BTreeMap<String, i64>), GitError> {
+    let head = text(git(root, &["log", "-1", "--format=%ct", "HEAD"], None)?)?;
+    let now = head.trim().parse::<i64>().map_err(|_| GitError("git log printed no commit time".to_owned()))?;
+    let specs: Vec<String> = dirs.iter().map(|d| format!(":(glob){}/**", d.trim_end_matches('/'))).collect();
+    let mut args: Vec<&str> =
+        vec!["log", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", "--relative", "--format=%x01%ct"];
+    args.extend(["--name-only", "HEAD", "--"]);
+    args.extend(specs.iter().map(String::as_str));
+    Ok((now, parse_times(&text(git(root, &args, None)?)?)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -122,5 +150,12 @@ mod tests {
         let got = parse_blobs(out).unwrap();
         assert_eq!(got.keys().collect::<Vec<_>>(), ["bbbb"]);
         assert_eq!(got["bbbb"], b"hi\n");
+    }
+
+    #[test]
+    fn a_file_s_last_commit_is_the_newest_that_touched_it() {
+        let log = "\u{1}300\0\nspecs/a.md\0\u{1}200\0\u{1}100\0\nspecs/a.md\0specs/b.md\0";
+        let last: Vec<(String, i64)> = parse_times(log).into_iter().collect();
+        assert_eq!(last, [("specs/a.md".to_owned(), 300), ("specs/b.md".to_owned(), 100)]);
     }
 }

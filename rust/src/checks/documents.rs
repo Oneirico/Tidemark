@@ -101,7 +101,12 @@ impl Changes {
 
     /// Whether `path`, inside `change`, changes a spec.
     pub fn is_delta(&self, change: &Change, path: &str) -> bool {
-        path.strip_prefix(change.dir.as_str())
+        self.is_delta_in(&change.dir, path)
+    }
+
+    /// `is_delta`, for the change whose folder is `dir`.
+    pub fn is_delta_in(&self, dir: &str, path: &str) -> bool {
+        path.strip_prefix(dir)
             .and_then(|rest| rest.strip_prefix('/'))
             .is_some_and(|inside| matches_any(inside, &self.deltas))
     }
@@ -117,7 +122,19 @@ pub struct Documents {
     pub changes: Option<Changes>,
 }
 
+/// `Documents::default()`, for a context built without a config.
+pub static NO_DOCUMENTS: Documents = Documents { decisions: None, specs: Vec::new(), changes: None };
+
 impl Documents {
+    /// Whether `path` is a document the conventions name: read whatever the
+    /// config's `exclude` says (ADR-0003 §7.2), as `exclude`'s defaults hold
+    /// `docs/**`.
+    pub fn names(&self, path: &str) -> bool {
+        self.is_decision(path)
+            || self.is_spec(path)
+            || self.changes.as_ref().is_some_and(|c| c.change_of(path).is_some())
+    }
+
     pub fn is_decision(&self, path: &str) -> bool {
         self.decisions.as_ref().is_some_and(|d| matches_any(path, &d.files))
     }

@@ -617,6 +617,43 @@
             }
           ]
         },
+        "spec-folding": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch spec-folding off."
+            },
+            {
+              "const": true,
+              "description": "Run spec-folding with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Folded spec changes are archived",
+              "properties": {
+                "containment": {
+                  "description": "The share, in percent, of each section of each delta the specs must hold for a change to be folded (default 90).",
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "staleDays": {
+                  "description": "Report a live change no commit has touched for this many days, judged from HEAD's commit time (default: none; needs git).",
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "stubs": {
           "anyOf": [
             {

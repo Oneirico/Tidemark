@@ -10,8 +10,8 @@ use super::{Args, Command, baseline_path, render};
 use crate::checks::finding::Finding;
 use crate::engine::Error;
 use crate::engine::baseline::{Baseline, compare, compare_floors, next_entries, read_baseline};
-use crate::engine::config::{BASELINE_FILE, CONFIG_DIR, Config};
-use crate::engine::run::{RunOptions, Tree, run_checks, run_with};
+use crate::engine::config::{BASELINE_FILE, CONFIG_DIR, Config, load_config};
+use crate::engine::run::{RunOptions, Tree, run_with};
 use crate::git::{self, GitError};
 use crate::report::{Changed, Mark, View};
 
@@ -96,15 +96,17 @@ pub(super) fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         ));
     }
     let scope = scope_of(&args.root, args.base.as_deref(), args.changed).map_err(git_error)?;
+    let config = load_config(&args.root)?;
     let options = RunOptions {
         only: args.only.clone(),
         imports: args.imports.clone(),
         coverage: args.coverage,
         changed: scope.changed.clone(),
         within: Some(scope.within.clone()),
+        ages: if args.changed { None } else { super::ages::ages_for(&args.root, &config, args.only.as_deref()) },
         ..RunOptions::default()
     };
-    let mut run = run_checks(&args.root, &options)?;
+    let mut run = run_with(&args.root, config, Tree::Disk, &options)?;
     let (was, mark) = match &args.base {
         Some(name) => (
             Some(mark_at(args, &scope.commit, &run.config, scope.changed.as_ref())?),

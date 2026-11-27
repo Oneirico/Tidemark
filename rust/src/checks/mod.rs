@@ -20,6 +20,7 @@ pub mod parse;
 pub mod single_implementation;
 pub mod size;
 pub mod source_pins;
+pub mod spec_folding;
 pub mod stubs;
 pub mod tag_dispatch;
 pub mod test_assertions;
@@ -124,6 +125,7 @@ pub fn all() -> &'static [&'static dyn Check] {
         &test_only_code::TestOnlyCode,
         &tag_dispatch::TagDispatch,
         &single_implementation::SingleImplementation,
+        &spec_folding::SpecFolding,
     ]
 }
 

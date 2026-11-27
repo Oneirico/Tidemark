@@ -1,9 +1,11 @@
 //! What a check is given: the files of one run, each read once and parsed on
 //! first use. Built by the engine; a check is a pure function of it.
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
 
+use crate::checks::documents::{Documents, NO_DOCUMENTS};
 use crate::checks::finding::Scope;
 use crate::checks::glob::matches_any;
 use crate::checks::parallel;
@@ -65,12 +67,30 @@ pub struct Ctx<'a> {
     pub own_domains: &'a [String],
     /// Threads a check may spread its work over with `each` (#77); 1 runs it here.
     pub workers: usize,
+    /// The config's `documents` (#86): which of `others` are decision
+    /// records, specs and changes.
+    pub documents: &'a Documents,
+    /// When the CLI read them from git: how old the files are (#90).
+    pub ages: Option<&'a Ages>,
+}
+
+/// When each file was last committed, and the moment that is judged from,
+/// both in seconds since the epoch. Read from git by the CLI, as hotspots
+/// are, so a check stays a function of what it is given; `now` is the
+/// commit's own time, not the clock's, so a commit is judged the same on
+/// every run.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Ages {
+    pub now: i64,
+    /// Repository-relative path → its last commit's time. A file git has no
+    /// commit for is not here: it is new, so not old.
+    pub last: BTreeMap<String, i64>,
 }
 
 impl<'a> Ctx<'a> {
     /// A run over `files` alone, with no other files and no own domains.
     pub fn new(root: &'a Path, files: &'a [SourceFile]) -> Ctx<'a> {
-        Ctx { root, files, others: &[], own_domains: &[], workers: 1 }
+        Ctx { root, files, others: &[], own_domains: &[], workers: 1, documents: &NO_DOCUMENTS, ages: None }
     }
 
     /// `f` of each of `files`, in order, spread over `workers` threads: for
@@ -83,11 +103,14 @@ impl<'a> Ctx<'a> {
     /// be read, is too large or is not UTF-8 is left out: a check reading
     /// these looks for what they say, and has nothing to say about the rest.
     pub fn read_others(&self, globs: &[String]) -> Vec<(String, String)> {
-        let readable = |rel: &String| {
-            let path = self.root.join(rel);
-            let small = std::fs::metadata(&path).is_ok_and(|m| m.len() <= MAX_BYTES);
-            small.then(|| std::fs::read_to_string(&path).ok()).flatten().map(|text| (rel.clone(), text))
-        };
+        let readable = |rel: &String| self.read_other(rel).map(|text| (rel.clone(), text));
         self.others.iter().filter(|rel| matches_any(rel, globs)).filter_map(readable).collect()
+    }
+
+    /// The text of one of `others`, under the same terms as `read_others`.
+    pub fn read_other(&self, rel: &str) -> Option<String> {
+        let path = self.root.join(rel);
+        let small = std::fs::metadata(&path).is_ok_and(|m| m.len() <= MAX_BYTES);
+        small.then(|| std::fs::read_to_string(&path).ok()).flatten()
     }
 }

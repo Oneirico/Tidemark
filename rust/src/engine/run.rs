@@ -5,7 +5,7 @@ use std::num::NonZeroUsize;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-use crate::checks::context::{Ctx, SourceFile};
+use crate::checks::context::{Ages, Ctx, SourceFile};
 use crate::checks::finding::{Finding, Scope};
 use crate::checks::glob::matches_any;
 use crate::checks::parallel;
@@ -37,6 +37,8 @@ pub struct RunOptions {
     /// How many threads the run uses; `None` for one per core (#77). The
     /// output is the same either way: one is for proving that.
     pub threads: Option<NonZeroUsize>,
+    /// The files' ages, which the CLI reads from git when a check asks (#90).
+    pub ages: Option<Ages>,
 }
 
 /// Where a run's files are: on disk under its root, or held in memory by
@@ -84,7 +86,15 @@ pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -
     others.retain(|rel| changed.is_none_or(|c| c.contains(rel)));
     let workers = parallel::workers(options.threads);
     parse_all(&judged, workers);
-    let ctx = Ctx { root, files: &judged, others: &others, own_domains: &config.own_domains, workers };
+    let ctx = Ctx {
+        root,
+        files: &judged,
+        others: &others,
+        own_domains: &config.own_domains,
+        workers,
+        documents: &config.documents,
+        ages: options.ages.as_ref(),
+    };
     let mut acc = Acc::default();
     run_each(&ctx, &config, options, &mut acc);
     if !options.imports.is_empty() {

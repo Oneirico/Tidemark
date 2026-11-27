@@ -105,6 +105,11 @@ impl<'a> Sorter<'a> {
     /// other file it does not exclude is kept by path.
     fn wants(&mut self, rel: &str) -> bool {
         if matches_any(rel, &self.config.exclude) {
+            // A document the conventions name is read whatever `exclude`
+            // says, but only ever as one of the others: never as code.
+            if lang::pack_of(rel).is_none() && self.config.documents.names(rel) {
+                self.others.push(rel.to_owned());
+            }
             return false;
         }
         if lang::pack_of(rel).is_none() {
@@ -362,5 +367,20 @@ mod tests {
         let root = std::env::temp_dir().join(format!("tidemark-files-missing-{}", std::process::id()));
         let config = load_config(&root).unwrap();
         assert!(matches!(collect_files(&root, &config), Err(Error::Io(_))));
+    }
+
+    #[test]
+    fn a_document_the_conventions_name_is_read_whatever_exclude_says() {
+        let config = br#"{"documents": {"specs": ["docs/specs/**/spec.md"]}}"#;
+        let r = repo(&[
+            (".tidemark/config.json", config),
+            ("docs/specs/billing/spec.md", b"# Billing"),
+            ("docs/specs/billing/notes.md", b"# Notes"),
+            ("docs/specs/billing/spec.ts", b"1"),
+        ]);
+        let got = collect(&r.0, &load_config(&r.0).unwrap()).unwrap();
+        // `docs/**` is excluded by default: only the named document comes back, and never as code.
+        assert_eq!(got.others, [".tidemark/config.json", "docs/specs/billing/spec.md"]);
+        assert!(got.files.is_empty());
     }
 }
