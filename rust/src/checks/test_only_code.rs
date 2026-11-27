@@ -9,7 +9,8 @@
 //! runtime file's import merely ENDS with its name, resolved or not. Entry
 //! points are used by definition: framework files (`page`, `route`, `main`,
 //! `__main__` …), files that run themselves (a shebang, `if __name__ ==
-//! "__main__"`), tooling, and whatever the repository lists in `entries`.
+//! "__main__"`), tooling, files a `package.json` script runs by path, and
+//! whatever the repository lists in `entries`.
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use super::context::{Ctx, SourceFile};
@@ -21,6 +22,7 @@ use super::{Check, Output, parallel};
 use crate::lang::gates::Imports;
 use crate::lang::{captures, text_of};
 
+mod scripts;
 #[cfg(test)]
 mod tests;
 
@@ -85,8 +87,12 @@ impl Check for TestOnlyCode {
         let code: Vec<(&SourceFile, &Imports)> =
             ctx.files.iter().filter_map(|f| Some((f, f.pack.caps.gates?.imports?))).collect();
         let graph = Graph::of(&code, ctx.workers);
+        let scripted = scripts::run_by_scripts(ctx);
         let mut out = Vec::new();
         for (file, imports) in &code {
+            if scripted.contains(&file.rel) || scripted.contains(&node_id(file, imports)) {
+                continue;
+            }
             let Some(tests) = graph.only_tested(file, imports, &entries) else { continue };
             let shown: Vec<&str> = tests.iter().take(2).map(String::as_str).collect();
             let more = if tests.len() > 2 { ", …" } else { "" };

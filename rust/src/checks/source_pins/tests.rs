@@ -155,3 +155,36 @@ fn settings_are_refused_by_name() {
     s.insert("tests".into(), serde_json::json!([]));
     assert_eq!(SourcePins.validate(&s), Err("tests: unknown setting".to_owned()));
 }
+
+#[test]
+fn python_a_walk_that_leaves_one_file_out_does_not_pin_it_and_a_read_of_it_does() {
+    // #116: the walk reads what it finds; `door.py` is named only to skip it.
+    let test = r#"SRC = Path(__file__).resolve().parents[1] / "src" / "pkg"
+DOOR = {"door.py"}
+def test_only_the_door_constructs_a_cursor():
+    found = [f"{p.name}:{n}" for p in SRC.rglob("*.py") if p.name not in DOOR
+             for n, line in enumerate(p.read_text().splitlines(), 1) if re.search(r"Cursor\(", line)]
+    assert found == []
+"#;
+    let files = [("src/pkg/door.py", "c = Cursor()\n"), ("src/pkg/other.py", "x = 1\n")];
+    let walk = [files[0], files[1], ("tests/test_door.py", test)];
+    assert_eq!(keys(&walk), Vec::<String>::new());
+    let pin = "def test_door():\n    assert \"Cursor(\" in (SRC / \"door.py\").read_text()\n";
+    let read = [files[0], files[1], ("tests/test_door.py", pin)];
+    assert_eq!(keys(&read), ["tests/test_door.py:pin:src/pkg/door.py=1"]);
+}
+
+#[test]
+fn javascript_a_walk_that_filters_one_file_out_does_not_pin_it_and_a_read_of_it_does() {
+    let test = r#"test("no raw colours", () => {
+  const offenders = readdirSync("src").map((f) => "src/" + f)
+    .filter((f) => !f.endsWith("tokens.ts"))
+    .filter((f) => /#[0-9a-f]{3}/.test(readFileSync(f, "utf8")));
+  assert.deepEqual(offenders, []);
+});
+"#;
+    let files = [("src/tokens.ts", "export const red = \"#f00\";\n"), ("src/a.ts", "export const a = 1;\n")];
+    assert_eq!(keys(&[files[0], files[1], ("test/tokens.test.ts", test)]), Vec::<String>::new());
+    let pin = "test(\"t\", () => { assert.match(readFileSync(\"src/tokens.ts\", \"utf8\"), /red/); });\n";
+    assert_eq!(keys(&[files[0], files[1], ("test/tokens.test.ts", pin)]), ["test/tokens.test.ts:pin:src/tokens.ts=1"]);
+}
