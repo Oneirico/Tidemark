@@ -1,7 +1,7 @@
 //! The `testing` capability for Python (see ../testing.rs).
 use tree_sitter::Node;
 
-use crate::lang::testing::{Asserts, Golden, Test, Testing};
+use crate::lang::testing::{Asserts, Golden, Mocks, Test, Testing};
 use crate::lang::text_of;
 
 pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
@@ -10,6 +10,8 @@ pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
     equality: EQUALITY,
     golden: Golden { missing: MISSING, write: WRITE },
     sleeps: SLEEPS,
+    snapshots: SNAPSHOTS,
+    mocks: Some(&Mocks { calls: CALLS, callee: MOCKS, on_mock: ON_MOCK, bindings: BINDINGS, member: MEMBER }),
 });
 
 const ASSERTS: &str = r"
@@ -80,6 +82,28 @@ const SLEEPS: &str = r#"
   (#not-match? @_s "^[0_.]+$")) @sleep
 "#;
 
+const CALLS: &str = "(call function: (_) @callee arguments: (argument_list) @args)";
+
+/// `unittest.mock`'s patches and stand-ins, pytest-mock's `mocker`, and
+/// `monkeypatch.setattr`. A bare `x.patch(…)` is not one: a test client's
+/// `client.patch("/orders/1")` sends an HTTP PATCH.
+const MOCKS: &str = r"^(?:(?:unittest\.)?mock\.|mocker\.)?patch(?:\.object|\.dict|\.multiple)?$|^monkeypatch\.setattr$|^(?:(?:unittest\.)?mock\.|mocker\.)?(?:Mock|MagicMock|AsyncMock|NonCallableMock|NonCallableMagicMock|PropertyMock|create_autospec)$";
+
+/// A mock's own `assert_called…` methods, and assertions on what it recorded.
+const ON_MOCK: &str = r"(?:^|\.)assert_(?:called\w*|not_called|any_call|has_calls|awaited\w*|not_awaited|any_await|has_awaits)\(|^(?:assert |self\.assert\w*\().*\.(?:called|call_count|call_args|call_args_list|mock_calls|method_calls|await_count|await_args|await_args_list)\b";
+
+const BINDINGS: &str = r"
+(import_statement name: (dotted_name) @module)
+(import_statement name: (aliased_import name: (dotted_name) @module alias: (identifier) @bound))
+(import_from_statement module_name: (_) @module name: (dotted_name) @name)
+(import_from_statement
+  module_name: (_) @module
+  name: (aliased_import name: (dotted_name) @name alias: (identifier) @bound))
+";
+
+/// `patch("app.db.connect")` replaces `connect` in `app.db`.
+const MEMBER: Option<char> = Some('.');
+
 fn definition<'t>(node: Node<'t>, text: &str) -> Option<Test<'t>> {
     if node.kind() != "function_definition" {
         return None;
@@ -101,6 +125,19 @@ fn definition<'t>(node: Node<'t>, text: &str) -> Option<Test<'t>> {
     };
     collected.then(|| Test { node, name: Some(name.to_owned()), body: node.child_by_field_name("body") })
 }
+
+/// syrupy's and inline-snapshot's `== snapshot` / `== snapshot(…)`, and
+/// pytest-snapshot's `snapshot.assert_match(…)`.
+const SNAPSHOTS: &str = r#"
+(assert_statement
+  (comparison_operator
+    [(identifier) @_s (call function: (identifier) @_s)]
+    (#eq? @_s "snapshot"))) @snapshot
+(call
+  function: (attribute
+    object: (identifier) @_s (#eq? @_s "snapshot")
+    attribute: (identifier) @_m (#any-of? @_m "assert_match" "assert_match_dir"))) @snapshot
+"#;
 
 #[cfg(test)]
 mod tests;

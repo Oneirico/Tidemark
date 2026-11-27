@@ -67,7 +67,7 @@ For a feature built over several pull requests, and for an agent while it edits:
 
 | Option (`check`, `report`) | Judges |
 |---|---|
-| `--base <commit>` | Against the mark *as it stood at that commit* — Tidemark's findings on that tree, by today's config — not the baseline file. Catches what a feature adds a little per story: a file growing into a God Class, a copied helper, a new cycle. Imported tools are judged against the baseline file as committed then. `report` and the JSON also list the **hotspots**: the files changed in most commits since, with their size and complexity |
+| `--base <commit>` | Against the mark *as it stood at that commit* — Tidemark's findings on that tree, by today's config — not the baseline file. Catches what a feature adds a little per story: a file growing into a God Class, a copied helper, a new cycle. Imported tools are judged against the baseline file as committed then. `report` and the JSON also list the **hotspots**: the files changed in most commits since, with their size and complexity, and the **tests that follow the code**: assertion literals rewritten with nearly every change to their subject |
 | `--changed` | Only the files that differ from `HEAD` (or from `--base`), tracked or new, with the checks that read one file at a time — fast enough for an edit hook. Short text: one line per thing to fix |
 
 Both read the repository's history with git's object reads only (nothing in
@@ -127,7 +127,7 @@ semgrep you install; any other tool's SARIF goes in through `import`:
 | `escape-hatches` | `# noqa`, `type: ignore`, `@ts-ignore`, `eslint-disable`, `any`, skipped and `.only` tests — counted, so the count can only fall | Automate coding standards |
 | `size` | Files over 400 code lines; functions over 80 in Python, TS/JS and Julia — growth of an over-limit one fails | Refactor; reduce coupling |
 | `complexity` | Per function in Python, TS/JS and Julia: cyclomatic complexity over 15, control blocks nested over 4 deep, a *bumpy road* (two or more top-level statements each nested 2 deep), over 5 parameters, a condition with over 2 boolean operators. Each message says what to do; a function over a limit fails again when it gets worse. Every function also gets a report-only [health score](docs/health.md), 1–10, with its deductions | Refactor; CodeScene's code-health smells (Complex Method, Deep Nesting, Bumpy Road, Excess Function Arguments, Complex Conditional) |
-| `error-handling` | `except Exception`, handlers that swallow (`pass`, empty `catch {}`) — a documented one counts lower | Fail loudly, fail closed |
+| `error-handling` | `except Exception`, handlers that swallow (`pass`, empty `catch {}`), mask the failure with a default (`catch { return [] }`), or only log and rethrow — a documented one counts lower | Fail loudly, fail closed |
 | `layers` | Imports that cross a boundary *you* declare | Functional core / imperative shell; loose coupling |
 | `cycles` | Modules that import each other, directly or round a loop — one finding per cycle | Reduce coupling between abstractions |
 | `calls` | A call (`fetch(`, `prisma.`, `os.environ`) made outside the files *you* allow it in | Decouple from third parties; one place per concern |
@@ -135,9 +135,12 @@ semgrep you install; any other tool's SARIF goes in through `import`:
 | `test-count` | A test file's number of tests falling — a test deleted to get to green | Implement TDD; automate test checks |
 | `test-assertions` | Tests that assert nothing, or only what cannot fail (`toBeDefined()`, `assert True`) | Consistent testing strategy |
 | `stubs` | TODO/FIXME left in runtime code (medium beside auth or validation), not-implemented raises, empty bodies | Decisions deferred into production |
+| `comment-narration` | Comments that narrate history ("no longer … since #412", "this used to …"), cite an issue as the reason ("#123: …"), or defend a decision ("deliberately") — counted per file, never one instance; upstream-bug references and licence headers pass | Comments say why the code is so; the history is in git |
 | `source-pins` | A test that reads one production file as text and asserts it *contains* something — it passes when the line becomes conditional. Bans (`doesNotMatch`) and walks over a whole tree are guardrails and pass | Test behaviour, not spelling ([ADR-0002](docs/arch/adr-0002-hollow-tests.md)) |
 | `dark-tests` | Tests skipped unless an environment variable is set that no CI file names — they run nowhere | Automate test checks |
 | `test-tautology` | An expression asserted equal to itself, a constant to its own literal, a golden fixture the test rewrites when missing | Tests that can fail |
+| `test-mirror` | An expected value written as the body of the function the test calls (it agrees with any bug in it); tests in one file whose bodies differ only in short literals (one table-driven test says it once); more than 20 snapshot assertions in a test file, or snapshots over 50 lines — both measured | Tests constrain the code |
+| `test-mocks` | A test that mocks what it tests (`vi.mock` of its own module, `patch` of the function it calls), whose only assertions are on mocks, or whose file averages more than three mocks a test. Mocking an HTTP client or a database passes | Mock infrastructure, not the unit under test |
 | `test-sleeps` | Fixed sleeps in tests (`setTimeout` promises, `waitForTimeout`, `time.sleep`) | Wait for the condition |
 | `test-only-code` | Runtime modules that only tests import | Dead code kept alive by its suite |
 | `tag-dispatch` | One vocabulary of tags (`copy/fork/snapshot`, `js/py/jl`) switched on across files — `===` ladders, `switch`, `match`, `in (…)`, and per-member tables keyed by it in several files — graded by spread: low from 3 sites in 2 files, medium 6 in 3, high 12 in 6. Grouped by tags, not by the subject's name. One registry table is credited as the cure; `allow` names a sanctioned convention with its reason | Build on an interface; Replace Conditional with Polymorphism |

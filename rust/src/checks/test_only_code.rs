@@ -17,7 +17,7 @@ use super::dark_tests::ci::strings;
 use super::fields::list;
 use super::finding::{Finding, Scope, Severity};
 use super::glob::matches_any;
-use super::{Check, Output};
+use super::{Check, Output, parallel};
 use crate::lang::gates::Imports;
 use crate::lang::{captures, text_of};
 
@@ -84,7 +84,7 @@ impl Check for TestOnlyCode {
         let entries = settings.get("entries").and_then(strings).unwrap_or_default();
         let code: Vec<(&SourceFile, &Imports)> =
             ctx.files.iter().filter_map(|f| Some((f, f.pack.caps.gates?.imports?))).collect();
-        let graph = Graph::of(&code);
+        let graph = Graph::of(&code, ctx.workers);
         let mut out = Vec::new();
         for (file, imports) in &code {
             let Some(tests) = graph.only_tested(file, imports, &entries) else { continue };
@@ -127,7 +127,7 @@ struct Graph {
 }
 
 impl Graph {
-    fn of(code: &[(&SourceFile, &Imports)]) -> Graph {
+    fn of(code: &[(&SourceFile, &Imports)], workers: usize) -> Graph {
         let ids: HashSet<String> = code.iter().map(|(f, i)| node_id(f, i)).collect();
         let mut by_tail: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
         for id in &ids {
@@ -136,10 +136,13 @@ impl Graph {
         // Ties go to the first path, whatever order the set gave.
         by_tail.values_mut().for_each(|ids| ids.sort_unstable());
         let mut graph = Graph { used_by: HashMap::new(), mentioned: HashSet::new() };
-        for (file, imports) in code {
+        // What each file imports, resolved: one file at a time, so spread (#77).
+        let resolve = |(file, imports): &(&SourceFile, &Imports)| -> Vec<(Option<String>, String)> {
+            specifiers(file, imports).iter().map(|spec| target(spec, file, imports, &ids, &by_tail)).collect()
+        };
+        for ((file, imports), targets) in code.iter().zip(parallel::map(code, 16, workers, resolve)) {
             let own = node_id(file, imports);
-            for spec in specifiers(file, imports) {
-                let (id, tail) = target(&spec, file, imports, &ids, &by_tail);
+            for (id, tail) in targets {
                 // A module naming itself is no use of it, nor a mention.
                 if id.as_ref() == Some(&own) {
                     continue;

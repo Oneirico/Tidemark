@@ -85,6 +85,37 @@
             }
           ]
         },
+        "comment-narration": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch comment-narration off."
+            },
+            {
+              "const": true,
+              "description": "Run comment-narration with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Comments say why the code is so, not how it got here",
+              "properties": {
+                "allow": {
+                  "description": "Sentences of one kind a file may have before it is counted (default 1).",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "complexity": {
           "anyOf": [
             {
@@ -777,6 +808,85 @@
                     "type": "string"
                   },
                   "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
+        "test-mirror": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch test-mirror off."
+            },
+            {
+              "const": true,
+              "description": "Run test-mirror with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Tests constrain the code",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "maxSnapshotLines": {
+                  "description": "Lines a snapshot assertion may span (default 50).",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "maxSnapshots": {
+                  "description": "Snapshot assertions a test file may have (default 20).",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "minDuplicateTokens": {
+                  "description": "Names and literals a test body needs before it is compared with the others (default 4).",
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
+        "test-mocks": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch test-mocks off."
+            },
+            {
+              "const": true,
+              "description": "Run test-mocks with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Tests exercise the code, not its mocks",
+              "properties": {
+                "assertions": {
+                  "description": "Regular expressions naming helpers that assert on a test's behalf, as test-assertions takes them.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "maxPerTest": {
+                  "description": "Mocks a test file may average per test (default 3).",
+                  "minimum": 1,
+                  "type": "integer"
                 }
               },
               "type": "object"

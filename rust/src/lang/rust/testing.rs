@@ -17,6 +17,8 @@ pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
     equality: EQUALITY,
     golden: Golden { missing: MISSING, write: WRITE },
     sleeps: SLEEPS,
+    snapshots: SNAPSHOTS,
+    mocks: None,
 });
 
 /// Macros, and calls: a call reaches the file's own helpers that assert.
@@ -173,6 +175,13 @@ fn qualified<'s>(node: Node, name: &'s str, text: &'s str) -> String {
     parts.reverse();
     parts.join("::")
 }
+
+/// insta's `assert_snapshot!`, `assert_debug_snapshot!`, `assert_json_snapshot!`, ….
+const SNAPSHOTS: &str = r#"
+(macro_invocation
+  macro: [(identifier) @_m (scoped_identifier name: (identifier) @_m)]
+  (#match? @_m "^assert_\\w*snapshot$")) @snapshot
+"#;
 
 #[cfg(test)]
 mod tests;

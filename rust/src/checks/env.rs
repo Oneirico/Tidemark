@@ -83,9 +83,11 @@ impl Check for Env {
         let mut examples = Examples::default();
         let mut reported = BTreeSet::new();
         let mut out = Vec::new();
-        for file in ctx.files.iter().filter(|f| !f.is_test && f.scope != Scope::Tooling) {
+        let read: Vec<&SourceFile> = ctx.files.iter().filter(|f| !f.is_test && f.scope != Scope::Tooling).collect();
+        // Each file's reads are its own; what was reported carries from file to file.
+        for (file, reads) in read.iter().zip(ctx.each(&read, reads)) {
             let example = examples.nearest(ctx.root, &file.rel);
-            for (name, line) in reads(file) {
+            for (name, line) in reads {
                 // npm and Cargo set these for every script and build they run.
                 if PLATFORM.contains(&name.as_str()) || name.starts_with("npm_") || name.starts_with("CARGO_") {
                     continue;

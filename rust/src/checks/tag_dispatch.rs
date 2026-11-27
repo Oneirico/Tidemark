@@ -25,9 +25,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 
-use super::context::Ctx;
+use super::context::{Ctx, SourceFile};
 use super::finding::{Finding, Severity};
-use super::{Check, Output};
+use super::{Check, Output, parallel};
 
 mod sites;
 #[cfg(test)]
@@ -198,7 +198,11 @@ impl Check for TagDispatch {
         let rules = Rules::of(settings(map).unwrap_or_default());
         let all = gather(ctx, &rules);
         let candidates: Vec<&Site> = all.sites.iter().chain(&all.tables).collect();
-        clusters(&candidates).iter().flat_map(|group| judge(group, &all, &rules)).map(Output::Finding).collect()
+        clusters(&candidates, ctx.workers)
+            .iter()
+            .flat_map(|group| judge(group, &all, &rules))
+            .map(Output::Finding)
+            .collect()
     }
 }
 
@@ -213,9 +217,10 @@ struct All {
 
 fn gather(ctx: &Ctx, rules: &Rules) -> All {
     let mut all = All::default();
-    for file in ctx.files.iter().filter(|f| !f.is_test) {
-        let Some(d) = file.pack.caps.dispatch else { continue };
-        let found = sites::sites_in(file, d, &rules.ignore, rules.arms);
+    let read: Vec<&SourceFile> = ctx.files.iter().filter(|f| !f.is_test && f.pack.caps.dispatch.is_some()).collect();
+    let each =
+        ctx.each(&read, |file| file.pack.caps.dispatch.map(|d| sites::sites_in(file, d, &rules.ignore, rules.arms)));
+    for found in each.into_iter().flatten() {
         all.sites.extend(found.sites);
         all.weak.extend(found.weak);
         all.tables.extend(found.tables);
@@ -254,15 +259,21 @@ fn root(parent: &[usize], mut i: usize) -> usize {
 }
 
 /// Sites joined into vocabularies, each in the order its sites were found.
-fn clusters<'a>(sites: &[&'a Site]) -> Vec<Vec<&'a Site>> {
-    let mut parent: Vec<usize> = (0..sites.len()).collect();
-    for (i, a) in sites.iter().enumerate() {
-        for (j, b) in sites.iter().enumerate().skip(i.saturating_add(1)) {
-            if joins(a, b) {
-                let (ri, rj) = (root(&parent, i), root(&parent, j));
-                if let Some(p) = parent.get_mut(rj) {
-                    *p = ri;
-                }
+fn clusters<'a>(sites: &[&'a Site], workers: usize) -> Vec<Vec<&'a Site>> {
+    let index: Vec<usize> = (0..sites.len()).collect();
+    // Which later sites each joins: every pair, so the costly part, spread
+    // over the cores (#77). The joining itself stays in order, as before.
+    let later = |&i: &usize| -> Vec<usize> {
+        let Some(a) = sites.get(i) else { return Vec::new() };
+        let after = sites.iter().enumerate().skip(i.saturating_add(1));
+        after.filter(|(_, b)| joins(a, b)).map(|(j, _)| j).collect()
+    };
+    let mut parent: Vec<usize> = index.clone();
+    for (i, joined) in parallel::map(&index, 64, workers, later).into_iter().enumerate() {
+        for j in joined {
+            let (ri, rj) = (root(&parent, i), root(&parent, j));
+            if let Some(p) = parent.get_mut(rj) {
+                *p = ri;
             }
         }
     }
