@@ -56,7 +56,7 @@ fn entries(node: Node, text: &str) -> Vec<Entry> {
         .filter_map(|pair| {
             let key = pair.child_by_field_name("key").filter(|k| k.kind() == "string")?;
             let name = plain_string(key, text, "string_content")?;
-            Some((name, pair.child_by_field_name("value").and_then(|v| shape(v, text))))
+            Some(Entry::of(name, pair.child_by_field_name("value"), text, shape))
         })
         .collect()
 }

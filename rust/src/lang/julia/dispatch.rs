@@ -50,7 +50,7 @@ fn entries(node: Node, text: &str) -> Vec<Entry> {
         .filter_map(|pair| {
             pair.named_child(1).filter(|o| o.kind() == "operator" && text_of(o, text) == "=>")?;
             let name = tag(pair.named_child(0)?, text)?;
-            Some((name, pair.named_child(2).and_then(|v| shape(v, text))))
+            Some(Entry::of(name, pair.named_child(2), text, shape))
         })
         .collect()
 }

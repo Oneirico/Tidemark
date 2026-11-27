@@ -104,7 +104,10 @@ pub fn sites_in(file: &SourceFile, d: &Dispatch, ignore: &BTreeSet<String>, arms
 
 /// Per-member tables: literals with `arms` or more tag keys, two thirds of
 /// whose values have one shape (strings, handlers, …): what each member maps
-/// to. A record, whose values are names and calls of every kind, is not one.
+/// to. A record, whose values are names and calls of every kind, is not one;
+/// nor is a literal giving two members one value (`select: { id: true,
+/// name: true }`, a row whose name is its label): those keys are facets of
+/// one thing, not members each mapped to its own (#111).
 fn tables(file: &SourceFile, tree: &Tree, d: &Dispatch, arms: usize) -> Vec<Site> {
     let Some(query) = d.tables else { return Vec::new() };
     let text = file.text.as_str();
@@ -112,13 +115,15 @@ fn tables(file: &SourceFile, tree: &Tree, d: &Dispatch, arms: usize) -> Vec<Site
     for m in captures(file.pack, &file.rel, tree, text, query) {
         let Some(table) = m.get("table") else { continue };
         let entries = (d.entries)(table, text);
-        let keys: BTreeSet<String> = entries.iter().map(|(k, _)| k.clone()).collect();
+        let keys: BTreeSet<String> = entries.iter().map(|e| e.key.clone()).collect();
         let mut shapes = HashMap::new();
-        for shape in entries.iter().filter_map(|(_, s)| *s) {
+        for shape in entries.iter().filter_map(|e| e.shape) {
             *shapes.entry(shape).or_insert(0usize) += 1;
         }
         let most = shapes.values().copied().max().unwrap_or(0);
-        if keys.len() >= arms && most.saturating_mul(3) >= keys.len().saturating_mul(2) {
+        let values: Vec<&str> = entries.iter().filter_map(|e| e.value.as_deref()).collect();
+        let distinct = values.iter().collect::<BTreeSet<_>>().len() == values.len();
+        if keys.len() >= arms && distinct && most.saturating_mul(3) >= keys.len().saturating_mul(2) {
             let (file, line) = (file.rel.clone(), line_of(&table));
             out.push(Site { file, name: "table".to_owned(), form: Form::Table, values: keys, line });
         }
