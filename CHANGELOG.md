@@ -37,11 +37,24 @@ versions: [docs/releasing.md](docs/releasing.md).
   the test without its mark (`a.test.ts` → `a.ts`, `test_a.py` → `a.py`),
   nearest by directory. JavaScript/TypeScript, Python and Julia; report only,
   never a gate, and read from git's objects as the hotspots are.
+- `test-mocks` (#84): tests that exercise their mocks rather than the code.
+  `subject` (medium) — a mock of the module the test file is named after
+  (`vi.mock`/`jest.mock` of it, `patch`, `patch.object`, `monkeypatch.setattr`
+  or `vi.spyOn` on a name the test takes from it and calls); mocking an HTTP
+  client, a database or any other collaborator passes. `only-mocks` (low) — a
+  test whose every assertion is about a mock (`toHaveBeenCalledWith`,
+  `assert_called_once_with`, `call_count`). `density` (low) — a file with
+  more than `maxPerTest` (default 3) mocks a test. JavaScript, TypeScript and
+  Python; `assertions` names helpers as `test-assertions` takes them.
 
 ### Changed
 - The file read and the checks that look across files also run on every
   core (#77): a report on ~5,000 source files fell from ~7 s to ~5 s on 16
   cores. The output is unchanged.
+
+### Adopters must
+- Re-baseline, or switch the check off (`"test-mocks": false`): what it finds
+  is new on the first run.
 
 ## [0.5.1] — 2026-11-27
 

@@ -22,6 +22,7 @@ pub mod stubs;
 pub mod tag_dispatch;
 pub mod test_assertions;
 pub mod test_count;
+pub mod test_mocks;
 pub mod test_only_code;
 pub mod test_sleeps;
 pub mod test_tautology;
@@ -109,6 +110,7 @@ pub fn all() -> &'static [&'static dyn Check] {
         &hidden_unicode::HiddenUnicode,
         &test_count::TestCount,
         &test_assertions::TestAssertions,
+        &test_mocks::TestMocks,
         &stubs::Stubs,
         &comment_narration::CommentNarration,
         &source_pins::SourcePins,

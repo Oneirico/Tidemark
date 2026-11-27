@@ -9,6 +9,7 @@ fn every_query_compiles_on_every_grammar_of_its_pack() {
         let Some(cap) = pack.caps.testing else { continue };
         let mut queries = vec![cap.equality, cap.golden.missing, cap.golden.write, cap.sleeps];
         queries.extend(cap.asserts.map(|a| a.query));
+        queries.extend(cap.mocks.iter().flat_map(|m| [m.calls, m.bindings]));
         for ext in pack.extensions {
             for q in &queries {
                 if let Err(e) = compile(pack, &format!("a{ext}"), q) {
@@ -16,7 +17,8 @@ fn every_query_compiles_on_every_grammar_of_its_pack() {
                 }
             }
         }
-        for re in cap.asserts.iter().flat_map(|a| [a.callee, a.trivial]) {
+        let mocks = cap.mocks.iter().flat_map(|m| [m.callee, m.on_mock]);
+        for re in cap.asserts.iter().flat_map(|a| [a.callee, a.trivial]).chain(mocks) {
             assert!(regex::Regex::new(re).is_ok(), "{}: {re}", pack.id);
         }
     }
