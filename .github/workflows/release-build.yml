@@ -2,12 +2,14 @@ name: release-build
 
 # The release binaries (#72), built from a commit on main, on the the self-hosted runners runners
 # (the runner image) only. A person starts it, or scripts/release-cut.mjs does for them;
-# it publishes nothing. The cut downloads the artifact, checks its SHA-256 again
-# and commits that SHA-256 into action.yml at the tag.
+# it publishes nothing. The cut downloads the binaries, checks each SHA-256
+# again and commits them into action.yml at the tag.
 #
-# One target for now: the runner image has only a native gcc, which the
-# grammars' C needs, so another target needs a cross toolchain in the runner image's
-# image first. Other platforms install with `source: true`.
+# Two Linux targets (#125): aarch64, the runner's own, and x86_64, cross-built
+# with the x86_64 gcc and glibc the runner image's image carries (the runner image#34), since the
+# grammars' C needs a C compiler for the target. Only the native binary can run
+# here, so only it gates this repository; the x86_64 one is checked to be an
+# x86_64 executable, and both glibc floors go in the run's summary. Other platforms install with `source: true`.
 on:
   workflow_dispatch:
 
@@ -20,9 +22,15 @@ jobs:
     runs-on: self-hosted-arm64
     if: github.ref == 'refs/heads/main'
     env:
-      TARGET: aarch64-unknown-linux-gnu
+      NATIVE: aarch64-unknown-linux-gnu
+      CROSS: x86_64-unknown-linux-gnu
+      # Cargo's target config and the cc crate's, as env: the grammars' C and
+      # the final link both go through the cross gcc, against its glibc.
+      CC_x86_64_unknown_linux_gnu: x86_64-linux-gnu-gcc
+      AR_x86_64_unknown_linux_gnu: x86_64-linux-gnu-ar
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: x86_64-linux-gnu-gcc
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       # As in ci.yml: rustup by version, refused unless its checksum matches.
       - name: Install rustup
         run: |
@@ -30,31 +38,46 @@ jobs:
           echo "e3853c5a252fca15252d07cb23a1bdd9377a8c6f3efa01531109281ae47f841c  rustup-init" | sha256sum --check
           chmod +x rustup-init && ./rustup-init -y --no-modify-path --profile minimal --default-toolchain none && rm rustup-init
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - run: rustup show active-toolchain || rustup toolchain install
+      - run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add "$CROSS"
         working-directory: rust
-      - run: cargo build --locked --release --target "$TARGET"
+      - name: The image has the cross toolchain
+        run: |
+          command -v "$CC_x86_64_unknown_linux_gnu" > /dev/null || {
+            echo "::error::no $CC_x86_64_unknown_linux_gnu on this runner: deploy the runner image's image with the x86_64 cross toolchain (the runner image#34)"; exit 1; }
+      - run: cargo build --locked --release --target "$NATIVE" --target "$CROSS"
         working-directory: rust
-      - name: Name it, check it, sum it
+      - name: Name them, check them, sum them
         run: |
           mkdir out
-          cp "rust/target/$TARGET/release/tidemark" "out/tidemark-$TARGET"
           want=$(sed -n 's/^version = "\(.*\)"$/\1/p' rust/Cargo.toml | head -n 1)
-          got=$("out/tidemark-$TARGET" --version)
+          for t in "$NATIVE" "$CROSS"; do cp "rust/target/$t/release/tidemark" "out/tidemark-$t"; done
+          got=$("out/tidemark-$NATIVE" --version)
           [ "$got" = "$want" ] || { echo "::error::the binary says $got, rust/Cargo.toml says $want"; exit 1; }
           # The binary gates this repository, as ci.yml's does: one that cannot is not shipped.
-          "out/tidemark-$TARGET" check
-          (cd out && sha256sum "tidemark-$TARGET" > "tidemark-$TARGET.sha256")
-          glibc=$(objdump -T "out/tidemark-$TARGET" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1)
+          "out/tidemark-$NATIVE" check
+          # The x86_64 one cannot run here: it is at least an x86_64 executable.
+          x86_64-linux-gnu-readelf -h "out/tidemark-$CROSS" | grep -q 'Machine: *Advanced Micro Devices X86-64' || {
+            echo "::error::tidemark-$CROSS is not an x86_64 executable"; exit 1; }
           {
-            echo "tidemark $got for $TARGET at ${GITHUB_SHA}"
+            echo "tidemark $got at ${GITHUB_SHA}"
             echo
-            echo "    $(cat "out/tidemark-$TARGET.sha256")"
-            echo
-            echo "Needs ${glibc:-no glibc symbol versions}."
+            for t in "$NATIVE" "$CROSS"; do
+              (cd out && sha256sum "tidemark-$t" > "tidemark-$t.sha256")
+              dump=objdump; [ "$t" = "$CROSS" ] && dump=x86_64-linux-gnu-objdump
+              glibc=$("$dump" -T "out/tidemark-$t" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1)
+              echo "    $(cat "out/tidemark-$t.sha256")"
+              echo
+              echo "$t needs ${glibc:-no glibc symbol versions}."
+              echo
+            done
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Attach it to the draft release
+      - name: Attach them to the draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' rust/Cargo.toml | head -n 1) \
-            sh .github/scripts/release-draft.sh "out/tidemark-$TARGET" "tidemark-$TARGET"
+            sh .github/scripts/release-draft.sh \
+              "out/tidemark-$NATIVE" "tidemark-$NATIVE" \
+              "out/tidemark-$CROSS" "tidemark-$CROSS"

@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { awaitCi, cargoVersion, changelogSection, draftOf, draftSha, releaseActionYml, releaseCommit, sha256sums } from "../scripts/release-cut.mjs";
+import { LINUX, awaitCi, cargoVersion, changelogSection, draftOf, draftSha, releaseActionYml, releaseCommit, runsHere, sha256sums } from "../scripts/release-cut.mjs";
 
 const A = "a".repeat(64);
 const B = "b".repeat(64);
+const C = "9".repeat(64);
 
 test("cargoVersion reads [package], not a dependency's version", () => {
   const toml = '[package]\nname = "tidemark"\nversion = "0.5.0"\n\n[dependencies]\nx = { version = "9.9.9" }\n';
@@ -47,13 +48,16 @@ test("releaseActionYml refuses sums that are not SHA256SUMS lines", () => {
 });
 
 test("the filled action.yml is what install-tidemark.sh reads: the asset's SHA-256, and no other", () => {
-  const out = releaseActionYml(YML, "0.5.0", `${A}  tidemark-aarch64-apple-darwin\n${B}  tidemark-aarch64-unknown-linux-gnu\n`);
+  const sums = `${A}  tidemark-aarch64-apple-darwin\n${B}  tidemark-aarch64-unknown-linux-gnu\n${C}  tidemark-x86_64-unknown-linux-gnu\n`;
+  const out = releaseActionYml(YML, "0.5.0", sums);
   // The block scalar's value, as the runner hands it to the step's env.
   const value = out.split("\n").filter((l) => l.startsWith("          ")).map((l) => l.trim()).join("\n") + "\n";
   const pick = (asset) =>
     execFileSync("awk", ["-v", `a=${asset}`, "$2 == a { print $1 }"], { input: value, encoding: "utf8" }).trim();
   assert.equal(pick("tidemark-aarch64-unknown-linux-gnu"), B);
-  assert.equal(pick("tidemark-x86_64-unknown-linux-gnu"), "");
+  // ubuntu-latest's binary (#125) is listed beside the aarch64 ones, one line each.
+  assert.equal(pick("tidemark-x86_64-unknown-linux-gnu"), C);
+  assert.equal(pick("tidemark-x86_64-apple-darwin"), "");
 });
 
 test("sha256sums lists the tidemark-* files, sorted, as sha256sum writes them", () => {
@@ -96,7 +100,9 @@ test("releaseCommit adds one commit on the base changing only action.yml, and mo
 });
 
 const SHA = "c".repeat(40);
-const body = (run, sha = SHA) => `release-build run ${run} from ${sha}\r\n\r\n${A}  tidemark-aarch64-unknown-linux-gnu\r\n`;
+// As release-draft.sh writes it: one line per binary release-build attached.
+const body = (run, sha = SHA) =>
+  `release-build run ${run} from ${sha}\r\n\r\n${A}  tidemark-aarch64-unknown-linux-gnu\r\n${C}  tidemark-x86_64-unknown-linux-gnu`;
 
 test("draftOf is the draft that run wrote for the commit, and refuses a released tag", () => {
   const releases = [
@@ -113,8 +119,28 @@ test("draftOf is the draft that run wrote for the commit, and refuses a released
 
 test("draftSha is the SHA-256 the body names for that asset alone", () => {
   assert.equal(draftSha(body(42), "tidemark-aarch64-unknown-linux-gnu"), A);
+  assert.equal(draftSha(body(42), "tidemark-x86_64-unknown-linux-gnu"), C);
   assert.equal(draftSha(body(42), "tidemark-aarch64-apple-darwin"), null);
   assert.equal(draftSha(null, "tidemark-x"), null);
+});
+
+test("the cut takes from the draft exactly the Linux binaries release-build.yml builds (#125)", () => {
+  const yml = readFileSync(new URL("../.github/workflows/release-build.yml", import.meta.url), "utf8");
+  const built = [/^\s+NATIVE: (\S+)$/m, /^\s+CROSS: (\S+)$/m].map((re) => re.exec(yml)?.[1]);
+  assert.deepEqual(built, LINUX);
+  assert.ok(LINUX.includes("x86_64-unknown-linux-gnu"), "ubuntu-latest's binary");
+});
+
+test("runsHere is the one target this machine runs, so the cut never runs a cross-built binary", () => {
+  assert.equal(runsHere("aarch64-unknown-linux-gnu", "linux", "arm64"), true);
+  assert.equal(runsHere("x86_64-unknown-linux-gnu", "linux", "x64"), true);
+  assert.equal(runsHere("aarch64-apple-darwin", "darwin", "arm64"), true);
+  // An arm64 machine, Linux or Mac, cannot run the x86_64 binary; nor an x64 one the aarch64.
+  assert.equal(runsHere("x86_64-unknown-linux-gnu", "linux", "arm64"), false);
+  assert.equal(runsHere("x86_64-unknown-linux-gnu", "darwin", "arm64"), false);
+  assert.equal(runsHere("aarch64-unknown-linux-gnu", "linux", "x64"), false);
+  assert.equal(runsHere("aarch64-unknown-linux-gnu", "darwin", "arm64"), false);
+  assert.equal(runsHere("aarch64-unknown-linux-gnu", "win32", "arm64"), false);
 });
 
 /** awaitCi over a scripted `gh run list`: each list() call gives the next state; watch() is recorded. */

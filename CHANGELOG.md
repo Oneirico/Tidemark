@@ -8,6 +8,10 @@ versions: [docs/releasing.md](docs/releasing.md).
 ## [Unreleased]
 
 ### Added
+- An `x86_64-unknown-linux-gnu` binary in each release (#125), cross-built
+  on the the self-hosted runners runners beside the aarch64 one, its SHA-256 committed in
+  `action.yml` like the others: the Action runs on `ubuntu-latest` without
+  `source: true`. Like the aarch64 binary it needs glibc 2.39 or newer.
 - `documents.changes` (#132): `dirs`, `archived` and `deltas` globs for a
   repository's change folders (OpenSpec's layout is the README's example).
   With it, archived changes are not read, a delta is not compared with a spec

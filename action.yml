@@ -24,7 +24,7 @@
 #
 # Needs no Node and no Rust: the first step downloads the `tidemark` binary of
 # the release this ref of the action names, for the runner's OS and
-# architecture (Linux and macOS, x64 and arm64), and refuses it unless its
+# architecture (Linux x64 and arm64, macOS arm64), and refuses it unless its
 # SHA-256 is the one committed below — not the one published beside it on the
 # release, so a replaced release asset is refused.
 # Nothing from the scanned repository is run: Tidemark reads files,
