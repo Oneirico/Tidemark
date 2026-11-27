@@ -17,7 +17,10 @@ fn every_query_compiles_on_every_grammar_of_its_pack() {
                 }
             }
         }
-        let mocks = cap.mocks.iter().flat_map(|m| [m.callee, m.on_mock]);
+        let mocks = cap.mocks.iter().flat_map(|m| {
+            let spies = m.spies.iter().flat_map(|s| [s.callee, s.replaces]);
+            [m.callee, m.on_mock, m.restores].into_iter().chain(spies).chain(m.wraps)
+        });
         for re in cap.asserts.iter().flat_map(|a| [a.callee, a.trivial]).chain(mocks) {
             assert!(regex::Regex::new(re).is_ok(), "{}: {re}", pack.id);
         }

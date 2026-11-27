@@ -200,3 +200,128 @@ fn a_test_files_stem_drops_its_test_marks() {
         assert_eq!(stem(path), want, "{path}");
     }
 }
+
+// #134: what the pilots reported, each beside the violation it is nearest.
+
+#[test]
+fn stubbing_a_setting_or_the_clock_while_testing_other_logic_passes() {
+    // The cap is stubbed for `place`; another test calls the real cap. The
+    // clock is the module's `time`, not the `p.time` the test calls.
+    let py = [
+        "from app import orders",
+        "",
+        "def test_over_the_cap(monkeypatch):",
+        "    monkeypatch.setattr(orders, \"cap\", lambda: 1)",
+        "    monkeypatch.setattr(orders, \"now\", lambda: 0)",
+        "    assert orders.place([1, 2]) is None",
+        "",
+        "def test_the_cap():",
+        "    assert orders.cap() == 5",
+    ]
+    .join("\n");
+    let clock = [
+        "from types import SimpleNamespace",
+        "from app import timing",
+        "",
+        "def test_phases(monkeypatch):",
+        "    monkeypatch.setattr(timing, \"time\", SimpleNamespace(perf_counter=lambda: 0))",
+        "    p = timing.Phases()",
+        "    with p.time(\"rows\"):",
+        "        pass",
+        "    assert p.total() == 0",
+    ]
+    .join("\n");
+    assert_eq!(found(&[("tests/test_orders.py", &py), ("tests/test_timing.py", &clock)]), Vec::<String>::new());
+    // The same stub, and the test asserts on the stub: it tests nothing.
+    let own = "from app import orders\n\ndef test_cap(monkeypatch):\n    monkeypatch.setattr(orders, \"cap\", lambda: 1)\n    assert orders.cap() == 1\n";
+    assert_eq!(found(&[("tests/test_orders.py", own)]), ["tests/test_orders.py:subject:orders.cap"]);
+}
+
+#[test]
+fn a_function_called_before_it_is_mocked_or_after_it_is_put_back_is_the_real_one() {
+    let py = [
+        "from app import orders",
+        "",
+        "def test_versions(monkeypatch):",
+        "    assert orders.versions(None) == (None, None)",
+        "    monkeypatch.setattr(orders, \"versions\", lambda r: (1, 2))",
+        "    assert orders.explain(\"r\") == {\"ok\": True}",
+        "",
+        "def test_dispatch(monkeypatch):",
+        "    monkeypatch.setattr(\"app.orders.place\", lambda *a: {})",
+        "    assert tools.call(\"place\") == {}",
+        "    monkeypatch.undo()",
+        "    assert orders.place(1) == 2",
+    ]
+    .join("\n");
+    assert_eq!(found(&[("tests/test_orders.py", &py)]), Vec::<String>::new());
+    let kept = py.replace("    monkeypatch.undo()\n", "");
+    assert_eq!(found(&[("tests/test_orders.py", &kept)]), ["tests/test_orders.py:subject:app.orders.place"]);
+}
+
+#[test]
+fn a_spy_that_calls_through_to_the_real_function_passes() {
+    let py = [
+        "from unittest.mock import patch",
+        "from app import orders",
+        "",
+        "def test_kept(monkeypatch):",
+        "    seen = []",
+        "    real = orders.place",
+        "    monkeypatch.setattr(orders, \"place\", lambda x: seen.append(x) or real(x))",
+        "    assert orders.place(1) == 2 and seen == [1]",
+        "",
+        "def test_kept_in_a_wrapper(monkeypatch):",
+        "    real_total, real_place = orders.total, orders.place",
+        "    def spying(x):",
+        "        return real_place(x)",
+        "    monkeypatch.setattr(orders, \"place\", spying)",
+        "    assert orders.place(1) == 2",
+        "",
+        "def test_wrapped():",
+        "    with patch.object(orders, \"place\", wraps=orders.place) as m:",
+        "        assert orders.place(1) == 2",
+        "        m.assert_called_once()",
+    ]
+    .join("\n");
+    let ts = [
+        r#"import * as orders from "./orders";"#,
+        r#"it("watches", () => { const spy = vi.spyOn(orders, "place"); expect(orders.place(1)).toBe(2); expect(spy).toHaveBeenCalled(); });"#,
+        r#"it("watches too", () => { jest.spyOn(orders, "total"); expect(orders.total([1])).toBe(1); });"#,
+    ]
+    .join("\n");
+    assert_eq!(found(&[("tests/test_orders.py", &py), ("test/orders.test.ts", &ts)]), Vec::<String>::new());
+    // A spy told to stand in, chained or later, replaces what it watched.
+    let stands_in = [
+        r#"import * as orders from "./orders";"#,
+        r#"it("a", () => { const spy = vi.spyOn(orders, "place"); spy.mockReturnValue(2); expect(orders.place(1)).toBe(2); });"#,
+        r#"it("b", () => { jest.spyOn(orders, "total").mockImplementation(() => 1); expect(orders.total([1])).toBe(1); });"#,
+    ]
+    .join("\n");
+    assert_eq!(
+        found(&[("test/orders.test.ts", &stands_in)]),
+        ["test/orders.test.ts:subject:orders.place", "test/orders.test.ts:subject:orders.total"]
+    );
+}
+
+#[test]
+fn a_fixtures_mock_reaches_the_tests_that_use_it() {
+    let py = [
+        "import pytest",
+        "from app import orders",
+        "",
+        "@pytest.fixture",
+        "def lookup(monkeypatch):",
+        "    monkeypatch.setattr(orders, \"lookup\", lambda name: name)",
+        "",
+        "def test_declines(lookup):",
+        "    assert orders.decline(\"Ops\") is True",
+        "",
+        "def test_the_real_lookup():",
+        "    assert orders.lookup(\"Ops\") is None",
+    ]
+    .join("\n");
+    assert_eq!(found(&[("tests/test_orders.py", &py)]), Vec::<String>::new());
+    let used = py.replace("def test_the_real_lookup():", "def test_the_real_lookup(lookup):");
+    assert_eq!(found(&[("tests/test_orders.py", &used)]), ["tests/test_orders.py:subject:orders.lookup"]);
+}
