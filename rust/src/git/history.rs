@@ -26,20 +26,77 @@ fn blob_id(oid: &str) -> Option<String> {
 /// `log -z --raw --format=%x01`: per commit, `:<modes> <old> <new> <status>`
 /// then the path, each ended by a NUL.
 fn parse_raw(log: &str) -> Vec<Commit> {
-    let mut commits = Vec::new();
-    for chunk in log.split('\u{1}').skip(1) {
-        let mut commit = Commit::new();
-        let mut fields = chunk.split('\0').map(|f| f.trim_start_matches('\n'));
-        while let Some(meta) = fields.next() {
-            let Some(meta) = meta.strip_prefix(':') else { continue };
-            let Some(path) = fields.next().filter(|p| !p.is_empty()) else { break };
-            let ids: Vec<&str> = meta.split(' ').collect();
-            let (Some(old), Some(new)) = (ids.get(2), ids.get(3)) else { continue };
-            commit.insert(path.to_owned(), Touch { before: blob_id(old), after: blob_id(new) });
-        }
-        commits.push(commit);
+    log.split('\u{1}').skip(1).map(|chunk| touches(chunk.split('\0'))).collect()
+}
+
+/// One commit's `:<modes> <old> <new> <status>` and path fields.
+fn touches<'a>(fields: impl Iterator<Item = &'a str>) -> Commit {
+    let mut commit = Commit::new();
+    let mut fields = fields.map(|f| f.trim_start_matches('\n'));
+    while let Some(meta) = fields.next() {
+        let Some(meta) = meta.strip_prefix(':') else { continue };
+        let Some(path) = fields.next().filter(|p| !p.is_empty()) else { break };
+        let ids: Vec<&str> = meta.split(' ').collect();
+        let (Some(old), Some(new)) = (ids.get(2), ids.get(3)) else { continue };
+        commit.insert(path.to_owned(), Touch { before: blob_id(old), after: blob_id(new) });
     }
-    commits
+    commit
+}
+
+/// A commit with its id and committer time: what an age is counted from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Dated {
+    pub id: String,
+    /// Seconds since the epoch.
+    pub time: i64,
+    pub files: Commit,
+}
+
+/// `log -z --raw --format=%x01%H %ct`: `parse_raw`, each commit headed by its id and time.
+fn parse_dated(log: &str) -> Vec<Dated> {
+    let mut out = Vec::new();
+    for chunk in log.split('\u{1}').skip(1) {
+        let mut fields = chunk.split('\0');
+        let header = fields.next().unwrap_or_default();
+        let Some((id, time)) = header.split_once(' ') else { continue };
+        let Ok(time) = time.trim().parse::<i64>() else { continue };
+        out.push(Dated { id: id.to_owned(), time, files: touches(fields) });
+    }
+    out
+}
+
+/// The commits of `range` (`HEAD`, or `base..HEAD`) that touched `paths`,
+/// oldest first, merges left out, each with its time. The paths are literal,
+/// never a pattern.
+pub fn dated_touches(root: &Path, range: &str, paths: &[&str]) -> Result<Vec<Dated>, GitError> {
+    if paths.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut args = vec![
+        "--literal-pathspecs",
+        "log",
+        "-z",
+        "--reverse",
+        "--no-merges",
+        "--no-renames",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--relative",
+        "--raw",
+        "--no-abbrev",
+        "--format=%x01%H %ct",
+        range,
+        "--",
+    ];
+    args.extend(paths);
+    Ok(parse_dated(&text(git(root, &args, None)?)?))
+}
+
+/// `commit`'s committer time: the "now" an age is counted to, so a run of
+/// the same commit says the same whenever it runs.
+fn commit_time(root: &Path, commit: &str) -> Result<i64, GitError> {
+    let out = text(git(root, &["log", "-1", "--format=%ct", commit, "--"], None)?)?;
+    out.trim().parse().map_err(|_| GitError(format!("git gave no time for {commit}")))
 }
 
 /// Every commit in `commit..HEAD` that is not a merge, oldest first, with the
@@ -98,6 +155,40 @@ pub fn blobs(root: &Path, oids: &[&str]) -> Result<BTreeMap<String, Vec<u8>>, Gi
     parse_blobs(&git(root, &["cat-file", "--batch"], Some(input.into_bytes()))?)
 }
 
+/// Per path, when it was first and last committed, in seconds since the epoch.
+pub type Times = BTreeMap<String, (i64, i64)>;
+
+/// `log -z --format=%x01%ct --name-only`, newest first: per commit its time,
+/// then the paths it touched. A path's first sighting is its last commit, and
+/// its last sighting its first.
+fn parse_times(log: &str) -> Times {
+    let mut times = Times::new();
+    for chunk in log.split('\u{1}').skip(1) {
+        let mut fields = chunk.split('\0').map(|f| f.trim_start_matches('\n'));
+        let Some(time) = fields.next().and_then(|t| t.trim().parse::<i64>().ok()) else { continue };
+        for path in fields.filter(|p| !p.is_empty()) {
+            times.entry(path.to_owned()).or_insert((time, time)).0 = time;
+        }
+    }
+    times
+}
+
+/// HEAD's commit time, and when each file `globs` match was first and last
+/// committed: the one source of a document's age (#87, #89, #90). The globs
+/// go to git as `:(glob)` pathspecs, so it reads only those files' history.
+pub fn file_times(root: &Path, globs: &[String]) -> Result<(i64, Times), GitError> {
+    let now = commit_time(root, "HEAD")?;
+    if globs.is_empty() {
+        return Ok((now, Times::new()));
+    }
+    let specs: Vec<String> = globs.iter().map(|g| format!(":(glob){g}")).collect();
+    let mut args: Vec<&str> =
+        vec!["log", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", "--relative", "--format=%x01%ct"];
+    args.extend(["--name-only", "HEAD", "--"]);
+    args.extend(specs.iter().map(String::as_str));
+    Ok((now, parse_times(&text(git(root, &args, None)?)?)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -117,10 +208,29 @@ mod tests {
     }
 
     #[test]
+    fn a_dated_log_heads_each_commit_with_its_id_and_time() {
+        let zero = "0".repeat(40);
+        let a = "a".repeat(40);
+        let log = format!("\u{1}c1 1700000000\0\n:000000 100644 {zero} {a} A\0x.md\0\u{1}c2 1700086400\0");
+        let got = parse_dated(&log);
+        assert_eq!(got.len(), 2);
+        assert_eq!((got[0].id.as_str(), got[0].time), ("c1", 1_700_000_000));
+        assert_eq!(got[0].files["x.md"], Touch { before: None, after: Some(a) });
+        assert!(got[1].files.is_empty());
+    }
+
+    #[test]
     fn a_missing_blob_is_left_out_and_the_rest_are_read() {
         let out = b"aaaa missing\nbbbb blob 3\nhi\n\n";
         let got = parse_blobs(out).unwrap();
         assert_eq!(got.keys().collect::<Vec<_>>(), ["bbbb"]);
         assert_eq!(got["bbbb"], b"hi\n");
+    }
+
+    #[test]
+    fn a_file_s_last_commit_is_the_newest_that_touched_it_and_its_first_the_oldest() {
+        let log = "\u{1}300\0\nspecs/a.md\0\u{1}200\0\u{1}100\0\nspecs/a.md\0specs/b.md\0";
+        let times: Vec<(String, (i64, i64))> = parse_times(log).into_iter().collect();
+        assert_eq!(times, [("specs/a.md".to_owned(), (100, 300)), ("specs/b.md".to_owned(), (100, 100))]);
     }
 }

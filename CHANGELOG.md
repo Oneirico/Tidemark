@@ -8,14 +8,80 @@ versions: [docs/releasing.md](docs/releasing.md).
 ## [Unreleased]
 
 ### Added
+- `coverage/padded` (#106): with `--coverage`, a function every test that
+  ran it asserts nothing (as `test-assertions` reads it), from a layer's
+  per-test coverage — `coverage.layers.<name>.tests`: coverage.py's JSON
+  report with `--show-contexts`, or a directory of V8 files, one per test. A
+  layer without it is reported unmeasured (`perTest: false` in JSON, a line
+  in the text report) rather than passing. Nothing to do on upgrade: a layer
+  without `tests` reads as before.
+- `doc-overlap` (#89): documents that say the same thing twice. `restated`
+  (medium) — two Markdown files of 200+ words where 30% or more of the
+  smaller one's 8-word phrases are in the other, one finding per pair, filed
+  on the smaller and keyed by the other, so the baseline ratchets the number
+  of pairs; found through a phrase index, not every pair. `copied-code`
+  (low) — a fenced block of eleven or more words that half of one source
+  file holds; a test that holds it pins the copy and does not count.
+  `orphan` — a document no other document links to, outside `roots`
+  (README, AGENTS, CHANGELOG, `.github/**`, …): **report-only**; with
+  `orphanDays` and a git repository, only one no commit has touched for that
+  many days before HEAD's commit. Every `.md` in the tree is read,
+  whatever `exclude` says; `ignore` leaves archives and evidence out,
+  `templates` take their phrases out of every other document, and `mirrors`
+  (`source` → `copy` globs) exempt generated copies — the list's length is a
+  measure, so it may only shrink, and a mirror that copies nothing is
+  reported. On by default: a repository with restated documents sees them
+  on its next `baseline`, and as new findings on `check` until then; one
+  with an archive of spec changes wants `ignore` first.
 - A Markdown reader for the document checks to come (#86, ADR-0003 §7): front matter, headings and their sections, paragraphs, list
   items with their task box, quotes, fenced code, links and code spans. Hand-written,
-  with no new dependency. No check reads Markdown yet, so a run's findings
-  are unchanged.
+  with no new dependency.
 - `documents` in `.tidemark/config.json` (#86): globs for decision records,
   specs and spec changes, a record's number pattern and status field, and the
   words for each status class. Optional; a misspelt key is refused like any
   other. The schema has it.
+- `decision-records` (#87), the first check to read `documents`: over the
+  records `documents.decisions` names, a body that opens "Superseded by
+  ADR-N" under a Proposed or Accepted status (`status-body`), a supersede the
+  other record does not name back by link, path or number (`one-way`), two
+  records with one number (`number`), and a record over `maxBytes` (40,000)
+  or `maxAmendments` (3), both measured. A status the record's words do not
+  know, such as `Partially superseded by …` where only `Superseded` is the
+  class's, is left alone. With `--base`, `report` also lists, report only,
+  the records Proposed longer than `proposedDays` (30) since their first
+  commit and the commits since the base that accepted `acceptedAtOnce` (5)
+  or more at once (`decisionRecords` in JSON). Without `documents.decisions`
+  nothing changes; a repository with it sees the findings on its next
+  `baseline`, and as new findings on `check` until then.
+- `doc-homes` (#88): Markdown outside `documents.homes`, a closed list of globs
+  (`files`, and `generated` for what a generator writes), fails, whatever
+  `exclude` says. `tidemark hook write`, a PreToolUse hook on Write that
+  `init --agent-hooks` now installs, refuses a new Markdown file outside the
+  homes before it is written. Without `homes`, nothing changes.
+- `spec-folding` (#90): a live spec change whose every delta is already in
+  the specs — each section of each delta at least `containment` % (default
+  90) contained, by 8-word shingles — is reported as folded but not
+  archived. A section that modifies a requirement restates it, so one whose
+  rule is still the change's own keeps the change open. With `staleDays` and
+  a git repository, a live change no commit has touched for that many days
+  before HEAD's commit is reported as stale. **Report-only** (`"advisory":
+  true`). It reads `documents.changes` and `documents.specs`, and finds
+  nothing without them. Nothing to do on upgrade.
+- The document checks share one view of the Markdown (#87–#91): every `.md`
+  and `.markdown` file is read once, whatever `exclude` says (ADR-0003 §7.2),
+  parsed once on first use, and handed to each check with `documents`, the
+  list of every path in the tree, and the documents' ages. The ages —
+  `decision-records`' Proposed for `proposedDays`, `spec-folding`'s
+  `staleDays`, `doc-overlap`'s `orphanDays` — come from one read of git's
+  history, made only when one of them will use it, and only of the files
+  they name.
+- `decision-claims` (#91): a path, `npm run` script, package or config key
+  that an accepted decision record's *Decision* section names, and the tree
+  or its manifests (`package.json`, `Cargo.toml`, `pyproject.toml`,
+  `requirements*.txt`) no longer have. Reads only the records
+  `documents.decisions` names, so a run without `documents` is unchanged;
+  `sections` names the decision's heading, `keys` the JSON files whose dotted
+  keys count.
 - `single-implementation` (#93): an interface, abstract class or trait with
   one implementation, and a free function that only passes its arguments on
   to one call and that one call site calls — counted across files, tests

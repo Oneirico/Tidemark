@@ -1,8 +1,9 @@
 //! The text report, and the one-sentence summary the JSON carries.
 use std::collections::BTreeMap;
 
-use super::{Changed, Follows, Hotspot, Mark, View, against, counts, plural, short, sorted, total_waived};
+use super::{Changed, Follows, Hotspot, Mark, Records, View, against, counts, plural, short, sorted, total_waived};
 use crate::checks::finding::Finding;
+use crate::engine::coverage::Shares;
 use crate::engine::health::{Health, lowest};
 use crate::engine::run::waiver_rates;
 
@@ -128,6 +129,26 @@ fn follows_text(follows: &[Follows], mark: Mark) -> Vec<String> {
     lines
 }
 
+fn records_text(records: &Records, mark: Mark) -> Vec<String> {
+    let Mark::Commit { commit, reference } = mark else { return Vec::new() };
+    let mut lines = Vec::new();
+    if !records.proposed.is_empty() {
+        lines.push(
+            "\ndecision records still Proposed — under review, or decided and never marked; report only".to_owned(),
+        );
+        lines.extend(records.proposed.iter().map(|r| format!("  {:>5} days  {}", r.days, r.file)));
+    }
+    if !records.accepted_at_once.is_empty() {
+        let head =
+            format!("\ndecision records accepted in one commit since {} ({reference}); report only", short(commit));
+        lines.push(head);
+        for b in &records.accepted_at_once {
+            lines.push(format!("  {}  {} records: {}", short(&b.commit), b.files.len(), b.files.join(", ")));
+        }
+    }
+    lines
+}
+
 // The few least healthy functions, each with what costs it most (#59).
 const LOWEST: usize = 5;
 
@@ -142,6 +163,20 @@ fn health_text(health: &Health) -> Vec<String> {
         lines.push(format!("  {:>4.1}  {file}:{} {}()  — {}", f.score, f.line, f.key, why.join(", ")));
     }
     lines
+}
+
+// A layer that says no line's test leaves padding unjudged there (#106):
+// said in the gate as well, so a pass never hides it.
+fn unmeasured_text(shares: &Shares) -> Vec<String> {
+    let names: Vec<&str> = shares.layers.iter().filter(|l| !l.per_test).map(|l| l.name.as_str()).collect();
+    if names.is_empty() {
+        return Vec::new();
+    }
+    let names = names.join(", ");
+    vec![format!(
+        "
+coverage/padded unmeasured in {names}: no per-test coverage (coverage.layers.<name>.tests)"
+    )]
 }
 
 /// Findings grouped by check, worst first; `check` shows only those above the mark.
@@ -171,8 +206,10 @@ pub fn text(view: &View) -> String {
     if !view.gating {
         lines.extend(hotspot_text(view.hotspots.unwrap_or_default(), view.mark));
         lines.extend(follows_text(view.follows.unwrap_or_default(), view.mark));
+        lines.extend(view.records.map(|r| records_text(r, view.mark)).unwrap_or_default());
         lines.extend(view.health.map(health_text).unwrap_or_default());
     }
+    lines.extend(view.coverage.map(unmeasured_text).unwrap_or_default());
     lines.extend(footer(view, fresh.len()));
     let body = lines.join("\n");
     format!("{}\n", body.strip_prefix('\n').unwrap_or(&body))
@@ -338,5 +375,22 @@ mod tests {
         let s = summary(&view(&fs, &ran, &waived, false));
         assert!(s.chars().count() <= 500);
         assert!(s.ends_with(" more."), "{s}");
+    }
+
+    #[test]
+    fn decision_records_git_reports_are_shown_by_report_against_a_commit_only() {
+        let records = Records {
+            proposed: vec![super::super::StaleRecord { file: "docs/adr/a.md".to_owned(), days: 69 }],
+            accepted_at_once: vec![super::super::Batch {
+                commit: "f".repeat(40),
+                files: vec!["b.md".to_owned(), "c.md".to_owned()],
+            }],
+        };
+        let mark = Mark::Commit { commit: "0123456789abcdef", reference: "main" };
+        let got = records_text(&records, mark).join("\n");
+        assert!(got.contains("\n     69 days  docs/adr/a.md"), "{got}");
+        assert!(got.contains("since 0123456789 (main); report only\n  ffffffffff  2 records: b.md, c.md"), "{got}");
+        assert!(records_text(&records, Mark::Baseline).is_empty());
+        assert!(records_text(&Records::default(), mark).is_empty());
     }
 }

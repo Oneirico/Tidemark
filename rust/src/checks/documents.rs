@@ -55,16 +55,22 @@ impl Decisions {
     /// ignoring case, so `Proposed — implemented` is proposed and
     /// `Partially superseded by ADR-9` can be told from `Superseded`.
     pub fn status_of(&self, value: &str) -> Option<Status> {
+        self.leading(value).map(|(status, _)| status)
+    }
+
+    /// `status_of`, with what follows the word: `Superseded by ADR-9` is
+    /// superseded, then ` by ADR-9`.
+    pub fn leading(&self, value: &str) -> Option<(Status, String)> {
         let value = value.trim().to_lowercase();
-        let starts = |word: &str| {
+        let rest = |word: &str| {
             let word = word.to_lowercase();
-            value.strip_prefix(word.as_str()).is_some_and(|rest| !rest.starts_with(char::is_alphanumeric))
+            value.strip_prefix(word.as_str()).filter(|rest| !rest.starts_with(char::is_alphanumeric)).map(str::to_owned)
         };
         self.statuses
             .iter()
-            .flat_map(|(status, words)| words.iter().filter(|w| starts(w)).map(move |w| (w.chars().count(), *status)))
-            .max_by_key(|(len, _)| *len)
-            .map(|(_, status)| status)
+            .flat_map(|(status, words)| words.iter().filter_map(move |w| Some((w.chars().count(), *status, rest(w)?))))
+            .max_by_key(|(len, _, _)| *len)
+            .map(|(_, status, rest)| (status, rest))
     }
 }
 
@@ -101,10 +107,37 @@ impl Changes {
 
     /// Whether `path`, inside `change`, changes a spec.
     pub fn is_delta(&self, change: &Change, path: &str) -> bool {
-        path.strip_prefix(change.dir.as_str())
+        self.is_delta_in(&change.dir, path)
+    }
+
+    /// `is_delta`, for the change whose folder is `dir`.
+    pub fn is_delta_in(&self, dir: &str, path: &str) -> bool {
+        path.strip_prefix(dir)
             .and_then(|rest| rest.strip_prefix('/'))
             .is_some_and(|inside| matches_any(inside, &self.deltas))
     }
+}
+
+/// Where Markdown may live (#88): the closed list `doc-homes` holds every
+/// Markdown file to, and the write hook every new one.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Homes {
+    /// Globs of the folders and files a person writes Markdown in.
+    pub files: Vec<String>,
+    /// Globs of the Markdown a generator writes: allowed where it lands.
+    pub generated: Vec<String>,
+}
+
+impl Homes {
+    pub fn allows(&self, path: &str) -> bool {
+        matches_any(path, &self.files) || matches_any(path, &self.generated)
+    }
+}
+
+/// Whether `path` is a Markdown file: what the document checks read.
+pub fn is_markdown(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
+    name.ends_with(".md") || name.ends_with(".markdown")
 }
 
 /// `documents` in the config. Absent, a repository has no documents the
@@ -115,7 +148,12 @@ pub struct Documents {
     /// Globs of the specs: the current truth a change is folded into.
     pub specs: Vec<String>,
     pub changes: Option<Changes>,
+    /// Absent, Markdown may live anywhere.
+    pub homes: Option<Homes>,
 }
+
+/// A repository without `documents`: what a check run on files alone is given.
+pub static NO_DOCUMENTS: Documents = Documents { decisions: None, specs: Vec::new(), changes: None, homes: None };
 
 impl Documents {
     pub fn is_decision(&self, path: &str) -> bool {

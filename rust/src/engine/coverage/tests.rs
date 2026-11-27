@@ -5,9 +5,9 @@ use serde_json::json;
 use crate::engine::run::{RunOptions, RunResult, run_checks};
 use crate::engine::{Error, coverage::Share};
 
-struct Repo(PathBuf);
+pub(super) struct Repo(pub(super) PathBuf);
 impl Repo {
-    fn new(files: &[(&str, &str)]) -> Repo {
+    pub(super) fn new(files: &[(&str, &str)]) -> Repo {
         static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!("tidemark-coverage-{}-{n}", std::process::id()));
@@ -19,14 +19,14 @@ impl Repo {
         }
         Repo(std::path::absolute(dir).unwrap())
     }
-    fn write(&self, rel: &str, text: &str) {
+    pub(super) fn write(&self, rel: &str, text: &str) {
         std::fs::write(self.0.join(rel), text).unwrap();
     }
-    fn run(&self, coverage: bool) -> Result<RunResult, Error> {
+    pub(super) fn run(&self, coverage: bool) -> Result<RunResult, Error> {
         let options = RunOptions { only: Some(Vec::new()), coverage, ..RunOptions::default() };
         run_checks(&self.0, &options)
     }
-    fn refused(&self) -> String {
+    pub(super) fn refused(&self) -> String {
         match self.run(true) {
             Err(Error::Coverage(m)) => m,
             Err(other) => panic!("expected a coverage error, got {other:?}"),
@@ -81,13 +81,13 @@ fn fixture() -> Repo {
     repo
 }
 
-fn found(run: &RunResult) -> Vec<(String, String, String)> {
+pub(super) fn found(run: &RunResult) -> Vec<(String, String, String)> {
     let mut out: Vec<_> = run.findings.iter().map(|f| (f.rule.clone(), f.file.clone(), f.key.clone())).collect();
     out.sort();
     out
 }
 
-fn row(rule: &str, file: &str, key: &str) -> (String, String, String) {
+pub(super) fn row(rule: &str, file: &str, key: &str) -> (String, String, String) {
     (rule.to_owned(), file.to_owned(), key.to_owned())
 }
 
@@ -123,7 +123,10 @@ fn shares_per_module_and_in_total() {
     assert_eq!(shares.modules.len(), 2, "test files and other paths are no module's");
     assert_eq!(shares.total, share(7, 0.143, 0.286, 0.714, 0.143));
     let v = serde_json::to_value(&shares).unwrap();
-    assert_eq!(v["layers"], json!([{"name": "e2e", "endToEnd": true}, {"name": "unit", "endToEnd": false}]));
+    assert_eq!(
+        v["layers"],
+        json!([{"name": "e2e", "endToEnd": true, "perTest": false}, {"name": "unit", "endToEnd": false, "perTest": false}])
+    );
     assert_eq!(v["modules"]["src"]["endToEndOnly"], json!(0.25));
 }
 

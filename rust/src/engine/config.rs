@@ -14,7 +14,7 @@ mod coverage;
 mod documents;
 mod mutate;
 use coverage::read_coverage;
-pub use coverage::{CoverageSettings, Layer};
+pub use coverage::{CoverageSettings, Layer, PerTest};
 use documents::read_documents;
 use mutate::read_mutate;
 pub use mutate::{MutateCommand, MutateSettings, mutate_settings};

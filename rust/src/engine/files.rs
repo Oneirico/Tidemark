@@ -3,7 +3,8 @@ use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use crate::checks::context::{MAX_BYTES, SourceFile};
+use crate::checks::context::{DocFile, MAX_BYTES, SourceFile};
+use crate::checks::documents::is_markdown;
 use crate::checks::finding::Scope;
 use crate::checks::glob::matches_any;
 use crate::checks::parallel;
@@ -35,6 +36,11 @@ fn always_skipped(name: &str) -> bool {
     ALWAYS_SKIPPED_DIRS.contains(&name) || name.starts_with(".next")
 }
 
+/// Whether the walk descends into `dir`, named `name`: what a check sees.
+pub fn walked(name: &str, dir: &Path) -> bool {
+    !always_skipped(name) && !another_repository(dir)
+}
+
 /// A file the run may not read is skipped, as git would skip it; any other
 /// failure is real and the run must not pretend it saw the file.
 fn denied(e: &std::io::Error) -> bool {
@@ -51,6 +57,13 @@ pub struct Collected {
     pub files: Vec<SourceFile>,
     /// Every other file, by `rel`, sorted: some checks read these as text.
     pub others: Vec<String>,
+    /// Every Markdown file, read whatever `exclude` says (ADR-0003 §7.2:
+    /// its defaults hold `docs/**`), sorted by `rel`. One that is too large
+    /// or not UTF-8 is left out, as a source file would be.
+    pub markdown: Vec<DocFile>,
+    /// Every file found, excluded or not, by `rel`, sorted: what is in the
+    /// tree, for a check that asks whether a path a document names exists.
+    pub tree: Vec<String>,
 }
 
 /// Every file under `root` the config does not exclude: source files read
@@ -94,28 +107,39 @@ struct Sorter<'a> {
     config: &'a Config,
     files: Vec<SourceFile>,
     others: Vec<String>,
+    markdown: Vec<DocFile>,
+    tree: Vec<String>,
 }
 
 impl<'a> Sorter<'a> {
     fn new(config: &'a Config) -> Sorter<'a> {
-        Sorter { config, files: Vec::new(), others: Vec::new() }
+        Sorter { config, files: Vec::new(), others: Vec::new(), markdown: Vec::new(), tree: Vec::new() }
     }
 
-    /// A source file the config does not exclude: its text is wanted. Any
-    /// other file it does not exclude is kept by path.
+    /// A source file the config does not exclude, or any Markdown file: its
+    /// text is wanted. Any other file it does not exclude is kept by path.
     fn wants(&mut self, rel: &str) -> bool {
+        // `exclude` holds `docs/**` by default: it is about code, not documents.
+        self.tree.push(rel.to_owned());
+        let doc = is_markdown(rel);
         if matches_any(rel, &self.config.exclude) {
-            return false;
+            return doc;
         }
         if lang::pack_of(rel).is_none() {
             self.others.push(rel.to_owned());
-            return false;
+            return doc;
         }
         true
     }
 
     /// `text`: None when too large, not UTF-8, or not ours to read.
     fn add(&mut self, abs: PathBuf, rel: String, text: Option<String>) {
+        if is_markdown(&rel) {
+            if let Some(text) = text {
+                self.markdown.push(DocFile::new(rel, text));
+            }
+            return;
+        }
         let (Some(pack), Some(text)) = (lang::pack_of(&rel), text) else { return };
         let config = self.config;
         let is_test = matches_any(&rel, &config.tests);
@@ -128,7 +152,9 @@ impl<'a> Sorter<'a> {
         // whole paths, and the contract is the whole path.
         self.files.sort_by(|a, b| a.rel.cmp(&b.rel));
         self.others.sort();
-        Collected { files: self.files, others: self.others }
+        self.markdown.sort_by(|a, b| a.rel.cmp(&b.rel));
+        self.tree.sort();
+        Collected { files: self.files, others: self.others, markdown: self.markdown, tree: self.tree }
     }
 }
 
@@ -165,7 +191,7 @@ fn walk(dir: &Path, prefix: &str, out: &mut Vec<(PathBuf, String)>) -> Result<()
         let Some(name) = entry.file_name().to_str().map(str::to_owned) else { continue };
         let rel = if prefix.is_empty() { name.clone() } else { format!("{prefix}/{name}") };
         let kind = entry.file_type().map_err(|e| io_error(&entry.path(), &e))?;
-        if kind.is_dir() && !always_skipped(&name) && !another_repository(&entry.path()) {
+        if kind.is_dir() && walked(&name, &entry.path()) {
             walk(&entry.path(), &rel, out)?;
         } else if kind.is_file() {
             out.push((entry.path(), rel));
@@ -333,6 +359,20 @@ mod tests {
     }
 
     #[test]
+    fn markdown_is_read_though_exclude_holds_its_folder() {
+        let config = load_config(Path::new("/nowhere")).unwrap();
+        let blobs: BTreeMap<String, Vec<u8>> =
+            [("docs/adr/b.md", "# B\n"), ("docs/adr/a.md", "# A\n"), ("docs/notes.md", "x")]
+                .into_iter()
+                .map(|(k, v)| (k.to_owned(), v.as_bytes().to_vec()))
+                .collect();
+        let got = collect_blobs(Path::new("/nowhere"), &blobs, &config);
+        let docs: Vec<&str> = got.markdown.iter().map(|d| d.rel.as_str()).collect();
+        assert_eq!(docs, ["docs/adr/a.md", "docs/adr/b.md", "docs/notes.md"]);
+        assert!(got.others.is_empty() && got.files.is_empty(), "exclude still governs the rest");
+    }
+
+    #[test]
     fn files_held_in_memory_are_sorted_and_skipped_as_a_walk_would() {
         let root = Path::new("/nowhere");
         let config = load_config(root).unwrap();
@@ -358,9 +398,49 @@ mod tests {
     }
 
     #[test]
+    fn every_markdown_file_is_read_whatever_exclude_says() {
+        let root = Path::new("/nowhere");
+        let config = load_config(root).unwrap();
+        let blobs: BTreeMap<String, Vec<u8>> = [
+            ("docs/arch/adr-0001.md", b"# One".as_slice()),
+            ("README.md", b"x"),
+            ("node_modules/p/README.md", b"x"),
+            ("docs/notes.txt", b"x"),
+            ("docs/bad.md", b"\xff"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v.to_vec()))
+        .collect();
+        let got = collect_blobs(root, &blobs, &config);
+        let rels: Vec<&str> = got.markdown.iter().map(|m| m.rel.as_str()).collect();
+        assert_eq!(rels, ["README.md", "docs/arch/adr-0001.md"]);
+        assert_eq!(got.markdown.last().map(|m| m.text.as_str()), Some("# One"));
+        // `exclude` still keeps them from the files other checks read.
+        assert_eq!(got.others, ["README.md"]);
+    }
+
+    #[test]
     fn a_missing_root_is_an_error_not_an_empty_run() {
         let root = std::env::temp_dir().join(format!("tidemark-files-missing-{}", std::process::id()));
         let config = load_config(&root).unwrap();
         assert!(matches!(collect_files(&root, &config), Err(Error::Io(_))));
+    }
+
+    #[test]
+    fn a_document_under_an_excluded_folder_is_read_but_never_as_code() {
+        let config = br#"{"documents": {"specs": ["docs/specs/**/spec.md"]}}"#;
+        let r = repo(&[
+            (".tidemark/config.json", config),
+            ("docs/specs/billing/spec.md", b"# Billing"),
+            ("docs/specs/billing/notes.md", b"# Notes"),
+            ("docs/specs/billing/spec.ts", b"1"),
+        ]);
+        let got = collect(&r.0, &load_config(&r.0).unwrap()).unwrap();
+        // `docs/**` is excluded by default: the Markdown comes back as Markdown, never as code.
+        let markdown: Vec<&str> = got.markdown.iter().map(|d| d.rel.as_str()).collect();
+        assert_eq!(markdown, ["docs/specs/billing/notes.md", "docs/specs/billing/spec.md"]);
+        assert_eq!(got.others, [".tidemark/config.json"]);
+        assert!(got.files.is_empty());
+        assert_eq!(got.tree.len(), 4, "the tree holds every path, excluded or not");
     }
 }

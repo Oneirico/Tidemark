@@ -10,7 +10,11 @@
 //!   `coverage/uncovered`        a function no layer ran a line of;
 //!   `coverage/end-to-end-only`  a function only end-to-end layers ran:
 //!                               a regression there is found late, and far
-//!                               from the code that caused it.
+//!                               from the code that caused it;
+//!   `coverage/padded`           a function only tests that assert nothing
+//!                               ran (#106), where a layer says which test
+//!                               ran each line (`padding`); a layer that
+//!                               does not is named unmeasured in the report.
 //!
 //! The key is the function's name, never its line. Per module (a source
 //! file's directory), the share of lines each layer ran goes in the JSON
@@ -32,6 +36,9 @@ use crate::engine::config::CoverageSettings;
 use crate::lang::functions::{ANONYMOUS, Function, functions_of};
 
 mod lcov;
+mod padding;
+mod per_test;
+mod v8;
 
 pub const CHECK: &str = "coverage";
 
@@ -56,6 +63,8 @@ pub struct Shares {
 pub struct LayerOut {
     pub name: String,
     pub end_to_end: bool,
+    /// Says which test ran each line: padding is measured in this layer.
+    pub per_test: bool,
 }
 
 /// Of `lines` LCOV counts: the share each layer ran, the share none ran, and
@@ -105,8 +114,14 @@ fn round(x: f64) -> f64 {
     (x * 1000.0).round() / 1000.0
 }
 
-/// Read every configured layer's LCOV and judge `sources` by it.
-pub fn import_coverage(root: &Path, sources: &[&SourceFile], settings: &CoverageSettings) -> Result<Imported, Error> {
+/// Read every configured layer's LCOV and judge `sources` by it;
+/// `assertions` is `test-assertions`' settings, for which tests assert nothing.
+pub fn import_coverage(
+    root: &Path,
+    sources: &[&SourceFile],
+    settings: &CoverageSettings,
+    assertions: &serde_json::Map<String, serde_json::Value>,
+) -> Result<Imported, Error> {
     if settings.layers.is_empty() {
         return Err(Error::Coverage("--coverage: .tidemark/config.json names no coverage.layers".to_owned()));
     }
@@ -119,7 +134,12 @@ pub fn import_coverage(root: &Path, sources: &[&SourceFile], settings: &Coverage
         .map(|f| (f.rel.as_str(), *f))
         .collect();
     let ran = read_layers(root, settings, &judged)?;
-    let e2e: Mask = settings.layers.iter().enumerate().filter(|(_, l)| l.end_to_end).map(|(i, _)| 1 << i).sum();
+    let index = padding::Index::new(sources, assertions);
+    let by_test = per_test::read(root, &roots_of(root), settings, &judged, &index)?;
+    let bits = |keep: fn(&crate::engine::config::Layer) -> bool| -> Mask {
+        settings.layers.iter().enumerate().filter(|(_, l)| keep(l)).map(|(i, _)| 1 << i).sum()
+    };
+    let (e2e, unmeasured) = (bits(|l| l.end_to_end), bits(|l| l.tests.is_none()));
     let mut files: Vec<&str> =
         judged.keys().copied().filter(|rel| ran.contains_key(*rel) || matches_any(rel, &settings.files)).collect();
     files.sort_unstable();
@@ -133,10 +153,16 @@ pub fn import_coverage(root: &Path, sources: &[&SourceFile], settings: &Coverage
             total.add(*mask, e2e, settings.layers.len());
             module.add(*mask, e2e, settings.layers.len());
         }
-        findings.extend(judge(file, &lines, e2e, settings));
+        let named = named_functions(file);
+        findings.extend(judge(file, &named, &lines, e2e, settings));
+        findings.extend(padding::judge(file, &named, &lines, by_test.get(rel), unmeasured, &index));
     }
     let shares = Shares {
-        layers: settings.layers.iter().map(|l| LayerOut { name: l.name.clone(), end_to_end: l.end_to_end }).collect(),
+        layers: settings
+            .layers
+            .iter()
+            .map(|l| LayerOut { name: l.name.clone(), end_to_end: l.end_to_end, per_test: l.tests.is_some() })
+            .collect(),
         total: total.share(settings),
         modules: modules.into_iter().map(|(m, t)| (m, t.share(settings))).collect(),
     };
@@ -195,7 +221,8 @@ fn roots_of(root: &Path) -> Vec<std::path::PathBuf> {
     out
 }
 
-/// An `SF` path relative to the root, forward slashes; `None` outside it.
+/// A path a collector wrote (`SF`, a report's key, a script's URL) relative
+/// to the root, forward slashes; `None` outside it.
 fn rel_of(roots: &[std::path::PathBuf], sf: &str) -> Option<String> {
     let sf = sf.strip_prefix("file://").unwrap_or(sf);
     let path = Path::new(sf);
@@ -220,11 +247,20 @@ fn module_of(rel: &str) -> String {
     rel.rfind('/').and_then(|at| rel.get(..at)).unwrap_or(".").to_owned()
 }
 
-/// One finding per named function no layer ran, or only end-to-end ones did.
-fn judge(file: &SourceFile, lines: &BTreeMap<u32, Mask>, e2e: Mask, settings: &CoverageSettings) -> Vec<Finding> {
+fn named_functions(file: &SourceFile) -> Vec<Function> {
     let Some(tree) = file.parsed().tree.as_ref() else { return Vec::new() };
-    let named: Vec<_> = functions_of(file.pack, tree, &file.text).into_iter().filter(|f| f.name != ANONYMOUS).collect();
-    let seen = attribute(&named, lines);
+    functions_of(file.pack, tree, &file.text).into_iter().filter(|f| f.name != ANONYMOUS).collect()
+}
+
+/// One finding per named function no layer ran, or only end-to-end ones did.
+fn judge(
+    file: &SourceFile,
+    named: &[Function],
+    lines: &BTreeMap<u32, Mask>,
+    e2e: Mask,
+    settings: &CoverageSettings,
+) -> Vec<Finding> {
+    let seen = attribute(named, lines);
     let mut out = Vec::new();
     for (f, (n, mask)) in named.iter().zip(seen) {
         let line = u32::try_from(f.span.start_line + 1).unwrap_or(u32::MAX);
@@ -247,17 +283,18 @@ fn attribute(named: &[Function], lines: &BTreeMap<u32, Mask>) -> Vec<(u64, Mask)
     let mut seen: Vec<(u64, Mask)> = vec![(0, 0); named.len()];
     for (line, mask) in lines {
         let row = usize::try_from(line.saturating_sub(1)).unwrap_or(usize::MAX);
-        let owner = named
-            .iter()
-            .enumerate()
-            .filter(|(_, f)| f.span.start_line <= row && row <= f.span.end_line)
-            .max_by_key(|(_, f)| f.span.start_byte);
-        if let Some(slot) = owner.and_then(|(i, _)| seen.get_mut(i)) {
+        if let Some(slot) = owner(named, row).and_then(|i| seen.get_mut(i)) {
             slot.0 += 1;
             slot.1 |= mask;
         }
     }
     seen
+}
+
+/// The innermost named function holding row `row` (0-based).
+fn owner(named: &[Function], row: usize) -> Option<usize> {
+    let holding = named.iter().enumerate().filter(|(_, f)| f.span.start_line <= row && row <= f.span.end_line);
+    holding.max_by_key(|(_, f)| f.span.start_byte).map(|(i, _)| i)
 }
 
 fn layer_names(settings: &CoverageSettings, mask: Mask) -> String {
@@ -267,3 +304,5 @@ fn layer_names(settings: &CoverageSettings, mask: Mask) -> String {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_padding;

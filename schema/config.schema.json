@@ -275,6 +275,211 @@
             }
           ]
         },
+        "decision-claims": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch decision-claims off."
+            },
+            {
+              "const": true,
+              "description": "Run decision-claims with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "What a decision names still exists",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "keys": {
+                  "description": "Globs of JSON config files whose dotted keys (`a.b.c`) a decision may name (default none).",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "sections": {
+                  "description": "Headings whose section is the decision, ignoring case and a leading number (default \"Decision\", \"Decision outcome\").",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
+        "decision-records": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch decision-records off."
+            },
+            {
+              "const": true,
+              "description": "Run decision-records with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Decision records say what their status says",
+              "properties": {
+                "acceptedAtOnce": {
+                  "description": "With `--base`: records one commit may accept before it is reported (default 5).",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "amendment": {
+                  "description": "A pattern over a heading's text or a field's key that marks an amendment (default `(?i)^(§?[\\d.]+\\s+)?amend`).",
+                  "type": "string"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "maxAmendments": {
+                  "description": "Amendments a record may have (default 3).",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "maxBytes": {
+                  "description": "Bytes a record may have (default 40000).",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "proposedDays": {
+                  "description": "With `--base`: days a record may stay Proposed before it is reported (default 30).",
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
+        "doc-homes": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch doc-homes off."
+            },
+            {
+              "const": true,
+              "description": "Run doc-homes with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Markdown lives where the repository says",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
+        "doc-overlap": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch doc-overlap off."
+            },
+            {
+              "const": true,
+              "description": "Run doc-overlap with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Documents say a thing once",
+              "properties": {
+                "containment": {
+                  "description": "Share of the smaller document's 8-word phrases the other must hold to be reported (default 0.3).",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1,
+                  "type": "number"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "ignore": {
+                  "description": "Markdown that is not compared, and has no orphans: archives, evidence, fixtures (default: none). Unlike `exclude`, which only drops findings, an ignored document is not read at all.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "minWords": {
+                  "description": "Words below which a document is too short to compare (default 200).",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "mirrors": {
+                  "description": "Generated copies: a pair with one side in `source` and the other in `copy` is not reported. The list may only shrink: its length is a measure the baseline keeps.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "copy": {
+                        "description": "Glob of the documents written from it.",
+                        "type": "string"
+                      },
+                      "generator": {
+                        "description": "What writes the copies, for the reader.",
+                        "type": "string"
+                      },
+                      "source": {
+                        "description": "Glob of what is copied (documents or source files).",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "source",
+                      "copy"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "orphanDays": {
+                  "description": "Report an orphan only once no commit has touched it for this many days, judged from HEAD's commit time (default: none, every orphan; needs git).",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "roots": {
+                  "description": "Documents a reader opens first, which need no inbound link (default: README.md, AGENTS.md, CLAUDE.md, CHANGELOG.md, CONTRIBUTING.md, SECURITY.md, CODE_OF_CONDUCT.md, LICENSE.md, .github/**).",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "templates": {
+                  "description": "Documents others are written from: not compared, and their phrases are not counted in any other document (default: none).",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "env": {
           "anyOf": [
             {
@@ -611,6 +816,43 @@
                     "type": "string"
                   },
                   "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
+        "spec-folding": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch spec-folding off."
+            },
+            {
+              "const": true,
+              "description": "Run spec-folding with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Folded spec changes are archived",
+              "properties": {
+                "containment": {
+                  "description": "The share, in percent, of each section of each delta the specs must hold for a change to be folded (default 90).",
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "staleDays": {
+                  "description": "Report a live change no commit has touched for this many days, judged from HEAD's commit time (default: none; needs git).",
+                  "minimum": 1,
+                  "type": "integer"
                 }
               },
               "type": "object"
@@ -1021,6 +1263,49 @@
                   }
                 ],
                 "description": "The LCOV file(s) this layer's CI run wrote, relative to the repository root. Each must exist."
+              },
+              "tests": {
+                "description": "Which test ran each line (#106): code only assertion-free tests run is reported as padded. Without it the layer's padding is unmeasured.",
+                "oneOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "contexts": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "items": {
+                              "type": "string"
+                            },
+                            "minItems": 1,
+                            "type": "array"
+                          }
+                        ],
+                        "description": "coverage.py's JSON report(s), written by `coverage json --show-contexts` from a run with --cov-context=test."
+                      }
+                    },
+                    "required": [
+                      "contexts"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "v8": {
+                        "description": "A directory of V8 coverage files, one per test: {\"test\": \"<file>::<name>\", \"result\": [...]}.",
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "v8"
+                    ],
+                    "type": "object"
+                  }
+                ]
               }
             },
             "required": [
@@ -1036,7 +1321,7 @@
     },
     "documents": {
       "additionalProperties": false,
-      "description": "Which Markdown files are decision records, specs and changes (#86). Read by the document checks; absent, they have nothing to read.",
+      "description": "Which Markdown files are decision records, specs and changes (#86), and where Markdown may live (#88). Read by the document checks; absent, they have nothing to read.",
       "properties": {
         "changes": {
           "additionalProperties": false,
@@ -1129,6 +1414,30 @@
                 }
               },
               "type": "object"
+            }
+          },
+          "required": [
+            "files"
+          ],
+          "type": "object"
+        },
+        "homes": {
+          "additionalProperties": false,
+          "description": "Where Markdown may live (#88): a closed list. `doc-homes` fails Markdown anywhere else, and `tidemark hook write` refuses to create it. Absent, Markdown may live anywhere.",
+          "properties": {
+            "files": {
+              "description": "Where a person writes Markdown: folders and files.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "generated": {
+              "description": "Markdown a generator writes, allowed where it lands.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
             }
           },
           "required": [

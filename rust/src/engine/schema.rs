@@ -136,13 +136,24 @@ fn documents() -> Value {
         "required": ["dirs"],
         "additionalProperties": false,
     });
+    let homes = json!({
+        "type": "object",
+        "description": "Where Markdown may live (#88): a closed list. `doc-homes` fails Markdown anywhere else, and `tidemark hook write` refuses to create it. Absent, Markdown may live anywhere.",
+        "properties": {
+            "files": globs("Where a person writes Markdown: folders and files."),
+            "generated": globs("Markdown a generator writes, allowed where it lands."),
+        },
+        "required": ["files"],
+        "additionalProperties": false,
+    });
     json!({
         "type": "object",
-        "description": "Which Markdown files are decision records, specs and changes (#86). Read by the document checks; absent, they have nothing to read.",
+        "description": "Which Markdown files are decision records, specs and changes (#86), and where Markdown may live (#88). Read by the document checks; absent, they have nothing to read.",
         "properties": {
             "decisions": decisions,
             "specs": globs("The specs: the current truth a change is folded into."),
             "changes": changes,
+            "homes": homes,
         },
         "additionalProperties": false,
     })
@@ -155,6 +166,30 @@ fn coverage() -> Value {
             "lcov": {
                 "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" }, "minItems": 1 }],
                 "description": "The LCOV file(s) this layer's CI run wrote, relative to the repository root. Each must exist.",
+            },
+            "tests": {
+                "oneOf": [
+                    {
+                        "type": "object",
+                        "properties": { "contexts": {
+                            "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" }, "minItems": 1 }],
+                            "description": "coverage.py's JSON report(s), written by `coverage json --show-contexts` from a run with --cov-context=test.",
+                        } },
+                        "required": ["contexts"],
+                        "additionalProperties": false,
+                    },
+                    {
+                        "type": "object",
+                        "properties": { "v8": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A directory of V8 coverage files, one per test: {\"test\": \"<file>::<name>\", \"result\": [...]}.",
+                        } },
+                        "required": ["v8"],
+                        "additionalProperties": false,
+                    },
+                ],
+                "description": "Which test ran each line (#106): code only assertion-free tests run is reported as padded. Without it the layer's padding is unmeasured.",
             },
             "endToEnd": {
                 "type": "boolean",
