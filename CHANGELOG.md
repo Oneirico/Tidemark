@@ -5,7 +5,7 @@ to that version. An entry under **Adopters must** means CI goes red until the
 step is taken. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions: [docs/releasing.md](docs/releasing.md).
 
-## [Unreleased]
+## [0.6.0] — 2026-11-27
 
 ### Added
 - `coverage/padded` (#106): with `--coverage`, a function every test that
@@ -33,7 +33,7 @@ versions: [docs/releasing.md](docs/releasing.md).
   reported. On by default: a repository with restated documents sees them
   on its next `baseline`, and as new findings on `check` until then; one
   with an archive of spec changes wants `ignore` first.
-- A Markdown reader for the document checks to come (#86, ADR-0003 §7): front matter, headings and their sections, paragraphs, list
+- A Markdown reader for the document checks (#86, ADR-0003 §7): front matter, headings and their sections, paragraphs, list
   items with their task box, quotes, fenced code, links and code spans. Hand-written,
   with no new dependency.
 - `documents` in `.tidemark/config.json` (#86): globs for decision records,
@@ -232,11 +232,20 @@ holding one sees it as fixed.
   wired in, not test-only.
 
 ### Adopters must
-- Re-baseline, or switch the check off (`"test-mocks": false`): what it finds
-  is new on the first run.
-- Expect new findings from `test-mirror` on the first run. Run
-  `tidemark report`, then `tidemark baseline --accept-new` to record them,
-  and review the baseline's diff.
+- **Expect new findings on the first run, and re-baseline.** These checks and
+  rules are on by default and new in this release: `comment-narration`,
+  `test-mocks`, `test-mirror`, `doc-overlap`, and `error-handling`'s `masked`
+  and `log-rethrow`. `single-implementation` is report-only and never fails
+  `check`. The other document checks find nothing until `documents` is set,
+  and coverage nothing until `coverage.layers` and `--coverage` are. Run
+  `tidemark report`, then `tidemark baseline --accept-new`, and review the
+  baseline's diff as a list; or switch a check off (`"test-mocks": false`).
+- **Expect fewer findings, too.** The fixes for #110–#121 and the skipping of
+  git-ignored files (#123) take findings out: `check` says the mark fell, and
+  `baseline` lowers it. `exclude` entries kept only for git-ignored folders
+  can go.
+- **A private Tidemark:** give the Action a `token` with Contents read on
+  Tidemark (#122) in place of `source: true`.
 
 ## [0.5.1] — 2026-11-27
 
