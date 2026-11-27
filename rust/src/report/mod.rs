@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use crate::checks::finding::{Finding, Severity};
+use crate::engine::coverage::Shares;
 use crate::engine::health::Health;
 
 mod json;
@@ -38,6 +39,8 @@ pub struct View<'a> {
     pub follows: Option<&'a [Follows]>,
     /// Every function's score (#59), when `complexity` ran: report only.
     pub health: Option<&'a Health>,
+    /// `--coverage` (#92): per module, the share of lines each test layer ran.
+    pub coverage: Option<&'a Shares>,
 }
 
 impl View<'_> {
@@ -189,6 +192,7 @@ pub(crate) mod fixture {
             hotspots: None,
             follows: None,
             health: None,
+            coverage: None,
         }
     }
 }

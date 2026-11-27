@@ -55,9 +55,9 @@ fn in_files(mut mark: Baseline, changed: Option<&BTreeSet<String>>) -> Baseline 
     mark
 }
 
-/// Imported tools cannot be re-run on an old tree without running them;
-/// their mark is the baseline file as committed then.
-const FROM_OLD_BASELINE: &str = "sarif:";
+/// Imported tools and coverage cannot be re-run on an old tree without
+/// running them; their mark is the baseline file as committed then.
+const FROM_OLD_BASELINE: [&str; 2] = ["sarif:", "coverage|"];
 
 /// The mark as it stood at `commit`: Tidemark's findings on that tree, judged
 /// by today's config, over the same files as today's run (`changed` names
@@ -69,12 +69,12 @@ fn mark_at(args: &Args, commit: &str, config: &Config, changed: Option<&BTreeSet
     let options = RunOptions { only: args.only.clone(), changed: changed.cloned(), ..RunOptions::default() };
     let run = run_with(scratch.path(), config.clone(), Tree::Memory(&blobs), &options)?;
     let mut entries = next_entries(&run.findings, None, false, None);
-    if !args.imports.is_empty() {
+    if !args.imports.is_empty() || args.coverage {
         let old = scratch.path().join(CONFIG_DIR).join(BASELINE_FILE);
         let at =
             |e: Error| Error::Baseline(format!("{CONFIG_DIR}/{BASELINE_FILE} at {commit}: {}", relative(&e, &old)));
         if let Some(was) = read_baseline(&old).map_err(at)? {
-            entries.extend(was.entries.into_iter().filter(|(k, _)| k.starts_with(FROM_OLD_BASELINE)));
+            entries.extend(was.entries.into_iter().filter(|(k, _)| FROM_OLD_BASELINE.iter().any(|p| k.starts_with(p))));
         }
     }
     Ok(Baseline { entries, floors: run.floors })
@@ -99,6 +99,7 @@ pub(super) fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
     let options = RunOptions {
         only: args.only.clone(),
         imports: args.imports.clone(),
+        coverage: args.coverage,
         changed: scope.changed.clone(),
         within: Some(scope.within.clone()),
         ..RunOptions::default()
@@ -145,6 +146,7 @@ pub(super) fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         hotspots: hot.as_deref(),
         follows: follow.as_deref(),
         health: run.health.as_ref(),
+        coverage: run.coverage.as_ref(),
     };
     let body = render(args.format, &view);
     Ok((u8::from(gating && findings.iter().any(Finding::is_new)), Some(body)))

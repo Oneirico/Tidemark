@@ -7,6 +7,7 @@ use serde::Serialize;
 use super::{Changed, Counts, Follows, Hotspot, Mark, View, counts, sorted, summary, total_waived};
 use crate::checks::finding::Finding;
 use crate::engine::config::{BASELINE_FILE, CONFIG_DIR};
+use crate::engine::coverage::Shares;
 use crate::engine::health::Health;
 use crate::engine::run::waiver_rates;
 
@@ -84,6 +85,9 @@ struct Scorecard<'a> {
     /// `tidemark/health@1` (docs/health.md), a sibling tool's input.
     #[serde(skip_serializing_if = "Option::is_none")]
     health: Option<&'a Health>,
+    /// `--coverage` (#92): per module, the share of lines each test layer ran.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    coverage: Option<&'a Shares>,
 }
 
 /// A whole rate (0, 1) is written as an integer, as the JavaScript wrote it.
@@ -121,6 +125,7 @@ pub fn json(view: &View) -> String {
         baseline_fell: view.shrunk,
         findings: sorted(view.findings),
         health: view.health,
+        coverage: view.coverage,
     };
     // Serialising plain structs of strings and numbers cannot fail; an empty
     // object would still be valid JSON if it somehow did.

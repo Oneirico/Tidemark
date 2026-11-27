@@ -68,6 +68,15 @@ versions: [docs/releasing.md](docs/releasing.md).
   more than `maxSnapshots` (20) snapshot assertions in a test file, and the
   lines of the snapshots over `maxSnapshotLines` (50) — Jest/Vitest, syrupy,
   inline-snapshot, pytest-snapshot, insta, ReferenceTests.
+- Coverage by test layer (#92): `coverage.layers` in `.tidemark/config.json`
+  names one LCOV file (or several) per layer — unit, integration, e2e,
+  campaign, in the repository's words — and `--coverage` reads them. A named
+  function no layer runs is `coverage/uncovered`; one only `endToEnd` layers
+  run is `coverage/end-to-end-only`; both ratchet, keyed by the function's
+  name. The JSON report's `coverage` gives, per module, the share of lines
+  each layer ran. A configured file that is missing or names no source is an
+  error, not a pass. Without `--coverage` nothing changes. How to collect
+  per-layer LCOV: [docs/wrapped-tools.md](docs/wrapped-tools.md).
 
 ### Changed
 - The file read and the checks that look across files also run on every

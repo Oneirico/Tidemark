@@ -50,6 +50,8 @@ Options: --root <dir> (default: cwd) · --format text|json|sarif ·
          --output <file> · --only <id,id> · --accept-new ·
          --own-domain <a.com,b.com> · --force (init) · --agent-hooks (init) ·
          --import <tool.sarif> (repeatable): another tool's findings, ratcheted ·
+         --coverage: read the test layers' LCOV files (config `coverage`) and
+           ratchet code no layer runs, or only end-to-end layers do ·
          --base <commit> (check, report): judge against the mark as it stood
            at that commit — its tree's findings, by today's config — not the
            baseline file; with it, `report` and JSON also list hotspots ·
@@ -157,7 +159,12 @@ fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
     if args.base.is_some() || args.changed {
         return base::judged(args);
     }
-    let options = RunOptions { only: args.only.clone(), imports: args.imports.clone(), ..RunOptions::default() };
+    let options = RunOptions {
+        only: args.only.clone(),
+        imports: args.imports.clone(),
+        coverage: args.coverage,
+        ..RunOptions::default()
+    };
     let mut run = run_checks(&args.root, &options)?;
     let path = baseline_path(&args.root);
     let was = read_baseline(&path)?;
@@ -185,6 +192,7 @@ fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         hotspots: None,
         follows: None,
         health: run.health.as_ref(),
+        coverage: run.coverage.as_ref(),
     };
     let body = render(args.format, &view);
     Ok((u8::from(gating && findings.iter().any(Finding::is_new)), Some(body)))

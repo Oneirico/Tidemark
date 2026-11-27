@@ -26,6 +26,7 @@ fn shown(root: &Path, run: &RunResult) -> (String, String, String, String) {
         hotspots: None,
         follows: None,
         health: run.health.as_ref(),
+        coverage: run.coverage.as_ref(),
     };
     (json(&view), sarif(&view), text(&view), format!("{:?}", run.floors))
 }
