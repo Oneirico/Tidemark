@@ -17,10 +17,12 @@ use crate::report::{Changed, Mark, View};
 
 mod follows;
 mod hotspots;
+mod records;
 mod scratch;
 
 use follows::follows;
 use hotspots::hotspots;
+use records::records;
 use scratch::Scratch;
 
 /// A git problem is the user's to fix and says so itself, as a config one does.
@@ -115,12 +117,13 @@ pub(super) fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
     let was = was.map(|b| in_files(b, scope.changed.as_ref()));
     let shrunk = compare(&mut run.findings, was.as_ref(), Some(&run.ran));
     let fell = compare_floors(&run.floors, was.as_ref(), Some(&run.ran));
-    let (hot, follow) = match args.base {
+    let (hot, follow, records) = match args.base {
         Some(_) => (
             Some(hotspots(&args.root, &scope.commit, &run.sources, &run.findings).map_err(git_error)?),
             Some(follows(&args.root, &scope.commit, &run.sources).map_err(git_error)?),
+            records(&args.root, &scope.commit, &run.config, &run.docs, &run.ran).map_err(git_error)?,
         ),
-        _ => (None, None),
+        _ => (None, None, None),
     };
     let gating = args.command == Command::Check;
     // A count that fell is not a finding in a file; it is shown, and gates, like one.
@@ -145,6 +148,7 @@ pub(super) fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         changed,
         hotspots: hot.as_deref(),
         follows: follow.as_deref(),
+        records: records.as_ref(),
         health: run.health.as_ref(),
         coverage: run.coverage.as_ref(),
     };

@@ -55,16 +55,22 @@ impl Decisions {
     /// ignoring case, so `Proposed — implemented` is proposed and
     /// `Partially superseded by ADR-9` can be told from `Superseded`.
     pub fn status_of(&self, value: &str) -> Option<Status> {
+        self.leading(value).map(|(status, _)| status)
+    }
+
+    /// `status_of`, with what follows the word: `Superseded by ADR-9` is
+    /// superseded, then ` by ADR-9`.
+    pub fn leading(&self, value: &str) -> Option<(Status, String)> {
         let value = value.trim().to_lowercase();
-        let starts = |word: &str| {
+        let rest = |word: &str| {
             let word = word.to_lowercase();
-            value.strip_prefix(word.as_str()).is_some_and(|rest| !rest.starts_with(char::is_alphanumeric))
+            value.strip_prefix(word.as_str()).filter(|rest| !rest.starts_with(char::is_alphanumeric)).map(str::to_owned)
         };
         self.statuses
             .iter()
-            .flat_map(|(status, words)| words.iter().filter(|w| starts(w)).map(move |w| (w.chars().count(), *status)))
-            .max_by_key(|(len, _)| *len)
-            .map(|(_, status)| status)
+            .flat_map(|(status, words)| words.iter().filter_map(move |w| Some((w.chars().count(), *status, rest(w)?))))
+            .max_by_key(|(len, _, _)| *len)
+            .map(|(_, status, rest)| (status, rest))
     }
 }
 
@@ -117,7 +123,17 @@ pub struct Documents {
     pub changes: Option<Changes>,
 }
 
+/// A repository without `documents`: what a check run on files alone is given.
+pub static NO_DOCUMENTS: Documents = Documents { decisions: None, specs: Vec::new(), changes: None };
+
 impl Documents {
+    /// Whether `documents` names `path`: a decision record, a spec, or a
+    /// Markdown file inside a change. Such a file is read whatever `exclude` says.
+    pub fn names(&self, path: &str) -> bool {
+        let in_change = || path.ends_with(".md") && self.changes.as_ref().is_some_and(|c| c.change_of(path).is_some());
+        self.is_decision(path) || self.is_spec(path) || in_change()
+    }
+
     pub fn is_decision(&self, path: &str) -> bool {
         self.decisions.as_ref().is_some_and(|d| matches_any(path, &d.files))
     }

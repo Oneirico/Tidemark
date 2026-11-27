@@ -4,9 +4,11 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
 
+use crate::checks::documents::{Documents, NO_DOCUMENTS};
 use crate::checks::finding::Scope;
 use crate::checks::glob::matches_any;
 use crate::checks::parallel;
+use crate::lang::markdown::{self, Document};
 use crate::lang::{self, Pack, Parsed};
 
 /// How long one file may take to parse before it is reported, not trusted.
@@ -50,6 +52,24 @@ impl SourceFile {
     }
 }
 
+/// A Markdown file `documents` names (ADR-0003 §7), read on first use.
+pub struct DocFile {
+    /// Repository-relative, forward slashes.
+    pub rel: String,
+    pub text: String,
+    read: OnceLock<Document>,
+}
+
+impl DocFile {
+    pub fn new(rel: String, text: String) -> DocFile {
+        DocFile { rel, text, read: OnceLock::new() }
+    }
+
+    pub fn doc(&self) -> &Document {
+        self.read.get_or_init(|| markdown::read(&self.text))
+    }
+}
+
 /// A file larger than this is generated or bundled, not maintained by hand:
 /// neither the engine nor a check reads it.
 pub const MAX_BYTES: u64 = 1024 * 1024;
@@ -63,14 +83,18 @@ pub struct Ctx<'a> {
     pub others: &'a [String],
     /// The config's `ownDomains`: hosts that are the repository's own.
     pub own_domains: &'a [String],
+    /// The config's `documents`: which files are records, specs and changes.
+    pub documents: &'a Documents,
+    /// The files `documents` names, sorted by `rel`, whatever `exclude` says.
+    pub docs: &'a [DocFile],
     /// Threads a check may spread its work over with `each` (#77); 1 runs it here.
     pub workers: usize,
 }
 
 impl<'a> Ctx<'a> {
-    /// A run over `files` alone, with no other files and no own domains.
+    /// A run over `files` alone, with no other files, documents or own domains.
     pub fn new(root: &'a Path, files: &'a [SourceFile]) -> Ctx<'a> {
-        Ctx { root, files, others: &[], own_domains: &[], workers: 1 }
+        Ctx { root, files, others: &[], own_domains: &[], documents: &NO_DOCUMENTS, docs: &[], workers: 1 }
     }
 
     /// `f` of each of `files`, in order, spread over `workers` threads: for

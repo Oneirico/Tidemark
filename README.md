@@ -145,6 +145,7 @@ semgrep you install; any other tool's SARIF goes in through `import`:
 | `test-only-code` | Runtime modules that only tests import | Dead code kept alive by its suite |
 | `tag-dispatch` | One vocabulary of tags (`copy/fork/snapshot`, `js/py/jl`) switched on across files — `===` ladders, `switch`, `match`, `in (…)`, and per-member tables keyed by it in several files — graded by spread: low from 3 sites in 2 files, medium 6 in 3, high 12 in 6. Grouped by tags, not by the subject's name. One registry table is credited as the cure; `allow` names a sanctioned convention with its reason | Build on an interface; Replace Conditional with Polymorphism |
 | `single-implementation` | An interface, abstract class (TS, Python `ABC`), trait or Julia abstract type with one implementation; a top-level function that only passes its arguments to one other call and that one call site calls. Counted across files, tests included, so a seam with a test double passes. **Report-only**: shown and baselined, never failing, until `ceiling` is set and the count passes it | Abstraction when it is needed (YAGNI) |
+| `decision-records` | Over `documents.decisions`: a record whose body opens "Superseded by ADR-N" while its status is Proposed or Accepted; a supersede that the other record does not name back (by link, path or number); two records with one number; a record over `maxBytes` (40,000) or `maxAmendments` (3). With `--base`, **report only**: records Proposed longer than `proposedDays` (30), and a commit that accepted `acceptedAtOnce` (5) or more at once | A decision record says what its status says (`docs/research/agent-slop.md` §4) |
 
 Findings under tooling paths (`dev/`, `scripts/`, `infra/`, …) drop one
 severity: they run on an operator's box, not in the product.
@@ -188,8 +189,9 @@ check off. Every key is validated — a misspelt setting is an error naming its
 path, never a silent default. `"$schema"` gives your editor completion.
 
 `documents` says which Markdown files are decision records, specs and spec
-changes, and the words your records use for a status. No check reads it yet;
-the document checks will (ADR-0003 §7):
+changes, and the words your records use for a status, for the document
+checks (ADR-0003 §7); `decision-records` reads `decisions`. A file it names is
+read whatever `exclude` says:
 
 ```json
 "documents": {

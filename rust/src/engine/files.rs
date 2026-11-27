@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use crate::checks::context::{MAX_BYTES, SourceFile};
+use crate::checks::context::{DocFile, MAX_BYTES, SourceFile};
 use crate::checks::finding::Scope;
 use crate::checks::glob::matches_any;
 use crate::checks::parallel;
@@ -51,6 +51,8 @@ pub struct Collected {
     pub files: Vec<SourceFile>,
     /// Every other file, by `rel`, sorted: some checks read these as text.
     pub others: Vec<String>,
+    /// The files `documents` names, read whatever `exclude` says, sorted.
+    pub docs: Vec<DocFile>,
 }
 
 /// Every file under `root` the config does not exclude: source files read
@@ -94,29 +96,36 @@ struct Sorter<'a> {
     config: &'a Config,
     files: Vec<SourceFile>,
     others: Vec<String>,
+    docs: Vec<DocFile>,
 }
 
 impl<'a> Sorter<'a> {
     fn new(config: &'a Config) -> Sorter<'a> {
-        Sorter { config, files: Vec::new(), others: Vec::new() }
+        Sorter { config, files: Vec::new(), others: Vec::new(), docs: Vec::new() }
     }
 
-    /// A source file the config does not exclude: its text is wanted. Any
-    /// other file it does not exclude is kept by path.
+    /// A source file the config does not exclude, or a document: its text is
+    /// wanted. Any other file it does not exclude is kept by path.
     fn wants(&mut self, rel: &str) -> bool {
+        // `exclude` holds `docs/**` by default: it is about code, not documents.
+        let doc = self.config.documents.names(rel);
         if matches_any(rel, &self.config.exclude) {
-            return false;
+            return doc;
         }
         if lang::pack_of(rel).is_none() {
             self.others.push(rel.to_owned());
-            return false;
+            return doc;
         }
         true
     }
 
     /// `text`: None when too large, not UTF-8, or not ours to read.
     fn add(&mut self, abs: PathBuf, rel: String, text: Option<String>) {
-        let (Some(pack), Some(text)) = (lang::pack_of(&rel), text) else { return };
+        if let Some(text) = text.as_ref().filter(|_| self.config.documents.names(&rel)) {
+            self.docs.push(DocFile::new(rel.clone(), text.clone()));
+        }
+        let excluded = matches_any(&rel, &self.config.exclude);
+        let (Some(pack), Some(text), false) = (lang::pack_of(&rel), text, excluded) else { return };
         let config = self.config;
         let is_test = matches_any(&rel, &config.tests);
         let scope = if matches_any(&rel, &config.tooling) { Scope::Tooling } else { Scope::Runtime };
@@ -128,7 +137,8 @@ impl<'a> Sorter<'a> {
         // whole paths, and the contract is the whole path.
         self.files.sort_by(|a, b| a.rel.cmp(&b.rel));
         self.others.sort();
-        Collected { files: self.files, others: self.others }
+        self.docs.sort_by(|a, b| a.rel.cmp(&b.rel));
+        Collected { files: self.files, others: self.others, docs: self.docs }
     }
 }
 
@@ -195,6 +205,7 @@ fn read_source(abs: &Path) -> Result<Option<String>, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::checks::documents::{Decisions, Documents};
     use crate::engine::config::load_config;
 
     struct Repo(PathBuf);
@@ -330,6 +341,22 @@ mod tests {
             assert_eq!(rels(&r.0), ["open.ts"]);
         }
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o644)).unwrap();
+    }
+
+    #[test]
+    fn a_document_the_conventions_name_is_read_though_exclude_holds_its_folder() {
+        let mut config = load_config(Path::new("/nowhere")).unwrap();
+        config.documents =
+            Documents { decisions: Some(Decisions::new(vec!["docs/adr/*.md".to_owned()])), ..Documents::default() };
+        let blobs: BTreeMap<String, Vec<u8>> =
+            [("docs/adr/b.md", "# B\n"), ("docs/adr/a.md", "# A\n"), ("docs/notes.md", "x")]
+                .into_iter()
+                .map(|(k, v)| (k.to_owned(), v.as_bytes().to_vec()))
+                .collect();
+        let got = collect_blobs(Path::new("/nowhere"), &blobs, &config);
+        let docs: Vec<&str> = got.docs.iter().map(|d| d.rel.as_str()).collect();
+        assert_eq!(docs, ["docs/adr/a.md", "docs/adr/b.md"]);
+        assert!(got.others.is_empty() && got.files.is_empty(), "exclude still governs the rest");
     }
 
     #[test]

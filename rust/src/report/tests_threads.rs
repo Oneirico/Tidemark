@@ -25,6 +25,7 @@ fn shown(root: &Path, run: &RunResult) -> (String, String, String, String) {
         changed: None,
         hotspots: None,
         follows: None,
+        records: None,
         health: run.health.as_ref(),
         coverage: run.coverage.as_ref(),
     };

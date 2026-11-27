@@ -191,6 +191,7 @@ fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         changed: None,
         hotspots: None,
         follows: None,
+        records: None,
         health: run.health.as_ref(),
         coverage: run.coverage.as_ref(),
     };

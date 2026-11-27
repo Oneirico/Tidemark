@@ -275,6 +275,56 @@
             }
           ]
         },
+        "decision-records": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch decision-records off."
+            },
+            {
+              "const": true,
+              "description": "Run decision-records with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Decision records say what their status says",
+              "properties": {
+                "acceptedAtOnce": {
+                  "description": "With `--base`: records one commit may accept before it is reported (default 5).",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "amendment": {
+                  "description": "A pattern over a heading's text or a field's key that marks an amendment (default `(?i)^(§?[\\d.]+\\s+)?amend`).",
+                  "type": "string"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "maxAmendments": {
+                  "description": "Amendments a record may have (default 3).",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "maxBytes": {
+                  "description": "Bytes a record may have (default 40000).",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "proposedDays": {
+                  "description": "With `--base`: days a record may stay Proposed before it is reported (default 30).",
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "env": {
           "anyOf": [
             {

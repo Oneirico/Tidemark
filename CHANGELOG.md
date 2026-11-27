@@ -10,12 +10,24 @@ versions: [docs/releasing.md](docs/releasing.md).
 ### Added
 - A Markdown reader for the document checks to come (#86, ADR-0003 §7): front matter, headings and their sections, paragraphs, list
   items with their task box, quotes, fenced code, links and code spans. Hand-written,
-  with no new dependency. No check reads Markdown yet, so a run's findings
-  are unchanged.
+  with no new dependency.
 - `documents` in `.tidemark/config.json` (#86): globs for decision records,
   specs and spec changes, a record's number pattern and status field, and the
   words for each status class. Optional; a misspelt key is refused like any
   other. The schema has it.
+- `decision-records` (#87), the first check to read `documents`: over the
+  records `documents.decisions` names, a body that opens "Superseded by
+  ADR-N" under a Proposed or Accepted status (`status-body`), a supersede the
+  other record does not name back by link, path or number (`one-way`), two
+  records with one number (`number`), and a record over `maxBytes` (40,000)
+  or `maxAmendments` (3), both measured. A status the record's words do not
+  know, such as `Partially superseded by …` where only `Superseded` is the
+  class's, is left alone. With `--base`, `report` also lists, report only,
+  the records Proposed longer than `proposedDays` (30) since their first
+  commit and the commits since the base that accepted `acceptedAtOnce` (5)
+  or more at once (`decisionRecords` in JSON). Without `documents.decisions`
+  nothing changes; a repository with it sees the findings on its next
+  `baseline`, and as new findings on `check` until then.
 - `single-implementation` (#93): an interface, abstract class or trait with
   one implementation, and a free function that only passes its arguments on
   to one call and that one call site calls — counted across files, tests

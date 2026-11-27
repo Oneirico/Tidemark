@@ -5,7 +5,7 @@ use std::num::NonZeroUsize;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-use crate::checks::context::{Ctx, SourceFile};
+use crate::checks::context::{Ctx, DocFile, SourceFile};
 use crate::checks::finding::{Finding, Scope};
 use crate::checks::glob::matches_any;
 use crate::checks::parallel;
@@ -60,6 +60,8 @@ pub struct RunResult {
     pub skipped: Vec<String>,
     /// The source files read, sorted by `rel`.
     pub sources: Vec<SourceFile>,
+    /// The documents read, sorted by `rel`.
+    pub docs: Vec<DocFile>,
     /// Every function's score (#59); `None` when `complexity` did not run.
     pub health: Option<Health>,
     /// With `coverage`: per module, the share of lines each layer ran.
@@ -74,7 +76,7 @@ pub fn run_checks(root: &Path, options: &RunOptions) -> Result<RunResult, Error>
 /// Run every check `config` enables over `tree`. A commit's tree is judged by
 /// today's config (#51), so the config is given, not read from the tree.
 pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -> Result<RunResult, Error> {
-    let Collected { files, mut others } = read(root, &config, tree, options)?;
+    let Collected { files, mut others, docs } = read(root, &config, tree, options)?;
     let count = files.len();
     // Partitioned rather than filtered: the files outside `changed` are still
     // the run's (hotspots read them), only not the checks'.
@@ -84,7 +86,8 @@ pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -
     others.retain(|rel| changed.is_none_or(|c| c.contains(rel)));
     let workers = parallel::workers(options.threads);
     parse_all(&judged, workers);
-    let ctx = Ctx { root, files: &judged, others: &others, own_domains: &config.own_domains, workers };
+    let (documents, own_domains) = (&config.documents, &config.own_domains);
+    let ctx = Ctx { root, files: &judged, others: &others, own_domains, documents, docs: &docs, workers };
     let mut acc = Acc::default();
     run_each(&ctx, &config, options, &mut acc);
     if !options.imports.is_empty() {
@@ -119,6 +122,7 @@ pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -
         floors: acc.floors,
         skipped: acc.skipped,
         sources,
+        docs,
         health,
         coverage: shares,
     })
@@ -141,6 +145,7 @@ fn read(root: &Path, config: &Config, tree: Tree, options: &RunOptions) -> Resul
     if let Some(within) = &options.within {
         collected.files.retain(|f| within.contains(&f.rel));
         collected.others.retain(|rel| within.contains(rel));
+        collected.docs.retain(|d| within.contains(&d.rel));
     }
     Ok(collected)
 }
