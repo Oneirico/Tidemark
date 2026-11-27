@@ -199,3 +199,52 @@ fn settings_are_refused() {
     s.insert("strict".into(), json!(true));
     assert_eq!(ErrorHandling.validate(&s), Err("strict: unknown setting".to_owned()));
 }
+
+// A catch that gives one of its function's own answers is a decision, not masking.
+// Each class is planted as a function beside one that masks, which stays.
+#[test]
+fn a_catch_giving_an_answer_its_function_gives_anyway_is_not_masked() {
+    let masks = "async function users() {\n  try {\n    return await db.all();\n  } catch {\n    return [];\n  }\n}\n";
+    let classes = [
+        // The same literal on the normal path: through `?:`, `??` and `||` too.
+        "function safeReturn(raw) {\n  if (!raw) return \"/\";\n  try {\n    const u = new URL(raw, base);\n    return u.pathname;\n  } catch {\n    return \"/\";\n  }\n}\n",
+        "function hostOf(url) {\n  try {\n    const u = parse(url);\n    return u.ok ? u.host : \"\";\n  } catch {\n    return \"\";\n  }\n}\n",
+        // Declared: the caller is made to handle the null.
+        "async function engine(): Promise<Info | null> {\n  try {\n    const r = await fetch(u);\n    return await r.json();\n  } catch {\n    return null;\n  }\n}\n",
+        // One of the function's reasons.
+        "function problem(url: string): string | null {\n  let u;\n  try { u = check(url); } catch { return \"not a URL\"; }\n  if (u.p !== \"https:\") return \"only https\";\n  return null;\n}\n",
+        // A narrow try with its reason given above the function.
+        "// Storage may be unavailable; losing the preference is acceptable.\nexport function readPreference() {\n  try {\n    return normalize(store.get(KEY));\n  } catch {\n    return \"system\";\n  }\n}\n",
+        // A narrow try around a parse or read of an optional source.
+        "const json = (s) => { try { return JSON.parse(s); } catch { return null; } };\n",
+        "const size = (f) => { try { return statSync(f).size; } catch { return 0; } };\n",
+        "function tabStore() {\n  try {\n    return window.sessionStorage;\n  } catch {\n    return undefined;\n  }\n}\n",
+    ];
+    for class in classes {
+        let src = format!("{masks}{class}");
+        assert_eq!(summary(&found(&[("a.ts", &src)])), ["a.ts:masked@4:medium"], "{class}");
+    }
+}
+
+// The nearest true positives: what each exemption must not reach.
+#[test]
+fn a_catch_whose_default_only_the_failure_gives_is_still_masked() {
+    let cases = [
+        // Another literal on the normal path is not the same answer; `[]` is no string.
+        "function f() {\n  if (!id) return null;\n  try {\n    return all(id);\n  } catch {\n    return [];\n  }\n}\n",
+        // A nested function's return is not this function's answer.
+        "function f() {\n  const g = () => [];\n  try {\n    return all(g);\n  } catch {\n    return [];\n  }\n}\n",
+        // A declared type without null does not admit it.
+        "async function f(): Promise<Info> {\n  try {\n    return await load();\n  } catch {\n    return null;\n  }\n}\n",
+        // A narrow try around a request, or a parse with more in the try, has no reason given.
+        "const f = async () => {\n  try {\n    return await fetch(u);\n  } catch {\n    return null;\n  }\n};\n",
+        "function f(s) {\n  try {\n    const v = JSON.parse(s);\n    return save(v);\n  } catch {\n    return 0;\n  }\n}\n",
+        // A `parse` that is not the standard library's.
+        "const f = (s) => { try { return schema.parse(s); } catch { return {}; } };\n",
+    ];
+    for case in cases {
+        let got = summary(&found(&[("a.ts", case)]));
+        assert_eq!(got.len(), 1, "{case}: {got:?}");
+        assert!(got[0].starts_with("a.ts:masked@"), "{case}: {got:?}");
+    }
+}
