@@ -1,0 +1,126 @@
+//! What each commit since a base did to each file (#94): the blob a file
+//! had before the commit and after it, and those blobs' bytes. Object reads
+//! only, as the rest of `git/`: `log --raw` compares trees, never runs a diff
+//! driver, and prints no content.
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use super::exec::git;
+use super::{GitError, MAX_BYTES, text};
+
+/// One file in one commit: its blob before and after. `None` where there is
+/// none — the commit added or deleted it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Touch {
+    pub before: Option<String>,
+    pub after: Option<String>,
+}
+
+/// The files one commit touched, by path relative to the root.
+pub type Commit = BTreeMap<String, Touch>;
+
+fn blob_id(oid: &str) -> Option<String> {
+    (!oid.is_empty() && !oid.bytes().all(|b| b == b'0')).then(|| oid.to_owned())
+}
+
+/// `log -z --raw --format=%x01`: per commit, `:<modes> <old> <new> <status>`
+/// then the path, each ended by a NUL.
+fn parse_raw(log: &str) -> Vec<Commit> {
+    let mut commits = Vec::new();
+    for chunk in log.split('\u{1}').skip(1) {
+        let mut commit = Commit::new();
+        let mut fields = chunk.split('\0').map(|f| f.trim_start_matches('\n'));
+        while let Some(meta) = fields.next() {
+            let Some(meta) = meta.strip_prefix(':') else { continue };
+            let Some(path) = fields.next().filter(|p| !p.is_empty()) else { break };
+            let ids: Vec<&str> = meta.split(' ').collect();
+            let (Some(old), Some(new)) = (ids.get(2), ids.get(3)) else { continue };
+            commit.insert(path.to_owned(), Touch { before: blob_id(old), after: blob_id(new) });
+        }
+        commits.push(commit);
+    }
+    commits
+}
+
+/// Every commit in `commit..HEAD` that is not a merge, oldest first, with the
+/// files under root it touched. A merge only repeats its parents' changes.
+pub fn touches_since(root: &Path, commit: &str) -> Result<Vec<Commit>, GitError> {
+    let range = format!("{commit}..HEAD");
+    let args = [
+        "log",
+        "-z",
+        "--reverse",
+        "--no-merges",
+        "--no-renames",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--relative",
+        "--raw",
+        "--no-abbrev",
+        "--format=%x01",
+        &range,
+        "--",
+        ".",
+    ];
+    Ok(parse_raw(&text(git(root, &args, None)?)?))
+}
+
+/// `cat-file --batch` output: each `<oid> blob <size>\n<bytes>\n`, or
+/// `<oid> missing\n`.
+fn parse_blobs(out: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, GitError> {
+    let bad = || GitError("git cat-file printed something unexpected".to_owned());
+    let mut blobs = BTreeMap::new();
+    let mut rest = out;
+    while let Some(nl) = rest.iter().position(|&b| b == b'\n') {
+        let header = std::str::from_utf8(rest.get(..nl).ok_or_else(bad)?).map_err(|_| bad())?;
+        let fields: Vec<&str> = header.split(' ').collect();
+        let (Some(oid), Some(size)) = (fields.first(), fields.get(2).and_then(|s| s.parse::<usize>().ok())) else {
+            rest = rest.get(nl + 1..).unwrap_or_default();
+            continue;
+        };
+        let body = rest.get(nl + 1..nl + 1 + size).ok_or_else(bad)?;
+        if fields.get(1) == Some(&"blob") && size as u64 <= MAX_BYTES {
+            blobs.insert((*oid).to_owned(), body.to_vec());
+        }
+        rest = rest.get(nl + 1 + size + 1..).unwrap_or_default();
+    }
+    Ok(blobs)
+}
+
+/// The bytes of each blob named, by id: none over `MAX_BYTES`, none that is
+/// missing (a partial clone's, which is never fetched).
+pub fn blobs(root: &Path, oids: &[&str]) -> Result<BTreeMap<String, Vec<u8>>, GitError> {
+    let named: Vec<&str> = oids.iter().copied().filter(|o| o.bytes().all(|b| b.is_ascii_hexdigit())).collect();
+    if named.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    let input: String = named.iter().map(|o| format!("{o}\n")).collect();
+    parse_blobs(&git(root, &["cat-file", "--batch"], Some(input.into_bytes()))?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn raw_log_reads_each_commit_s_files_with_their_blobs_before_and_after() {
+        let zero = "0".repeat(40);
+        let (a, b) = ("a".repeat(40), "b".repeat(40));
+        let log = format!(
+            "\u{1}\0\n:000000 100644 {zero} {a} A\0x.js\0\u{1}\0\n:100644 100644 {a} {b} M\0x.js\0:100644 000000 {b} {zero} D\0y.js\0"
+        );
+        let got = parse_raw(&log);
+        assert_eq!(got.len(), 2);
+        assert_eq!(got[0]["x.js"], Touch { before: None, after: Some(a.clone()) });
+        assert_eq!(got[1]["x.js"], Touch { before: Some(a), after: Some(b.clone()) });
+        assert_eq!(got[1]["y.js"], Touch { before: Some(b), after: None });
+    }
+
+    #[test]
+    fn a_missing_blob_is_left_out_and_the_rest_are_read() {
+        let out = b"aaaa missing\nbbbb blob 3\nhi\n\n";
+        let got = parse_blobs(out).unwrap();
+        assert_eq!(got.keys().collect::<Vec<_>>(), ["bbbb"]);
+        assert_eq!(got["bbbb"], b"hi\n");
+    }
+}

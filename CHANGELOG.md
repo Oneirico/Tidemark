@@ -7,6 +7,16 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+### Added
+- With `--base`, `report` and the JSON (`testFollowsCode`) list the tests
+  that follow the code (#94): a test file whose assertion literals were
+  rewritten in at least 9 of every 10 commits since the base that changed its
+  subject (3 commits or more), so it pins what the code does today rather than
+  what it should do. The subject is the source of the same language named as
+  the test without its mark (`a.test.ts` → `a.ts`, `test_a.py` → `a.py`),
+  nearest by directory. JavaScript/TypeScript, Python and Julia; report only,
+  never a gate, and read from git's objects as the hotspots are.
+
 ### Changed
 - The file read and the checks that look across files also run on every
   core (#77): a report on ~5,000 source files fell from ~7 s to ~5 s on 16
