@@ -47,6 +47,15 @@ pub fn ordered<R: Send>(jobs: usize, workers: usize, f: impl Fn(usize) -> R + Sy
     all.into_iter().map(|(_, r)| r).collect()
 }
 
+/// `f` of each of `items`, in order, on up to `workers` threads, `chunk`
+/// items to a job: enough that taking a job is cheap beside doing it.
+pub fn map<T: Sync, R: Send>(items: &[T], chunk: usize, workers: usize, f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let chunk = chunk.max(1);
+    let jobs = items.len().div_ceil(chunk);
+    let done = ordered(jobs, workers, |job| items.iter().skip(job * chunk).take(chunk).map(&f).collect::<Vec<R>>());
+    done.into_iter().flatten().collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -63,6 +72,15 @@ mod tests {
             assert_eq!(ordered(50, workers, slow_first), want, "{workers}");
         }
         assert!(ordered(0, 4, slow_first).is_empty());
+    }
+
+    #[test]
+    fn a_map_keeps_the_items_order_whatever_the_chunk() {
+        let items: Vec<u32> = (0..103).collect();
+        let want: Vec<u32> = items.iter().map(|i| i * 3).collect();
+        for (chunk, workers) in [(1, 4), (10, 3), (0, 2), (500, 8), (7, 1)] {
+            assert_eq!(map(&items, chunk, workers, |i| i * 3), want, "{chunk} {workers}");
+        }
     }
 
     #[test]

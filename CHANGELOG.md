@@ -17,6 +17,11 @@ versions: [docs/releasing.md](docs/releasing.md).
   nearest by directory. JavaScript/TypeScript, Python and Julia; report only,
   never a gate, and read from git's objects as the hotspots are.
 
+### Changed
+- The file read and the checks that look across files also run on every
+  core (#77): a report on ~5,000 source files fell from ~7 s to ~5 s on 16
+  cores. The output is unchanged.
+
 ## [0.5.1] — 2026-11-27
 
 ### Changed
