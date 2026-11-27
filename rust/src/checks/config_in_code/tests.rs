@@ -181,3 +181,52 @@ fn settings_are_refused() {
     s.insert("ownDomains".into(), json!([]));
     assert_eq!(ConfigInCode.validate(&s), Err("ownDomains: unknown setting".to_owned()));
 }
+
+/// A key ending in `secret` that holds a Kubernetes object's name names a
+/// Secret; the value lives in the cluster. A password shaped the same is still one.
+#[test]
+fn the_name_of_a_secret_is_not_a_secret() {
+    let ts = "const PULL_SECRET = \"registry-pull\";\nexport const spec = { imagePullSecrets: [{ name: PULL_SECRET }] };\n\
+              const CLIENT_SECRET = \"hunter22\";\nconst PASSWORD = \"registry-pull\";\n";
+    let sh = "SECRET=\"grafana-cloud\"\nkubectl get secret \"$SECRET\"\nSECRET=\"s3cr3tValue\"\n";
+    let got: Vec<(String, u32)> = found(&[("a.ts", ts), ("b.sh", sh)]).into_iter().map(|f| (f.file, f.line)).collect();
+    assert_eq!(got, [("a.ts".to_owned(), 3), ("a.ts".to_owned(), 4), ("b.sh".to_owned(), 3)]);
+}
+
+/// A lexer's token pattern is a regular expression, not a token.
+#[test]
+fn a_regex_named_token_is_not_a_credential() {
+    let py = "_TOKEN = r\"[A-Z][\\w-]+|[A-Za-z]+\\d+[\\w-]*\"\nAPI_TOKEN = 'ghp_a1B2c3D4e5'\n";
+    assert_eq!(rules_of(&[("a.py", py)]), ["credential-literal@2:high"]);
+}
+
+/// A set of this machine's names recognises loopback, as `===` does; the
+/// same name given alone, or a set with another host in it, is still reported.
+#[test]
+fn a_set_that_recognises_loopback_is_a_comparison() {
+    let ts = "const LOOPBACK = new Set([\"127.0.0.1\", \"localhost\", \"[::1]\"]);\n\
+              export const isLoopback = (u: URL) => LOOPBACK.has(u.hostname);\n\
+              const NAMES = new Set([\"127.0.0.1\", \"localhost\"]);\n\
+              const HOST = \"127.0.0.1\";\nconst MIXED = [\"localhost\", \"10.0.0.5:80\"];\n";
+    let py = "LOOPBACK = {\"localhost\", \"127.0.0.1\"}\nproxy = \"127.0.0.1\"\n";
+    let got: Vec<(String, u32)> = found(&[("a.ts", ts), ("b.py", py)]).into_iter().map(|f| (f.file, f.line)).collect();
+    assert_eq!(got, [("a.ts".to_owned(), 4), ("a.ts".to_owned(), 5), ("b.py".to_owned(), 2)]);
+}
+
+/// `0.0.0.0` is the unspecified address, not loopback. Bound alone it
+/// listens on every interface in every deploy; written in a URL it is named so.
+#[test]
+fn the_unspecified_address_is_not_loopback() {
+    let ts = "export const BIND = \"0.0.0.0\";\nconst HOST = z.string().default(\"0.0.0.0\");\n\
+              const u = \"http://0.0.0.0:8080\";\nconst l = \"http://127.0.0.1:8080\";\n";
+    let py = "uvicorn.run(app, host=\"0.0.0.0\", port=8000)\n";
+    let fs = found(&[("a.ts", ts), ("b.py", py)]);
+    let got: Vec<(u32, &str)> = fs.iter().map(|f| (f.line, f.message.as_str())).collect();
+    assert_eq!(
+        got,
+        [
+            (3, "unspecified-address endpoint in code: http://0.0.0.0:8080"),
+            (4, "loopback endpoint in code: http://127.0.0.1:8080")
+        ]
+    );
+}

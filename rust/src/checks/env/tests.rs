@@ -113,3 +113,14 @@ fn settings_are_checked() {
     assert!(check(json!({"boundary": "src/**"})).is_err());
     assert_eq!(check(json!({"boundry": []})), Err("boundry: unknown setting".to_owned()));
 }
+
+/// Windows sets these for every process, as POSIX sets `HOME` and `PATH`.
+#[test]
+fn windows_variables_are_the_platform_s_an_app_s_own_beside_them_is_not() {
+    let src = "import os\nos.environ['APPDATA']\nos.environ['SYSTEMROOT']\nos.environ.get('PROGRAMDATA')\n\
+               os.environ['HOME']\nos.environ['PATH']\nos.getenv('SystemRoot')\nos.getenv('APPDATA_DIR')\n";
+    let files = [(".env.example", "A=\n"), ("src/m.py", src)];
+    assert_eq!(found(&files, json!({})), ["undeclared:APPDATA_DIR:.env.example:0"]);
+    let bounded = found(&files, json!({"boundary": ["src/config.py"]}));
+    assert_eq!(bounded, ["outside-boundary:APPDATA_DIR:src/m.py:8", "undeclared:APPDATA_DIR:.env.example:0"]);
+}

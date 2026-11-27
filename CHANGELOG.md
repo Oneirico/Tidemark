@@ -178,6 +178,16 @@ versions: [docs/releasing.md](docs/releasing.md).
   alone. In the pilot repository the check's findings fell from 1,023 to
   480. Keys keep their shape; vocabularies that records had merged now
   report under their own tags, so a few findings move to a new key.
+- `config-in-code` (#112): a key ending in `secret` that holds a Kubernetes
+  object's name (`PULL_SECRET = "registry-pull"`) names a Secret and is not a
+  credential; nor is a regular expression (`_TOKEN = r"[A-Z][\w-]+"`). A set
+  of loopback names (`new Set(["127.0.0.1", "localhost"])`) recognises
+  loopback as a comparison does and is not an endpoint. `0.0.0.0` alone binds
+  every interface and is no longer reported; in a URL it is an
+  `unspecified-address` endpoint, not loopback. Remaining keys are unchanged.
+- `env` (#113): the variables Windows sets for every process (`APPDATA`,
+  `PROGRAMDATA`, `SYSTEMROOT`, `USERPROFILE`, …, any case) are the platform's,
+  like `HOME` and `PATH`: neither `undeclared` nor `outside-boundary`.
 
 ### Adopters must
 - Re-baseline, or switch the check off (`"test-mocks": false`): what it finds
