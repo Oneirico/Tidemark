@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
 
+use crate::checks::documents::Documents;
 use crate::checks::finding::Scope;
 use crate::checks::glob::matches_any;
 use crate::checks::parallel;
@@ -54,6 +55,8 @@ impl SourceFile {
 /// neither the engine nor a check reads it.
 pub const MAX_BYTES: u64 = 1024 * 1024;
 
+static NO_DOCUMENTS: Documents = Documents { decisions: None, specs: Vec::new(), changes: None };
+
 pub struct Ctx<'a> {
     pub root: &'a Path,
     pub files: &'a [SourceFile],
@@ -61,6 +64,11 @@ pub struct Ctx<'a> {
     /// `AGENTS.md`), under the same exclusions as `files`, sorted: some checks
     /// read them as text.
     pub others: &'a [String],
+    /// Every path in the tree, excluded or not, sorted: what a document may
+    /// name. Not narrowed by `--changed`.
+    pub tree: &'a [String],
+    /// The config's `documents`: which files are decision records, specs, changes.
+    pub documents: &'a Documents,
     /// The config's `ownDomains`: hosts that are the repository's own.
     pub own_domains: &'a [String],
     /// Threads a check may spread its work over with `each` (#77); 1 runs it here.
@@ -70,7 +78,7 @@ pub struct Ctx<'a> {
 impl<'a> Ctx<'a> {
     /// A run over `files` alone, with no other files and no own domains.
     pub fn new(root: &'a Path, files: &'a [SourceFile]) -> Ctx<'a> {
-        Ctx { root, files, others: &[], own_domains: &[], workers: 1 }
+        Ctx { root, files, others: &[], tree: &[], documents: &NO_DOCUMENTS, own_domains: &[], workers: 1 }
     }
 
     /// `f` of each of `files`, in order, spread over `workers` threads: for
@@ -83,11 +91,20 @@ impl<'a> Ctx<'a> {
     /// be read, is too large or is not UTF-8 is left out: a check reading
     /// these looks for what they say, and has nothing to say about the rest.
     pub fn read_others(&self, globs: &[String]) -> Vec<(String, String)> {
+        self.read_matching(self.others, globs)
+    }
+
+    /// `read_others` over the whole tree: excluded files too.
+    pub fn read_tree(&self, globs: &[String]) -> Vec<(String, String)> {
+        self.read_matching(self.tree, globs)
+    }
+
+    fn read_matching(&self, paths: &[String], globs: &[String]) -> Vec<(String, String)> {
         let readable = |rel: &String| {
             let path = self.root.join(rel);
             let small = std::fs::metadata(&path).is_ok_and(|m| m.len() <= MAX_BYTES);
             small.then(|| std::fs::read_to_string(&path).ok()).flatten().map(|text| (rel.clone(), text))
         };
-        self.others.iter().filter(|rel| matches_any(rel, globs)).filter_map(readable).collect()
+        paths.iter().filter(|rel| matches_any(rel, globs)).filter_map(readable).collect()
     }
 }

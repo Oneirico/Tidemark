@@ -6,6 +6,7 @@ pub mod config_in_code;
 pub mod context;
 pub mod cycles;
 pub mod dark_tests;
+pub mod decision_claims;
 pub mod documents;
 pub mod env;
 pub mod error_handling;
@@ -124,6 +125,7 @@ pub fn all() -> &'static [&'static dyn Check] {
         &test_only_code::TestOnlyCode,
         &tag_dispatch::TagDispatch,
         &single_implementation::SingleImplementation,
+        &decision_claims::DecisionClaims,
     ]
 }
 

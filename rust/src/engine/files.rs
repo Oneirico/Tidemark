@@ -51,6 +51,9 @@ pub struct Collected {
     pub files: Vec<SourceFile>,
     /// Every other file, by `rel`, sorted: some checks read these as text.
     pub others: Vec<String>,
+    /// Every file found, excluded or not, by `rel`, sorted: what is in the
+    /// tree, for a check that asks whether a path a document names exists.
+    pub tree: Vec<String>,
 }
 
 /// Every file under `root` the config does not exclude: source files read
@@ -94,16 +97,18 @@ struct Sorter<'a> {
     config: &'a Config,
     files: Vec<SourceFile>,
     others: Vec<String>,
+    tree: Vec<String>,
 }
 
 impl<'a> Sorter<'a> {
     fn new(config: &'a Config) -> Sorter<'a> {
-        Sorter { config, files: Vec::new(), others: Vec::new() }
+        Sorter { config, files: Vec::new(), others: Vec::new(), tree: Vec::new() }
     }
 
     /// A source file the config does not exclude: its text is wanted. Any
     /// other file it does not exclude is kept by path.
     fn wants(&mut self, rel: &str) -> bool {
+        self.tree.push(rel.to_owned());
         if matches_any(rel, &self.config.exclude) {
             return false;
         }
@@ -128,7 +133,8 @@ impl<'a> Sorter<'a> {
         // whole paths, and the contract is the whole path.
         self.files.sort_by(|a, b| a.rel.cmp(&b.rel));
         self.others.sort();
-        Collected { files: self.files, others: self.others }
+        self.tree.sort();
+        Collected { files: self.files, others: self.others, tree: self.tree }
     }
 }
 
