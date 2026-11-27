@@ -74,11 +74,16 @@ fn an_old_proposed_record_and_a_commit_that_accepts_many_are_reported_and_a_rece
     let config = load_config(&r.0).unwrap();
     let docs = r.docs(&[&a, &b, &c, &d, &e, &f]);
     let ran = [ID.to_owned()];
-    let got = records(&r.0, &base, &config, &docs, &ran).unwrap().unwrap();
+    let ages = crate::cli::ages::ages_for(&r.0, &config, None, true);
+    assert!(ages.is_some(), "the records' ages are read for a run that reports them");
+    let got = records(&r.0, &base, &config, &docs, &ran, ages.as_ref()).unwrap().unwrap();
     // `a` has been Proposed for 69 days; `d`, for 10, is under review.
     assert_eq!(got.proposed, [StaleRecord { file: a.clone(), days: 69 }]);
     assert_eq!(got.accepted_at_once, [Batch { commit: blanket, files: vec![b.clone(), c.clone()] }]);
     // Not run, or no records: nothing to say.
-    assert_eq!(records(&r.0, &base, &config, &docs, &[]).unwrap(), None);
-    assert_eq!(records(&r.0, &base, &config, &[], &ran).unwrap(), None);
+    assert_eq!(records(&r.0, &base, &config, &docs, &[], ages.as_ref()).unwrap(), None);
+    assert_eq!(records(&r.0, &base, &config, &[], &ran, ages.as_ref()).unwrap(), None);
+    // Without git's ages nothing is stale, and a blanket acceptance still shows.
+    let blind = records(&r.0, &base, &config, &docs, &ran, None).unwrap().unwrap();
+    assert!(blind.proposed.is_empty() && blind.accepted_at_once.len() == 1);
 }

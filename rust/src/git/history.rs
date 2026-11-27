@@ -94,7 +94,7 @@ pub fn dated_touches(root: &Path, range: &str, paths: &[&str]) -> Result<Vec<Dat
 
 /// `commit`'s committer time: the "now" an age is counted to, so a run of
 /// the same commit says the same whenever it runs.
-pub fn commit_time(root: &Path, commit: &str) -> Result<i64, GitError> {
+fn commit_time(root: &Path, commit: &str) -> Result<i64, GitError> {
     let out = text(git(root, &["log", "-1", "--format=%ct", commit, "--"], None)?)?;
     out.trim().parse().map_err(|_| GitError(format!("git gave no time for {commit}")))
 }
@@ -155,6 +155,40 @@ pub fn blobs(root: &Path, oids: &[&str]) -> Result<BTreeMap<String, Vec<u8>>, Gi
     parse_blobs(&git(root, &["cat-file", "--batch"], Some(input.into_bytes()))?)
 }
 
+/// Per path, when it was first and last committed, in seconds since the epoch.
+pub type Times = BTreeMap<String, (i64, i64)>;
+
+/// `log -z --format=%x01%ct --name-only`, newest first: per commit its time,
+/// then the paths it touched. A path's first sighting is its last commit, and
+/// its last sighting its first.
+fn parse_times(log: &str) -> Times {
+    let mut times = Times::new();
+    for chunk in log.split('\u{1}').skip(1) {
+        let mut fields = chunk.split('\0').map(|f| f.trim_start_matches('\n'));
+        let Some(time) = fields.next().and_then(|t| t.trim().parse::<i64>().ok()) else { continue };
+        for path in fields.filter(|p| !p.is_empty()) {
+            times.entry(path.to_owned()).or_insert((time, time)).0 = time;
+        }
+    }
+    times
+}
+
+/// HEAD's commit time, and when each file `globs` match was first and last
+/// committed: the one source of a document's age (#87, #89, #90). The globs
+/// go to git as `:(glob)` pathspecs, so it reads only those files' history.
+pub fn file_times(root: &Path, globs: &[String]) -> Result<(i64, Times), GitError> {
+    let now = commit_time(root, "HEAD")?;
+    if globs.is_empty() {
+        return Ok((now, Times::new()));
+    }
+    let specs: Vec<String> = globs.iter().map(|g| format!(":(glob){g}")).collect();
+    let mut args: Vec<&str> =
+        vec!["log", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", "--relative", "--format=%x01%ct"];
+    args.extend(["--name-only", "HEAD", "--"]);
+    args.extend(specs.iter().map(String::as_str));
+    Ok((now, parse_times(&text(git(root, &args, None)?)?)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -191,5 +225,12 @@ mod tests {
         let got = parse_blobs(out).unwrap();
         assert_eq!(got.keys().collect::<Vec<_>>(), ["bbbb"]);
         assert_eq!(got["bbbb"], b"hi\n");
+    }
+
+    #[test]
+    fn a_file_s_last_commit_is_the_newest_that_touched_it_and_its_first_the_oldest() {
+        let log = "\u{1}300\0\nspecs/a.md\0\u{1}200\0\u{1}100\0\nspecs/a.md\0specs/b.md\0";
+        let times: Vec<(String, (i64, i64))> = parse_times(log).into_iter().collect();
+        assert_eq!(times, [("specs/a.md".to_owned(), (100, 300)), ("specs/b.md".to_owned(), (100, 100))]);
     }
 }

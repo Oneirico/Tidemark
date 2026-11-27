@@ -61,6 +61,9 @@ pub struct Collected {
     /// its defaults hold `docs/**`), sorted by `rel`. One that is too large
     /// or not UTF-8 is left out, as a source file would be.
     pub markdown: Vec<DocFile>,
+    /// Every file found, excluded or not, by `rel`, sorted: what is in the
+    /// tree, for a check that asks whether a path a document names exists.
+    pub tree: Vec<String>,
 }
 
 /// Every file under `root` the config does not exclude: source files read
@@ -105,17 +108,19 @@ struct Sorter<'a> {
     files: Vec<SourceFile>,
     others: Vec<String>,
     markdown: Vec<DocFile>,
+    tree: Vec<String>,
 }
 
 impl<'a> Sorter<'a> {
     fn new(config: &'a Config) -> Sorter<'a> {
-        Sorter { config, files: Vec::new(), others: Vec::new(), markdown: Vec::new() }
+        Sorter { config, files: Vec::new(), others: Vec::new(), markdown: Vec::new(), tree: Vec::new() }
     }
 
     /// A source file the config does not exclude, or any Markdown file: its
     /// text is wanted. Any other file it does not exclude is kept by path.
     fn wants(&mut self, rel: &str) -> bool {
         // `exclude` holds `docs/**` by default: it is about code, not documents.
+        self.tree.push(rel.to_owned());
         let doc = is_markdown(rel);
         if matches_any(rel, &self.config.exclude) {
             return doc;
@@ -148,7 +153,8 @@ impl<'a> Sorter<'a> {
         self.files.sort_by(|a, b| a.rel.cmp(&b.rel));
         self.others.sort();
         self.markdown.sort_by(|a, b| a.rel.cmp(&b.rel));
-        Collected { files: self.files, others: self.others, markdown: self.markdown }
+        self.tree.sort();
+        Collected { files: self.files, others: self.others, markdown: self.markdown, tree: self.tree }
     }
 }
 
@@ -418,5 +424,23 @@ mod tests {
         let root = std::env::temp_dir().join(format!("tidemark-files-missing-{}", std::process::id()));
         let config = load_config(&root).unwrap();
         assert!(matches!(collect_files(&root, &config), Err(Error::Io(_))));
+    }
+
+    #[test]
+    fn a_document_under_an_excluded_folder_is_read_but_never_as_code() {
+        let config = br#"{"documents": {"specs": ["docs/specs/**/spec.md"]}}"#;
+        let r = repo(&[
+            (".tidemark/config.json", config),
+            ("docs/specs/billing/spec.md", b"# Billing"),
+            ("docs/specs/billing/notes.md", b"# Notes"),
+            ("docs/specs/billing/spec.ts", b"1"),
+        ]);
+        let got = collect(&r.0, &load_config(&r.0).unwrap()).unwrap();
+        // `docs/**` is excluded by default: the Markdown comes back as Markdown, never as code.
+        let markdown: Vec<&str> = got.markdown.iter().map(|d| d.rel.as_str()).collect();
+        assert_eq!(markdown, ["docs/specs/billing/notes.md", "docs/specs/billing/spec.md"]);
+        assert_eq!(got.others, [".tidemark/config.json"]);
+        assert!(got.files.is_empty());
+        assert_eq!(got.tree.len(), 4, "the tree holds every path, excluded or not");
     }
 }

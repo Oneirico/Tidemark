@@ -1,5 +1,6 @@
 //! What a check is given: the files of one run, each read once and parsed on
 //! first use. Built by the engine; a check is a pure function of it.
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -82,6 +83,10 @@ pub struct Ctx<'a> {
     /// `AGENTS.md`), under the same exclusions as `files`, sorted: some checks
     /// read them as text.
     pub others: &'a [String],
+    /// Every path the walk found, excluded or not, sorted: what is in the
+    /// tree, for a check that asks whether a path exists or what a folder
+    /// holds. Not narrowed by `--changed`.
+    pub tree: &'a [String],
     /// Every Markdown file, sorted by `rel`, whatever `exclude` says
     /// (ADR-0003 §7.2: its defaults hold `docs/**`): the document checks
     /// choose among them by `documents`.
@@ -92,12 +97,38 @@ pub struct Ctx<'a> {
     pub own_domains: &'a [String],
     /// Threads a check may spread its work over with `each` (#77); 1 runs it here.
     pub workers: usize,
+    /// When the CLI read them from git: how old the documents are (#87, #89, #90).
+    pub ages: Option<&'a Ages>,
+}
+
+/// When each file was first and last committed, and the moment that is
+/// judged from, all in seconds since the epoch. Read from git by the CLI, as hotspots
+/// are, so a check stays a function of what it is given; `now` is the
+/// commit's own time, not the clock's, so a commit is judged the same on
+/// every run.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Ages {
+    pub now: i64,
+    /// Repository-relative path → its first commit's time: how long a record
+    /// has said what it says.
+    pub first: BTreeMap<String, i64>,
+    /// Repository-relative path → its last commit's time. A file git has no
+    /// commit for is in neither map: it is new, so not old.
+    pub last: BTreeMap<String, i64>,
+}
+
+impl Ages {
+    /// Whole days from `then` to `now`.
+    pub fn days_since(&self, then: i64) -> i64 {
+        (self.now - then) / 86_400
+    }
 }
 
 impl<'a> Ctx<'a> {
     /// A run over `files` alone, with no other files, documents or own domains.
     pub fn new(root: &'a Path, files: &'a [SourceFile]) -> Ctx<'a> {
-        Ctx { root, files, others: &[], markdown: &[], documents: &NO_DOCUMENTS, own_domains: &[], workers: 1 }
+        let (others, tree, markdown, own_domains) = (&[][..], &[][..], &[][..], &[][..]);
+        Ctx { root, files, others, tree, markdown, documents: &NO_DOCUMENTS, own_domains, workers: 1, ages: None }
     }
 
     /// `f` of each of `files`, in order, spread over `workers` threads: for
@@ -110,11 +141,28 @@ impl<'a> Ctx<'a> {
     /// be read, is too large or is not UTF-8 is left out: a check reading
     /// these looks for what they say, and has nothing to say about the rest.
     pub fn read_others(&self, globs: &[String]) -> Vec<(String, String)> {
-        let readable = |rel: &String| {
-            let path = self.root.join(rel);
-            let small = std::fs::metadata(&path).is_ok_and(|m| m.len() <= MAX_BYTES);
-            small.then(|| std::fs::read_to_string(&path).ok()).flatten().map(|text| (rel.clone(), text))
-        };
-        self.others.iter().filter(|rel| matches_any(rel, globs)).filter_map(readable).collect()
+        self.read_matching(self.others, globs)
+    }
+
+    /// `read_others` over the whole tree: excluded files too.
+    pub fn read_tree(&self, globs: &[String]) -> Vec<(String, String)> {
+        self.read_matching(self.tree, globs)
+    }
+
+    /// The Markdown file at `rel`, if the run read one there.
+    pub fn markdown_at(&self, rel: &str) -> Option<&'a DocFile> {
+        let markdown = self.markdown;
+        markdown.binary_search_by(|d| d.rel.as_str().cmp(rel)).ok().and_then(|i| markdown.get(i))
+    }
+
+    fn read_matching(&self, paths: &[String], globs: &[String]) -> Vec<(String, String)> {
+        let readable = |rel: &String| self.read_file(rel).map(|text| (rel.clone(), text));
+        paths.iter().filter(|rel| matches_any(rel, globs)).filter_map(readable).collect()
+    }
+
+    fn read_file(&self, rel: &str) -> Option<String> {
+        let path = self.root.join(rel);
+        let small = std::fs::metadata(&path).is_ok_and(|m| m.len() <= MAX_BYTES);
+        small.then(|| std::fs::read_to_string(&path).ok()).flatten()
     }
 }

@@ -24,6 +24,7 @@ pub mod shingles;
 pub mod single_implementation;
 pub mod size;
 pub mod source_pins;
+pub mod spec_folding;
 pub mod stubs;
 pub mod tag_dispatch;
 pub mod test_assertions;
@@ -131,6 +132,7 @@ pub fn all() -> &'static [&'static dyn Check] {
         &decision_records::DecisionRecords,
         &doc_homes::DocHomes,
         &doc_overlap::DocOverlap,
+        &spec_folding::SpecFolding,
     ]
 }
 

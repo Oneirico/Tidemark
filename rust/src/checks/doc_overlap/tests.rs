@@ -4,12 +4,16 @@ use serde_json::{Value, json};
 
 use super::DocOverlap;
 use super::orphans::resolve;
-use crate::checks::context::{Ctx, SourceFile, DocFile};
+use crate::checks::context::{Ages, Ctx, DocFile, SourceFile};
 use crate::checks::finding::{Finding, Scope};
 use crate::checks::{Check, Output};
 use crate::lang::pack_of;
 
 fn run(docs: &[(&str, String)], sources: &[(&str, &str)], settings: Value) -> Vec<Finding> {
+    run_aged(docs, sources, settings, None)
+}
+
+fn run_aged(docs: &[(&str, String)], sources: &[(&str, &str)], settings: Value, ages: Option<&Ages>) -> Vec<Finding> {
     let markdown: Vec<DocFile> =
         docs.iter().map(|(rel, text)| DocFile::new((*rel).to_owned(), text.clone())).collect();
     let files: Vec<SourceFile> = sources
@@ -22,7 +26,7 @@ fn run(docs: &[(&str, String)], sources: &[(&str, &str)], settings: Value) -> Ve
         .collect();
     let settings = settings.as_object().cloned().unwrap();
     DocOverlap.validate(&settings).unwrap();
-    let ctx = Ctx { markdown: &markdown, ..Ctx::new(Path::new("."), &files) };
+    let ctx = Ctx { markdown: &markdown, ages, ..Ctx::new(Path::new("."), &files) };
     let mut out: Vec<Finding> = DocOverlap
         .run(&ctx, &settings)
         .into_iter()
@@ -175,6 +179,24 @@ fn a_document_no_link_reaches_is_an_orphan_and_report_only() {
 }
 
 #[test]
+fn with_orphan_days_an_orphan_untouched_that_long_is_reported_and_a_fresh_or_new_one_is_not() {
+    let docs = vec![
+        ("docs/lost.md", "Nothing links here.".to_owned()),
+        ("docs/fresh.md", "Nor here.".to_owned()),
+        ("docs/new.md", "Never committed.".to_owned()),
+    ];
+    let day = |n: i64| n * 86_400;
+    let last = [("docs/lost.md", day(5)), ("docs/fresh.md", day(80))];
+    let ages =
+        Ages { now: day(100), first: Default::default(), last: last.iter().map(|(p, t)| ((*p).to_owned(), *t)).collect() };
+    let got = run_aged(&docs, &[], json!({"orphanDays": 90}), Some(&ages));
+    assert_eq!(found(&got), [("orphan", "docs/lost.md", "no inbound link")]);
+    // Without git's ages, or without `orphanDays`, every orphan is shown.
+    assert_eq!(run_aged(&docs, &[], json!({"orphanDays": 90}), None).len(), 3);
+    assert_eq!(run_aged(&docs, &[], json!({}), Some(&ages)).len(), 3);
+}
+
+#[test]
 fn a_link_resolves_from_its_document() {
     assert_eq!(resolve("docs/a/b.md", "../c.md#x").as_deref(), Some("docs/c.md"));
     assert_eq!(resolve("docs/b.md", "/README.md").as_deref(), Some("README.md"));
@@ -193,6 +215,7 @@ fn settings_are_refused_by_name() {
     assert!(refused(json!({"mirrors": [{"source": "a"}]})).contains("mirrors[0].copy: is required"));
     assert!(refused(json!({"mirrors": [{"source": "a", "copy": "b", "by": "x"}]})).contains("mirrors[0].by"));
     assert!(refused(json!({"minimum": 1})).contains("minimum: unknown"));
+    assert!(refused(json!({"orphanDays": 0})).contains("orphanDays"));
 }
 
 #[test]

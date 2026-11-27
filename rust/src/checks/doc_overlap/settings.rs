@@ -20,6 +20,8 @@ pub struct Settings {
     pub roots: Vec<String>,
     pub min_words: usize,
     pub containment: f64,
+    /// With git's ages: an orphan is reported only once untouched this long.
+    pub orphan_days: Option<u64>,
 }
 
 /// Documents a reader opens first: what no link need point at. Names every
@@ -36,7 +38,7 @@ const ROOTS: &[&str] = &[
     ".github/**",
 ];
 
-const KNOWN: &[&str] = &["ignore", "templates", "mirrors", "roots", "minWords", "containment"];
+const KNOWN: &[&str] = &["ignore", "templates", "mirrors", "roots", "minWords", "containment", "orphanDays"];
 
 impl Settings {
     pub fn read(settings: &Object) -> Result<Settings, String> {
@@ -56,6 +58,12 @@ impl Settings {
                 1.0
             }),
         };
+        let orphan_days = settings.get("orphanDays").map(|v| {
+            v.as_u64().filter(|n| *n >= 1).unwrap_or_else(|| {
+                p.add("orphanDays", "must be an integer of at least 1");
+                1
+            })
+        });
         let out = Settings {
             ignore: p.strings(settings, "ignore", "").unwrap_or_default(),
             templates: p.strings(settings, "templates", "").unwrap_or_default(),
@@ -63,6 +71,7 @@ impl Settings {
             roots: p.strings(settings, "roots", "").unwrap_or_else(|| ROOTS.iter().map(|r| (*r).to_owned()).collect()),
             min_words,
             containment,
+            orphan_days,
         };
         p.into_result(out)
     }
@@ -87,7 +96,8 @@ impl Settings {
             },
             "roots": list("Documents a reader opens first, which need no inbound link (default: README.md, AGENTS.md, CLAUDE.md, CHANGELOG.md, CONTRIBUTING.md, SECURITY.md, CODE_OF_CONDUCT.md, LICENSE.md, .github/**)."),
             "minWords": { "type": "integer", "minimum": 0, "description": "Words below which a document is too short to compare (default 200)." },
-            "containment": { "type": "number", "exclusiveMinimum": 0, "maximum": 1, "description": "Share of the smaller document's 8-word phrases the other must hold to be reported (default 0.3)." }
+            "containment": { "type": "number", "exclusiveMinimum": 0, "maximum": 1, "description": "Share of the smaller document's 8-word phrases the other must hold to be reported (default 0.3)." },
+            "orphanDays": { "type": "integer", "minimum": 1, "description": "Report an orphan only once no commit has touched it for this many days, judged from HEAD's commit time (default: none, every orphan; needs git)." }
         })
     }
 }

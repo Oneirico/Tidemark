@@ -9,10 +9,11 @@ use crate::engine::Error;
 use crate::engine::baseline::{
     Baseline, compare, compare_floors, next_entries, next_floors, read_baseline, write_baseline,
 };
-use crate::engine::config::{BASELINE_FILE, CONFIG_DIR};
-use crate::engine::run::{RunOptions, RunResult, run_checks};
+use crate::engine::config::{BASELINE_FILE, CONFIG_DIR, load_config};
+use crate::engine::run::{RunOptions, RunResult, Tree, run_with};
 use crate::report::{self, Mark, View};
 
+mod ages;
 mod args;
 mod base;
 mod hook;
@@ -161,13 +162,15 @@ fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
     if args.base.is_some() || args.changed {
         return base::judged(args);
     }
+    let config = load_config(&args.root)?;
     let options = RunOptions {
         only: args.only.clone(),
         imports: args.imports.clone(),
         coverage: args.coverage,
+        ages: ages::ages_for(&args.root, &config, args.only.as_deref(), false),
         ..RunOptions::default()
     };
-    let mut run = run_checks(&args.root, &options)?;
+    let mut run = run_with(&args.root, config, Tree::Disk, &options)?;
     let path = baseline_path(&args.root);
     let was = read_baseline(&path)?;
     let shrunk = compare(&mut run.findings, was.as_ref(), Some(&run.ran));

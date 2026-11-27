@@ -1,13 +1,16 @@
 //! Documents nothing links to: no other document's link reaches them, and a
-//! reader does not open them first (`roots`). Report-only.
+//! reader does not open them first (`roots`). Report-only. With `orphanDays`
+//! and git's ages, only an orphan no commit has touched for that long: one
+//! being written is not lost yet. Without the ages, every orphan is shown.
 use std::collections::HashSet;
 
 use super::settings::Settings;
+use crate::checks::context::Ages;
 use super::{Doc, ID};
 use crate::checks::finding::{Finding, Severity};
 use crate::checks::glob::matches_any;
 
-pub(super) fn orphans(docs: &[Doc], settings: &Settings) -> Vec<Finding> {
+pub(super) fn orphans(docs: &[Doc], settings: &Settings, ages: Option<&Ages>) -> Vec<Finding> {
     let mut linked: HashSet<String> = HashSet::new();
     for d in docs {
         for link in d.doc.links() {
@@ -20,6 +23,7 @@ pub(super) fn orphans(docs: &[Doc], settings: &Settings) -> Vec<Finding> {
     }
     docs.iter()
         .filter(|d| !d.template && !matches_any(d.rel, &settings.roots) && !linked.contains(d.rel))
+        .filter(|d| idle(d.rel, settings.orphan_days, ages))
         .map(|d| {
             let message =
                 "no other document links here: link it from the index or README it belongs under, or delete it.";
@@ -28,6 +32,13 @@ pub(super) fn orphans(docs: &[Doc], settings: &Settings) -> Vec<Finding> {
             f
         })
         .collect()
+}
+
+/// Whether `rel` has gone untouched for `days`; true when no age is asked
+/// for or none was read. A file git has no commit for is new, not idle.
+fn idle(rel: &str, days: Option<u64>, ages: Option<&Ages>) -> bool {
+    let (Some(days), Some(ages)) = (days, ages) else { return true };
+    ages.last.get(rel).is_some_and(|t| ages.days_since(*t) >= i64::try_from(days).unwrap_or(i64::MAX))
 }
 
 /// The repository-relative path a link from `from` reaches; None for a URL,

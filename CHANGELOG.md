@@ -50,6 +50,16 @@ versions: [docs/releasing.md](docs/releasing.md).
   `exclude` says. `tidemark hook write`, a PreToolUse hook on Write that
   `init --agent-hooks` now installs, refuses a new Markdown file outside the
   homes before it is written. Without `homes`, nothing changes.
+- `spec-folding` (#90): a live spec change whose every delta is already in
+  the specs — each section of each delta at least `containment` % (default
+  90) contained, by 8-word shingles — is reported as folded but not
+  archived. A section that modifies a requirement restates it, so one whose
+  rule is still the change's own keeps the change open. With `staleDays` and
+  a git repository, a live change no commit has touched for that many days
+  before HEAD's commit is reported as stale. **Report-only** (`"advisory":
+  true`). It reads `documents.changes` and `documents.specs`, and finds
+  nothing without them; a file `documents` names is now read even under
+  `exclude`. Nothing to do on upgrade.
 - `single-implementation` (#93): an interface, abstract class or trait with
   one implementation, and a free function that only passes its arguments on
   to one call and that one call site calls — counted across files, tests

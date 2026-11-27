@@ -18,7 +18,7 @@ use crate::checks::finding::{Finding, Severity};
 use crate::checks::glob::matches_any;
 use crate::checks::shingles::{self, Index, Shingles};
 use crate::checks::{Check, Output};
-use crate::lang::markdown::{self, Document, Kind};
+use crate::lang::markdown::{Document, Kind};
 
 mod code;
 mod orphans;
@@ -60,7 +60,7 @@ impl Check for DocOverlap {
         let mut used = vec![false; settings.mirrors.len()];
         let mut found = restated(&docs, &settings, &mut used);
         found.extend(code::copied(ctx, &docs, &settings.mirrors, &mut used));
-        found.extend(orphans::orphans(&docs, &settings));
+        found.extend(orphans::orphans(&docs, &settings, ctx.ages));
         found.extend(mirror_findings(&settings.mirrors, &used));
         found.into_iter().map(Output::Finding).collect()
     }
@@ -69,7 +69,7 @@ impl Check for DocOverlap {
 /// One Markdown file the check reads.
 pub(super) struct Doc<'a> {
     pub rel: &'a str,
-    pub doc: Document,
+    pub doc: &'a Document,
     pub template: bool,
     /// The prose's words, code left out.
     pub words: usize,
@@ -83,8 +83,8 @@ fn read<'a>(markdown: &'a [DocFile], settings: &Settings) -> Vec<Doc<'a>> {
         .iter()
         .filter(|m| !matches_any(&m.rel, &settings.ignore))
         .map(|m| {
-            let doc = markdown::read(&m.text);
-            let words = shingles::words(&prose(&doc));
+            let doc = m.doc();
+            let words = shingles::words(&prose(doc));
             Doc {
                 rel: &m.rel,
                 template: matches_any(&m.rel, &settings.templates),

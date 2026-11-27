@@ -107,7 +107,12 @@ impl Changes {
 
     /// Whether `path`, inside `change`, changes a spec.
     pub fn is_delta(&self, change: &Change, path: &str) -> bool {
-        path.strip_prefix(change.dir.as_str())
+        self.is_delta_in(&change.dir, path)
+    }
+
+    /// `is_delta`, for the change whose folder is `dir`.
+    pub fn is_delta_in(&self, dir: &str, path: &str) -> bool {
+        path.strip_prefix(dir)
             .and_then(|rest| rest.strip_prefix('/'))
             .is_some_and(|inside| matches_any(inside, &self.deltas))
     }
