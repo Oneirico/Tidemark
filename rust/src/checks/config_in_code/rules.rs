@@ -68,6 +68,11 @@ pattern!(identifier, r"^[A-Za-z_][\w-]*$");
 // holds one names a Secret; its value lives in the cluster.
 pattern!(object_name, r"^[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)+$");
 pattern!(secret_word, r"(?i)secret$");
+// A token that is a name: `ExampleBot`, a crawler's robots.txt product token, or
+// a lexer's `Identifier`. Words of letters, each capitalised after the first;
+// an issued token has digits or symbols, or no words in it.
+pattern!(token_word, r"(?i)token$");
+pattern!(word_name, r"^[A-Za-z][a-z]+(?:[A-Z][a-z]+)*$");
 // A regular expression (`[A-Z][\w-]+`): a lexer's token pattern, not a token.
 pattern!(regex_shaped, r"\\[wdsWDSb]|\[[^\]]*\w-\w[^\]]*\]");
 pattern!(
@@ -156,6 +161,9 @@ pub fn assigned_secret(key: &str, value: &str) -> Option<Found> {
         return None;
     }
     if is(regex_shaped(), value) || (is(secret_word(), key) && is(object_name(), value)) {
+        return None;
+    }
+    if is(token_word(), key) && is(word_name(), value) {
         return None;
     }
     // More than two words is prose: a message, not a value.

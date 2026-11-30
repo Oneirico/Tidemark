@@ -15,6 +15,7 @@ pub(in crate::lang) static CAP: Option<&Text> = Some(&Text {
     assignment,
     comparison,
     handler: Some(handler),
+    in_test: None,
 });
 
 static HATCHES: &[Hatch] = &[

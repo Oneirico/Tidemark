@@ -5,6 +5,20 @@ to that version. An entry under **Adopters must** means CI goes red until the
 step is taken. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions: [docs/releasing.md](docs/releasing.md).
 
+## [Unreleased]
+
+### Fixed
+False positives in `config-in-code`, found running 0.7.0 over a new Rust
+repository. Every finding key is unchanged, so a baseline only loses entries.
+the first pilot and the second pilot see no change; the Rust repository loses 12 of its 22,
+all three high ones among them.
+- A Rust file's own unit tests (#141): a literal inside `#[cfg(test)]` or a
+  `#[test]` fn is a fixture, as one in a test file already was, for the
+  endpoint, URL-credential and env-default rules. Packs gain `in_test`.
+- A token that is a name (#140): a word-shaped value (`ExampleBot`, a
+  crawler's robots.txt product token) assigned to a name ending in `token` is
+  not a credential. A password or secret made of words still is.
+
 ## [0.7.0] — 2026-11-27
 
 ### Added

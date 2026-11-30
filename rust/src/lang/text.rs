@@ -84,6 +84,10 @@ pub struct Text {
     pub comparison: for<'t> fn(&Node<'t>, &str) -> Option<Pair<'t>>,
     /// The handler `node` is, when it deserves a finding.
     pub handler: Option<fn(&Node, &str) -> Option<Handler>>,
+    /// Inside test code written in a production file (Rust's `#[cfg(test)]`):
+    /// a fixture there configures nothing. `None`: the pack's tests live in
+    /// files of their own, which the checks already tell apart.
+    pub in_test: Option<fn(&Node, &str) -> bool>,
 }
 
 /// Every node of `tree`, in pre-order.

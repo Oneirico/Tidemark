@@ -230,3 +230,39 @@ fn the_unspecified_address_is_not_loopback() {
         ]
     );
 }
+
+/// #141: Rust's unit tests live in the file they test. Their fixtures, under
+/// `#[cfg(test)]` or in a `#[test]` fn, configure nothing; the same literals in
+/// that file's own code still do.
+#[test]
+fn literals_in_rust_inline_tests_are_fixtures() {
+    let rs = "const U: &str = \"http://10.0.0.5/\";\n\
+              fn creds() -> &'static str { \"https://user:pw@example.com\" }\n\
+              fn host() -> String { std::env::var(\"HOST\").unwrap_or(\"http://localhost:3000\".into()) }\n\
+              #[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {\n        \
+              assert!(f(\"https://user:pw@example.com\"));\n        assert!(f(\"http://10.0.0.5/\"));\n        \
+              let _ = std::env::var(\"HOST\").unwrap_or(\"http://localhost:3000\".into());\n    }\n}\n\
+              #[test]\nfn alone() { assert!(f(\"http://127.0.0.1:8080/\")); }\n";
+    assert_eq!(
+        rules_of(&[("a.rs", rs)]),
+        ["endpoint-literal@1:high", "credential-literal@2:high", "env-default@3:medium"]
+    );
+}
+
+/// #140: a token that is a name (a crawler's robots.txt product token, a
+/// lexer's token kind) is not a credential. An issued token, and a password or
+/// secret made of words, still are.
+#[test]
+fn a_token_that_is_a_name_is_not_a_credential() {
+    let rs = "pub const TOKEN: &str = \"ExampleBot\";\nconst API_TOKEN: &str = \"aZ3kP9qL\";\n";
+    let ts = "const token = 'Googlebot';\nconst lexToken = 'Identifier';\nconst authToken = 'aZkPqLmN';\n\
+              const password = 'SuperSecret';\n";
+    let py = "TOKEN = 'ExampleBot'\nsecret = 'CorrectHorse'\n";
+    let got: Vec<(String, u32)> = found(&[("a.rs", rs), ("b.ts", ts), ("c.py", py)])
+        .into_iter()
+        .filter(|f| f.rule == "credential-literal")
+        .map(|f| (f.file, f.line))
+        .collect();
+    let expected = [("a.rs", 2), ("b.ts", 3), ("b.ts", 4), ("c.py", 2)];
+    assert_eq!(got, expected.map(|(f, l)| (f.to_owned(), l)));
+}

@@ -40,6 +40,7 @@ pub(in crate::lang) static CAP: Option<&Text> = Some(&Text {
     assignment,
     comparison,
     handler: Some(handler),
+    in_test: Some(in_test),
 });
 
 // An inner `#![allow]` covers the whole module it opens (the crate, at
