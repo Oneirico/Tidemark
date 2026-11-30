@@ -14,6 +14,7 @@ pub(in crate::lang) static CAP: Option<&Text> = Some(&Text {
     assignment,
     comparison,
     handler: Some(handler),
+    in_test: None,
 });
 
 // The bare forms end the directive where a qualified one would go on: a `:`

@@ -59,12 +59,18 @@ fn scan(file: &SourceFile, classifier: &Classifier) -> Vec<Finding> {
     let parsed = file.parsed();
     let Some(tree) = parsed.tree.as_ref() else { return Vec::new() };
     let text = file.text.as_str();
+    // Rust's unit tests share the file they test: their fixtures are skipped
+    // here, as the file filter above skips a test file's.
+    let in_test = |n: &Node| cap.in_test.is_some_and(|f| f(n, text));
     let mut found: Vec<(usize, Found)> = Vec::new();
     // An env-default reports its fallback; the endpoint in it is not counted twice.
     let mut reported: Vec<(usize, usize)> = Vec::new();
     if let Some(query) = cap.env_defaults {
         for m in captures(file.pack, &file.rel, tree, text, query) {
             let (Some(name), Some(value)) = (m.get("name"), m.get("value")) else { continue };
+            if in_test(&name) {
+                continue;
+            }
             let fallback = literal(cap, &value, text).unwrap_or_else(|| text_of(&value, text));
             if let Some(f) = rules::env_default(text_of(&name, text), fallback) {
                 reported.push((value.start_byte(), value.end_byte()));
@@ -82,7 +88,7 @@ fn scan(file: &SourceFile, classifier: &Classifier) -> Vec<Finding> {
         if let Some((left, right)) = (cap.comparison)(&n, text) {
             compared.extend([left.start_byte(), right.start_byte()]);
         }
-        if let Some(value) = literal(cap, &n, text).filter(|_| !prose.contains(&n.start_byte())) {
+        if let Some(value) = literal(cap, &n, text).filter(|_| !prose.contains(&n.start_byte()) && !in_test(&n)) {
             let inside_default = reported.iter().any(|(a, b)| *a <= n.start_byte() && n.end_byte() <= *b);
             let recognised = n.parent().is_some_and(|p| loopback_names(cap, &p, text));
             if !inside_default && !compared.contains(&n.start_byte()) && !recognised {
