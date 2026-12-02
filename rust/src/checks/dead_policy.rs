@@ -59,7 +59,8 @@ impl Check for DeadPolicy {
             .unwrap_or_default();
         let mut globs: Vec<String> = OWNERS.iter().chain([&ATTRIBUTES]).map(|g| (*g).to_owned()).collect();
         globs.extend(extra);
-        let modules = submodules(ctx);
+        let mut modules = submodules(ctx);
+        modules.extend(ctx.skipped.iter().cloned());
         let mut out = Vec::new();
         // GitHub reads CODEOWNERS in three places only; another is a template.
         let read = ctx

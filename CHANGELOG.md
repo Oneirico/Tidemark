@@ -97,6 +97,10 @@ all three high ones among them.
 - A token that is a name (#140): a word-shaped value (`ExampleBot`, a
   crawler's robots.txt product token) assigned to a name ending in `token` is
   not a credential. A password or secret made of words still is.
+- A path in a folder the walk skips (#169): `rust/vendor/x`, `target/…`, a
+  nested repository. Its files are not listed, so `decision-claims`,
+  `doc-claims` and `doc-links` reported it missing and `dead-policy` called its
+  CODEOWNERS line dead. Such a folder is now passed like a submodule.
 
 ## [0.7.0] — 2026-11-27
 

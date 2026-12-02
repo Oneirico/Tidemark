@@ -212,9 +212,9 @@ fn link_found(claim: &Claim, known: &Known) -> bool {
 fn exists(claim: &Claim, known: &Known) -> bool {
     match &claim.what {
         What::Path { candidates } => {
-            candidates.iter().any(|(path, _)| known.tails.contains(path) || known.in_submodule(path))
+            candidates.iter().any(|(path, _)| known.tails.contains(path) || known.unlisted(path))
         }
-        What::Link { target } => known.paths.contains(target) || known.in_submodule(target),
+        What::Link { target } => known.paths.contains(target) || known.unlisted(target),
         What::Script => known.scripts.contains(&claim.name),
         What::Package(registry) => known.has_package(*registry, &claim.name),
         What::Key => known.has_key(&claim.name),

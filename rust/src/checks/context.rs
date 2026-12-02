@@ -87,6 +87,9 @@ pub struct Ctx<'a> {
     /// tree, for a check that asks whether a path exists or what a folder
     /// holds. Not narrowed by `--changed`.
     pub tree: &'a [String],
+    /// The folders the walk did not enter (`vendor`, `target`, another
+    /// repository), sorted: a path under one is there, but not in `tree`.
+    pub skipped: &'a [String],
     /// Every Markdown file, sorted by `rel`, whatever `exclude` says
     /// (ADR-0003 §7.2: its defaults hold `docs/**`): the document checks
     /// choose among them by `documents`.
@@ -127,8 +130,9 @@ impl Ages {
 impl<'a> Ctx<'a> {
     /// A run over `files` alone, with no other files, documents or own domains.
     pub fn new(root: &'a Path, files: &'a [SourceFile]) -> Ctx<'a> {
-        let (others, tree, markdown, own_domains) = (&[][..], &[][..], &[][..], &[][..]);
-        Ctx { root, files, others, tree, markdown, documents: &NO_DOCUMENTS, own_domains, workers: 1, ages: None }
+        let (others, tree, skipped, markdown, own_domains) = (&[][..], &[][..], &[][..], &[][..], &[][..]);
+        let documents = &NO_DOCUMENTS;
+        Ctx { root, files, others, tree, skipped, markdown, documents, own_domains, workers: 1, ages: None }
     }
 
     /// `f` of each of `files`, in order, spread over `workers` threads: for

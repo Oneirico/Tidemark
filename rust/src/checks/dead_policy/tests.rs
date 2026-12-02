@@ -52,6 +52,9 @@ fn a_generic_pattern_a_negation_or_a_class_passes() {
     assert_eq!(findings(&[("dev/templates/CODEOWNERS", "/src/gone/ @x\n")], "{}"), Vec::<String>::new(), "a template");
     let modules = "[submodule \"libs/x\"]\n\tpath = libs/x\n\turl = u\n";
     assert_eq!(findings(&[("CODEOWNERS", "/libs/x/src/ @x\n"), (".gitmodules", modules)], "{}"), Vec::<String>::new());
+    // #169: a folder the walk skips is there, though its files are not listed.
+    let vendored = [("CODEOWNERS", "/rust/vendor/ @x\n/rust/gone/ @x\n"), ("rust/vendor/g/LICENSE", "x")];
+    assert_eq!(findings(&vendored, "{}"), ["CODEOWNERS:2 dead-pattern:/rust/gone/"]);
     // An ignore list is judged only when named.
     let ignore = "/src/generated/\n";
     assert_eq!(findings(&[(".prettierignore", ignore)], "{}"), Vec::<String>::new());

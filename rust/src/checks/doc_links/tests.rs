@@ -75,6 +75,9 @@ fn a_link_that_leads_somewhere_or_out_passes() {
     assert_eq!(keys(&[files[0], ("a.md", "# A\n\n[x](/api/gone)\n")]).len(), 3, "and the site's two");
     let gitmodules = "[submodule \"libs/x\"]\n\tpath = libs/x\n\turl = u\n";
     assert_eq!(keys(&[("a.md", "# A\n\n[x](libs/x/README.md)\n"), (".gitmodules", gitmodules)]), Vec::<String>::new());
+    // #169: a folder the walk skips holds files the tree does not list.
+    let vendored = [("a.md", "# A\n\n[x](rust/vendor/g/LICENSE) [y](rust/gone.md)\n"), ("rust/vendor/g/LICENSE", "x")];
+    assert_eq!(keys(&vendored), ["missing-file:rust/gone.md"]);
 }
 
 #[test]
