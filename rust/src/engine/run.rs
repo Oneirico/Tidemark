@@ -81,7 +81,7 @@ pub fn run_checks(root: &Path, options: &RunOptions) -> Result<RunResult, Error>
 /// Run every check `config` enables over `tree`. A commit's tree is judged by
 /// today's config (#51), so the config is given, not read from the tree.
 pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -> Result<RunResult, Error> {
-    let Collected { files, mut others, mut markdown, tree } = read(root, &config, tree, options)?;
+    let Collected { files, mut others, mut markdown, tree, skipped } = read(root, &config, tree, options)?;
     let count = files.len();
     // Partitioned rather than filtered: the files outside `changed` are still
     // the run's (hotspots read them), only not the checks'.
@@ -97,6 +97,7 @@ pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -
         files: &judged,
         others: &others,
         tree: &tree,
+        skipped: &skipped,
         markdown: &markdown,
         documents: &config.documents,
         own_domains: &config.own_domains,

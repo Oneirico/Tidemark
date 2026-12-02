@@ -23,8 +23,9 @@ pub struct Known {
     /// Every run of whole segments of those: `src/a.rs` is in `rust/src/a.rs`.
     pub tails: BTreeSet<String>,
     pub scripts: BTreeSet<String>,
-    /// `.gitmodules`' paths: what is under one is another repository's tree.
-    submodules: Vec<String>,
+    /// `.gitmodules`' paths and the folders the walk skipped: what is under
+    /// one is there, but this run did not list it.
+    unlisted: Vec<String>,
     npm: BTreeSet<String>,
     cargo: BTreeSet<String>,
     python: BTreeSet<String>,
@@ -45,7 +46,7 @@ fn globs(list: &[&str]) -> Vec<String> {
 
 impl Known {
     pub fn read(ctx: &Ctx, key_files: &[String]) -> Known {
-        let mut known = Known::default();
+        let mut known = Known { unlisted: ctx.skipped.to_vec(), ..Known::default() };
         for rel in ctx.tree {
             let parts: Vec<&str> = rel.split('/').collect();
             for end in 1..=parts.len() {
@@ -58,7 +59,7 @@ impl Known {
         for (_, text) in ctx.read_tree(&globs(&[".gitmodules"])) {
             let paths =
                 text.lines().filter_map(|l| l.trim().strip_prefix("path")?.trim().strip_prefix('=').map(str::trim));
-            known.submodules.extend(paths.map(|p| p.trim_end_matches('/').to_owned()));
+            known.unlisted.extend(paths.map(|p| p.trim_end_matches('/').to_owned()));
         }
         for (_, text) in ctx.read_tree(&globs(&PACKAGE_JSON)) {
             known.package_json(&text);
@@ -120,8 +121,10 @@ impl Known {
         self.binaries.as_ref().is_none_or(|b| b.contains(name))
     }
 
-    pub fn in_submodule(&self, path: &str) -> bool {
-        self.submodules.iter().any(|m| path == m || path.strip_prefix(m.as_str()).is_some_and(|r| r.starts_with('/')))
+    /// Whether `path` is in a submodule or a folder the walk skipped: there,
+    /// but not listed, so not judged.
+    pub fn unlisted(&self, path: &str) -> bool {
+        self.unlisted.iter().any(|m| path == m || path.strip_prefix(m.as_str()).is_some_and(|r| r.starts_with('/')))
     }
 
     pub fn has_package(&self, registry: Registry, name: &str) -> bool {

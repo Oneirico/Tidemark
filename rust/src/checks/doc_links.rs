@@ -123,7 +123,7 @@ fn judge<'d>(
 /// VitePress) writes `/api/status` for `api/status.md` under its own root,
 /// which this reader does not know: such a link holds if some folder has it.
 fn leads_somewhere(path: &str, raw: &str, known: &Known) -> bool {
-    if known.paths.contains(path) || known.in_submodule(path) {
+    if known.paths.contains(path) || known.unlisted(path) {
         return true;
     }
     let bare = !path.rsplit('/').next().unwrap_or(path).contains('.');

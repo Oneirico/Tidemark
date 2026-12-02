@@ -134,6 +134,14 @@ fn a_submodule_holds_its_own_tree() {
 }
 
 #[test]
+fn a_folder_the_walk_skips_holds_what_it_holds() {
+    // #169: the walk does not enter `vendor`, so its files are not listed.
+    let adr = record("The grammars are in `rust/vendor/` and `rust/vendor/g/src`; `rust/gone/` is not.");
+    let tree = [("docs/arch/adr-0001-x.md", adr.as_str()), ("rust/vendor/g/src/a.c", "x"), ("rust/a.rs", "x")];
+    assert_eq!(keys(&tree), ["missing-path:rust/gone"]);
+}
+
+#[test]
 fn a_key_is_read_from_the_config_files_it_is_given() {
     let adr = record("Set `gate.limits.lines` and `gate.limits.depth`; call `serde.Serialize`.");
     let files =
