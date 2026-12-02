@@ -151,7 +151,7 @@ fn a_measured_finding_that_grew_fails_one_that_shrank_lowers_the_mark() {
     let base = mark(&[measured(500)]);
     assert_eq!(fresh(&mut [measured(501)], &base), 1);
     let mut smaller = [measured(450)];
-    assert_eq!(compare(&mut smaller, Some(&base), None), vec!["size|file|a.py|file".to_owned()]);
+    assert_eq!(keys(compare(&mut smaller, Some(&base), None)), vec!["size|file|a.py|file".to_owned()]);
     assert!(!smaller[0].is_new());
     assert_eq!(next_entries(&smaller, Some(&base), false, None)["size|file|a.py|file"].m, Some(450));
     assert!(compare(&mut [measured(500)], Some(&base), None).is_empty(), "the same measure has not fallen");
@@ -174,7 +174,7 @@ fn a_run_limited_with_only_leaves_the_other_checks_entries_alone() {
     let ran = ["escape-hatches".to_owned()];
     let mut now = [f("escape-hatches", "noqa", "a.py", "noqa")];
     assert!(compare(&mut now, Some(&base), Some(&ran)).is_empty(), "a skipped check has not fallen");
-    assert_eq!(compare(&mut now, Some(&base), None), vec!["error-handling|broad|a.py|except".to_owned()]);
+    assert_eq!(keys(compare(&mut now, Some(&base), None)), vec!["error-handling|broad|a.py|except".to_owned()]);
     let next = next_entries(&now, Some(&base), false, Some(&ran));
     assert!(next.contains_key("error-handling|broad|a.py|except"));
     assert!(!next_entries(&now, Some(&base), false, None).contains_key("error-handling|broad|a.py|except"));
@@ -238,4 +238,28 @@ fn a_floor_rises_by_itself_and_falls_only_when_accepted() {
     );
     assert_eq!(next_floors(&floors(&[("t|a|tests", 3)]), Some(&was), false, None)["t|a|tests"], 3);
     assert_eq!(next_floors(&now, None, false, None), now);
+}
+
+fn keys(fell: Vec<Fell>) -> Vec<String> {
+    fell.into_iter().map(|f| f.key).collect()
+}
+
+#[test]
+fn an_entry_that_fell_says_what_it_was_and_what_it_is() {
+    let base =
+        mark(&[f("c", "r", "a.ts", "k"), f("c", "r", "a.ts", "k"), f("c", "r", "b.ts", "k"), f("c", "r", "c.ts", "k")]);
+    let mut now = [f("c", "r", "a.ts", "k"), f("c", "r", "c.ts", "k"), f("c", "r", "c.ts", "k")];
+    let fell = compare(&mut now, Some(&base), None);
+    let none = |n| Entry { n, m: None };
+    assert_eq!(
+        fell,
+        vec![
+            Fell { key: "c|r|a.ts|k".to_owned(), was: none(2), now: none(1) },
+            Fell { key: "c|r|b.ts|k".to_owned(), was: none(1), now: none(0) },
+        ],
+        "c.ts rose, which is not falling"
+    );
+    let base = mark(&[measured(500)]);
+    let fell = compare(&mut [measured(450)], Some(&base), None);
+    assert_eq!((fell[0].was.m, fell[0].now.m, fell[0].now.n), (Some(500), Some(450), 1));
 }
