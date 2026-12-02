@@ -10,6 +10,6 @@
     "test": "node --test test/*.test.mjs",
     "check": "cargo run --quiet --release --manifest-path rust/Cargo.toml -- check",
     "test:semgrep": "semgrep --test --metrics=off rules/semgrep",
-    "precommit:check": "(cd rust && cargo test --quiet) && npm test && npm run check"
+    "precommit:check": "(cd rust && cargo fmt --check && cargo clippy --quiet --all-targets -- -D warnings && sh licences.sh && cargo test --quiet) && npm test && npm run check"
   }
 }
