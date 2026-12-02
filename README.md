@@ -246,3 +246,9 @@ npm run precommit:check  # cargo test, npm test and the gate — before every pu
 ```
 
 Rules for changes here: [AGENTS.md](AGENTS.md).
+
+## Licence
+
+Apache-2.0: [LICENSE](LICENSE), with [NOTICE](NOTICE). The grammars under
+`rust/vendor/` keep their own licences. Why this licence:
+[ADR-0004](docs/arch/adr-0004-licence.md).
