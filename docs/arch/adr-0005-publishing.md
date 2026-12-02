@@ -1,6 +1,6 @@
 # ADR-0005 — Tidemark is published for outside adopters
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-02
 **Deciders:** Owner (Oneirico)
 **Amends:** [ADR-0001](adr-0001-tidemark.md) §2.5 (when to publish, and its
@@ -110,7 +110,7 @@ private by moving it to another repository.
 | Stay private | Rejected: the owner chose outside adopters, and a private repository can't have any |
 | Wait for all three of ADR-0001's criteria | Rejected: outside interest can't arise before publishing, so the wait has no end |
 | Publish now, before the waiver rate is known | Rejected: the first thing a stranger judges is false positives, and the measure of them is four weeks away |
-| **Waiver rate known, prerequisites done, then publish this repository** | Proposed |
+| **Waiver rate known, prerequisites done, then publish this repository** | Chosen |
 | Publish a fresh repository without history | Fallback only: it breaks every adopter's `Oneirico/tidemark@<tag>` pin, and loses the issues that explain each rule |
 
 ## 5. Consequences
