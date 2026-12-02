@@ -30,6 +30,13 @@ versions: [docs/releasing.md](docs/releasing.md).
   changes (`documents.changes`, else OpenSpec's `changes/archive/`) are not
   judged. `ignore` and `images` settings. Over twelve repositories: 0–4
   findings each, and 21 in one repository's copied research notes.
+- Decisions and the rules that hold them (#149): a `layers` or `calls` rule
+  may say which record it enforces, `"decision": "<path>"`.
+  `decision-records` fails a rule that names a record that is gone,
+  superseded, rejected or deprecated (`stale-enforcement`), and with
+  `unenforced: true` reports, never gating, an accepted record no rule names
+  (`unenforced`) unless the record says `Enforced: no — <why>`
+  (`exemptField`). Tidemark's own rules name ADR-0003.
 - A link that leads nowhere is now `doc-links`' finding, not
   `decision-claims`' `missing-path` (that check keeps links to recognise a
   rename).

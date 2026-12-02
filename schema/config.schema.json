@@ -45,6 +45,10 @@
                       "because": {
                         "type": "string"
                       },
+                      "decision": {
+                        "description": "The decision record this rule enforces (#149), a path from the root.",
+                        "type": "string"
+                      },
                       "languages": {
                         "items": {
                           "enum": [
@@ -345,6 +349,10 @@
                   },
                   "type": "array"
                 },
+                "exemptField": {
+                  "description": "The field a record says it needs no rule in, with a value starting \"no\" (default `Enforced`).",
+                  "type": "string"
+                },
                 "maxAmendments": {
                   "description": "Amendments a record may have (default 3).",
                   "minimum": 1,
@@ -359,6 +367,10 @@
                   "description": "With `--base`: days a record may stay Proposed before it is reported (default 30).",
                   "minimum": 1,
                   "type": "integer"
+                },
+                "unenforced": {
+                  "description": "Report, never gating, each accepted record that no `layers` or `calls` rule names in its `decision` (default false).",
+                  "type": "boolean"
                 }
               },
               "type": "object"
@@ -731,6 +743,10 @@
                     "additionalProperties": false,
                     "properties": {
                       "because": {
+                        "type": "string"
+                      },
+                      "decision": {
+                        "description": "The decision record this rule enforces (#149), a path from the root.",
                         "type": "string"
                       },
                       "except": {
