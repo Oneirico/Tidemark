@@ -7,6 +7,12 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+### Added
+- The JSON report says which baseline entries fell (#143):
+  `baselineFellEntries` lists each one's key, and its count (with its
+  measure, for a measured key) in the mark and now; `now.n` is 0 when the key
+  is gone. `baselineFell` stays the count. Text and SARIF are unchanged.
+
 ### Fixed
 False positives in `config-in-code`, found running 0.7.0 over a new Rust
 repository. Every finding key is unchanged, so a baseline only loses entries.
