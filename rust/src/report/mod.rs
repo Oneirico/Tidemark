@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use crate::checks::finding::{Finding, Severity};
+use crate::engine::baseline::Fell;
 use crate::engine::coverage::Shares;
 use crate::engine::health::Health;
 
@@ -26,7 +27,7 @@ pub struct View<'a> {
     pub ran: &'a [String],
     pub waived: &'a BTreeMap<String, u32>,
     /// Baseline entries that fell.
-    pub shrunk: usize,
+    pub shrunk: &'a [Fell],
     /// `check`: show only what is above the mark, and say FAIL.
     pub gating: bool,
     /// What the run was judged against.
@@ -218,7 +219,7 @@ pub(crate) mod fixture {
             findings,
             ran,
             waived,
-            shrunk: 0,
+            shrunk: &[],
             gating,
             mark: Mark::Baseline,
             changed: None,
