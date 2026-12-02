@@ -67,6 +67,10 @@ versions: [docs/releasing.md](docs/releasing.md).
 - `decision-claims` and `doc-claims`: a name just after "no", "not",
   "without", "never" or a possessive ("every product's `docs/kb/`") is not
   this tree's, and passes.
+- The JSON report says which baseline entries fell (#143):
+  `baselineFellEntries` lists each one's key, and its count (with its
+  measure, for a measured key) in the mark and now; `now.n` is 0 when the key
+  is gone. `baselineFell` stays the count. Text and SARIF are unchanged.
 
 ### Adopters must
 - **Expect `doc-claims`, `doc-links` and `dead-policy` findings** where an agent file or
