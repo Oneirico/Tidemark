@@ -31,7 +31,7 @@ struct Rule {
     because: Option<String>,
 }
 
-const KEYS: &[&str] = &["name", "pattern", "allowedIn", "languages", "severity", "because"];
+const KEYS: &[&str] = &["name", "pattern", "allowedIn", "languages", "severity", "because", "decision"];
 
 fn rules(settings: &Object) -> Result<Vec<Rule>, String> {
     let mut p = Problems::default();
@@ -59,6 +59,8 @@ fn rules(settings: &Object) -> Result<Vec<Rule>, String> {
         let severity = Severity::ALL.into_iter().find(|s| Some(s.as_str()) == severity.as_deref());
         let allowed_in = p.required(rule, "allowedIn", &at);
         let (name, because) = (p.string(rule, "name", &at), p.string(rule, "because", &at));
+        // Read by decision-records, which owns what a decision is (#149); typed here.
+        p.string(rule, "decision", &at);
         if let Some(pattern) = pattern {
             let name = name.unwrap_or_else(|| format!("rule {}", n + 1));
             let severity = severity.unwrap_or(Severity::Medium);
@@ -105,6 +107,7 @@ impl Check for Calls {
                         "languages": { "type": "array", "items": { "enum": languages } },
                         "severity": { "enum": Severity::ALL.map(Severity::as_str) },
                         "because": { "type": "string" },
+                        "decision": { "type": "string", "description": "The decision record this rule enforces (#149), a path from the root." },
                     },
                     "additionalProperties": false,
                 },

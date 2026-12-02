@@ -45,6 +45,10 @@
                       "because": {
                         "type": "string"
                       },
+                      "decision": {
+                        "description": "The decision record this rule enforces (#149), a path from the root.",
+                        "type": "string"
+                      },
                       "languages": {
                         "items": {
                           "enum": [
@@ -275,6 +279,39 @@
             }
           ]
         },
+        "dead-policy": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch dead-policy off."
+            },
+            {
+              "const": true,
+              "description": "Run dead-policy with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Policy by path covers a path that exists",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "files": {
+                  "description": "Globs of more files of gitignore-style patterns to judge, e.g. `.prettierignore` (default none: an ignore list often names what is built, never committed).",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "decision-claims": {
           "anyOf": [
             {
@@ -345,6 +382,10 @@
                   },
                   "type": "array"
                 },
+                "exemptField": {
+                  "description": "The field a record says it needs no rule in, with a value starting \"no\" (default `Enforced`).",
+                  "type": "string"
+                },
                 "maxAmendments": {
                   "description": "Amendments a record may have (default 3).",
                   "minimum": 1,
@@ -359,6 +400,10 @@
                   "description": "With `--base`: days a record may stay Proposed before it is reported (default 30).",
                   "minimum": 1,
                   "type": "integer"
+                },
+                "unenforced": {
+                  "description": "Report, never gating, each accepted record that no `layers` or `calls` rule names in its `decision` (default false).",
+                  "type": "boolean"
                 }
               },
               "type": "object"
@@ -425,6 +470,43 @@
                     "type": "string"
                   },
                   "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
+        "doc-links": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch doc-links off."
+            },
+            {
+              "const": true,
+              "description": "Run doc-links with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Links in documents lead somewhere",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "ignore": {
+                  "description": "Globs of Markdown files whose links are not judged: archives, vendored packages, fixtures (default none).",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "images": {
+                  "description": "Whether an image whose file is missing is a finding (default true). Off for a repository whose screenshots are kept out of git on purpose.",
+                  "type": "boolean"
                 }
               },
               "type": "object"
@@ -635,6 +717,43 @@
             }
           ]
         },
+        "flags": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch flags off."
+            },
+            {
+              "const": true,
+              "description": "Run flags with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Every flag defined is read, and every flag read is defined",
+              "properties": {
+                "defined": {
+                  "description": "Globs of JSON files whose top-level keys are the flags. Off until set, with `read`.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "read": {
+                  "description": "A pattern over code (comments blanked) whose first group (or, with none, whole match) is a flag read, e.g. `isEnabled\\(\"([\\w.-]+)\"\\)`. Off until set, with `defined`.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "hidden-unicode": {
           "anyOf": [
             {
@@ -694,6 +813,10 @@
                     "additionalProperties": false,
                     "properties": {
                       "because": {
+                        "type": "string"
+                      },
+                      "decision": {
+                        "description": "The decision record this rule enforces (#149), a path from the root.",
                         "type": "string"
                       },
                       "except": {
@@ -763,6 +886,36 @@
                     "type": "string"
                   },
                   "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
+        "requirement-ids": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch requirement-ids off."
+            },
+            {
+              "const": true,
+              "description": "Run requirement-ids with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Each requirement has a test that names it",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "ids": {
+                  "description": "A pattern a requirement id matches, e.g. `\\bREQ-\\d+\\b`. Off until set.",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -1252,6 +1405,51 @@
                   "description": "Paths this check does not govern.",
                   "items": {
                     "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
+        "versions": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch versions off."
+            },
+            {
+              "const": true,
+              "description": "Run versions with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "One version, wherever it is written",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "sources": {
+                  "description": "Where the version is written: a file from the root and, optionally, a pattern whose first group is the version (its first match is read). With no pattern, a manifest's own version field. Off until set.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "file": {
+                        "type": "string"
+                      },
+                      "pattern": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "file"
+                    ],
+                    "type": "object"
                   },
                   "type": "array"
                 }

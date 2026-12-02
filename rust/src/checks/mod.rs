@@ -6,10 +6,12 @@ pub mod config_in_code;
 pub mod context;
 pub mod cycles;
 pub mod dark_tests;
+pub mod dead_policy;
 pub mod decision_claims;
 pub mod decision_records;
 pub mod doc_claims;
 pub mod doc_homes;
+pub mod doc_links;
 pub mod doc_overlap;
 pub mod documents;
 pub mod env;
@@ -17,11 +19,13 @@ pub mod error_handling;
 pub mod escape_hatches;
 pub mod fields;
 pub mod finding;
+pub mod flags;
 pub mod glob;
 pub mod hidden_unicode;
 pub mod layers;
 pub mod parallel;
 pub mod parse;
+pub mod requirement_ids;
 pub mod shingles;
 pub mod single_implementation;
 pub mod size;
@@ -38,6 +42,7 @@ pub mod test_sleeps;
 pub mod test_tautology;
 #[cfg(test)]
 mod tests_schema;
+pub mod versions;
 
 use context::Ctx;
 use finding::Finding;
@@ -137,6 +142,11 @@ pub fn all() -> &'static [&'static dyn Check] {
         &spec_folding::SpecFolding,
         &decision_claims::DecisionClaims,
         &doc_claims::DocClaims,
+        &doc_links::DocLinks,
+        &requirement_ids::RequirementIds,
+        &dead_policy::DeadPolicy,
+        &versions::Versions,
+        &flags::Flags,
     ]
 }
 

@@ -29,7 +29,15 @@ pub struct Known {
     cargo: BTreeSet<String>,
     python: BTreeSet<String>,
     keys: Vec<Value>,
+    /// What each runner can run; None when the repository has no file for
+    /// it, or one too dynamic to read: then nothing it is told to run fails.
+    targets: Option<BTreeSet<String>>,
+    recipes: Option<BTreeSet<String>>,
+    binaries: Option<BTreeSet<String>>,
 }
+
+const MAKEFILES: [&str; 3] = ["Makefile", "GNUmakefile", "*.mk"];
+const JUSTFILES: [&str; 3] = ["justfile", "Justfile", ".justfile"];
 
 fn globs(list: &[&str]) -> Vec<String> {
     list.iter().map(|g| (*g).to_owned()).collect()
@@ -65,6 +73,19 @@ impl Known {
             let names = text.lines().map(str::trim).filter(|l| !l.starts_with(['#', '-']));
             known.python.extend(names.filter_map(requirement));
         }
+        known.targets = names(ctx.read_tree(&globs(&MAKEFILES)), make_targets);
+        known.recipes = names(ctx.read_tree(&globs(&JUSTFILES)), just_recipes);
+        let crates = ctx.read_tree(&globs(&CARGO));
+        known.binaries = (!crates.is_empty()).then(|| {
+            let mut bins: BTreeSet<String> = crates.iter().flat_map(|(_, text)| cargo_binaries(text)).collect();
+            let in_bin = |rel: &String| {
+                let (_, after) = rel.split_once("src/bin/")?;
+                let name = after.strip_suffix("/main.rs").or_else(|| after.strip_suffix(".rs"))?;
+                (!name.contains('/')).then(|| name.to_owned())
+            };
+            bins.extend(ctx.tree.iter().filter_map(in_bin));
+            bins
+        });
         if !key_files.is_empty() {
             let parsed = ctx.read_tree(key_files).into_iter();
             known.keys = parsed.filter_map(|(_, text)| serde_json::from_str(&text).ok()).collect();
@@ -85,6 +106,18 @@ impl Known {
         if let Some(Value::Object(scripts)) = json.get("scripts") {
             self.scripts.extend(scripts.keys().cloned());
         }
+    }
+
+    pub fn has_target(&self, name: &str) -> bool {
+        self.targets.as_ref().is_none_or(|t| t.contains(name))
+    }
+
+    pub fn has_recipe(&self, name: &str) -> bool {
+        self.recipes.as_ref().is_none_or(|r| r.contains(name))
+    }
+
+    pub fn has_binary(&self, name: &str) -> bool {
+        self.binaries.as_ref().is_none_or(|b| b.contains(name))
     }
 
     pub fn in_submodule(&self, path: &str) -> bool {
@@ -199,4 +232,78 @@ fn requirement(text: &str) -> Option<String> {
         }
     }
     Some(out)
+}
+
+/// Every name the files define, or None when there are none or one of them
+/// is too dynamic to read.
+fn names(files: Vec<(String, String)>, read: fn(&str) -> Option<Vec<String>>) -> Option<BTreeSet<String>> {
+    if files.is_empty() {
+        return None;
+    }
+    let mut out = BTreeSet::new();
+    for (_, text) in files {
+        out.extend(read(&text)?);
+    }
+    Some(out)
+}
+
+/// A Makefile's targets: `a b: deps` at the start of a line, and `.PHONY`'s
+/// names. A target computed from a variable (`$(BINS):`) cannot be read.
+fn make_targets(text: &str) -> Option<Vec<String>> {
+    let mut out = Vec::new();
+    for line in text.lines().filter(|l| !l.starts_with(['\t', ' ', '#'])) {
+        let Some((head, tail)) = line.split_once(':') else { continue };
+        if tail.starts_with('=') || head.contains('=') || head.trim_start().starts_with("export") {
+            continue;
+        }
+        if head.contains('$') {
+            return None;
+        }
+        let phony = head.trim().starts_with('.');
+        let words = if phony { tail.split_whitespace() } else { head.split_whitespace() };
+        out.extend(words.filter(|w| !w.contains('%')).map(str::to_owned));
+    }
+    Some(out)
+}
+
+/// A justfile's recipes, `name args: deps` at the start of a line, and aliases.
+/// An `import` brings recipes from a file not read here.
+fn just_recipes(text: &str) -> Option<Vec<String>> {
+    let mut out = Vec::new();
+    for line in text.lines().filter(|l| !l.starts_with(['\t', ' ', '#', '['])) {
+        let line = line.trim_start_matches('@');
+        if line.starts_with("import") || line.starts_with("mod ") {
+            return None;
+        }
+        if let Some(alias) = line.strip_prefix("alias ") {
+            out.extend(alias.split(":=").next().map(|a| a.trim().to_owned()));
+            continue;
+        }
+        let Some((head, tail)) = line.split_once(':') else { continue };
+        if tail.starts_with('=') || head.starts_with("set ") || head.starts_with("export ") {
+            continue;
+        }
+        out.extend(head.split_whitespace().next().map(str::to_owned));
+    }
+    Some(out)
+}
+
+/// A crate's binaries: its package's name (`src/main.rs`) and each `[[bin]]`'s.
+fn cargo_binaries(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut table = String::new();
+    for line in text.lines().map(|l| l.split('#').next().unwrap_or(l).trim()) {
+        if line.starts_with('[') {
+            table = line.trim_matches(['[', ']']).trim().to_owned();
+        } else if let Some(value) = binary_name(line, &table) {
+            out.extend(quoted(value).into_iter().next());
+        }
+    }
+    out
+}
+
+/// The value of a `name =` line in `[package]` or `[[bin]]`.
+fn binary_name<'a>(line: &'a str, table: &str) -> Option<&'a str> {
+    let (key, value) = line.split_once('=')?;
+    (key.trim() == "name" && matches!(table, "package" | "bin")).then_some(value)
 }

@@ -29,6 +29,7 @@ use super::{Check, Output};
 use crate::lang::markdown::Document;
 
 mod claims;
+mod enforcement;
 
 use claims::{Claim, Index, claims, named};
 
@@ -57,8 +58,16 @@ impl Check for DecisionRecords {
     }
     fn validate(&self, settings: &Map<String, Value>) -> Result<(), String> {
         let mut problems = Problems::default();
-        let known: Vec<&str> = LIMITS.iter().map(|(k, _)| *k).chain([AMENDMENT.0]).collect();
+        let known: Vec<&str> = LIMITS
+            .iter()
+            .map(|(k, _)| *k)
+            .chain([AMENDMENT.0, enforcement::UNENFORCED, enforcement::EXEMPT_FIELD.0])
+            .collect();
         problems.unknown(settings, &known, "");
+        if settings.get(enforcement::UNENFORCED).is_some_and(|v| !v.is_boolean()) {
+            problems.add(enforcement::UNENFORCED, "must be true or false");
+        }
+        problems.string(settings, enforcement::EXEMPT_FIELD.0, "");
         for (key, _) in LIMITS {
             if settings.get(key).is_some_and(|v| !v.as_u64().is_some_and(|n| n >= 1)) {
                 problems.add(key, "must be an integer of at least 1");
@@ -80,6 +89,8 @@ impl Check for DecisionRecords {
             (PROPOSED_DAYS.0): integer(1, &format!("With `--base`: days a record may stay Proposed before it is reported (default {}).", PROPOSED_DAYS.1)),
             (ACCEPTED_AT_ONCE.0): integer(1, &format!("With `--base`: records one commit may accept before it is reported (default {}).", ACCEPTED_AT_ONCE.1)),
             (AMENDMENT.0): pattern,
+            (enforcement::UNENFORCED): { "type": "boolean", "description": "Report, never gating, each accepted record that no `layers` or `calls` rule names in its `decision` (default false)." },
+            (enforcement::EXEMPT_FIELD.0): { "type": "string", "description": format!("The field a record says it needs no rule in, with a value starting \"no\" (default `{}`).", enforcement::EXEMPT_FIELD.1) },
         })
     }
     fn run(&self, ctx: &Ctx, settings: &Map<String, Value>) -> Vec<Output> {
@@ -88,6 +99,7 @@ impl Check for DecisionRecords {
         let mut out = numbers_shared(&records, decisions);
         out.extend(drift(&records, decisions));
         out.extend(budgets(&records, settings));
+        out.extend(enforcement::findings(ctx, &records, decisions, settings));
         out.into_iter().map(Output::Finding).collect()
     }
 }
@@ -213,3 +225,5 @@ fn measured(mut finding: Finding, measure: u64) -> Finding {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_enforcement;

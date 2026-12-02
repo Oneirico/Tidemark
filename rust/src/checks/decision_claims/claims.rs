@@ -3,6 +3,7 @@
 //! name counts: a path has a `/`, a script is `npm run x`, a package is an
 //! install command, a scoped `@scope/name` or a registry link. A bare word in
 //! backticks could be anything, so it is never a claim.
+use super::{commands, mermaid};
 use crate::lang::markdown::Block;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -37,6 +38,17 @@ pub enum What {
     Script,
     Package(Registry),
     Key,
+    /// `make x`: a Makefile's target.
+    Target,
+    /// `just x`: a justfile's recipe.
+    Recipe,
+    /// `cargo run --bin x`: a crate's binary.
+    Binary,
+    /// `./x.sh`: a script run from here, named explicitly, so its first
+    /// folder need not be in the tree for it to be a claim.
+    Invoked {
+        candidates: Vec<(String, String)>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,6 +64,12 @@ pub struct Claim {
 
 /// Every claim of `block`, in a record in directory `dir` (`""` at the root).
 pub fn of(block: &Block, dir: &str) -> Vec<Claim> {
+    if commands::is_shell(block) {
+        return commands::fenced(block, dir, command);
+    }
+    if mermaid::is_mermaid(block) {
+        return mermaid::claims(block, dir);
+    }
     let mut out = Vec::new();
     for code in &block.code {
         let at = block.text.find(code.text.as_str()).unwrap_or(0);
@@ -67,9 +85,10 @@ pub fn of(block: &Block, dir: &str) -> Vec<Claim> {
 }
 
 fn in_span(text: &str, dir: &str) -> Vec<(What, String)> {
-    let words: Vec<&str> = text.split_whitespace().collect();
-    if words.len() > 1 {
-        return command(&words);
+    if text.split_whitespace().nth(1).is_some() {
+        // `npm install && npm run x` is two commands, as a shell reads it.
+        let parts = text.split(['&', '|', ';']).map(str::split_whitespace);
+        return parts.flat_map(|words| command(&words.collect::<Vec<_>>(), dir)).collect();
     }
     let text = text.trim();
     if let Some(name) = scoped(text) {
@@ -113,7 +132,7 @@ fn not_a_path(text: &str) -> bool {
 
 /// A code span that is a path: it has a `/` between names. `src/a.rs:12` and
 /// `./src/` name `src/a.rs` and `src`.
-fn path(text: &str, dir: &str) -> Option<(Vec<(String, String)>, String)> {
+pub(super) fn path(text: &str, dir: &str) -> Option<(Vec<(String, String)>, String)> {
     if not_a_path(text) {
         return None;
     }
@@ -216,8 +235,9 @@ const VALUED: [&str; 18] = [
 /// tool, a requirements file, a local path.
 const ELSEWHERE: [&str; 6] = ["-g", "--global", "-r", "--requirement", "-e", "--editable"];
 
-/// `npm run x`, `npm test`, `npm install a b`, `cargo add a`, `pip install a`.
-fn command(words: &[&str]) -> Vec<(What, String)> {
+/// `npm run x`, `npm test`, `npm install a b`, `cargo add a`, `pip install a`;
+/// and what the other runners name (`commands::runner`).
+fn command(words: &[&str], dir: &str) -> Vec<(What, String)> {
     let words: Vec<&str> = words.iter().map(|w| w.trim_matches(['"', '\''])).collect();
     let (registry, rest) = match words.as_slice() {
         [tool, "run", script, ..] if NODE.contains(tool) => return vec![(What::Script, (*script).to_owned())],
@@ -230,7 +250,7 @@ fn command(words: &[&str]) -> Vec<(What, String)> {
         | ["python" | "python3", "-m", "pip", "install", rest @ ..]
         | ["uv", "pip", "install", rest @ ..]
         | ["uv" | "poetry", "add", rest @ ..] => (Registry::Python, rest),
-        _ => return Vec::new(),
+        _ => return commands::runner(&words, dir),
     };
     if rest.iter().any(|w| ELSEWHERE.contains(w)) {
         return Vec::new();

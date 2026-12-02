@@ -278,3 +278,24 @@ fn a_drivers_exclude_drops_its_findings_and_not_another_drivers() {
     let imported = tmp.import(&other, &cfg).unwrap();
     assert_eq!((imported.findings.len(), imported.drivers.len()), (1, 1));
 }
+
+/// #155: an API contract linter's results (shaped as Spectral writes them:
+/// no fingerprints, a YAML file and line) ratchet like any tool's — the key
+/// is the flagged line's text, so the finding survives the contract growing
+/// above it.
+#[test]
+fn a_contract_linters_findings_keep_their_key_when_the_contract_moves() {
+    let contract = "openapi: 3.1.0\npaths:\n  /users:\n    get:\n      responses: {}\n";
+    let tmp = Tmp::new(&[("api/openapi.yaml", contract)]);
+    let doc = log("spectral", vec![result("operation-description", "api/openapi.yaml", 4)], json!([]));
+    let before = tmp.findings(&doc);
+    std::fs::write(tmp.0.join("api/openapi.yaml"), format!("# grown\ninfo: {{}}\n{contract}")).unwrap();
+    let doc = log("spectral", vec![result("operation-description", "api/openapi.yaml", 6)], json!([]));
+    let after = tmp.findings(&doc);
+    assert_eq!((before.len(), after.len()), (1, 1));
+    assert_eq!(before[0].check, "sarif:spectral");
+    assert_eq!(before[0].baseline_key(), after[0].baseline_key(), "the line moved; the key did not");
+    // The nearest miss: a different flagged line is a different finding.
+    let doc = log("spectral", vec![result("operation-description", "api/openapi.yaml", 7)], json!([]));
+    assert_ne!(tmp.findings(&doc)[0].baseline_key(), before[0].baseline_key());
+}

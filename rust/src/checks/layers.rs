@@ -38,7 +38,7 @@ struct Rule {
     because: Option<String>,
 }
 
-const KEYS: &[&str] = &["name", "files", "except", "forbid", "match", "because"];
+const KEYS: &[&str] = &["name", "files", "except", "forbid", "match", "because", "decision"];
 
 fn rules(settings: &Object) -> Result<Vec<Rule>, String> {
     let mut p = Problems::default();
@@ -61,6 +61,8 @@ fn rules(settings: &Object) -> Result<Vec<Rule>, String> {
             test,
             because: p.string(rule, "because", &at),
         });
+        // Read by decision-records, which owns what a decision is (#149); typed here.
+        p.string(rule, "decision", &at);
     }
     p.into_result(out)
 }
@@ -98,6 +100,7 @@ impl Check for Layers {
                         "forbid": nonempty("Regular expressions over the import specifier and its resolved path."),
                         "match": { "enum": ["both", "specifier", "path"] },
                         "because": { "type": "string" },
+                        "decision": { "type": "string", "description": "The decision record this rule enforces (#149), a path from the root." },
                     },
                     "additionalProperties": false,
                 },

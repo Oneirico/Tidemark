@@ -15,6 +15,58 @@ versions: [docs/releasing.md](docs/releasing.md).
   matched as `decision-claims` reads a decision; `files` replaces the list.
   Over eleven repositories it found three: an AGENTS.md and a CLAUDE.md
   sending agents to packages that are gone.
+- Commands in documents (#147), in `doc-claims` and `decision-claims`: a
+  `make` target, `just` recipe or `cargo run --bin` binary the repository
+  does not have, and a script run by path (`node scripts/x.mjs`, `./x.sh`)
+  that is gone, in a code span or a fenced shell block (`sh`, `bash`,
+  `console`, …; in a session, only prompted lines). No Makefile, justfile or
+  crate: that runner is not judged; nor a Makefile whose targets are
+  computed. An install in a fenced block is not read (often a tool), nor a
+  path after a `cd`.
+- `doc-links` (#148), on by default: a relative link or image in any
+  Markdown file that leads to no file, or to a heading its target does not
+  have (GitHub's ids, and HTML `id`/`name`). URLs, mail, templates,
+  submodules, a documentation site's extensionless links, and archived spec
+  changes (`documents.changes`, else OpenSpec's `changes/archive/`) are not
+  judged. `ignore` and `images` settings. Over twelve repositories: 0–4
+  findings each, and 21 in one repository's copied research notes.
+- [docs/wrapped-tools.md](docs/wrapped-tools.md): API contracts (#155) —
+  lint an OpenAPI contract with Spectral's SARIF and import it; a test holds
+  that such findings keep their key when the contract grows.
+- `flags` (#153), off until `defined` and `read` are set: a flag a JSON
+  flag file defines that no code reads (`unread`), and a flag code reads
+  (`read`'s first group, comments blanked) that no file defines
+  (`undefined`).
+- `versions` (#151), off until `sources` is set: each source is a file and
+  an optional pattern (first match, first group); with no pattern,
+  `package.json`'s, `Cargo.toml`'s or `pyproject.toml`'s own version. A
+  source that disagrees with most (`disagrees`) or reads nothing (`unread`)
+  fails. Tidemark checks its crate against its changelog.
+- `dead-policy` (#152), on by default: a path in `CODEOWNERS` (where GitHub
+  reads it) or a `.gitattributes`, or in an ignore list named in `files`,
+  that matches no file. Only a pattern with a `/` is judged; a bare name or
+  extension is policy for whatever may come. Twelve repositories: none.
+- Diagrams (#154), in `doc-claims` and `decision-claims`: a Mermaid node's
+  label or `click` target written as a path (`src/engine/run.rs`) that the
+  tree does not have. A free-text label is not a claim.
+- `requirement-ids` (#150), off until `ids` is set: a requirement is an id
+  in a heading or list item of `documents.specs` (not under a heading that
+  says removed); a test naming an id no spec has fails
+  (`unknown-requirement`), and a requirement no test names is reported,
+  never gating (`untested`).
+- Decisions and the rules that hold them (#149): a `layers` or `calls` rule
+  may say which record it enforces, `"decision": "<path>"`.
+  `decision-records` fails a rule that names a record that is gone,
+  superseded, rejected or deprecated (`stale-enforcement`), and with
+  `unenforced: true` reports, never gating, an accepted record no rule names
+  (`unenforced`) unless the record says `Enforced: no — <why>`
+  (`exemptField`). Tidemark's own rules name ADR-0003.
+- A link that leads nowhere is now `doc-links`' finding, not
+  `decision-claims`' `missing-path` (that check keeps links to recognise a
+  rename).
+- `decision-claims` and `doc-claims`: a span with `&&`, `|` or `;` is read
+  as the commands it holds, not one (`npm install && npm run x` installed
+  packages named `npm`, `run` and `x`).
 - `decision-claims` and `doc-claims`: a name just after "no", "not",
   "without", "never" or a possessive ("every product's `docs/kb/`") is not
   this tree's, and passes.
@@ -24,8 +76,10 @@ versions: [docs/releasing.md](docs/releasing.md).
   is gone. `baselineFell` stays the count. Text and SARIF are unchanged.
 
 ### Adopters must
-- **Expect `doc-claims` findings** where an agent file or the README names
-  what is gone: fix the document, or `baseline --accept-new` after review.
+- **Expect `doc-claims`, `doc-links` and `dead-policy` findings** where an agent file or
+  the README names what is gone, or a link leads nowhere: fix the document,
+  or `baseline --accept-new` after review. Folders of copied or archived
+  documents go in `doc-links`' `ignore`.
 
 ### Fixed
 False positives in `config-in-code`, found running 0.7.0 over a new Rust

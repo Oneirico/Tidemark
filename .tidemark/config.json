@@ -31,6 +31,12 @@
     }
   },
   "checks": {
+    "versions": {
+      "sources": [
+        { "file": "rust/Cargo.toml" },
+        { "file": "CHANGELOG.md", "pattern": "(?m)^## \\[(\\d+\\.\\d+\\.\\d+)\\]" }
+      ]
+    },
     "doc-overlap": {
       "ignore": [
         "rust/src/**/fixtures/**"
@@ -45,6 +51,7 @@
       "rules": [
         {
           "name": "the language packs are the bottom layer",
+          "decision": "docs/arch/adr-0003-rust.md",
           "files": [
             "rust/src/lang/**"
           ],
@@ -56,6 +63,7 @@
         },
         {
           "name": "checks know nothing of how they are run or shown",
+          "decision": "docs/arch/adr-0003-rust.md",
           "files": [
             "rust/src/checks/**"
           ],
@@ -67,6 +75,7 @@
         },
         {
           "name": "the engine never reaches up into the CLI or the formats",
+          "decision": "docs/arch/adr-0003-rust.md",
           "files": [
             "rust/src/engine/**"
           ],
@@ -78,6 +87,7 @@
         },
         {
           "name": "the formats never reach up into the CLI",
+          "decision": "docs/arch/adr-0003-rust.md",
           "files": [
             "rust/src/report/**"
           ],
@@ -89,6 +99,7 @@
         },
         {
           "name": "only the git reader and mutate run a process",
+          "decision": "docs/arch/adr-0003-rust.md",
           "files": [
             "rust/src/**"
           ],
@@ -105,6 +116,7 @@
         },
         {
           "name": "the binary reaches no network",
+          "decision": "docs/arch/adr-0003-rust.md",
           "files": [
             "rust/src/**"
           ],
@@ -120,6 +132,7 @@
       "rules": [
         {
           "name": "only a language pack knows a language",
+          "decision": "docs/arch/adr-0003-rust.md",
           "pattern": "\\.id\\s*[!=]=\\s*\"|\"\\s*[!=]=\\s*[\\w.]*\\.id\\b|\\bmatch\\s+[\\w.]*\\bpack\\.id\\b",
           "allowedIn": [
             "rust/src/lang/**"
