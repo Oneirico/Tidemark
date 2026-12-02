@@ -129,7 +129,8 @@ fn sources(settings: &Map<String, Value>) -> Result<Vec<Source>, String> {
 }
 
 fn version(ctx: &Ctx, source: &Source) -> Option<String> {
-    let (_, text) = ctx.read_tree(&[source.file.clone()]).into_iter().find(|(rel, _)| *rel == source.file)?;
+    let (_, text) =
+        ctx.read_tree(std::slice::from_ref(&source.file)).into_iter().find(|(rel, _)| *rel == source.file)?;
     match &source.pattern {
         Some(re) => re.captures(&text)?.get(1).map(|m| m.as_str().to_owned()),
         None => manifest_version(&source.file, &text),

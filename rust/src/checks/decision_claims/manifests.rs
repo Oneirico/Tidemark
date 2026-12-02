@@ -295,11 +295,15 @@ fn cargo_binaries(text: &str) -> Vec<String> {
     for line in text.lines().map(|l| l.split('#').next().unwrap_or(l).trim()) {
         if line.starts_with('[') {
             table = line.trim_matches(['[', ']']).trim().to_owned();
-        } else if let Some((key, value)) = line.split_once('=') {
-            if key.trim() == "name" && (table == "package" || table == "bin") {
-                out.extend(quoted(value).into_iter().next());
-            }
+        } else if let Some(value) = binary_name(line, &table) {
+            out.extend(quoted(value).into_iter().next());
         }
     }
     out
+}
+
+/// The value of a `name =` line in `[package]` or `[[bin]]`.
+fn binary_name<'a>(line: &'a str, table: &str) -> Option<&'a str> {
+    let (key, value) = line.split_once('=')?;
+    (key.trim() == "name" && matches!(table, "package" | "bin")).then_some(value)
 }

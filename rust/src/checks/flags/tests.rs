@@ -51,10 +51,7 @@ fn every_flag_read_and_defined_or_no_settings_passes() {
 
 #[test]
 fn a_misspelt_setting_is_refused() {
-    for settings in [
-        serde_json::json!({ "reads": "x" }),
-        serde_json::json!({ "read": "(" }),
-    ] {
+    for settings in [serde_json::json!({ "reads": "x" }), serde_json::json!({ "read": "(" })] {
         assert!(Flags.validate(settings.as_object().unwrap()).is_err(), "{settings}");
     }
 }
