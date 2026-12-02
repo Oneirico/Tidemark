@@ -30,6 +30,10 @@ versions: [docs/releasing.md](docs/releasing.md).
   changes (`documents.changes`, else OpenSpec's `changes/archive/`) are not
   judged. `ignore` and `images` settings. Over twelve repositories: 0–4
   findings each, and 21 in one repository's copied research notes.
+- `flags` (#153), off until `defined` and `read` are set: a flag a JSON
+  flag file defines that no code reads (`unread`), and a flag code reads
+  (`read`'s first group, comments blanked) that no file defines
+  (`undefined`).
 - `versions` (#151), off until `sources` is set: each source is a file and
   an optional pattern (first match, first group); with no pattern,
   `package.json`'s, `Cargo.toml`'s or `pyproject.toml`'s own version. A

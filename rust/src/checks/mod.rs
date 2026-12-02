@@ -19,6 +19,7 @@ pub mod error_handling;
 pub mod escape_hatches;
 pub mod fields;
 pub mod finding;
+pub mod flags;
 pub mod glob;
 pub mod hidden_unicode;
 pub mod layers;
@@ -145,6 +146,7 @@ pub fn all() -> &'static [&'static dyn Check] {
         &requirement_ids::RequirementIds,
         &dead_policy::DeadPolicy,
         &versions::Versions,
+        &flags::Flags,
     ]
 }
 

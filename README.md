@@ -160,6 +160,7 @@ semgrep you install; any other tool's SARIF goes in through `import`:
 | `requirement-ids` | With `ids` set (a pattern, `\bREQ-\d+\b`): a test naming an id no spec in `documents.specs` has (`unknown-requirement`), and, report-only, a requirement — an id in a spec's heading or list item, outside a removed section — that no test names (`untested`). Off until `ids` is set | Specs and the tests that prove them |
 | `dead-policy` | A path in `CODEOWNERS` (root, `.github/`, `docs/`), a `.gitattributes`, or an ignore list named in `files` that matches no file: an owner or rule left behind by a rename. Only a pattern with a `/` is judged; `*.png` or `dist` is policy for whatever comes. Negations, classes and submodules are not | Policy that still applies |
 | `versions` | With `sources` set (a file, and optionally a pattern whose first group is the version; without one, a manifest's own `version`): a source that disagrees with what most sources say (`disagrees`), or that reads nothing (`unread`). Off until set | One version, wherever written |
+| `flags` | With `defined` (JSON files whose top-level keys are the flags) and `read` (a pattern over code, comments blanked, whose first group is a flag read): a flag no code reads (`unread`) and a flag read that no file defines (`undefined`). Off until both are set | Configuration as an interface |
 
 Findings under tooling paths (`dev/`, `scripts/`, `infra/`, …) drop one
 severity: they run on an operator's box, not in the product.

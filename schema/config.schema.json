@@ -717,6 +717,43 @@
             }
           ]
         },
+        "flags": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch flags off."
+            },
+            {
+              "const": true,
+              "description": "Run flags with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Every flag defined is read, and every flag read is defined",
+              "properties": {
+                "defined": {
+                  "description": "Globs of JSON files whose top-level keys are the flags. Off until set, with `read`.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "read": {
+                  "description": "A pattern over code (comments blanked) whose first group (or, with none, whole match) is a flag read, e.g. `isEnabled\\(\"([\\w.-]+)\"\\)`. Off until set, with `defined`.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "hidden-unicode": {
           "anyOf": [
             {
