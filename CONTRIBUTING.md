@@ -3,6 +3,12 @@
 Thank you for helping. Tidemark is a gate other repositories trust, so every
 change is held to the rules it enforces on them.
 
+## Issue numbers in the code
+
+Tidemark was developed in a private repository before this one. A number such
+as `(#114)` in a comment, a decision record or the changelog, from before
+v0.8.0, names an issue there, not here.
+
 ## Before you write code
 
 Open an issue first, and say what you saw: the repository shape, the finding,

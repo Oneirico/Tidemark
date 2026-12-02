@@ -7,6 +7,12 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+### Adopters must
+- **Pin a tag of this repository from v0.8.0 on.** Tidemark moved to a new
+  public repository under the same name; tags up to v0.7.0 are not in it.
+  Change `Oneirico/tidemark@v0.7.0` (or earlier) to the new tag and its
+  checksum, as for any upgrade.
+
 ### Changed
 - Tidemark is licensed Apache-2.0 (#168): `LICENSE`, `NOTICE`, and the
   manifests say so; it had no licence, so all rights were reserved. Why:

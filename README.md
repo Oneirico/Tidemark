@@ -13,8 +13,9 @@ above it. The mark may only fall.
 
 It checks what most linters do not: configuration written into code, escape
 hatches counted, layers kept apart, errors that fail loudly. It reads
-TypeScript/JavaScript, Python, Julia, shell and Rust, and is one binary for
-Linux and macOS (x64, arm64) that needs nothing else on the machine.
+TypeScript/JavaScript, Python, Julia, Bash and Rust, and is one binary for
+Linux (x86_64 and arm64, glibc 2.39 or newer: Ubuntu 24.04 and later) and
+Apple-silicon macOS.
 
 Why it exists: [ADR-0001](docs/arch/adr-0001-tidemark.md). Adopting it in a
 repository: [docs/adopting.md](docs/adopting.md). What changed:
