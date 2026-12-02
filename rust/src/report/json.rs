@@ -6,6 +6,7 @@ use serde::Serialize;
 
 use super::{Changed, Counts, Follows, Hotspot, Mark, Records, View, counts, sorted, summary, total_waived};
 use crate::checks::finding::Finding;
+use crate::engine::baseline::Fell;
 use crate::engine::config::{BASELINE_FILE, CONFIG_DIR};
 use crate::engine::coverage::Shares;
 use crate::engine::health::Health;
@@ -83,6 +84,8 @@ struct Scorecard<'a> {
     waived: u64,
     rules: BTreeMap<String, Rule>,
     baseline_fell: usize,
+    /// Which entries fell, from what to what (#143): a consumer counts fixes by it.
+    baseline_fell_entries: Vec<FellEntry<'a>>,
     findings: Vec<&'a Finding>,
     /// `tidemark/health@1` (docs/health.md), a sibling tool's input.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -90,6 +93,27 @@ struct Scorecard<'a> {
     /// `--coverage` (#92): per module, the share of lines each test layer ran.
     #[serde(skip_serializing_if = "Option::is_none")]
     coverage: Option<&'a Shares>,
+}
+
+#[derive(Serialize)]
+struct FellEntry<'a> {
+    key: &'a str,
+    was: Count,
+    now: Count,
+}
+
+/// An entry's count, and its measure when the key is measured.
+#[derive(Serialize)]
+struct Count {
+    n: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    m: Option<u64>,
+}
+
+impl<'a> FellEntry<'a> {
+    fn of(f: &'a Fell) -> FellEntry<'a> {
+        FellEntry { key: &f.key, was: Count { n: f.was.n, m: f.was.m }, now: Count { n: f.now.n, m: f.now.m } }
+    }
 }
 
 /// A whole rate (0, 1) is written as an integer, as the JavaScript wrote it.
@@ -125,7 +149,8 @@ pub fn json(view: &View) -> String {
         totals: Tally::of(counts(view.findings), fresh.len()),
         waived: total_waived(view.waived),
         rules,
-        baseline_fell: view.shrunk,
+        baseline_fell: view.shrunk.len(),
+        baseline_fell_entries: view.shrunk.iter().map(FellEntry::of).collect(),
         findings: sorted(view.findings),
         health: view.health,
         coverage: view.coverage,
@@ -160,6 +185,7 @@ mod tests {
             "waived",
             "rules",
             "baselineFell",
+            "baselineFellEntries",
             "findings",
         ] {
             assert!(keys.contains(&k), "missing {k}");
@@ -212,5 +238,36 @@ mod tests {
         assert_eq!(rate(0.0).to_string(), "0");
         assert_eq!(rate(1.0).to_string(), "1");
         assert_eq!(rate(0.125).to_string(), "0.125");
+    }
+
+    #[test]
+    fn lists_the_entries_that_fell_from_what_to_what() {
+        use crate::engine::baseline::Entry;
+        let (ran, waived) = (vec!["size".to_owned()], BTreeMap::new());
+        let fell = [
+            Fell { key: "c|r|a.ts|k".to_owned(), was: Entry { n: 2, m: None }, now: Entry { n: 1, m: None } },
+            Fell {
+                key: "size|file|b.py|file".to_owned(),
+                was: Entry { n: 1, m: Some(500) },
+                now: Entry { n: 0, m: None },
+            },
+        ];
+        let mut v = view(&[], &ran, &waived, false);
+        v.shrunk = &fell;
+        let out: serde_json::Value = serde_json::from_str(&json(&v)).unwrap();
+        assert_eq!(out["baselineFell"], 2);
+        assert_eq!(
+            out["baselineFellEntries"],
+            serde_json::json!([
+                { "key": "c|r|a.ts|k", "was": { "n": 2 }, "now": { "n": 1 } },
+                { "key": "size|file|b.py|file", "was": { "n": 1, "m": 500 }, "now": { "n": 0 } },
+            ])
+        );
+        v.shrunk = &[];
+        let out: serde_json::Value = serde_json::from_str(&json(&v)).unwrap();
+        assert_eq!(
+            (out["baselineFell"].clone(), out["baselineFellEntries"].clone()),
+            (0.into(), serde_json::json!([]))
+        );
     }
 }
