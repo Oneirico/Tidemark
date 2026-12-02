@@ -23,6 +23,7 @@ pub mod hidden_unicode;
 pub mod layers;
 pub mod parallel;
 pub mod parse;
+pub mod requirement_ids;
 pub mod shingles;
 pub mod single_implementation;
 pub mod size;
@@ -139,6 +140,7 @@ pub fn all() -> &'static [&'static dyn Check] {
         &decision_claims::DecisionClaims,
         &doc_claims::DocClaims,
         &doc_links::DocLinks,
+        &requirement_ids::RequirementIds,
     ]
 }
 

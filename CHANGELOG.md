@@ -30,6 +30,11 @@ versions: [docs/releasing.md](docs/releasing.md).
   changes (`documents.changes`, else OpenSpec's `changes/archive/`) are not
   judged. `ignore` and `images` settings. Over twelve repositories: 0–4
   findings each, and 21 in one repository's copied research notes.
+- `requirement-ids` (#150), off until `ids` is set: a requirement is an id
+  in a heading or list item of `documents.specs` (not under a heading that
+  says removed); a test naming an id no spec has fails
+  (`unknown-requirement`), and a requirement no test names is reported,
+  never gating (`untested`).
 - Decisions and the rules that hold them (#149): a `layers` or `calls` rule
   may say which record it enforces, `"decision": "<path>"`.
   `decision-records` fails a rule that names a record that is gone,
