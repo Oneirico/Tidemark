@@ -30,6 +30,11 @@ versions: [docs/releasing.md](docs/releasing.md).
   changes (`documents.changes`, else OpenSpec's `changes/archive/`) are not
   judged. `ignore` and `images` settings. Over twelve repositories: 0–4
   findings each, and 21 in one repository's copied research notes.
+- `versions` (#151), off until `sources` is set: each source is a file and
+  an optional pattern (first match, first group); with no pattern,
+  `package.json`'s, `Cargo.toml`'s or `pyproject.toml`'s own version. A
+  source that disagrees with most (`disagrees`) or reads nothing (`unread`)
+  fails. Tidemark checks its crate against its changelog.
 - `dead-policy` (#152), on by default: a path in `CODEOWNERS` (where GitHub
   reads it) or a `.gitattributes`, or in an ignore list named in `files`,
   that matches no file. Only a pattern with a `/` is judged; a bare name or

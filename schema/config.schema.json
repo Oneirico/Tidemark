@@ -1375,6 +1375,51 @@
               "type": "object"
             }
           ]
+        },
+        "versions": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch versions off."
+            },
+            {
+              "const": true,
+              "description": "Run versions with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "One version, wherever it is written",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "sources": {
+                  "description": "Where the version is written: a file from the root and, optionally, a pattern whose first group is the version (its first match is read). With no pattern, a manifest's own version field. Off until set.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "file": {
+                        "type": "string"
+                      },
+                      "pattern": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "file"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
         }
       },
       "type": "object"

@@ -41,6 +41,7 @@ pub mod test_sleeps;
 pub mod test_tautology;
 #[cfg(test)]
 mod tests_schema;
+pub mod versions;
 
 use context::Ctx;
 use finding::Finding;
@@ -143,6 +144,7 @@ pub fn all() -> &'static [&'static dyn Check] {
         &doc_links::DocLinks,
         &requirement_ids::RequirementIds,
         &dead_policy::DeadPolicy,
+        &versions::Versions,
     ]
 }
 

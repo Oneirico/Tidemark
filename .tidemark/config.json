@@ -31,6 +31,12 @@
     }
   },
   "checks": {
+    "versions": {
+      "sources": [
+        { "file": "rust/Cargo.toml" },
+        { "file": "CHANGELOG.md", "pattern": "(?m)^## \\[(\\d+\\.\\d+\\.\\d+)\\]" }
+      ]
+    },
     "doc-overlap": {
       "ignore": [
         "rust/src/**/fixtures/**"
