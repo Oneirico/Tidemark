@@ -245,7 +245,9 @@ npm run check            # Tidemark gates itself: the binary, built from rust/
 npm run precommit:check  # cargo test, npm test and the gate — before every push
 ```
 
-Rules for changes here: [AGENTS.md](AGENTS.md).
+Rules for changes here: [AGENTS.md](AGENTS.md). How to propose one:
+[CONTRIBUTING.md](CONTRIBUTING.md). A vulnerability: [SECURITY.md](SECURITY.md), never
+a public issue.
 
 ## Licence
 
