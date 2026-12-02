@@ -7,14 +7,14 @@
 runtime dependencies") and replaces §5 (a line scanner's numbers): checks read a
 syntax tree. What Tidemark is for,
 and the ratchet, do not change; its keys, baseline file and command line may
-**Context records:** a sibling tool ADR-0003 (a sibling tool is written in Rust)
+**Context records:** a sibling tool's ADR-0003 (it is written in Rust)
 **Work:** #61
 
 ## 1. Context
 
 Tidemark was written in JavaScript because the first adopter was a TS/JS
 repository and Node was on every runner. That was never put to anyone as a
-choice. a sibling tool, written in JavaScript because Tidemark was, moved to Rust on
+choice. A sibling Oneirico tool, written in JavaScript because Tidemark was, moved to Rust on
 2026-11-25 and recorded that Tidemark stays in JavaScript. This record reopens
 that for Tidemark, on Tidemark's own grounds.
 
@@ -23,7 +23,7 @@ Tidemark's own, and the pilot (#15) has not started. There is no adopter's
 baseline to keep valid and no output to stay compatible with, so this is a
 rebuild, not a port.
 
-Two of a sibling tool's three reasons do
+Two of that tool's three reasons do
 not apply here: Tidemark is not embedded in other programs, and it is meant to
 be published as source (ADR-0001 §2.5), not sold closed. The third does, and
 three more are Tidemark's own.
@@ -50,7 +50,7 @@ three more are Tidemark's own.
   its CI only to run its gate.
 - **`tidemark mutate` kills only the test command, not what it started.** Its
   timeout ends the direct child; a process the test suite leaves behind
-  survives its timeout and can still touch the copy while later mutants run. a sibling tool found the same
+  survives its timeout and can still touch the copy while later mutants run. The sibling tool found the same
   cheat in its JavaScript and closed it with a process group per run.
 
 ## 2. Decision
@@ -181,8 +181,8 @@ checks. Nobody runs it, so there is nothing to keep in step.
 | A. Stay in JavaScript, fix §1 one by one | Rejected: each fix is right and the next one is not prevented. Leaves the parser out of reach and Node in every adopter's CI |
 | B. JavaScript with `// @ts-check` and `tsc` in CI | The fallback if this is rejected. Catches most of §1 with no dependency; the types are erased at run time, so what is read from `.tidemark/` is still unchecked |
 | C. TypeScript | Rejected: B with a build step |
-| D. Go | Rejected: one binary and quick to build, but a missing field reads as zero, which is a valid count; no closed set of cases; and a second compiled language next to a sibling tool's and another sibling tool's Rust |
-| **E. Rust** | **Proposed, as E3.** Stricter to write and slower to build; reviewing it takes Rust. a sibling tool and another sibling tool already need it |
+| D. Go | Rejected: one binary and quick to build, but a missing field reads as zero, which is a valid count; no closed set of cases; and a second compiled language next to the sibling tools' Rust |
+| **E. Rust** | **Proposed, as E3.** Stricter to write and slower to build; reviewing it takes Rust. Sibling tools already need it |
 | E1. Rust, line scanner first, trees later | Rejected: every rule written twice, and the first version ported only to be replaced |
 | E2. Rust, each language's own parser | Rejected (§2.2): a tree shape per language and no Julia |
 | **E3. Rust, tree-sitter from the start** | **Proposed** (§2.2) |
@@ -205,7 +205,7 @@ checks. Nobody runs it, so there is nothing to keep in step.
 - Building needs a C compiler. Each release binary is built on a runner of its
   own OS and architecture rather than cross-compiled.
 - The binary carries six grammars, a few megabytes.
-- a sibling tool reads Tidemark's SARIF; the two may later share finding and SARIF
+- A sibling tool reads Tidemark's SARIF; the two may later share finding and SARIF
   types. Not part of this record.
 
 ## 5. When to stop
@@ -224,7 +224,7 @@ held back by it.
 
 - **Name resolution across files**, for `calls`, `layers` and `cycles`: a tree
   per file is decided here, a model of the whole program is not.
-- **Shared types with a sibling tool.**
+- **Shared types with sibling tools.**
 
 ## 7. Amendment 1 — Tidemark reads Markdown (#86)
 

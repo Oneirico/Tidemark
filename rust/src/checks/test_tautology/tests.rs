@@ -128,7 +128,7 @@ fn settings_are_refused_by_name() {
 
 #[test]
 fn a_determinism_test_and_a_function_output_checked_against_its_input_are_not_tautologies() {
-    // the first pilot's and the second pilot's cases (#115).
+    // The pilots' cases (#115).
     let js = [
         r#"import { judgeEnv } from "../env.mjs";"#,
         r#"import * as cfg from "../cfg.mjs";"#,

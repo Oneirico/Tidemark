@@ -51,7 +51,11 @@ files it is given. `.tidemark/config.json` enforces this with Tidemark's own
   tests** (the crate's lints): a gate that crashes has not answered.
 - **Nothing names a repository.** No domain, path, product or environment name
   in `rust/src/` or `src/sweep/` — those belong in the scanned repository's
-  `.tidemark/config.json`.
+  `.tidemark/config.json`. Nowhere in this repository — docs, tests, changelog,
+  workflows, issues — names another Oneirico product or its infrastructure: a
+  pilot is "a pilot", the runners are "the self-hosted runners" (ADR-0005 §3.3).
+  How Tidemark plugs into another product is written in that product's
+  repository, not here.
 - **Every rule ships with a test that plants the violation** and a test that the
   nearest false positive passes. A check that cannot fail is not a check.
 - **A finding's `key` is line-independent** — it names what was found, never

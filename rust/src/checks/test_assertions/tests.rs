@@ -149,7 +149,7 @@ fn a_rust_helper_is_followed_whether_free_or_a_method() {
 
 #[test]
 fn a_helper_an_imported_module_defines_counts_one_of_the_same_name_elsewhere_does_not() {
-    // the first pilot's case (#114): the helper asserts in a module the test imports.
+    // A pilot's case (#114): the helper asserts in a module the test imports.
     let helpers = "def holds(x, want):\n    assert x == want\n\ndef make():\n    return 1\n";
     let test =
         "from helpers import holds, make\n\ndef test_double():\n    holds(2 * 2, 4)\n\ndef test_made():\n    make()\n";

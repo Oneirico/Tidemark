@@ -39,7 +39,7 @@ A person releases; an agent never does (`.claude/hooks/no-releases.mjs`).
 
    Then it builds, commits, and asks before it publishes:
    - **Build.** It dispatches `release-build` (`.github/workflows/release-build.yml`)
-     on the the self-hosted runners runners and waits for it. The run attaches the binary to a
+     on the self-hosted runners and waits for it. The run attaches the binary to a
      **draft** release of `vX.Y.Z`, replacing any earlier draft. A draft makes
      no tag, only people with write access can see it, and its assets do not
      count against the Actions storage quota that every private repository
@@ -67,8 +67,7 @@ refuses any asset whose SHA-256 is not the one committed at the tag.
 
 CI builds both Linux targets on the self-hosted runners only, with no GitHub-hosted runners:
 `aarch64-unknown-linux-gnu` natively, and `x86_64-unknown-linux-gnu` (#125)
-cross-compiled with the x86_64 gcc and glibc in the runner image's runner image
-(the runner image#34), since the grammars' C needs a C compiler for the target. Only the
+cross-compiled with the x86_64 gcc and glibc in the runner image, since the grammars' C needs a C compiler for the target. Only the
 aarch64 binary runs there: it alone says its `--version` and gates this
 repository. The x86_64 one is checked to be an x86_64 executable, and the
 run's summary gives both binaries' glibc floor; nothing in the cut runs it

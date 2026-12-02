@@ -1,5 +1,5 @@
 //! The JSON scorecard. Its shape and field names are what other tools read
-//! (a sibling tool among them): a change here is a change to their input.
+//! (Oneirico's own among them): a change here is a change to their input.
 use std::collections::BTreeMap;
 
 use serde::Serialize;
@@ -87,7 +87,7 @@ struct Scorecard<'a> {
     /// Which entries fell, from what to what (#143): a consumer counts fixes by it.
     baseline_fell_entries: Vec<FellEntry<'a>>,
     findings: Vec<&'a Finding>,
-    /// `tidemark/health@1` (docs/health.md), a sibling tool's input.
+    /// `tidemark/health@1` (docs/health.md), other tools' input.
     #[serde(skip_serializing_if = "Option::is_none")]
     health: Option<&'a Health>,
     /// `--coverage` (#92): per module, the share of lines each test layer ran.

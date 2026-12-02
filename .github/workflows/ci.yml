@@ -12,9 +12,9 @@ permissions:
 jobs:
   # The sweep (a Node script around the binary, ADR-0003 §2.3) and the Semgrep pack.
   test:
-    # the self-hosted runners while the repository is private; GitHub's own runners once it is public, where a fork's
+    # Our self-hosted runner while the repository is private; GitHub's own runners once it is public, where a fork's
     # pull request must not run on a machine of ours (ADR-0005 §3.2, #175).
-    runs-on: ${{ github.event.repository.private && 'self-hosted-arm64' || 'ubuntu-24.04' }}
+    runs-on: ${{ github.event.repository.private && vars.SELF_HOSTED_RUNNER || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
@@ -31,9 +31,9 @@ jobs:
   # Tidemark itself (ADR-0003). Rust is not taken from the runner: rustup is fetched by version and refused unless its
   # checksum matches; the toolchain is rust/rust-toolchain.toml's.
   rust:
-    # the self-hosted runners while the repository is private; GitHub's own runners once it is public, where a fork's
+    # Our self-hosted runner while the repository is private; GitHub's own runners once it is public, where a fork's
     # pull request must not run on a machine of ours (ADR-0005 §3.2, #175).
-    runs-on: ${{ github.event.repository.private && 'self-hosted-arm64' || 'ubuntu-24.04' }}
+    runs-on: ${{ github.event.repository.private && vars.SELF_HOSTED_RUNNER || 'ubuntu-24.04' }}
     defaults:
       run:
         working-directory: rust

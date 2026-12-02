@@ -245,104 +245,22 @@ non-blocking error in Claude Code: you see it, the agent gets no feedback.
 Commit `.claude/settings.json` so every session in the repository gets the
 hooks.
 
-### In CI: the story and the feature, reported to the delivery portal
+### In CI: the story and the feature
 
-For a product built through the delivery portal (its recipe:
-`portal/docs/ci-code-health.md` in the the delivery portal repository). Each pull
-request posts two results to the portal's `POST /api/evidence`: `code health
-(story)` on the story and `code health (feature)` on the need. When the need's
-last story merges, the portal dispatches the same workflow for the final
-feature check. The pull request's text names the story, the need and the
-feature's start commit (`codeHealth.baseCommit` in the work package), one per
-line:
+A pull request that is one story of a larger feature can be judged twice with
+`--base`: against where it left main, and against the commit the feature
+started from. Each run writes its result as JSON; what reads it (a tracker, a
+dashboard, a comment on the pull request) is your CI's choice.
 
-```text
-Story: S-123
-Need: N-45
-Feature-Base: 3f2a9c1e…
+```bash
+tidemark check --base "$(git merge-base origin/main HEAD)" --format json --output story.json
+tidemark check --base "$FEATURE_BASE" --format json --output feature.json
 ```
 
-```yaml
-# .github/workflows/code-health.yml
-name: Code health (the delivery portal)
-on:
-  pull_request:
-  workflow_dispatch:        # the portal's final feature check
-    inputs:
-      base: { description: "Commit the feature started from", required: true }
-      head: { description: "Commit to check (main after the last merge)", required: true }
-      need: { description: "The portal's need id", required: true }
-permissions:
-  contents: read
-jobs:
-  health:
-    runs-on: ubuntu-latest
-    env:
-      # Untrusted text: only read through the patterns below, never run.
-      PR_BODY: ${{ github.event.pull_request.body }}
-      BASE_REF: ${{ github.base_ref }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0    # --base reads the commits it compares
-          ref: ${{ inputs.head || github.event.pull_request.head.sha }}
-      - uses: Oneirico/tidemark@vX.Y.Z    # v0.5.0 or later: --base
-        with:
-          install: true                   # tidemark on the PATH; no gate here
-      - name: Who this is about
-        env:
-          IN_NEED: ${{ inputs.need }}
-          IN_BASE: ${{ inputs.base }}
-        run: |
-          # Every value is checked against its shape before it reaches GITHUB_ENV.
-          ident() { printf '%s\n' "$1" | grep -xE '[A-Za-z0-9_-]{1,64}' | head -1; }
-          sha() { printf '%s\n' "$1" | grep -xE '[0-9a-f]{7,64}' | head -1; }
-          field() { printf '%s\n' "$PR_BODY" | tr -d '\r' | sed -nE "s/^$1: *([^ ]+) *$/\\1/p" | head -1; }
-          echo "STORY=$(ident "$(field Story)")" >> "$GITHUB_ENV"
-          echo "NEED=$(ident "${IN_NEED:-$(field Need)}")" >> "$GITHUB_ENV"
-          echo "FEATURE_BASE=$(sha "${IN_BASE:-$(field Feature-Base)}")" >> "$GITHUB_ENV"
-      - name: Story — what this pull request adds, against where it left main
-        if: github.event_name == 'pull_request'
-        run: |
-          # The merge base, not origin/main: what main fixed since is not this story's debt.
-          base=$(git merge-base "origin/$BASE_REF" HEAD)
-          rc=0; tidemark check --base "$base" --format json --output story.json || rc=$?
-          [ "$rc" -le 1 ]   # 1 = findings (reported below); 2 = Tidemark could not run
-      - name: Feature — against where the feature began
-        if: env.FEATURE_BASE != ''
-        run: |
-          rc=0; tidemark check --base "$FEATURE_BASE" --format json --output feature.json || rc=$?
-          [ "$rc" -le 1 ]
-      - uses: actions/upload-artifact@v4
-        with: { name: code-health, path: "*.json", if-no-files-found: ignore }
-      - name: Report to the portal
-        env:
-          PORTAL_URL: ${{ secrets.PORTAL_URL }}
-          PORTAL_TOKEN: ${{ secrets.PORTAL_TOKEN }}   # scope read+drafts+evidence
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          item() {  # target-key target-id check-name report.json
-            jq -c --arg k "$1" --arg id "$2" --arg check "$3" --arg link "$RUN_URL" --arg at "$at" '{
-              ($k): $id, kind: "quality", source: "tidemark", check: $check,
-              result: (if .totals.new == 0 then "PASS" else "FAIL" end),
-              summary: .summary[0:500], link: $link, at: $at }' "$4"
-          }
-          items=()
-          [ -n "$STORY" ] && [ -f story.json ] && items+=("$(item storyId "$STORY" "code health (story)" story.json)")
-          [ -n "$NEED" ] && [ -f feature.json ] && items+=("$(item needId "$NEED" "code health (feature)" feature.json)")
-          [ ${#items[@]} -eq 0 ] && exit 0
-          printf '%s\n' "${items[@]}" | jq -s '{ items: . }' |
-            curl -fsS -X POST "$PORTAL_URL/api/evidence" -H "authorization: Bearer $PORTAL_TOKEN" \
-              -H "content-type: application/json" --data-binary @-
-      - name: The gate
-        run: |
-          for f in story.json feature.json; do
-            [ -f "$f" ] && ! jq -e '.totals.new == 0' "$f" >/dev/null && { echo "::error::$f: $(jq -r .summary "$f")"; exit 1; }
-          done; true
-```
+`--base` reads the commits it compares, so check out with full history
+(`fetch-depth: 0`).
 
-What the JSON gives the portal:
+What the JSON gives whatever reads it:
 
 | Field | Is |
 |---|---|
