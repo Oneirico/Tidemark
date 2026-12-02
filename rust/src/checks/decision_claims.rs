@@ -30,8 +30,8 @@ use crate::lang::markdown::{Block, Document, Kind};
 use claims::{Claim, What};
 use manifests::Known;
 
-mod claims;
-mod manifests;
+pub(super) mod claims;
+pub(super) mod manifests;
 #[cfg(test)]
 mod tests;
 
@@ -133,27 +133,59 @@ fn removes(block: &Block) -> bool {
     plain.split(|c: char| !c.is_alphanumeric()).any(|word| REMOVING.iter().any(|r| word.starts_with(r)))
 }
 
+/// Who is speaking in a finding's message, and what it asks for.
+pub(super) struct Voice {
+    pub id: &'static str,
+    pub noun: &'static str,
+    pub tail: &'static str,
+}
+
+const VOICE: Voice = Voice { id: ID, noun: "decision", tail: "link it to what replaced it, or supersede the decision" };
+
 /// One finding per name a record's decision makes and the repository lacks.
 fn record(rel: &str, doc: &Document, sections: &[String], known: &Known) -> Vec<Finding> {
+    let blocks = decision_blocks(doc, sections).into_iter().map(|(block, heading)| (block, Some(heading)));
+    missing(&VOICE, rel, blocks, known)
+}
+
+/// One finding per name the blocks make and the repository lacks, each block
+/// with the heading it stands under: a block or heading that says a name is
+/// removed passes, and so does a name linked to its replacement.
+pub(super) fn missing<'d>(
+    voice: &Voice,
+    rel: &str,
+    blocks: impl IntoIterator<Item = (&'d Block, Option<&'d Block>)>,
+    known: &Known,
+) -> Vec<Finding> {
     let dir = rel.rsplit_once('/').map_or("", |(dir, _)| dir);
     let mut keys = BTreeSet::new();
     let mut out = Vec::new();
-    for (block, heading) in decision_blocks(doc, sections) {
-        if removes(block) || removes(heading) {
+    for (block, heading) in blocks {
+        if removes(block) || heading.is_some_and(removes) {
             continue;
         }
         let claims: Vec<Claim> = claims::of(block, dir).into_iter().filter(|c| is_claim(c, known)).collect();
         let found: Vec<usize> = claims.iter().filter(|c| link_found(c, known)).map(|c| c.at).collect();
-        for claim in claims.iter().filter(|c| !exists(c, known)) {
+        for claim in claims.iter().filter(|c| !exists(c, known) && !disowned(block, c)) {
             let renamed = found.iter().any(|at| *at > claim.at && *at <= claim.at + claim.name.len() + RENAME_REACH);
-            let (rule, message) = described(claim);
+            let (rule, message) = described(voice, claim);
             let key = format!("{rule}:{}", claim.name);
             if !renamed && keys.insert(key.clone()) {
-                out.push(Finding::new(ID, rule, Severity::Low, rel, claim.line, &key, &message));
+                out.push(Finding::new(voice.id, rule, Severity::Low, rel, claim.line, &key, &message));
             }
         }
     }
     out
+}
+
+/// Words that, just before a name, say it is not this tree's: "no `modules/`"
+/// is absent on purpose; "every product's `docs/kb/`" is another repository's.
+const NOT_HERE: [&str; 4] = ["no", "not", "without", "never"];
+
+fn disowned(block: &Block, claim: &Claim) -> bool {
+    let before = block.text.get(..claim.at).unwrap_or_default().trim_end_matches(['`', '[', ' ']);
+    let word = before.rsplit(|c: char| c.is_whitespace() || c == '(').next().unwrap_or_default().to_lowercase();
+    NOT_HERE.contains(&word.as_str()) || word.ends_with("'s") || word.ends_with("’s")
 }
 
 /// A code span's path names something only when its first segment is in
@@ -183,23 +215,19 @@ fn exists(claim: &Claim, known: &Known) -> bool {
     }
 }
 
-fn described(claim: &Claim) -> (&'static str, String) {
-    let name = &claim.name;
-    let tail = "link it to what replaced it, or supersede the decision";
+fn described(voice: &Voice, claim: &Claim) -> (&'static str, String) {
+    let (name, noun, tail) = (&claim.name, voice.noun, voice.tail);
     match &claim.what {
         What::Path { .. } | What::Link { .. } => {
-            ("missing-path", format!("The decision names `{name}`, which is not in the tree: {tail}."))
+            ("missing-path", format!("The {noun} names `{name}`, which is not in the tree: {tail}."))
         }
         What::Script => {
-            ("missing-script", format!("The decision names the script `{name}`, which no package.json has: {tail}."))
+            ("missing-script", format!("The {noun} names the script `{name}`, which no package.json has: {tail}."))
         }
         What::Package(registry) => (
             "missing-package",
-            format!(
-                "The decision names the {} package `{name}`, which no manifest declares: {tail}.",
-                registry.as_str()
-            ),
+            format!("The {noun} names the {} package `{name}`, which no manifest declares: {tail}.", registry.as_str()),
         ),
-        What::Key => ("missing-key", format!("The decision names the key `{name}`, which no config file has: {tail}.")),
+        What::Key => ("missing-key", format!("The {noun} names the key `{name}`, which no config file has: {tail}.")),
     }
 }

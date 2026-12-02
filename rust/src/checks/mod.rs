@@ -8,6 +8,7 @@ pub mod cycles;
 pub mod dark_tests;
 pub mod decision_claims;
 pub mod decision_records;
+pub mod doc_claims;
 pub mod doc_homes;
 pub mod doc_overlap;
 pub mod documents;
@@ -135,6 +136,7 @@ pub fn all() -> &'static [&'static dyn Check] {
         &doc_overlap::DocOverlap,
         &spec_folding::SpecFolding,
         &decision_claims::DecisionClaims,
+        &doc_claims::DocClaims,
     ]
 }
 

@@ -8,10 +8,24 @@ versions: [docs/releasing.md](docs/releasing.md).
 ## [Unreleased]
 
 ### Added
+- `doc-claims` (#146), on by default: a path, npm script, package or config
+  key that an agent instruction file (`AGENTS.md`, `CLAUDE.md`,
+  `.claude/skills/**`, `.github/copilot-instructions.md`, … at any depth),
+  the root `README.md` or a spec names, and the tree no longer has. Read and
+  matched as `decision-claims` reads a decision; `files` replaces the list.
+  Over eleven repositories it found three: an AGENTS.md and a CLAUDE.md
+  sending agents to packages that are gone.
+- `decision-claims` and `doc-claims`: a name just after "no", "not",
+  "without", "never" or a possessive ("every product's `docs/kb/`") is not
+  this tree's, and passes.
 - The JSON report says which baseline entries fell (#143):
   `baselineFellEntries` lists each one's key, and its count (with its
   measure, for a measured key) in the mark and now; `now.n` is 0 when the key
   is gone. `baselineFell` stays the count. Text and SARIF are unchanged.
+
+### Adopters must
+- **Expect `doc-claims` findings** where an agent file or the README names
+  what is gone: fix the document, or `baseline --accept-new` after review.
 
 ### Fixed
 False positives in `config-in-code`, found running 0.7.0 over a new Rust
