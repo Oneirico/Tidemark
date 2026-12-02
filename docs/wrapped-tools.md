@@ -471,6 +471,28 @@ Run it in an earlier step with SARIF output and pass the file:
     import: semgrep.sarif
 ```
 
+### API contracts: OpenAPI with Spectral (#155)
+
+Whether an API contract is well-formed, and whether the code still serves
+it, is a tool's job per framework, not something Tidemark's language packs
+should learn. Lint the contract with a tool that writes SARIF and import
+it: new contract findings gate, the ones you start with ratchet down.
+[Spectral](https://github.com/stoplightio/spectral) writes SARIF itself:
+
+```yaml
+- run: npx @stoplight/spectral-cli lint api/openapi.yaml --format sarif --output spectral.sarif || true
+- uses: Oneirico/tidemark@vX.Y.Z
+  with:
+    import: spectral.sarif
+```
+
+Its findings are the check `sarif:spectral`. Spectral's results carry no
+fingerprint, so each is keyed by the text of the line it flags: the key
+holds when the contract grows above it, and changes when that line does.
+A contract tool that does not write SARIF (a GraphQL schema checker, a
+breaking-change differ) needs a small converter to SARIF 2.1.0 first, as
+vulture's does above.
+
 ## Coverage by test layer: LCOV (#92)
 
 Nobody can say what share of the code each test layer covers, and no source

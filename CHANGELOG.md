@@ -30,6 +30,9 @@ versions: [docs/releasing.md](docs/releasing.md).
   changes (`documents.changes`, else OpenSpec's `changes/archive/`) are not
   judged. `ignore` and `images` settings. Over twelve repositories: 0–4
   findings each, and 21 in one repository's copied research notes.
+- [docs/wrapped-tools.md](docs/wrapped-tools.md): API contracts (#155) —
+  lint an OpenAPI contract with Spectral's SARIF and import it; a test holds
+  that such findings keep their key when the contract grows.
 - `flags` (#153), off until `defined` and `read` are set: a flag a JSON
   flag file defines that no code reads (`unread`), and a flag code reads
   (`read`'s first group, comments blanked) that no file defines
