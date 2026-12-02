@@ -72,8 +72,8 @@ fn what_exists_is_removed_or_is_not_a_name_passes() {
     assert_eq!(keys(&[("AGENTS.md", disowned)]), Vec::<String>::new());
     // The nearest miss: a word that is not a negation or a possessive.
     assert_eq!(keys(&[("AGENTS.md", "# A\n\nNote `src/playbook/` and its `src/gone.ts`.\n")]).len(), 2);
-    // A fenced block is commands, not prose.
-    let fenced = "# A\n\n```sh\nnode scripts/gone.mjs\n```\n";
+    // A fenced block in another language is neither prose nor commands.
+    let fenced = "# A\n\n```text\nnode scripts/gone.mjs\n```\n";
     assert_eq!(keys(&[("README.md", fenced)]), Vec::<String>::new());
 }
 
@@ -104,4 +104,54 @@ fn a_misspelt_setting_is_refused() {
     assert!(DocClaims.validate(settings.as_object().unwrap()).is_err());
     let settings = serde_json::json!({ "files": "a.md" });
     assert!(DocClaims.validate(settings.as_object().unwrap()).is_err());
+}
+
+const MAKEFILE: &str = ".PHONY: all test\nVERSION := 1\nall: build\n\tcc x\nbuild dist: src/app.ts\n\techo\n%.o: %.c\n";
+const JUSTFILE: &str = "set shell := [\"bash\"]\n\n# lint\n@lint *args:\n    echo\nalias l := lint\nfmt: lint\n";
+const CARGO: &str = "[package]\nname = \"gate\"\n\n[[bin]]\nname = \"gate-hook\"\npath = \"x.rs\"\n";
+
+fn runners() -> [(&'static str, &'static str); 4] {
+    [("Makefile", MAKEFILE), ("justfile", JUSTFILE), ("Cargo.toml", CARGO), ("src/bin/extra.rs", "fn main() {}\n")]
+}
+
+#[test]
+fn a_command_the_repository_cannot_run_fails() {
+    let readme = "# R\n\n```bash\n$ make gone && just gone\ncargo run --bin gone -- -v\nnode scripts/gone.mjs \\\n  --flag\n./gone.sh\nnpm run gone\n```\n\nOr `make nope`.\n";
+    let mut files = runners().to_vec();
+    files.push(("README.md", readme));
+    let got = keys(&files);
+    assert_eq!(
+        got,
+        [
+            "missing-target:gone",
+            "missing-recipe:gone",
+            "missing-binary:gone",
+            "missing-path:scripts/gone.mjs",
+            "missing-path:gone.sh",
+            "missing-script:gone",
+            "missing-target:nope",
+        ]
+    );
+}
+
+#[test]
+fn a_command_the_repository_can_run_or_that_is_not_its_own_passes() {
+    let readme = "# R\n\n```sh\nmake all build dist VERSION=2 && just lint x && just l\ncargo run --bin gate-hook\ncargo run --bin extra\nnode scripts/build.mjs\npython -m http.server\nnpm install -g left-pad other-tool\nmake -C vendor gone\ncd elsewhere && ./gone.sh\ncat <<EOF\n./gone.sh\nEOF\n```\n\n```console\n$ npm run check\nnpm run gone (output, not a command)\n```\n\n```text\nmake gone\n```\n";
+    let mut files = runners().to_vec();
+    files.push(("README.md", readme));
+    assert_eq!(keys(&files), Vec::<String>::new());
+    // A span is a command only when it has one: `./x.mjs` alone is a value.
+    let table = "# R\n\n| `CONFIG` | `./app.config.mjs` |\n|---|---|\n\nRun `npm install && npm run check`.\n";
+    assert_eq!(keys(&[("README.md", table)]), Vec::<String>::new());
+    // The nearest miss: the second command of a span is read.
+    assert_eq!(keys(&[("README.md", "# R\n\nRun `npm ci && npm run gone`.\n")]), ["missing-script:gone"]);
+    // No Makefile, justfile or crate: those runners are not judged.
+    let bare = "# R\n\n```sh\nmake gone\njust gone\ncargo run --bin gone\n```\n";
+    assert_eq!(keys(&[("README.md", bare)]), Vec::<String>::new());
+}
+
+#[test]
+fn a_makefile_too_dynamic_to_read_judges_nothing() {
+    let files = [("Makefile", "BINS := a b\n$(BINS):\n\tcc $@\n"), ("README.md", "# R\n\nRun `make a`.\n")];
+    assert_eq!(keys(&files), Vec::<String>::new());
 }

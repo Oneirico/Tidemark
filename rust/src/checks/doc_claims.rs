@@ -9,11 +9,12 @@
 //! the whole document. Not read: decision records, whose standing decides
 //! what they claim (`decision-claims`); spec changes, which propose names that
 //! do not exist yet; generated documents (`documents.homes.generated`); and a
-//! changelog, which is history. Fenced code is not prose: a command in it is
-//! not a claim of this kind.
+//! changelog, which is history. Of fenced code, only a shell block is read:
+//! its commands (#147).
 use serde_json::{Map, Value};
 
 use super::context::{Ctx, DocFile};
+use super::decision_claims::commands::is_shell;
 use super::decision_claims::manifests::Known;
 use super::decision_claims::{Voice, missing};
 use super::fields::{Problems, list};
@@ -112,7 +113,8 @@ fn prose(doc: &Document) -> Vec<(&Block, Option<&Block>)> {
     for block in &doc.blocks {
         match block.kind {
             Kind::Heading { .. } => under = Some(block),
-            Kind::Code { .. } | Kind::Html => {}
+            Kind::Code { .. } if !is_shell(block) => {}
+            Kind::Html => {}
             _ => out.push((block, under)),
         }
     }

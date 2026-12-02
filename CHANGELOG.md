@@ -15,6 +15,17 @@ versions: [docs/releasing.md](docs/releasing.md).
   matched as `decision-claims` reads a decision; `files` replaces the list.
   Over eleven repositories it found three: an AGENTS.md and a CLAUDE.md
   sending agents to packages that are gone.
+- Commands in documents (#147), in `doc-claims` and `decision-claims`: a
+  `make` target, `just` recipe or `cargo run --bin` binary the repository
+  does not have, and a script run by path (`node scripts/x.mjs`, `./x.sh`)
+  that is gone, in a code span or a fenced shell block (`sh`, `bash`,
+  `console`, …; in a session, only prompted lines). No Makefile, justfile or
+  crate: that runner is not judged; nor a Makefile whose targets are
+  computed. An install in a fenced block is not read (often a tool), nor a
+  path after a `cd`.
+- `decision-claims` and `doc-claims`: a span with `&&`, `|` or `;` is read
+  as the commands it holds, not one (`npm install && npm run x` installed
+  packages named `npm`, `run` and `x`).
 - `decision-claims` and `doc-claims`: a name just after "no", "not",
   "without", "never" or a possessive ("every product's `docs/kb/`") is not
   this tree's, and passes.

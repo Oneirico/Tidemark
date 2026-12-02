@@ -31,6 +31,7 @@ use claims::{Claim, What};
 use manifests::Known;
 
 pub(super) mod claims;
+pub(super) mod commands;
 pub(super) mod manifests;
 #[cfg(test)]
 mod tests;
@@ -105,7 +106,8 @@ fn decision_blocks<'d>(doc: &'d Document, sections: &[String]) -> Vec<(&'d Block
     for block in decision_range(doc, sections).into_iter().filter_map(|i| doc.blocks.get(i)) {
         match block.kind {
             Kind::Heading { .. } => under = Some(block),
-            Kind::Code { .. } | Kind::Html => {}
+            Kind::Code { .. } if !commands::is_shell(block) => {}
+            Kind::Html => {}
             _ => out.extend(under.map(|heading| (block, heading))),
         }
     }
@@ -196,6 +198,7 @@ fn is_claim(claim: &Claim, known: &Known) -> bool {
         What::Path { candidates } => candidates.iter().any(|(_, first)| known.paths.contains(first)),
         What::Key => known.names_a_key(&claim.name),
         What::Link { .. } | What::Script | What::Package(_) => true,
+        What::Target | What::Recipe | What::Binary | What::Invoked { .. } => true,
     }
 }
 
@@ -212,13 +215,17 @@ fn exists(claim: &Claim, known: &Known) -> bool {
         What::Script => known.scripts.contains(&claim.name),
         What::Package(registry) => known.has_package(*registry, &claim.name),
         What::Key => known.has_key(&claim.name),
+        What::Target => known.has_target(&claim.name),
+        What::Recipe => known.has_recipe(&claim.name),
+        What::Binary => known.has_binary(&claim.name),
+        What::Invoked { candidates } => candidates.iter().any(|(path, _)| known.paths.contains(path)),
     }
 }
 
 fn described(voice: &Voice, claim: &Claim) -> (&'static str, String) {
     let (name, noun, tail) = (&claim.name, voice.noun, voice.tail);
     match &claim.what {
-        What::Path { .. } | What::Link { .. } => {
+        What::Path { .. } | What::Link { .. } | What::Invoked { .. } => {
             ("missing-path", format!("The {noun} names `{name}`, which is not in the tree: {tail}."))
         }
         What::Script => {
@@ -229,5 +236,12 @@ fn described(voice: &Voice, claim: &Claim) -> (&'static str, String) {
             format!("The {noun} names the {} package `{name}`, which no manifest declares: {tail}.", registry.as_str()),
         ),
         What::Key => ("missing-key", format!("The {noun} names the key `{name}`, which no config file has: {tail}.")),
+        What::Target => {
+            ("missing-target", format!("The {noun} runs `make {name}`, which no Makefile has: {tail}."))
+        }
+        What::Recipe => ("missing-recipe", format!("The {noun} runs `just {name}`, which no justfile has: {tail}.")),
+        What::Binary => {
+            ("missing-binary", format!("The {noun} runs the binary `{name}`, which no crate builds: {tail}."))
+        }
     }
 }
