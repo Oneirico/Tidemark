@@ -33,6 +33,7 @@ use manifests::Known;
 pub(super) mod claims;
 pub(super) mod commands;
 pub(super) mod manifests;
+pub(super) mod mermaid;
 #[cfg(test)]
 mod tests;
 
@@ -106,7 +107,7 @@ fn decision_blocks<'d>(doc: &'d Document, sections: &[String]) -> Vec<(&'d Block
     for block in decision_range(doc, sections).into_iter().filter_map(|i| doc.blocks.get(i)) {
         match block.kind {
             Kind::Heading { .. } => under = Some(block),
-            Kind::Code { .. } if !commands::is_shell(block) => {}
+            Kind::Code { .. } if !commands::is_shell(block) && !mermaid::is_mermaid(block) => {}
             Kind::Html => {}
             _ => out.extend(under.map(|heading| (block, heading))),
         }

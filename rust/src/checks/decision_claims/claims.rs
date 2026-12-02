@@ -3,7 +3,7 @@
 //! name counts: a path has a `/`, a script is `npm run x`, a package is an
 //! install command, a scoped `@scope/name` or a registry link. A bare word in
 //! backticks could be anything, so it is never a claim.
-use super::commands;
+use super::{commands, mermaid};
 use crate::lang::markdown::Block;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -66,6 +66,9 @@ pub struct Claim {
 pub fn of(block: &Block, dir: &str) -> Vec<Claim> {
     if commands::is_shell(block) {
         return commands::fenced(block, dir, command);
+    }
+    if mermaid::is_mermaid(block) {
+        return mermaid::claims(block, dir);
     }
     let mut out = Vec::new();
     for code in &block.code {

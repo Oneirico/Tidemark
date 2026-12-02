@@ -155,3 +155,11 @@ fn a_makefile_too_dynamic_to_read_judges_nothing() {
     let files = [("Makefile", "BINS := a b\n$(BINS):\n\tcc $@\n"), ("README.md", "# R\n\nRun `make a`.\n")];
     assert_eq!(keys(&files), Vec::<String>::new());
 }
+
+#[test]
+fn a_diagram_naming_a_path_that_is_gone_fails() {
+    let doc = "# Arch\n\n```mermaid\nflowchart LR\n  A[src/app.ts] --> B(\"src/gone.ts\")\n  C{Browser} --> D[Payment service]\n  click A \"src/old/x.ts\"\n```\n";
+    assert_eq!(keys(&[("AGENTS.md", doc)]), ["missing-path:src/gone.ts", "missing-path:src/old/x.ts"]);
+    // The nearest miss: the same labels in a block that is not a diagram.
+    assert_eq!(keys(&[("AGENTS.md", &doc.replace("mermaid", "text"))]), Vec::<String>::new());
+}

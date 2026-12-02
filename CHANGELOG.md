@@ -30,6 +30,9 @@ versions: [docs/releasing.md](docs/releasing.md).
   changes (`documents.changes`, else OpenSpec's `changes/archive/`) are not
   judged. `ignore` and `images` settings. Over twelve repositories: 0–4
   findings each, and 21 in one repository's copied research notes.
+- Diagrams (#154), in `doc-claims` and `decision-claims`: a Mermaid node's
+  label or `click` target written as a path (`src/engine/run.rs`) that the
+  tree does not have. A free-text label is not a claim.
 - `requirement-ids` (#150), off until `ids` is set: a requirement is an id
   in a heading or list item of `documents.specs` (not under a heading that
   says removed); a test naming an id no spec has fails
