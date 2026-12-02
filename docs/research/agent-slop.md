@@ -1,16 +1,12 @@
-# Agent slop: what it looks like, how to detect it, and what Tidemark and the second pilot should build
+# Agent slop: what it looks like, how to detect it, and what Tidemark should build
 
-*Research and proposal, 2026-11-27; revised the same day to split the features between Tidemark
-and the second pilot. Read-only: no code changed in the second pilot, Tidemark or the first pilot.
-Tracked in #81.*
+*Research and proposal, 2026-11-27. Tracked in #81.*
 
 Each claim is tagged with how it is known:
-**[measured]**: a study with a stated method, or a number taken here from a repository;
+**[measured]**: a study with a stated method;
 **[vendor]**: measured by a company that sells a fix for the problem;
 **[practice]**: a well-known engineering write-up or tool documentation;
 **[anecdote]**: a blog post, forum thread or one person's experience.
-the first pilot numbers were taken on `59e76c044` (main, 2026-11-27) with `git ls-files`, so they count
-only tracked files unless they say otherwise.
 
 ---
 
@@ -22,58 +18,21 @@ only tracked files unless they say otherwise.
   adoption, correlational [measured]). Agent PRs are **merged less often** than human ones
   (AIDev studies [measured]). LLM-written tests tend to assert **what the code does, not what it
   should do** (Konstantinou et al. [measured]).
-- **the first pilot shows the doc-side slop clearly.** It has **3,010 tracked Markdown files (23.6 MB)**
-  next to 38.4 MB of source. **34 of 65 ADRs are still "Proposed"** (32 of them older than
-  30 days), including ADR-0001, the scope. One ADR's banner says "Superseded" while its
-  status says "Accepted". **64 of 94 live OpenSpec changes are untouched for 30 days**, and several
-  of them are already ≥ 90% contained in `openspec/specs/`, which means folded but never archived.
-  **11,052 comment lines cite an issue number**, which is 14% of all comment lines.
-- **The split follows what each tool does.** Tidemark *reads what was written*: a scan of a
-  repository's files, with no network and no running of the code. Every kind of slop found by
-  reading files belongs there, documents included. the second pilot *exercises what runs*: its check bots
-  drive the real application as a release regression. Only one question here needs that: how
-  much of the application the end-to-end and regression tests really exercise.
+- **What belongs in Tidemark.** Tidemark *reads what was written*: a scan of a repository's
+  files, with no network and no running of the code. Every kind of slop found by reading files
+  belongs there, documents included. Only one question here needs the application run: how much
+  of it the end-to-end and regression tests really exercise. That evidence is collected by the
+  adopter's CI and imported (T10).
 - **Tidemark (T1–T9):** the code and test slop it doesn't catch yet (comment narration and decision
   defence, over-mocking, mirror tests, error masking), and a new **document layer** (ADR
   lifecycle, document homes, overlap, specs folded but not archived). The document layer needs a
   Markdown reader, which Tidemark doesn't have, and the right home for each repository's
   conventions in its `.tidemark/config.json`.
-- **the second pilot (W1–W3):** campaign coverage (which application code and catalogue cases a check
-  campaign exercised), regression provenance (fixed bugs with no check bot guarding them), and an
-  export of both that Tidemark imports. That is how the two meet: the second pilot supplies runtime
-  evidence, and Tidemark reports and ratchets it beside everything else.
 - **Test mix needs measurement before targets.** No source gives a measured "healthy" ratio of
   unit, integration, regression and Playwright end-to-end tests (§7). Measure each layer first
-  (T8 plus W1).
+  (T10).
 
-Features: §9. What is out of scope for both: §10.
-
----
-
-## 1. Where the features would live
-
-**Tidemark** (this repository) is a ratcheting quality gate: a pure function of the files it is
-given (ADR-0001), in one Rust crate with five language packs (ADR-0003). Its rules carry over to
-every proposal below: no network; only `git/` and `mutate/` run anything, reached from the CLI;
-nothing names a repository (paths and conventions go in the adopter's config); few pinned
-dependencies, so a new one needs an ADR change; every check ships a planted violation and the
-nearest false positive; a key is line-independent; false positives are bugs in Tidemark.
-It already imports SARIF from other tools (`engine/sarif.rs`) and reads git for `--base`,
-`--changed` and hotspots. It does **not** read Markdown: no pack covers it.
-
-**the second pilot** (`a local checkout`) is an RPA product. A teacher writes a Robot Framework
-bot, the runner runs it with no LLM in the loop, and a healer proposes repairs. ADR-0019
-(accepted 2026-11-27) adds **check bots and campaigns**: the same bots, judged as tests against a
-release candidate, with the first pilot's release regression as the first customer. ADR-0020 adds per-run
-evidence. A feature belongs in the second pilot only when it is about *what a check campaign proves*.
-
-the second pilot's repository also has its own gates (`dev/scripts/check-*.mjs`), and the first pilot carries the
-same lineage. The first version of this report put the document checks there. That was a fit to
-the request's wording, not to the tools: those gates are repository housekeeping, and a check
-written once in Tidemark serves the second pilot, the first pilot and every other adopter. Once T5–T7 ship,
-the second pilot's `check:adrs`, `check:archive` and `check:docs` can shrink to what is truly
-second-pilot-specific. the second pilot doesn't run Tidemark today (`grep -ri tidemark` finds nothing); adopting
-it (F0 below) is still the cheapest win for the second pilot's own code.
+Features: §9. Out of scope: §10.
 
 ---
 
@@ -95,7 +54,7 @@ it (F0 below) is still the cheapest win for the second pilot's own code.
 | curl ended its bug bounty in January 2026; about 20% of submissions were AI slop by mid-2025. | Stenberg, *Death by a thousand slops*; The Register | anecdote, from a primary witness |
 
 **What follows for detection:** these are *rates*, so the useful gates are **ratchets and
-trends**, not absolute bans. A count that only falls (Tidemark's model, and the second pilot's code-size
+trends**, not absolute bans. A count that only falls (Tidemark's model, and a code-size
 baseline) suits a problem that is "more of the same" rather than a new kind of bug.
 
 ---
@@ -104,11 +63,11 @@ baseline) suits a problem that is "more of the same" rather than a new kind of b
 
 ### How it shows up
 Agents explain *to the reviewer*, in the code, why their change is right. The comment then outlives the
-review. Three shapes, all visible in the first pilot:
+review. Three shapes, all common in agent-written repositories:
 
 - **History narration**: the comment tells what the code *used to* do.
   `// WHAT THIS ROUTE USED TO BE is the point of #1027.`
-  (`modules/app/src/app/api/master/upload/route.ts:11`); `this used to AWAIT
+  (an upload route); `this used to AWAIT
   /master/import/plan, on #1143's premise` (`interopActions.ts:167`); in `dev/regression/coverage.mjs`:
   *"The listing RECURSES (#4060, integration 2026-11-13). It did not, and 11 of the 17 spec files…"*.
   This is a commit message in the wrong place. It is true on the day it is written and becomes misleading
@@ -122,17 +81,6 @@ review. Three shapes, all visible in the first pilot:
 The "why, not what" rule (in both AGENTS.md files) does not stop this, because a defence *is*
 a why. What makes it slop is that it answers **"why did I change it"** (history, which belongs in
 git) instead of **"why is it this way"** (a constraint on the code as it stands now).
-
-### Measured in the first pilot [measured]
-Over 2,676 non-test source files (358,820 lines): 77,889 comment lines (21.7%, JSDoc included).
-| Marker in a comment line | Lines |
-|---|---|
-| issue reference `#NNN` | **11,052** |
-| "rather than" / "instead of" | 1,520 |
-| narration ("used to", "previously", "no longer", "it did not", …) | 557 |
-| an ISO date | 462 |
-| "deliberately" / "on purpose" / "intentionally" | 345 |
-| "do not / never change, remove, touch, revert" | 37 |
 
 ### How to tell a defence from a good "why"
 | Signal | Good "why" | Defence / narration |
@@ -176,41 +124,23 @@ bans (too blunt); SATD detectors for TODO/FIXME (Tidemark `stubs` covers TODO/FI
 
 ### How it shows up
 - **Status never moves.** Agents write ADRs as "Proposed" and the code ships without the status
-  changing. Or a blanket approval flips them all at once. the second pilot's ADR-0019/0020 say "owner
-  approval 2026-11-27: *consider all adr and spec approved*", which is honest, but it is a batch
-  acceptance rather than a per-decision one.
+  changing. Or a blanket approval flips them all at once ("consider all ADRs and specs
+  approved"), which is honest, but it is a batch acceptance rather than a per-decision one.
 - **Superseded, but not marked.** A newer ADR or an amendment says "supersedes", and the old record
   is not changed, or is changed only in a banner.
 - **The claims rot.** The ADR names a module, a dependency, a config key or a flow that the code no
   longer has.
 - **Amendment accretion.** "Amended 2026-07-…, §3.2 amended …" chains instead of a new record.
-  the first pilot's largest ADRs are 40–58 KB (ADR-0049 is 57,970 bytes).
-
-### Measured in the first pilot [measured]
-- **65 tracked ADRs: 34 "Proposed", 31 "Accepted", 0 "Superseded" in the status field.** 32 of the
-  34 Proposed records are older than 30 days. **ADR-0001 (scope) has been "Proposed" since
-  2026-07-04.** Several Proposed records describe themselves as implemented (one status line reads
-  "Proposed — implemented beh…").
-- **The banner and the status disagree.** ADR-0028 opens with "Superseded by ADR-0031" while its
-  status field says "Accepted". ADR-0027 says "Decisions 1 and 2 below are superseded" and is still
-  "Accepted".
-- 31 ADRs mention "supersede", but none carries a Superseded status.
-- **A number collides in the working tree:** `adr-0065-runs-without-infrastructure.md` (untracked) and
-  `adr-0065-a-transactions-workspace-is-recorded-once.md` (tracked). `check:adrs` cannot see it
-  until the draft is committed. This is two agents claiming a number by reading the list, which is
-  the race the second pilot's AGENTS.md warns about for issue numbers.
-- The industry pattern matches: in 921 GitHub repositories with ADRs, about half have only 1–5
-  (Buchgeher et al. 2023), and about 63% of 5,800 ADRs were *created* already Accepted (ICSA 2026)
-  [measured].
+  The longest records grow to tens of kilobytes.
 
 ### Detection
 - **Static (cheap, reliable):** parse the status field. Flag Proposed records older than N days;
   a "superseded by" in the body without a Superseded status; a "supersedes ADR-X" where ADR-X does
   not link back; a duplicate number across tracked *and* untracked files (or claim numbers from the
   index, as with issues); a record over a size budget, or with more than K amendments.
-- **Claims that still resolve:** the second pilot's `check:docs` R1 already checks that every backticked path
-  and every `ADR-NNNN` named in a document exists. Extend it to the other names an ADR asserts: a
-  package in `package.json`/`pyproject.toml`, an `npm run` script (already R2), a config key, a
+- **Claims that still resolve:** check that every backticked path and every `ADR-NNNN` named in a
+  document exists, then extend it to the other names an ADR asserts: a
+  package in `package.json`/`pyproject.toml`, an `npm run` script, a config key, a
   module in `modules/README.md`. This is the Tan–Wagner–Treude approach (extract code-element
   references with regular expressions and match them against the code). Most of 3,000+ projects had
   at least one outdated reference at some point, and up-to-dateness is 39% of documentation issues
@@ -220,8 +150,8 @@ bans (too blunt); SATD detectors for TODO/FIXME (Tidemark `stubs` covers TODO/FI
   failure.
 - **Run something (LLM, report-only):** decision-violation detection. Su et al. (ICSA 2026
   Distinguished Paper; 980 ADRs from 109 repositories) find LLMs useful for explicit, code-level
-  decisions and weak for deployment or organisational ones [measured]. the second pilot has an LLM seam
-  (ADR-0015) and `spar`, so this can be an on-demand Librarian tool, never a gate.
+  decisions and weak for deployment or organisational ones [measured]. It can be an on-demand
+  review tool, never a gate.
 
 ### False positives
 "Proposed" is legitimate while a decision is under review. That is why the gate uses age and is
@@ -242,48 +172,22 @@ them reconcile the record's status with the repository.
 Each agent session writes a plan, a summary, a brief or a "salvaged" copy. Nothing deletes them.
 Docs restate other docs, so two copies drift and an agent reads the wrong one.
 
-### Measured in the first pilot [measured]
-- **3,010 tracked Markdown files, 23.6 MB, against 38.4 MB of TS/TSX/MJS/PY/JL/SH source.** By folder:
-  `openspec/changes` 1,875 (370 archived changes), `docs/evidence` 527, `docs/arch` 112 (65 of them
-  ADRs; the rest are programmes, plans, analyses, "delivery-backlog.md" *and*
-  "delivery-backlog-shipped.md" after ADR-0031 made issues the board), `docs/library` 94,
-  `docs/sparring` 77.
-- **Overlap, using 8-word shingles** over 957 docs of 200+ words (archive and evidence excluded):
-  **134 pairs share ≥ 30%** of the smaller document. Most of them are 64 byte-identical pairs between
-  `docs/library/**` and `docs/library/definition/docs/**`, plus `dev/host-definition/*`.
-  These look like a generated bundle (`build-host-definition.mjs --check`), so they are *intentional*
-  copies: the main false-positive class. The interesting remainder:
-  - live OpenSpec changes already ≥ 90% contained in `openspec/specs/`:
-    `2205-the-app-offers-what-the-matrix-allows` (0.93, 0.92), `4060-edits-save-themselves` (0.91 ×2),
-    `4122-cost-categories-a-workspace-setting` (0.90). The delta is in current truth, but the change
-    is still "live";
-  - two live changes overlapping each other (`2556-close-the-open-doors` and
-    `3902-workspace-admin-controls`, 0.73);
-  - `.github/pull_request_template.md` vs `dev/deploy/github/pull_request_template.md` (0.81).
-- **64 of 94 live OpenSpec changes are untouched for 30+ days**, and only 4 have every task ticked.
-- **Untracked agent scratch in the main checkout's root:** `BRIEF-activity-and-health.md`,
-  `DRAFT-adr-0013-amendment-358.md`, `DRAFT-adr-0051-…`, `ARCHITECTURE-PRINCIPLES.md`,
-  `pilot-note-…`, `salvaged-docs-2026-10-18/`, `ops-2617-measure/`. They are not in git, but every agent
-  that globs `*.md` in that checkout reads them.
-
 ### Detection
 - **Static:** shingle *containment* (not Jaccard, so a short doc inside a long one shows up) between
   Markdown files, ratcheted by pair count. A declared-mirror list (`source → copy`, with the
-  generator that writes it) exempts generated copies. That list may only shrink, like the second pilot's
-  `INTENTIONAL`.
+  generator that writes it) exempts generated copies. That list may only shrink.
 - **Doc homes:** a closed list of where Markdown may live (module READMEs, `docs/arch`,
   `docs/playbook`, `docs/kb`, `openspec/`, …). A new `.md` elsewhere fails, and a Claude Code hook
-  stops the write before it happens (the second pilot already has `guard-paths` and `docs-freshness` hooks).
+  stops the write before it happens.
 - **Orphans:** a doc with no inbound link from any index, README, AGENTS.md or other doc, and no
   edit in 90 days. Report-only.
 - **Docs that restate code:** fenced code blocks whose shingles match a source file. The doc will
   drift from the code it copies; link to the code instead. Swimm's "smart tokens" do the same
   coupling commercially [vendor].
-- **Budget:** Markdown bytes per source byte, and live OpenSpec bytes (the second pilot's `check:archive`
-  already has a 900 KB live-corpus ceiling). Trend-report it; never fail on it.
+- **Budget:** Markdown bytes per source byte, and live OpenSpec bytes. Trend-report it; never fail
+  on it.
 - **Folded but not archived (offline):** a live change whose every spec delta is ≥ 90% contained in
-  `openspec/specs/` has been folded. This needs no GitHub, unlike `check:archive`'s "provably shipped"
-  signal, so it also answers when `gh` is missing.
+  `openspec/specs/` has been folded. This needs no GitHub, so it also answers when `gh` is missing.
 
 ### False positives
 Generated mirrors (handled by a declared list); a live change's delta overlapping current specs is
@@ -292,8 +196,7 @@ why the threshold is ≥ 90% containment of *every* delta, and the result is a c
 failure); templates; evidence.
 
 ### Existing tools
-Vale (prose style), lychee and markdown-link-check (links), the second pilot's own `check:docs` (names resolve)
-and `kb:lint`. For API docs, Khan & Uddin's five smells (Bloated, Excess Structural Info,
+Vale (prose style), lychee and markdown-link-check (links). For API docs, Khan & Uddin's five smells (Bloated, Excess Structural Info,
 Tangled, Fragmented, Lazy; BERT F1 0.75–0.97 on their benchmark, weaker elsewhere) [measured]. None
 of them detects overlap between documents or unconsolidated plans.
 
@@ -307,13 +210,6 @@ tests that rebuild the implementation in the test (mirror tests); mocking the un
 much around it that only the mocks are tested; snapshot spam; near-duplicate tests that differ in a
 literal; coverage padding (calling code with no meaningful assertion); sleeps; skipped tests nobody runs.
 
-### Measured in the first pilot [measured]
-1,894 test files (1,278 JS/TS unit, 553 Python, 21 Julia, ~38 regression/e2e-path), 309,778 test
-lines against ~359 k non-test lines. JS/TS tests barely mock (3 module mocks in 2 files). Python
-patches heavily: **282 of 553 files use `patch`/`MagicMock`/`monkeypatch.setattr`, 1,357 call sites,
-and 39 files have ≥ 10.** Zero Jest snapshot assertions. Tidemark's own run (6,030 findings) already
-measures assertion-free tests, tautologies, sleeps and source pins here.
-
 ### Detection, and what Tidemark already does
 | Slop | Detection | Tidemark today |
 |---|---|---|
@@ -321,13 +217,13 @@ measures assertion-free tests, tautologies, sleeps and source pins here.
 | Tautology, a value against itself, a regenerated golden file | AST | **`test-tautology`** |
 | Pin on source text | AST | **`source-pins`** |
 | Fixed sleeps | AST | **`test-sleeps`** |
-| Tests that run nowhere | CI config vs env gates | **`dark-tests`**; the second pilot `check:suites` |
+| Tests that run nowhere | CI config vs env gates | **`dark-tests`** |
 | Tests deleted to go green | per-file count floor | **`test-count`** |
 | Test-only production code | import graph | **`test-only-code`** |
 | Tests that do not detect bugs (pseudo-tested code) | mutation testing; extreme mutation (Descartes: method bodies emptied, no test fails) [measured] | **`tidemark mutate`** |
 | Over-mocking | count of patches/mocks per test; mocking the module under test; a mock asserted only against itself (`assert_called_with` as the only assertion) | not yet; T2 (§9.1) |
 | Mirror tests | the test recomputes the expected value with the same expression as the code (expression similarity between the assertion's expected side and the function body) | not yet; candidate for Tidemark |
-| Duplicate tests | near-identical test bodies (AST hash after literal normalisation) | not yet (jscpd excludes tests in the second pilot) |
+| Duplicate tests | near-identical test bodies (AST hash after literal normalisation) | not yet (jscpd is often told to exclude tests) |
 | Snapshot spam | snapshot count and size per file, ratcheted; snapshots updated in the same commit as the code with no other test change | partly (golden fixtures in `test-tautology`) |
 | Coverage padding | lines covered only by tests with no assertion on their result; needs coverage with per-test contexts (§7) | not yet |
 | Co-change mirror (git) | a test file changed in ≥ 90% of its subject's commits, with assertion literals changed each time, so the test follows the code instead of constraining it | not yet; Tidemark has the git layer (`git/`, hotspots) |
@@ -354,8 +250,8 @@ false positives on intentional change, and flakiness (arXiv 2610.29549) [measure
 ### First, the words
 - **Unit / integration / e2e are about scope** (how much real system a test runs). Google's version
   separates *size* (resources: one process, one machine, anything) from *scope* [practice].
-- **"Regression" is about provenance, not scope.** In the first pilot it means the *release* regression (a
-  Playwright and agent-run e2e campaign, `dev/regression/`). In the literature it often means "a test
+- **"Regression" is about provenance, not scope.** In a product team it often means the *release*
+  regression (a Playwright or agent-run e2e campaign). In the literature it often means "a test
   added with a bug fix". Measure the two separately: the second is a git question (tests added in a
   `fix(#N)` commit whose issue is labelled a bug).
 
@@ -376,7 +272,7 @@ false positives on intentional change, and flakiness (arXiv 2610.29549) [measure
   3. **Changed lines covered** (diff coverage) per layer, which is the per-commit number Google uses.
 
 ### How to attribute coverage to a layer (concretely)
-1. **Declare each suite's layer** where suites are already declared: the second pilot's `dev/suites.json`
+1. **Declare each suite's layer** where suites are already declared: a suites manifest
    gains `"layer": "unit" | "integration" | "e2e"` per suite (a module can have several). That
    keeps one source of truth.
 2. **Run each layer with coverage into its own directory**, in a format that merges:
@@ -400,35 +296,26 @@ false positives on intentional change, and flakiness (arXiv 2610.29549) [measure
    equivalents: Codecov **flags** (one per upload, plus carry-forward for suites that don't run on every
    commit) and **components** (path groups) [practice].
 
-### the first pilot today [measured]
-There is **no code-coverage tooling in CI.** `dev/regression/coverage.mjs` measures *catalogue-case*
-automation (which `@AREA-NN` cases a Playwright spec tags), a different and useful number. There are
-17 Playwright spec files under `dev/regression/auto/specs`, against ~1,850 unit-level test files. The
-unit-to-e2e *file* ratio is extreme, but files are a poor unit. Only the coverage matrix above can
-say whether the e2e layer covers anything unit tests don't.
-
----
-
 ## 8. Other agent-specific slop
 
 | Slop | How it shows up | Detection | Reliability | Tools / owner |
 |---|---|---|---|---|
-| **Duplicate code** | The agent re-implements instead of finding and reusing (GitClear) | token clones (jscpd); semantic clones need embeddings | High for token clones; the second pilot already gates them (`check:duplication`, ≥ 8 lines) | jscpd, PMD CPD; Tidemark `tag-dispatch` for spread vocabularies |
+| **Duplicate code** | The agent re-implements instead of finding and reusing (GitClear) | token clones (jscpd); semantic clones need embeddings | High for token clones | jscpd, PMD CPD; Tidemark `tag-dispatch` for spread vocabularies |
 | **Dead code** | Abandoned attempts left behind; exports nobody imports; "v2" next to v1 | reachability: unused files, exports, dependencies | knip high for files and exports in TS; vulture noisy on dynamic Python (use `--min-confidence`) | **knip**, **vulture**, `cargo udeps`; Tidemark `test-only-code` covers one case |
 | **Defensive code for impossible cases / error masking** | `try { … } catch { return default }`; null checks where the type forbids null; fallback values (GitClear's "error masking" +47%) | AST: catch blocks that return a literal or default; `?? fallback` on non-nullable types (needs type info) | Medium. Defensive code is sometimes right, and one study finds LLM code *under*-defended for security, so flag masking, not checking | Tidemark **`error-handling`** (broad or swallowed handlers), `env` (env fallbacks); extend there |
 | **Verbose error handling** | wrap, log and rethrow at every layer; log-and-continue | AST: a handler whose only statements are log + rethrow | High | Tidemark `error-handling` extension |
 | **Over-abstraction** | an interface with one implementation; a factory for one product; a "manager/service/helper" with one caller | count implementations or call sites per abstraction; one-caller wrappers | Medium (seams for tests are legitimate) | not covered; Tidemark candidate |
-| **Config sprawl** | new env vars per change, `.env.example` drift, feature flags never removed | env reads vs `.env.example`; flags whose default never flips and are older than N days | High for env; medium for flags | Tidemark **`env`**, **`config-in-code`**; the second pilot ADR-0007 switches: flag age is a second-pilot-side report |
-| **Hallucinated or unvetted dependencies** | a package name that does not exist, or a typo-squat | check that every new dependency resolves in the registry and carries a known licence | High | the second pilot **`check:licences`** (unknown licence fails) and `check:install-fresh` already catch most |
-| **Inflated PR descriptions** | headings and bullet lists longer than the diff; claims of tests run with no CI evidence; "comprehensive" or "robust" | PR body bytes against changed lines; claims against CI status | Medium; anecdotal evidence (curl, AIDev review dynamics) | the second pilot's `.claude/hooks/draft-prs.mjs` is the natural place; report-only |
+| **Config sprawl** | new env vars per change, `.env.example` drift, feature flags never removed | env reads vs `.env.example`; flags whose default never flips and are older than N days | High for env; medium for flags | Tidemark **`env`**, **`config-in-code`**; flag age is a report |
+| **Hallucinated or unvetted dependencies** | a package name that does not exist, or a typo-squat | check that every new dependency resolves in the registry and carries a known licence | High | a licence check (unknown licence fails) and a fresh-install check catch most |
+| **Inflated PR descriptions** | headings and bullet lists longer than the diff; claims of tests run with no CI evidence; "comprehensive" or "robust" | PR body bytes against changed lines; claims against CI status | Medium; anecdotal evidence (curl, AIDev review dynamics) | a draft-PR hook is the natural place; report-only |
 | **Hidden Unicode / prompt injection in instructions** | | | | Tidemark **`hidden-unicode`** |
 | **Stubs left as done** | TODO, `NotImplemented`, placeholder text | | | Tidemark **`stubs`** |
 
 ---
 
-## 9. Features, split between Tidemark and the second pilot
+## 9. Features
 
-The ranking weighs evidence of harm in the first pilot, cost, false-positive risk, and what already
+The ranking weighs evidence of harm, cost, false-positive risk, and what already
 exists. Effort: S is about a day, M is a week, L needs an ADR first.
 
 ### 9.1 Tidemark: code and tests
@@ -446,7 +333,7 @@ These fit the existing packs and checks; no new dependency.
 
 ### 9.2 Tidemark: the document layer
 
-the first pilot's measured slop is mostly here, and nothing checks it. All of it is reading files, so it
+Much of the slop agents leave is here, and nothing checks it. All of it is reading files, so it
 is Tidemark's. It needs two decisions first, which is why these are listed after T1–T6 despite
 the evidence:
 - **A Markdown reader.** A tree-sitter Markdown grammar is a new dependency (ADR-0003 §2.4), or a
@@ -454,7 +341,7 @@ the evidence:
   no dependency. The second is probably enough; an ADR amendment says which.
 - **Conventions in config, not code.** Where ADRs live, their status words, what counts as a spec
   and a change: these differ by repository, and nothing in `rust/src/` may name one. Each check
-  takes globs and patterns from `.tidemark/config.json`, with the first pilot's and the second pilot's layouts as
+  takes globs and patterns from `.tidemark/config.json`, with real repositories' layouts as
   the planted tests.
 
 | # | Feature | Detects | How | FP risk | Effort | From |
@@ -474,60 +361,23 @@ the same `doc-homes` config, so the list is written once.
 | **T10** (#92) | **Coverage import, by layer** | code covered by no test layer; code covered only by end-to-end tests; padding (lines covered only by tests that assert nothing about them) | read LCOV per layer (unit, integration, e2e, campaign), as `engine/sarif.rs` reads SARIF; the adopter's CI collects it with existing tools (§7: c8/V8, coverage.py contexts, Playwright `page.coverage` with server `NODE_V8_COVERAGE`, merged with monocart); findings ratchet like any other | **M** | §7 |
 | **T11** (#95) | **Dead code by SARIF** | unused files, exports, dependencies | no code: document knip, vulture and `cargo udeps` through the existing SARIF import | **S** | §8 |
 
-### 9.4 the second pilot: what a check campaign proves
-
-the second pilot's check bots are the regression and end-to-end layer of the repositories they test, so
-these are product features. Each needs an amendment to ADR-0019/0020 and a Security Officer pass:
-a coverage map reveals the structure of the customer's code.
-
-| # | Feature | Detects | How | FP risk | Effort |
-|---|---|---|---|---|---|
-| **W1** (another repository#127) | **Campaign coverage** | which application code, and which catalogue cases (`case_ref`), a check campaign exercised; what changed in the candidate that no campaign touched | the runner collects Chromium JS coverage per check run into the ADR-0020 evidence bundle; the customer can opt into server coverage on the candidate; mapped through source maps | medium: minified builds need source maps | **L** |
-| **W2** (another repository#128) | **Regression provenance** | bugs fixed with no check bot guarding them; check bots whose case no longer exists | link fixed bugs to `case_ref`s; report the fixes without one, per release | low | **M** |
-| **W3** (another repository#129) | **Export for Tidemark** | — | W1's coverage as LCOV under the `campaign` layer, W2's gaps as SARIF, so T10 shows "no layer covers this" across unit, integration and campaign at once | low | **S** after W1 |
-
-For the first pilot's release regression, W1 complements the catalogue-case coverage it already measures
-(`dev/regression/coverage.mjs`, #4044): that counts which cases a spec tags; W1 says what code
-those cases reached.
-
 ### 9.5 Order
 
-1. **F0: run Tidemark in the second pilot** (another repository#126) (`.tidemark/config.json`, a baseline, a CI step). One day; the
-   baseline shows the second pilot's real code-level debt. It also lets one of each duplicated pair retire:
-   the second pilot's `check:code-size` against `size`, and `check:dependency-direction` against `layers`.
-2. **T1, T4** (small, on existing packs), then **T2, T3**.
-3. **The Markdown reader decision** (#86), then **T7, T9, T8**: the problems measured in the first pilot.
-4. **T10** before anyone sets a ratio between test layers; **W1–W3** when the second pilot's campaigns
-   are running against the first pilot.
-5. **T5, T6, T11** when convenient.
+1. **T1, T4** (small, on existing packs), then **T2, T3**.
+2. **The Markdown reader decision** (#86), then **T7, T9, T8**.
+3. **T10** before anyone sets a ratio between test layers.
+4. **T5, T6, T11** when convenient.
 
 ---
 
-## 10. Out of scope for both
+## 10. Out of scope
 
 | Idea (first-version number) | Why not | Where instead |
 |---|---|---|
 | PR description budget (F9) | a PR body isn't a file in the repository, and reading it needs the network | a draft-PR hook in the repository that wants it |
-| LLM decision-violation review (F11) | needs a model and the network; Tidemark never reaches it, and its findings must be reproducible | an on-demand review tool (the second pilot's ADR-0015 seam, or `spar`), never a gate |
-| Feature-switch age (F10) | specific to the second pilot's ADR-0007 switches | the second pilot's own gates; a generic version can wait for a second adopter |
+| LLM decision-violation review (F11) | needs a model and the network; Tidemark never reaches it, and its findings must be reproducible | an on-demand review tool, never a gate |
+| Feature-switch age (F10) | specific to one repository's switches | that repository's own gates; a generic version can wait for a second adopter |
 | Collecting coverage | running tests is the adopter's CI | Tidemark only imports it (T10) |
-
----
-
-## 11. Reproducing the the first pilot numbers
-
-All read-only, from `a local checkout` at `59e76c044`:
-- Markdown volume: `git ls-files '*.md' | wc -l`; bytes via `git ls-files -z '*.md' | xargs -0 cat | wc -c`.
-- ADR status: the first `Status` line of each `docs/arch/adr-*.md`, first word; age from
-  `git log --diff-filter=A --format=%as`.
-- Overlap: 8-word shingles over tracked `.md` files of 200+ words outside `openspec/changes/archive`
-  and `docs/evidence`; containment = shared / smaller document's shingles. The script is beside this report
-  (`agent-slop-shingle.py`); about 40 lines, standard library only.
-- Comment markers: `grep -E` over comment lines (`//`, `#`, `*`, `/*`) of non-test files under
-  `modules/` and `dev/`. This is a lexical approximation: it overcounts `#` lines in shell-like files
-  and misses trailing comments.
-- Mocks: `grep -c` of `vi.mock(` / `jest.mock(` / `mock.module(` and `patch(` / `MagicMock` /
-  `monkeypatch.setattr` per test file.
 
 ---
 

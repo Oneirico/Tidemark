@@ -3,12 +3,12 @@
 **Status:** Proposed
 **Date:** 2026-10-10
 **Deciders:** Lead Architect (Oneirico)
-**Context records:** the infrastructure repository ADR-0001 (the baseline), the infrastructure repository ADR-0002 (shape rules, §3.2 copy-not-link, §3.6 the runner image),
-the first pilot #283/#284 (the code-size ratchet), the first pilot ADR-0048 (platform blocks; the second-consumer rule)
+**Context records:** the infrastructure repository's ADR-0001 (the baseline) and ADR-0002 (shape rules, §3.2
+copy-not-link, §3.6 the CI runners); the first product's code-size ratchet and its ADR-0048 (the second-consumer rule)
 
 ## 1. Context
 
-A scout of the first pilot, the first pilot's core library and the infrastructure repository (October 2026) measured how far the
+A scout of two products and the infrastructure repository (October 2026) measured how far the
 code keeps to practices the organisation already holds — 12-factor's
 *Config*, pragmint's *separate config from code*, layering, failing loudly:
 
@@ -36,14 +36,14 @@ anything new, so a repository can adopt it on the day it has 1,000 findings.
 
 ### 2.1 Tidemark is its own repository
 
-Not a directory of the infrastructure repository. the infrastructure repository is the ground the products stand on —
-infrastructure, fleet configuration, rulings. the runner image, the CI runners, is
-already a separate *work* (the infrastructure repository ADR-0002 §3.6); Tidemark is another one.
+Not a directory of the infrastructure repository. That is the ground the
+products stand on — infrastructure, fleet configuration, rulings. The CI runners
+are already a separate *work*; Tidemark is another one.
 
-It is **software, not configuration**, so the copy-not-link rule (the infrastructure repository
-ADR-0002 §3.2) does not fit it: a copied tool drifts by the second fix.
+It is **software, not configuration**, so the copy-not-link rule (the
+infrastructure repository's ADR-0002 §3.2) does not fit it: a copied tool drifts by the second fix.
 Repositories **pin a released version** (a tag) and are updated by
-Dependabot, as `a shared container image` is consumed.
+Dependabot, as a shared container image is consumed.
 
 ### 2.2 What lives where
 
@@ -51,7 +51,7 @@ Dependabot, as `a shared container image` is consumed.
 |---|---|
 | The engine, the checks, the GitHub Action | this repository |
 | A repository's settings — its domains, its layers, waivers, **its baseline** | that repository, under `.tidemark/` |
-| The ruling: which gates every product runs | the infrastructure repository `kb/org/` |
+| The ruling: which gates every product runs | the infrastructure repository's `kb/org/` |
 | Infrastructure-specific checks (`check:fleet-no-values`, …) | stay in the infrastructure repository |
 
 The baseline lives with the code it governs, so lowering the mark — or, rarely,
@@ -69,8 +69,8 @@ raising it — is a diff a reviewer sees in the same pull request.
    the repository's own CI, on its own runners, and publish a result the
    scorecard reads. *Not built yet — §4.*
 
-the infrastructure repository does not run the sweep: the infrastructure repository's CI identity holds the realm and the
-cloud, and is the last identity that should gain read on every repository.
+The infrastructure repository does not run the sweep: its CI identity holds the
+realm and the cloud, and is the last identity that should gain read on every repository.
 
 ### 2.4 How the tool is built
 
@@ -102,7 +102,7 @@ change, recorded as its own ADR.
 
 | Option | Outcome |
 |---|---|
-| A. A directory of the infrastructure repository | Rejected — the infrastructure repository is infrastructure; a tool released on its own pace churns the infrastructure repository's history, and a central sweep from the infrastructure repository widens the infrastructure repository's identity |
+| A. A directory of the infrastructure repository | Rejected — it is infrastructure; a tool released on its own pace churns its history, and a central sweep from it widens its identity |
 | B. Copy the scripts into each product (as `kb/org` is copied) | Rejected — a tool that is copied drifts; fixes do not flow |
 | C. Adopt existing tools only | Partly — they are adopted (§2.4, wrap), but none ratchets, none checks config-in-code or declared layers across TS, Python and Julia |
 | **D. Own repository, pinned by version, ratchet-first, settings in each repo** | **Accepted** |

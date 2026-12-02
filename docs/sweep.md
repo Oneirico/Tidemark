@@ -44,7 +44,7 @@ From a checkout of this repository, with Node 20+ and a `tidemark` binary
 ```bash
 TIDEMARK_APP_ID=… TIDEMARK_APP_PRIVATE_KEY="$(cat app.pem)" \
 GITHUB_API_URL=https://api.github.com \
-  node src/sweep/main.mjs --org Oneirico --out sweep-out --repos the infrastructure repository \
+  node src/sweep/main.mjs --org Oneirico --out sweep-out --repos my-repo \
     --tidemark "$(command -v tidemark)"
 ```
 

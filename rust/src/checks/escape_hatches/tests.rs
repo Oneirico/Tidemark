@@ -135,7 +135,7 @@ fn the_key_is_the_kind_and_the_message_says_what_it_does() {
 
 #[test]
 fn a_skip_object_outside_a_test_call_and_a_conditional_pytest_skip_are_not_hatches() {
-    // the second pilot's cases (#117), beside the skips they resemble.
+    // A pilot's cases (#117), beside the skips they resemble.
     let lib = "export function cols(h) { return h.length ? { m: 0 } : { skip: true }; }\n";
     let js = "test('a', { skip: true }, f);\ndescribe.only('b', { skip: true }, f);\nt.test('c', { skip: true }, f);\nrun({ skip: true });\n";
     let py = "def test_a() -> None:\n    if 1 + 1 == 3:\n        pytest.skip(\"never\")\n    assert 1 + 1 == 2\n\n\

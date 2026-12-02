@@ -1,12 +1,12 @@
 name: release-build
 
-# The release binaries (#72), built from a commit on main, on the the self-hosted runners runners
-# (the runner image) only. A person starts it, or scripts/release-cut.mjs does for them;
+# The release binaries (#72), built from a commit on main, on our self-hosted
+# runners only. A person starts it, or scripts/release-cut.mjs does for them;
 # it publishes nothing. The cut downloads the binaries, checks each SHA-256
 # again and commits them into action.yml at the tag.
 #
 # Two Linux targets (#125): aarch64, the runner's own, and x86_64, cross-built
-# with the x86_64 gcc and glibc the runner image's image carries (the runner image#34), since the
+# with the x86_64 gcc and glibc the runner image carries, since the
 # grammars' C needs a C compiler for the target. Only the native binary can run
 # here, so only it gates this repository; the x86_64 one is checked to be an
 # x86_64 executable, and both glibc floors go in the run's summary. Other platforms install with `source: true`.
@@ -19,7 +19,8 @@ permissions:
 
 jobs:
   build:
-    runs-on: self-hosted-arm64
+    # The self-hosted runner's name is a repository variable, not written here.
+    runs-on: ${{ vars.SELF_HOSTED_RUNNER }}
     if: github.ref == 'refs/heads/main'
     env:
       NATIVE: aarch64-unknown-linux-gnu
@@ -45,7 +46,7 @@ jobs:
       - name: The image has the cross toolchain
         run: |
           command -v "$CC_x86_64_unknown_linux_gnu" > /dev/null || {
-            echo "::error::no $CC_x86_64_unknown_linux_gnu on this runner: deploy the runner image's image with the x86_64 cross toolchain (the runner image#34)"; exit 1; }
+            echo "::error::no $CC_x86_64_unknown_linux_gnu on this runner: the runner image needs the x86_64 cross toolchain"; exit 1; }
       - run: cargo build --locked --release --target "$NATIVE" --target "$CROSS"
         working-directory: rust
       - name: Name them, check them, sum them

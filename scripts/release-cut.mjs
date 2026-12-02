@@ -10,7 +10,7 @@
 // 1. Gates origin/main, reading only: rust/Cargo.toml says X.Y.Z, the changelog
 //    has its section, action.yml names no release yet, no tag vX.Y.Z exists, and
 //    ci.yml passed on that commit (waited for while it runs).
-// 2. Builds: dispatches release-build.yml (the self-hosted runners) for that commit, waits, and
+// 2. Builds: dispatches release-build.yml (self-hosted runners) for that commit, waits, and
 //    downloads the Linux binaries it attached to the draft release of vX.Y.Z,
 //    each refused unless its SHA-256 matches the one the run wrote; one that
 //    can run here must say it is X.Y.Z.

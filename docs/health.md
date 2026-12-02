@@ -8,7 +8,7 @@ adds no finding, no baseline entry and no gate. The ratchet stays on the
 findings; a function over a limit is already a `complexity` or `size` finding.
 
 Who reads it: an agent or a reviewer deciding what to refactor first, a tool
-that bands its results by health (a sibling tool), and the scorecard (#29) that
+that bands its results by health, and the scorecard (#29) that
 wants one number per repository.
 
 ## The measures

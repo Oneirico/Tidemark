@@ -89,7 +89,7 @@ versions: [docs/releasing.md](docs/releasing.md).
 ### Fixed
 False positives in `config-in-code`, found running 0.7.0 over a new Rust
 repository. Every finding key is unchanged, so a baseline only loses entries.
-the first pilot and the second pilot see no change; the Rust repository loses 12 of its 22,
+The two pilots see no change; the Rust repository loses 12 of its 22,
 all three high ones among them.
 - A Rust file's own unit tests (#141): a literal inside `#[cfg(test)]` or a
   `#[test]` fn is a fixture, as one in a test file already was, for the
@@ -106,7 +106,7 @@ all three high ones among them.
 
 ### Added
 - An `x86_64-unknown-linux-gnu` binary in each release (#125), cross-built
-  on the the self-hosted runners runners beside the aarch64 one, its SHA-256 committed in
+  on the self-hosted runners beside the aarch64 one, its SHA-256 committed in
   `action.yml` like the others: the Action runs on `ubuntu-latest` without
   `source: true`. Like the aarch64 binary it needs glibc 2.39 or newer.
 - `documents.changes` (#132): `dirs`, `archived` and `deltas` globs for a
@@ -117,8 +117,8 @@ all three high ones among them.
 
 ### Fixed
 False positives the pilots found in 0.6.0's new checks. Every finding key is
-unchanged, so a baseline only loses entries. On the first pilot 10,710 findings fall
-to 8,904; on the second pilot 370 fall to 321, and no new ones appear.
+unchanged, so a baseline only loses entries. On the larger pilot 10,710 findings fall
+to 8,904; on the smaller 370 fall to 321, and no new ones appear.
 - `comment-narration` (#131): citing an issue with the constraint it sets
   (`#N: …`), or a decision followed by its reason, is no longer narration;
   `history` drops descriptive look-alikes ("as it now is", "would no
@@ -497,7 +497,7 @@ holding one sees it as fixed.
   are above the mark and the worst by name — for a portal's evidence.
 - `docs/adopting.md` §7: the code-health loop — the hooks, and a CI job that
   judges a story against its merge base with main and against the feature's
-  start, and posts both to the delivery portal's `POST /api/evidence`.
+  start, and reports both.
 - The health score (#59): one open, explained number per function, 1.0 to
   10.0, model `tidemark/health@1` ([docs/health.md](docs/health.md)). 10
   under every limit; each measure over its `complexity`/`size` limit deducts

@@ -1,4 +1,4 @@
-//! SARIF 2.1.0 for code scanning. Other tools read it (a sibling tool among them), so
+//! SARIF 2.1.0 for code scanning. Other tools read it (Oneirico's own among them), so
 //! its shape follows what the JavaScript wrote.
 use std::collections::HashMap;
 

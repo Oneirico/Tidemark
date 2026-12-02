@@ -25,7 +25,7 @@ Where the criteria stand on 2026-12-02:
 
 | Criterion | State |
 |---|---|
-| Two products gated for a quarter | the first pilot's CI gates every pull request since 2026-11-30 (#15). the second pilot committed its baseline on 2026-11-27 and runs Tidemark in its pre-push check. A quarter from then is the end of February 2027 |
+| Two products gated for a quarter | The first pilot's CI gates every pull request since 2026-11-30 (#15). The second committed its baseline on 2026-11-27 and runs Tidemark in its pre-push check. A quarter from then is the end of February 2027 |
 | Waiver rate under ~10 % | Not yet counted; #15 counts the first pilot's first month around 2026-12-30 |
 | Outside interest | None measured. A private repository cannot attract it, so this criterion waits on the publishing it gates |
 
@@ -58,8 +58,8 @@ Making the repository public stays a person's step, as releases are
 
 ### 3.2 No public pull request runs on our own runners
 
-`.github/workflows/ci.yml` runs every pull request on `self-hosted-arm64`, a
-self-hosted runner. In a public repository, a pull request from a fork would run
+`.github/workflows/ci.yml` runs every pull request on a self-hosted
+runner. In a public repository, a pull request from a fork would run
 its own code there. Before publishing:
 
 - Pull-request CI moves to GitHub-hosted runners (the Linux arm64 and x64
@@ -72,20 +72,19 @@ its own code there. Before publishing:
 ### 3.3 What becomes public, reviewed
 
 Making the repository public publishes its issues, pull requests, comments and
-history, not only `main`. They name Oneirico's products and infrastructure:
-the first pilot's, the second pilot's and another repository's findings and paths, the the self-hosted runners runners,
-the runner image. Some appear in test comments and docs on `main`. Before publishing,
-someone reads:
+history, not only `main`. **No other Oneirico product, repository or piece of
+infrastructure is named in what is published** (owner, 2026-12-02): a pilot is
+"a pilot", the runners are "the self-hosted runners". Before publishing:
 
-- the issues and pull requests, for customer data, internal addresses or
-  findings about another product's security;
-- `docs/research/` and the changelog, for the same;
-- the history, for a secret ever committed (gitleaks over every commit, which
-  Tidemark's own Action can run).
+- the files on `main` name none (done in #181);
+- the issues and pull requests are read for product names, customer data,
+  internal addresses and findings about another product's security, and edited;
+- the history is scanned for a secret ever committed (gitleaks over every
+  commit; none found, #176).
 
-Product names alone may stay: they are Oneirico's own, and they show where a rule
-came from. What can't stay is edited out, or the issue is closed and made
-private by moving it to another repository.
+Commit messages and earlier versions of files also name products, and editing
+`main` does not change them. Whether the history is published as it is, or the
+fresh-repository fallback in §2 is taken, is decided before publishing (#176).
 
 ### 3.4 A way to report a vulnerability, and a stance on contributions
 
