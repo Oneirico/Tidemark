@@ -46,10 +46,14 @@ fn footer(view: &View, fresh: usize) -> Vec<String> {
     if at_commit {
         lines.push(format!("  judged against {}, not the baseline file", against(view.mark)));
     }
-    if view.shrunk > 0 && at_commit {
-        lines.push(format!("  {} entries of that mark are gone or smaller — debt paid down since then", view.shrunk));
-    } else if view.shrunk > 0 {
-        lines.push(format!("  {} baseline entries fell — run `tidemark baseline` to lower the mark", view.shrunk));
+    if !view.shrunk.is_empty() && at_commit {
+        lines.push(format!(
+            "  {} entries of that mark are gone or smaller — debt paid down since then",
+            view.shrunk.len()
+        ));
+    } else if !view.shrunk.is_empty() {
+        lines
+            .push(format!("  {} baseline entries fell — run `tidemark baseline` to lower the mark", view.shrunk.len()));
     }
     if view.gating && fresh > 0 {
         lines.push(format!(
@@ -283,7 +287,8 @@ mod tests {
         let fs = [finding(Severity::Low, "a.js", 1, false)];
         let (ran, waived) = (ran(), BTreeMap::from([("parse/syntax".to_owned(), 5)]));
         let mut v = view(&fs, &ran, &waived, false);
-        v.shrunk = 2;
+        let fell = [fallen("a"), fallen("b")];
+        v.shrunk = &fell;
         let out = text(&v);
         assert!(out.contains("  parse/syntax: 83 % waived (5 of 6) — this rule may be wrong"));
         assert!(out.contains("  2 baseline entries fell — run `tidemark baseline` to lower the mark"));
@@ -342,7 +347,8 @@ mod tests {
         let mut v = view(&fs, &ran, &waived, false);
         v.mark = Mark::Commit { commit: COMMIT, reference: "main" };
         v.hotspots = Some(&hot);
-        v.shrunk = 1;
+        let fell = [fallen("a")];
+        v.shrunk = &fell;
         let out = text(&v);
         assert!(out.contains("\nhotspots since 0123456789 (main) — the files changed in most commits; report only\n    3 commits      8 lines  a.js  — size/file file 8\n"), "{out}");
         assert!(out.contains("  judged against the mark at 0123456789 (main), not the baseline file\n"), "{out}");
@@ -392,5 +398,10 @@ mod tests {
         assert!(got.contains("since 0123456789 (main); report only\n  ffffffffff  2 records: b.md, c.md"), "{got}");
         assert!(records_text(&records, Mark::Baseline).is_empty());
         assert!(records_text(&Records::default(), mark).is_empty());
+    }
+
+    fn fallen(key: &str) -> crate::engine::baseline::Fell {
+        use crate::engine::baseline::{Entry, Fell};
+        Fell { key: key.to_owned(), was: Entry { n: 1, m: None }, now: Entry { n: 0, m: None } }
     }
 }
