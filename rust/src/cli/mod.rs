@@ -193,7 +193,7 @@ fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         findings: &findings,
         ran: &run.ran,
         waived: &run.waived,
-        shrunk: shrunk.len(),
+        shrunk: &shrunk,
         gating,
         mark: Mark::Baseline,
         changed: None,

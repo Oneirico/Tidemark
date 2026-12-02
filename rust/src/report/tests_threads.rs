@@ -19,7 +19,7 @@ fn shown(root: &Path, run: &RunResult) -> (String, String, String, String) {
         findings: &run.findings,
         ran: &run.ran,
         waived: &run.waived,
-        shrunk: 0,
+        shrunk: &[],
         gating: false,
         mark: Mark::Baseline,
         changed: None,
