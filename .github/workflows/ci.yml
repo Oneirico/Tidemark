@@ -12,7 +12,9 @@ permissions:
 jobs:
   # The sweep (a Node script around the binary, ADR-0003 §2.3) and the Semgrep pack.
   test:
-    runs-on: self-hosted-arm64
+    # the self-hosted runners while the repository is private; GitHub's own runners once it is public, where a fork's
+    # pull request must not run on a machine of ours (ADR-0005 §3.2, #175).
+    runs-on: ${{ github.event.repository.private && 'self-hosted-arm64' || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
@@ -26,10 +28,12 @@ jobs:
       - run: python -m pip install --quiet semgrep==1.180.0
       - run: npm run test:semgrep
 
-  # Tidemark itself (ADR-0003). The runner has no Rust: rustup is fetched by version and refused unless its
+  # Tidemark itself (ADR-0003). Rust is not taken from the runner: rustup is fetched by version and refused unless its
   # checksum matches; the toolchain is rust/rust-toolchain.toml's.
   rust:
-    runs-on: self-hosted-arm64
+    # the self-hosted runners while the repository is private; GitHub's own runners once it is public, where a fork's
+    # pull request must not run on a machine of ours (ADR-0005 §3.2, #175).
+    runs-on: ${{ github.event.repository.private && 'self-hosted-arm64' || 'ubuntu-24.04' }}
     defaults:
       run:
         working-directory: rust
@@ -37,8 +41,13 @@ jobs:
       - uses: actions/checkout@v5
       - name: Install rustup
         run: |
-          curl -fsSLo rustup-init https://static.rust-lang.org/rustup/archive/1.28.2/aarch64-unknown-linux-gnu/rustup-init
-          echo "e3853c5a252fca15252d07cb23a1bdd9377a8c6f3efa01531109281ae47f841c  rustup-init" | sha256sum --check
+          case "$(uname -m)" in
+            aarch64) arch=aarch64 sum=e3853c5a252fca15252d07cb23a1bdd9377a8c6f3efa01531109281ae47f841c ;;
+            x86_64) arch=x86_64 sum=20a06e644b0d9bd2fbdbfd52d42540bdde820ea7df86e92e533c073da0cdd43c ;;
+            *) echo "::error::no rustup checksum for $(uname -m)"; exit 1 ;;
+          esac
+          curl -fsSLo rustup-init "https://static.rust-lang.org/rustup/archive/1.28.2/$arch-unknown-linux-gnu/rustup-init"
+          echo "$sum  rustup-init" | sha256sum --check
           chmod +x rustup-init && ./rustup-init -y --no-modify-path --profile minimal --default-toolchain none && rm rustup-init
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - run: rustup show active-toolchain || rustup toolchain install
