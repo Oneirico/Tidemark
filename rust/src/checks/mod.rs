@@ -6,6 +6,7 @@ pub mod config_in_code;
 pub mod context;
 pub mod cycles;
 pub mod dark_tests;
+pub mod dead_policy;
 pub mod decision_claims;
 pub mod decision_records;
 pub mod doc_claims;
@@ -141,6 +142,7 @@ pub fn all() -> &'static [&'static dyn Check] {
         &doc_claims::DocClaims,
         &doc_links::DocLinks,
         &requirement_ids::RequirementIds,
+        &dead_policy::DeadPolicy,
     ]
 }
 

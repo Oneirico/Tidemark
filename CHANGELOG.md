@@ -30,6 +30,10 @@ versions: [docs/releasing.md](docs/releasing.md).
   changes (`documents.changes`, else OpenSpec's `changes/archive/`) are not
   judged. `ignore` and `images` settings. Over twelve repositories: 0–4
   findings each, and 21 in one repository's copied research notes.
+- `dead-policy` (#152), on by default: a path in `CODEOWNERS` (where GitHub
+  reads it) or a `.gitattributes`, or in an ignore list named in `files`,
+  that matches no file. Only a pattern with a `/` is judged; a bare name or
+  extension is policy for whatever may come. Twelve repositories: none.
 - Diagrams (#154), in `doc-claims` and `decision-claims`: a Mermaid node's
   label or `click` target written as a path (`src/engine/run.rs`) that the
   tree does not have. A free-text label is not a claim.
@@ -56,7 +60,7 @@ versions: [docs/releasing.md](docs/releasing.md).
   this tree's, and passes.
 
 ### Adopters must
-- **Expect `doc-claims` and `doc-links` findings** where an agent file or
+- **Expect `doc-claims`, `doc-links` and `dead-policy` findings** where an agent file or
   the README names what is gone, or a link leads nowhere: fix the document,
   or `baseline --accept-new` after review. Folders of copied or archived
   documents go in `doc-links`' `ignore`.

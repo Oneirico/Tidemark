@@ -279,6 +279,39 @@
             }
           ]
         },
+        "dead-policy": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch dead-policy off."
+            },
+            {
+              "const": true,
+              "description": "Run dead-policy with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Policy by path covers a path that exists",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "files": {
+                  "description": "Globs of more files of gitignore-style patterns to judge, e.g. `.prettierignore` (default none: an ignore list often names what is built, never committed).",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "decision-claims": {
           "anyOf": [
             {
