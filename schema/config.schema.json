@@ -365,6 +365,46 @@
             }
           ]
         },
+        "doc-claims": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch doc-claims off."
+            },
+            {
+              "const": true,
+              "description": "Run doc-claims with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "What a document names still exists",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "files": {
+                  "description": "Globs of the Markdown files whose names are checked, in place of the default: the agent instruction files (AGENTS.md, CLAUDE.md, .claude/skills, .github/copilot-instructions.md, …) and the root README.md. Specs in documents.specs are always read.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "keys": {
+                  "description": "Globs of JSON config files whose dotted keys (`a.b.c`) a document may name (default none).",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "doc-homes": {
           "anyOf": [
             {
