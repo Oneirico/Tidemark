@@ -1,0 +1,33 @@
+name: A practice Tidemark should check
+description: Something a linter does not catch that you would ratchet in your own repository.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A check ships with a test that plants the violation and a test that its nearest false positive passes, and its finding names what was found, never where. Help us write both.
+  - type: textarea
+    id: practice
+    attributes:
+      label: The practice, and what breaking it costs
+    validations:
+      required: true
+  - type: textarea
+    id: violation
+    attributes:
+      label: A violation it should find
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: near-miss
+    attributes:
+      label: The nearest thing that is fine, and must pass
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: languages
+    attributes:
+      label: Languages
+      description: JavaScript/TypeScript, Python, Julia, Bash, Rust, or Markdown.

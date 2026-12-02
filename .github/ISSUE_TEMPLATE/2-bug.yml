@@ -1,0 +1,37 @@
+name: Something else is broken
+description: A crash, a wrong exit code, the Action failing, a baseline that does not behave as the docs say.
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Tidemark version
+      placeholder: "0.7.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where it ran
+      options:
+        - The GitHub Action
+        - The binary on Linux (x86_64)
+        - The binary on Linux (arm64)
+        - The binary on macOS (Apple silicon)
+        - Built from source
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What you ran, and what happened
+      description: The command or workflow step, its output and its exit code.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true

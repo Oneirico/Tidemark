@@ -1,0 +1,44 @@
+name: A finding that is wrong
+description: Tidemark flags something that is not a problem. False positives are bugs in Tidemark, and the most useful report.
+title: "<check>: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A wrong finding is fixed in the rule, not waived in your repository. The smallest snippet that reproduces it is what lets us plant it as a test.
+  - type: input
+    id: version
+    attributes:
+      label: Tidemark version
+      description: "`tidemark --version`, or the tag you pin."
+      placeholder: "0.7.0"
+    validations:
+      required: true
+  - type: input
+    id: finding
+    attributes:
+      label: The finding
+      description: Check, rule and message, as the report prints it.
+      placeholder: "config-in-code endpoint-literal  src/a.ts:14  loopback address in code: …"
+    validations:
+      required: true
+  - type: textarea
+    id: snippet
+    attributes:
+      label: The smallest code or document that reproduces it
+      description: Rename anything private; keep the shape. Say the file's path if the rule depends on it.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it is not a problem
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Your .tidemark/config.json for that check, if you changed it
+      render: json
