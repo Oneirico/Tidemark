@@ -1,6 +1,7 @@
 {
   "name": "tidemark-sweep",
   "private": true,
+  "license": "Apache-2.0",
   "description": "The fleet sweep: a script around the tidemark binary that holds the GitHub App credential (ADR-0003 \u00a72.3). Tidemark itself is the Rust crate in rust/.",
   "type": "module",
   "engines": {

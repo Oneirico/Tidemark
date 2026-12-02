@@ -1,0 +1,7 @@
+Tidemark
+Copyright 2026 Oneirico
+
+This product includes software developed by Oneirico.
+
+rust/vendor/ holds patched copies of tree-sitter grammars, each under the
+licence in its own folder's LICENSE file.

@@ -7,6 +7,11 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+### Changed
+- Tidemark is licensed Apache-2.0 (#168): `LICENSE`, `NOTICE`, and the
+  manifests say so; it had no licence, so all rights were reserved. Why:
+  ADR-0004. The vendored grammars keep their own licences.
+
 ### Added
 - `doc-claims` (#146), on by default: a path, npm script, package or config
   key that an agent instruction file (`AGENTS.md`, `CLAUDE.md`,
