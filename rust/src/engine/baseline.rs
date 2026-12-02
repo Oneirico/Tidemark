@@ -192,13 +192,22 @@ fn ran_check(key: &str, ran: Option<&[String]>) -> bool {
     ran.is_none_or(|r| r.iter().any(|c| c == check))
 }
 
-/// Set each finding's `baseline` state; return the keys of `was` that fell
+/// An entry of the mark that this run found smaller: what it was, and what it is
+/// now (`n` 0 when the key is gone). A consumer counts a finding fixed by it (#143).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fell {
+    pub key: String,
+    pub was: Entry,
+    pub now: Entry,
+}
+
+/// Set each finding's `baseline` state; return the entries of `was` that fell
 /// (gone, fewer, or measuring less). `ran`: checks this run ran; entries of
 /// others are left alone. None = every check ran.
 ///
 /// Within a key the first `n` findings are inherited; the rest are new. When a
 /// measured key grew, every finding under it is new — the growth is the news.
-pub fn compare(findings: &mut [Finding], was: Option<&Baseline>, ran: Option<&[String]>) -> Vec<String> {
+pub fn compare(findings: &mut [Finding], was: Option<&Baseline>, ran: Option<&[String]>) -> Vec<Fell> {
     let now = tally(findings);
     for (k, t) in &now {
         let entry = was.and_then(|b| b.entries.get(k));
@@ -211,7 +220,13 @@ pub fn compare(findings: &mut [Finding], was: Option<&Baseline>, ran: Option<&[S
         }
     }
     let Some(was) = was else { return Vec::new() };
-    was.entries.iter().filter(|(k, e)| ran_check(k, ran) && fell(e, now.get(*k))).map(|(k, _)| k.clone()).collect()
+    let fallen = was.entries.iter().filter(|(k, e)| ran_check(k, ran) && fell(e, now.get(*k)));
+    fallen
+        .map(|(k, e)| {
+            let now = now.get(k).map_or(Entry { n: 0, m: None }, |t| Entry { n: t.n, m: t.m });
+            Fell { key: k.clone(), was: *e, now }
+        })
+        .collect()
 }
 
 /// An entry that is gone, holds fewer findings, or measures less than it did.
