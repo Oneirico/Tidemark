@@ -431,6 +431,43 @@
             }
           ]
         },
+        "doc-links": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch doc-links off."
+            },
+            {
+              "const": true,
+              "description": "Run doc-links with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Links in documents lead somewhere",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "ignore": {
+                  "description": "Globs of Markdown files whose links are not judged: archives, vendored packages, fixtures (default none).",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "images": {
+                  "description": "Whether an image whose file is missing is a finding (default true). Off for a repository whose screenshots are kept out of git on purpose.",
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "doc-overlap": {
           "anyOf": [
             {

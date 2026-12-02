@@ -87,7 +87,8 @@ pub fn fenced(block: &Block, dir: &str, command: impl Fn(&[&str], &str) -> Vec<(
             let line_no = block.lines.start.saturating_add(1).saturating_add(i);
             let claims = command(words, dir).into_iter().filter(|(what, _)| {
                 // An install in a setup block is often a tool, not this repository's package.
-                !matches!(what, What::Package(_)) && !(moved && matches!(what, What::Path { .. } | What::Invoked { .. }))
+                !matches!(what, What::Package(_))
+                    && !(moved && matches!(what, What::Path { .. } | What::Invoked { .. }))
             });
             out.extend(claims.map(|(what, name)| Claim { what, name, line: line_no, at: 0 }));
         }

@@ -10,6 +10,7 @@ pub mod decision_claims;
 pub mod decision_records;
 pub mod doc_claims;
 pub mod doc_homes;
+pub mod doc_links;
 pub mod doc_overlap;
 pub mod documents;
 pub mod env;
@@ -137,6 +138,7 @@ pub fn all() -> &'static [&'static dyn Check] {
         &spec_folding::SpecFolding,
         &decision_claims::DecisionClaims,
         &doc_claims::DocClaims,
+        &doc_links::DocLinks,
     ]
 }
 

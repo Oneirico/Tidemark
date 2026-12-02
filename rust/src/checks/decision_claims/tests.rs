@@ -64,10 +64,7 @@ fn a_removed_package_script_and_path_fail() {
     );
     let got = findings(&[("docs/arch/adr-0001-x.md", &adr)], "{}");
     let keys: Vec<&str> = got.iter().map(|(_, k)| k.as_str()).collect();
-    assert_eq!(
-        keys,
-        ["missing-package:is-odd", "missing-script:lint", "missing-path:src/gone.ts", "missing-path:docs/guide.md"]
-    );
+    assert_eq!(keys, ["missing-package:is-odd", "missing-script:lint", "missing-path:src/gone.ts"]);
     assert!(got.iter().all(|(file, _)| file == "docs/arch/adr-0001-x.md"), "{got:?}");
 }
 
@@ -131,7 +128,7 @@ fn a_submodule_holds_its_own_tree() {
     let adr = record("The engine lives in `libs/engine/src` and [here](../../libs/engine).");
     let gitmodules = "[submodule \"libs/engine\"]\n\tpath = libs/engine\n\turl = x\n";
     let tree = [("docs/arch/adr-0001-x.md", adr.as_str()), ("libs/README.md", "x")];
-    assert_eq!(keys(&tree), ["missing-path:libs/engine/src", "missing-path:libs/engine"]);
+    assert_eq!(keys(&tree), ["missing-path:libs/engine/src"]);
     let with = [tree[0], tree[1], (".gitmodules", gitmodules)];
     assert_eq!(keys(&with), Vec::<String>::new());
 }

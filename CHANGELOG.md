@@ -23,6 +23,16 @@ versions: [docs/releasing.md](docs/releasing.md).
   crate: that runner is not judged; nor a Makefile whose targets are
   computed. An install in a fenced block is not read (often a tool), nor a
   path after a `cd`.
+- `doc-links` (#148), on by default: a relative link or image in any
+  Markdown file that leads to no file, or to a heading its target does not
+  have (GitHub's ids, and HTML `id`/`name`). URLs, mail, templates,
+  submodules, a documentation site's extensionless links, and archived spec
+  changes (`documents.changes`, else OpenSpec's `changes/archive/`) are not
+  judged. `ignore` and `images` settings. Over twelve repositories: 0–4
+  findings each, and 21 in one repository's copied research notes.
+- A link that leads nowhere is now `doc-links`' finding, not
+  `decision-claims`' `missing-path` (that check keeps links to recognise a
+  rename).
 - `decision-claims` and `doc-claims`: a span with `&&`, `|` or `;` is read
   as the commands it holds, not one (`npm install && npm run x` installed
   packages named `npm`, `run` and `x`).
@@ -31,8 +41,10 @@ versions: [docs/releasing.md](docs/releasing.md).
   this tree's, and passes.
 
 ### Adopters must
-- **Expect `doc-claims` findings** where an agent file or the README names
-  what is gone: fix the document, or `baseline --accept-new` after review.
+- **Expect `doc-claims` and `doc-links` findings** where an agent file or
+  the README names what is gone, or a link leads nowhere: fix the document,
+  or `baseline --accept-new` after review. Folders of copied or archived
+  documents go in `doc-links`' `ignore`.
 
 ### Fixed
 False positives in `config-in-code`, found running 0.7.0 over a new Rust

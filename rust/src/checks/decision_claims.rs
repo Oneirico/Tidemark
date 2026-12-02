@@ -168,7 +168,9 @@ pub(super) fn missing<'d>(
         }
         let claims: Vec<Claim> = claims::of(block, dir).into_iter().filter(|c| is_claim(c, known)).collect();
         let found: Vec<usize> = claims.iter().filter(|c| link_found(c, known)).map(|c| c.at).collect();
-        for claim in claims.iter().filter(|c| !exists(c, known) && !disowned(block, c)) {
+        // A link that leads nowhere is `doc-links`' (#148); here a link only shows a rename.
+        let judged = claims.iter().filter(|c| !matches!(c.what, What::Link { .. }));
+        for claim in judged.filter(|c| !exists(c, known) && !disowned(block, c)) {
             let renamed = found.iter().any(|at| *at > claim.at && *at <= claim.at + claim.name.len() + RENAME_REACH);
             let (rule, message) = described(voice, claim);
             let key = format!("{rule}:{}", claim.name);
@@ -236,9 +238,7 @@ fn described(voice: &Voice, claim: &Claim) -> (&'static str, String) {
             format!("The {noun} names the {} package `{name}`, which no manifest declares: {tail}.", registry.as_str()),
         ),
         What::Key => ("missing-key", format!("The {noun} names the key `{name}`, which no config file has: {tail}.")),
-        What::Target => {
-            ("missing-target", format!("The {noun} runs `make {name}`, which no Makefile has: {tail}."))
-        }
+        What::Target => ("missing-target", format!("The {noun} runs `make {name}`, which no Makefile has: {tail}.")),
         What::Recipe => ("missing-recipe", format!("The {noun} runs `just {name}`, which no justfile has: {tail}.")),
         What::Binary => {
             ("missing-binary", format!("The {noun} runs the binary `{name}`, which no crate builds: {tail}."))
