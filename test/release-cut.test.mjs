@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { LINUX, awaitCi, cargoVersion, changelogSection, draftOf, draftSha, releaseActionYml, releaseCommit, runsHere, sha256sums } from "../scripts/release-cut.mjs";
+import { TARGETS, awaitCi, cargoVersion, changelogSection, draftOf, draftSha, releaseActionYml, releaseCommit, runsHere, sha256sums } from "../scripts/release-cut.mjs";
 
 const A = "a".repeat(64);
 const B = "b".repeat(64);
@@ -124,11 +124,23 @@ test("draftSha is the SHA-256 the body names for that asset alone", () => {
   assert.equal(draftSha(null, "tidemark-x"), null);
 });
 
-test("the cut takes from the draft exactly the Linux binaries release-build.yml builds (#125)", () => {
+test("the cut takes from the draft exactly the binaries release-build.yml builds (#125, #3)", () => {
   const yml = readFileSync(new URL("../.github/workflows/release-build.yml", import.meta.url), "utf8");
-  const built = [/^\s+NATIVE: (\S+)$/m, /^\s+CROSS: (\S+)$/m].map((re) => re.exec(yml)?.[1]);
-  assert.deepEqual(built, LINUX);
-  assert.ok(LINUX.includes("x86_64-unknown-linux-gnu"), "ubuntu-latest's binary");
+  const built = [...yml.matchAll(/^\s+- \{ target: (\S+),/gm)].map((m) => m[1]);
+  assert.deepEqual(built, TARGETS);
+  const attached = /for t in ([^;]+); do\n\s+set -- "\$@" "out\/tidemark-\$t"/.exec(yml)?.[1].trim().split(/\s+/);
+  assert.deepEqual(attached, TARGETS, "the draft step attaches the same, in the same order");
+  assert.ok(TARGETS.includes("aarch64-apple-darwin"), "the Mac binary is built in CI, not on a person's machine");
+});
+
+test("release-build refuses a binary that names a home folder (#7)", () => {
+  const yml = readFileSync(new URL("../.github/workflows/release-build.yml", import.meta.url), "utf8");
+  assert.match(yml, /--remap-path-prefix=\$cargo_home=\/cargo --remap-path-prefix=\$GITHUB_WORKSPACE=\/tidemark/);
+  assert.match(yml, /-ffile-prefix-map=\$cargo_home=/);
+  const re = new RegExp(/grep -E '([^']+)'/.exec(yml)[1]);
+  assert.ok(re.test("/Users/pk/.cargo/registry/src/x.rs"), "a person's Mac");
+  assert.ok(re.test("/home/runner/work/x.rs"), "a runner");
+  assert.ok(!re.test("/cargo/registry/src/x.rs") && !re.test("/rustc/abc/library/core/src/x.rs"), "remapped paths pass");
 });
 
 test("runsHere is the one target this machine runs, so the cut never runs a cross-built binary", () => {

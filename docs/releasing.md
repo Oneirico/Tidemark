@@ -39,7 +39,7 @@ A person releases; an agent never does (`.claude/hooks/no-releases.mjs`).
 
    Then it builds, commits, and asks before it publishes:
    - **Build.** It dispatches `release-build` (`.github/workflows/release-build.yml`)
-     on the self-hosted runners and waits for it. The run attaches the binary to a
+     on GitHub's hosted runners and waits for it. The run attaches the binaries to a
      **draft** release of `vX.Y.Z`, replacing any earlier draft. A draft makes
      no tag, only people with write access can see it, and its assets do not
      count against the Actions storage quota that every private repository
@@ -65,14 +65,17 @@ refuses any asset whose SHA-256 is not the one committed at the tag.
 
 ## Platforms
 
-CI builds both Linux targets on the self-hosted runners only, with no GitHub-hosted runners:
-`aarch64-unknown-linux-gnu` natively, and `x86_64-unknown-linux-gnu` (#125)
-cross-compiled with the x86_64 gcc and glibc in the runner image, since the grammars' C needs a C compiler for the target. Only the
-aarch64 binary runs there: it alone says its `--version` and gates this
-repository. The x86_64 one is checked to be an x86_64 executable, and the
-run's summary gives both binaries' glibc floor; nothing in the cut runs it
-unless the person cutting is on x86_64 Linux.
+`release-build` builds each target natively on a GitHub-hosted runner, free
+for a public repository (#3): `aarch64-unknown-linux-gnu` on
+`ubuntu-24.04-arm`, `x86_64-unknown-linux-gnu` on `ubuntu-24.04`, and
+`aarch64-apple-darwin` on `macos-15`. Every binary says its `--version` and
+gates this repository on the runner that built it, and the run's summary gives
+each Linux binary's glibc floor. Nothing is built on the person's machine.
 
-- `--local-mac` adds `aarch64-apple-darwin`, built on the person's Apple
-  silicon Mac from the same commit's tree (not the working tree), `--locked`.
-- Every other platform installs with `source: true`.
+Each build remaps its source paths (`--remap-path-prefix`, and
+`-ffile-prefix-map` for the grammars' C), and a binary that still names a home
+folder (`/home/…`, `/Users/…`) is refused (#7). Each one gets a
+build-provenance attestation; `gh attestation verify <file> --repo
+Oneirico/Tidemark` checks which commit and workflow made it.
+
+Every other platform installs with `source: true`.
