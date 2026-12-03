@@ -64,8 +64,9 @@ its own code there. Before publishing:
 
 - Pull-request CI moves to GitHub-hosted runners (the Linux arm64 and x64
   images), which hold nothing of ours.
-- `release-build.yml` stays on the self-hosted runners. It runs only from a dispatch on `main`,
-  which a person starts.
+- `release-build.yml` moves to GitHub-hosted runners too, one per platform
+  (#3): the self-hosted runners serve private repositories only. It runs only
+  from a dispatch on `main`, which a person starts.
 - The repository requires approval before a first-time contributor's workflow
   runs.
 

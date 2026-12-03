@@ -8,12 +8,17 @@ versions: [docs/releasing.md](docs/releasing.md).
 ## [Unreleased]
 
 ### Adopters must
-- **Pin a tag of this repository from v0.8.0 on.** Tidemark moved to a new
-  public repository under the same name; tags up to v0.7.0 are not in it.
-  Change `Oneirico/tidemark@v0.7.0` (or earlier) to the new tag and its
-  checksum, as for any upgrade.
+- **On a Mac, pin v0.8.0 or later.** Tidemark moved to a public repository
+  under the same name, with its history and tags v0.1.0 to v0.7.0; their
+  Linux binaries are the original ones, so an existing pin keeps working, but
+  v0.5.0 to v0.7.0 here carry no macOS binary.
 
 ### Changed
+- Release binaries are built in CI, each on a GitHub-hosted runner of its own
+  platform (#3): `aarch64-apple-darwin` too, which a person used to build on
+  their Mac. Each build remaps its source paths and is refused if a home
+  folder is left in it (#7), and each binary gets a build-provenance
+  attestation (`gh attestation verify`).
 - Tidemark is licensed Apache-2.0 (#168): `LICENSE`, `NOTICE`, and the
   manifests say so; it had no licence, so all rights were reserved. Why:
   ADR-0004. The vendored grammars keep their own licences.
