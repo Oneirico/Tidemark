@@ -24,6 +24,13 @@ versions: [docs/releasing.md](docs/releasing.md).
   ADR-0004. The vendored grammars keep their own licences.
 
 ### Added
+- `pairs` (#6), off until `rules` is set: what a repository declares must
+  come in pairs (a catalogue case and the test that names it, a migration's
+  table and its classification). Each side is a set of names, read by a
+  pattern from file paths or text. A name on side `a` that side `b` lacks is
+  `unpaired`, keyed by rule and name; one alone on purpose is waived on its
+  line with a reason. The paired count per rule is a floor: deleting a paired
+  item fails until a reviewer accepts it.
 - `doc-claims` (#146), on by default: a path, npm script, package or config
   key that an agent instruction file (`AGENTS.md`, `CLAUDE.md`,
   `.claude/skills/**`, `.github/copilot-instructions.md`, … at any depth),
