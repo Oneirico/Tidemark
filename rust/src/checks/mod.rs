@@ -23,6 +23,7 @@ pub mod flags;
 pub mod glob;
 pub mod hidden_unicode;
 pub mod layers;
+pub mod pairs;
 pub mod parallel;
 pub mod parse;
 pub mod requirement_ids;
@@ -147,6 +148,7 @@ pub fn all() -> &'static [&'static dyn Check] {
         &dead_policy::DeadPolicy,
         &versions::Versions,
         &flags::Flags,
+        &pairs::Pairs,
     ]
 }
 
