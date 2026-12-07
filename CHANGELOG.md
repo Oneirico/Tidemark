@@ -31,6 +31,11 @@ versions: [docs/releasing.md](docs/releasing.md).
   `unpaired`, keyed by rule and name; one alone on purpose is waived on its
   line with a reason. The paired count per rule is a floor: deleting a paired
   item fails until a reviewer accepts it.
+- `pairs` sides read a block's keys (#16): `within`, a list of patterns,
+  each opening the block indented under the line it matches inside the last;
+  names are read only from the innermost block's direct children. A
+  catalogue's `verbs.handlers` keys against a registry dict's keys, each way:
+  [docs/adopting.md](docs/adopting.md#names-a-catalogue-declares-against-the-codes-registry).
 - `doc-claims` (#146), on by default: a path, npm script, package or config
   key that an agent instruction file (`AGENTS.md`, `CLAUDE.md`,
   `.claude/skills/**`, `.github/copilot-instructions.md`, … at any depth),

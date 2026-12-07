@@ -24,13 +24,14 @@ use super::{Check, Output};
 
 #[cfg(test)]
 mod tests;
+mod within;
 
 pub struct Pairs;
 
 const ID: &str = "pairs";
 const CONFIG: &str = ".tidemark/config.json";
 const RULE_KEYS: &[&str] = &["name", "a", "b", "because"];
-const SIDE_KEYS: &[&str] = &["files", "names", "in"];
+const SIDE_KEYS: &[&str] = &["files", "names", "in", "within"];
 
 /// Where a side's names are read: the file's path, or its text.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -43,6 +44,9 @@ struct Side {
     files: Vec<String>,
     names: Regex,
     from: From,
+    /// Patterns, each opening a block inside the last: names are read only
+    /// from the innermost block's direct children (`within.rs`).
+    within: Vec<Regex>,
 }
 
 struct Rule {
@@ -71,7 +75,22 @@ fn side(p: &mut Problems, rule: &Object, key: &str, at: &str) -> Option<Side> {
         Some("path") => From::Path,
         _ => From::Text,
     };
-    Some(Side { files, names: names?, from })
+    let within = within(p, object, from, &at);
+    Some(Side { files, names: names?, from, within })
+}
+
+fn within(p: &mut Problems, side: &Object, from: From, at: &str) -> Vec<Regex> {
+    let Some(sources) = p.strings(side, "within", at) else {
+        return Vec::new();
+    };
+    let at = format!("{at}.within");
+    if sources.is_empty() {
+        p.add(&at, "must not be empty: leave it out to read every line");
+    }
+    if from == From::Path {
+        p.add(&at, "reads a file's text, so it needs `in` to be `text`");
+    }
+    sources.iter().enumerate().filter_map(|(i, s)| p.regex(s, &format!("{at}[{i}]"))).collect()
 }
 
 fn rules(settings: &Object) -> Result<Vec<Rule>, String> {
@@ -107,7 +126,9 @@ fn side_schema(what: &str) -> Value {
             "files": nonempty(&format!("Globs: the files {what}'s names are read from.")),
             "names": { "type": "string", "description": "A pattern; each match is a name (its first group if it has one)." },
             "in": { "enum": ["path", "text"], "description": "Read names from each file's path or its text (default text)." },
+            "within": nonempty("Patterns, each opening a block (the lines indented under the line it matches) inside the last: names are read only from the innermost block's direct children, such as a YAML mapping's keys or a dict literal's entries."),
         },
+        "dependentSchemas": { "within": { "properties": { "in": { "const": "text" } } } },
         "additionalProperties": false,
     })
 }
@@ -174,8 +195,7 @@ fn in_paths(ctx: &Ctx, side: &Side) -> Vec<(String, String, u32)> {
 fn in_text(ctx: &Ctx, side: &Side) -> Vec<(String, String, u32)> {
     let mut out = Vec::new();
     for (rel, text) in ctx.read_tree(&side.files) {
-        let lines = text.lines().enumerate().map(|(i, l)| (u32::try_from(i + 1).unwrap_or(u32::MAX), l));
-        for (n, line) in lines {
+        for (n, line) in within::lines(&text, &side.within) {
             out.extend(side.names.captures_iter(line).map(|c| (name_of(&c).to_owned(), rel.clone(), n)));
         }
     }
