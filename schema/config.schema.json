@@ -893,6 +893,15 @@
                     "properties": {
                       "a": {
                         "additionalProperties": false,
+                        "dependentSchemas": {
+                          "within": {
+                            "properties": {
+                              "in": {
+                                "const": "text"
+                              }
+                            }
+                          }
+                        },
                         "properties": {
                           "files": {
                             "description": "Globs: the files the side that must be paired's names are read from.",
@@ -912,6 +921,14 @@
                           "names": {
                             "description": "A pattern; each match is a name (its first group if it has one).",
                             "type": "string"
+                          },
+                          "within": {
+                            "description": "Patterns, each opening a block (the lines indented under the line it matches) inside the last: names are read only from the innermost block's direct children, such as a YAML mapping's keys or a dict literal's entries.",
+                            "items": {
+                              "type": "string"
+                            },
+                            "minItems": 1,
+                            "type": "array"
                           }
                         },
                         "required": [
@@ -922,6 +939,15 @@
                       },
                       "b": {
                         "additionalProperties": false,
+                        "dependentSchemas": {
+                          "within": {
+                            "properties": {
+                              "in": {
+                                "const": "text"
+                              }
+                            }
+                          }
+                        },
                         "properties": {
                           "files": {
                             "description": "Globs: the files the side that pairs it's names are read from.",
@@ -941,6 +967,14 @@
                           "names": {
                             "description": "A pattern; each match is a name (its first group if it has one).",
                             "type": "string"
+                          },
+                          "within": {
+                            "description": "Patterns, each opening a block (the lines indented under the line it matches) inside the last: names are read only from the innermost block's direct children, such as a YAML mapping's keys or a dict literal's entries.",
+                            "items": {
+                              "type": "string"
+                            },
+                            "minItems": 1,
+                            "type": "array"
                           }
                         },
                         "required": [

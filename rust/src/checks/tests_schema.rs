@@ -16,7 +16,7 @@ use super::{Check, all, by_id};
 
 /// A value `schema` accepts, with every property filled in.
 fn sample(schema: &Value) -> Value {
-    if let Some(first) = schema.get("enum").and_then(|e| e.get(0)) {
+    if let Some(first) = schema.get("enum").and_then(|e| e.get(0)).or_else(|| schema.get("const")) {
         return first.clone();
     }
     match schema.get("type").and_then(Value::as_str) {
@@ -26,7 +26,14 @@ fn sample(schema: &Value) -> Value {
         Some("boolean") => json!(true),
         Some("array") => Value::Array(schema.get("items").map(sample).into_iter().collect()),
         _ => match schema.get("properties").and_then(Value::as_object) {
-            Some(props) => Value::Object(props.iter().map(|(k, s)| (k.clone(), sample(s))).collect()),
+            Some(props) => {
+                let mut out: Map<String, Value> = props.iter().map(|(k, s)| (k.clone(), sample(s))).collect();
+                // A property present narrows others (`dependentSchemas`): honour it.
+                for (_, narrowed) in schema.get("dependentSchemas").and_then(Value::as_object).into_iter().flatten() {
+                    out.extend(sample(narrowed).as_object().into_iter().flatten().map(|(k, v)| (k.clone(), v.clone())));
+                }
+                Value::Object(out)
+            }
             None => Value::Null,
         },
     }

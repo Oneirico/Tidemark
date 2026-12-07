@@ -100,3 +100,88 @@ fn a_misspelt_or_incomplete_rule_is_refused() {
         assert!(Pairs.validate(bad.as_object().unwrap()).is_err(), "{bad}");
     }
 }
+
+/// A catalogue's handler names against the keys of the code's registry dict,
+/// each way: a name on one side only, or a third spelling, is unpaired.
+const CATALOGUE: &str = r#"{ "rules": [
+  { "name": "catalogued-handlers-exist",
+    "a": { "files": ["catalog.yaml"], "within": ["^verbs:", "^\\s*handlers:"], "names": "^\\s*(\\w+):" },
+    "b": { "files": ["agent/handlers.py"], "within": ["^HANDLERS\\b"], "names": "^\\s*\"(\\w+)\"\\s*:" } },
+  { "name": "handlers-catalogued",
+    "a": { "files": ["agent/handlers.py"], "within": ["^HANDLERS\\b"], "names": "^\\s*\"(\\w+)\"\\s*:" },
+    "b": { "files": ["catalog.yaml"], "within": ["^verbs:", "^\\s*handlers:"], "names": "^\\s*(\\w+):" } } ] }"#;
+
+const YAML: &str = "\
+verbs:
+  handlers:
+    search:
+      summary: find things
+    # retired: fetch
+    open:
+      summary: open one
+
+  steps:
+    plan:
+      summary: not a handler
+params:
+  handlers:
+    stale: {}
+";
+
+const PY: &str = "\
+ALIASES = {
+    \"lookup\": \"search\",
+}
+
+HANDLERS: dict[str, Handler] = {
+    \"search\": search,
+    # \"fetch\": fetch,
+    \"open_one\": partial(
+        open_,
+        \"mode\": 1,
+    ),
+}
+";
+
+#[test]
+fn catalogue_keys_and_registry_keys_pair_each_way_and_a_third_spelling_fails() {
+    let files = [("catalog.yaml", YAML), ("agent/handlers.py", PY)];
+    assert_eq!(
+        findings(&files, CATALOGUE),
+        ["catalog.yaml:6 catalogued-handlers-exist|open", "agent/handlers.py:8 handlers-catalogued|open_one"]
+    );
+}
+
+#[test]
+fn the_nearest_misses_other_blocks_and_nested_keys_are_not_names() {
+    // `plan` (verbs.steps), `stale` (params.handlers), `summary` (under an
+    // entry), `lookup` (another dict) and `mode` (inside a value) all look like
+    // keys; none is a handler, so with them agreeing, nothing is unpaired.
+    let py = PY.replace("open_one", "open");
+    let result = run(&[("catalog.yaml", YAML), ("agent/handlers.py", &py)], CATALOGUE);
+    assert!(result.findings.is_empty(), "{:?}", result.findings);
+    assert_eq!(result.floors.get("pairs|.tidemark/config.json|catalogued-handlers-exist: paired"), Some(&2));
+}
+
+#[test]
+fn a_within_that_finds_no_block_reads_no_names() {
+    let files = [("catalog.yaml", "verbs:\n  steps:\n    plan: {}\n"), ("agent/handlers.py", PY)];
+    assert_eq!(
+        findings(&files, CATALOGUE),
+        ["agent/handlers.py:8 handlers-catalogued|open_one", "agent/handlers.py:6 handlers-catalogued|search"]
+    );
+}
+
+#[test]
+fn a_within_on_paths_or_empty_or_misspelt_is_refused() {
+    let b = serde_json::json!({ "files": ["y"], "names": "y" });
+    for a in [
+        serde_json::json!({ "files": ["x"], "names": "x", "in": "path", "within": ["^a:"] }),
+        serde_json::json!({ "files": ["x"], "names": "x", "within": [] }),
+        serde_json::json!({ "files": ["x"], "names": "x", "within": ["("] }),
+        serde_json::json!({ "files": ["x"], "names": "x", "within": "^a:" }),
+    ] {
+        let bad = serde_json::json!({ "rules": [{ "name": "r", "a": a, "b": b }] });
+        assert!(Pairs.validate(bad.as_object().unwrap()).is_err(), "{bad}");
+    }
+}

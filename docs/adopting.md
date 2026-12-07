@@ -86,6 +86,57 @@ Three checks need the repository's own knowledge, and are most valuable for it:
 Start with one layer rule — the one whose violation you most often catch in
 review. A rule nobody believes in becomes a waiver habit.
 
+### Names a catalogue declares against the code's registry
+
+A hand-written catalogue of the names an agent may use (verbs, handlers, step
+kinds) and the table in code that registers them drift apart: a name is added
+to one and not the other, or spelt a third way. `pairs` holds them together.
+Its `within` narrows a side to one block — the lines indented under a line
+the first pattern matches, then under the second inside it, and so on — and
+reads names only from that block's direct children. Values nested under a
+key, sibling sections and other dicts in the same file are not names.
+
+```yaml
+# catalog.yaml
+verbs:
+  handlers:
+    search:
+      summary: find things
+    open:
+      summary: open one
+  steps:
+    plan: {}
+```
+
+```python
+# agent/handlers.py
+HANDLERS: dict[str, Handler] = {
+    "search": search,
+    "open": open_,
+}
+```
+
+Two rules, one each way, so a name on either side alone fails:
+
+```json
+{ "checks": { "pairs": { "rules": [
+  { "name": "catalogued-handlers-exist",
+    "a": { "files": ["catalog.yaml"], "within": ["^verbs:", "^\\s*handlers:"], "names": "^\\s*(\\w+):" },
+    "b": { "files": ["agent/handlers.py"], "within": ["^HANDLERS\\b"], "names": "^\\s*\"(\\w+)\"\\s*:" },
+    "because": "a catalogued handler the agent cannot call fails at run time" },
+  { "name": "handlers-catalogued",
+    "a": { "files": ["agent/handlers.py"], "within": ["^HANDLERS\\b"], "names": "^\\s*\"(\\w+)\"\\s*:" },
+    "b": { "files": ["catalog.yaml"], "within": ["^verbs:", "^\\s*handlers:"], "names": "^\\s*(\\w+):" },
+    "because": "a handler the catalogue does not list is one no agent is told of" }
+] } } }
+```
+
+`within` reads indentation, not a grammar, so a dict or object written on one
+line has no children to read; write the registry one entry per line. Blank
+and comment lines (`#`, `//`) neither end a block nor count. A `within` that
+matches nothing reads no names, so every name on the other side is unpaired
+and the rule fails loudly rather than passing empty.
+
 ## 3. Record the mark
 
 ```bash
