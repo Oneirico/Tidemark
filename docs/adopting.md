@@ -21,14 +21,12 @@ carry no macOS one: on a Mac, pin v0.8.0 or later. There is none for an Intel
 Mac; build it there (below).
 
 Download it and check it against the SHA-256 that `action.yml` records *at
-that tag*, not the one beside it on the release. While Tidemark is private
-the plain download URL answers 404, so go through `gh`, signed in as someone
-who can read the repository:
+that tag*, not the one beside it on the release:
 
 ```bash
-V=X.Y.Z T=aarch64-apple-darwin          # or aarch64-unknown-linux-gnu, x86_64-unknown-linux-gnu
-gh release download "v$V" -R Oneirico/tidemark -p "tidemark-$T"
-gh api "repos/Oneirico/tidemark/contents/action.yml?ref=v$V" -H 'Accept: application/vnd.github.raw' |
+V=X.Y.Z T=x86_64-unknown-linux-gnu      # or aarch64-unknown-linux-gnu, aarch64-apple-darwin
+curl -fsSLO "https://github.com/Oneirico/Tidemark/releases/download/v$V/tidemark-$T"
+curl -fsSL "https://raw.githubusercontent.com/Oneirico/Tidemark/v$V/action.yml" |
   grep -Eo "[0-9a-f]{64}  tidemark-$T\$" | shasum -a 256 -c
 chmod +x "tidemark-$T" && mkdir -p ~/.local/bin && mv "tidemark-$T" ~/.local/bin/tidemark
 tidemark --version
@@ -168,52 +166,21 @@ jobs:
       - uses: Oneirico/tidemark@vX.Y.Z    # v0.5.0 or later; needs no Node, no Rust
 ```
 
-- **The runner**: Linux on x86_64 or aarch64, or Apple-silicon macOS. The
-  x86_64 Linux binary arrives in v0.7.0; on `ubuntu-latest` with v0.6.0 or earlier the
-  install step stops with "names no released binary". Pin v0.7.0 or later,
-  or add `source: true`, and the Action builds the binary from its own
-  checkout (a few minutes, `--locked`). Both Linux binaries need glibc 2.39
-  or newer (Ubuntu 24.04): on `ubuntu-22.04`, use `source: true`.
-- **The token.** The Action downloads the binary through the GitHub API with
-  its `token` input, the job's own `github.token` by default, and still
-  refuses it unless its SHA-256 is the one in `action.yml` at the tag. The
-  token needs **Contents: read on Tidemark's repository** — nothing else, and
-  nothing on yours beyond what `actions/checkout` needs. The job's own token
-  reads a public repository, but only *its own* private one.
-- **While Tidemark is private**, two settings are needed:
-  1. Tidemark allows the Action to be used: *Settings → Actions → General →
-     Access → "Accessible from repositories in the Oneirico organization"*.
-     This lets the runner check out the Action; it does not let the job's
-     token read Tidemark's releases.
-  2. A token that can read Tidemark, passed as `token`: a GitHub App
-     installed on Tidemark with Contents read is the one to prefer (no
-     person's account behind it, an hour's lifetime), or a fine-grained
-     personal access token with only Tidemark and Contents read, kept as a
-     secret.
-
-  ```yaml
-      steps:
-        - uses: actions/checkout@v4
-        - uses: actions/create-github-app-token@v2
-          id: tidemark-token
-          with:
-            app-id: ${{ vars.TIDEMARK_APP_ID }}
-            private-key: ${{ secrets.TIDEMARK_APP_KEY }}
-            owner: Oneirico
-            repositories: tidemark
-            permission-contents: read
-        - uses: Oneirico/tidemark@vX.Y.Z  # v0.6.0 or later: the token input
-          with:
-            token: ${{ steps.tidemark-token.outputs.token }}
-  ```
-
-  Without such a token, `source: true` still works: it builds from the
-  Action's checkout, which the Access setting allows.
+- **The runner**: Linux on x86_64 or aarch64 with glibc 2.39 or newer
+  (Ubuntu 24.04), or Apple-silicon macOS from the release that carries its
+  binary. On v0.6.0 or earlier, `ubuntu-latest` (x86_64) stops with "names no
+  released binary": pin v0.7.0 or later. On `ubuntu-22.04`, add
+  `source: true`, and the Action builds the binary from its own checkout.
+- **The token.** The job's own `github.token` is enough: the Action downloads
+  Tidemark's public release through the API with it, and still refuses the
+  binary unless its SHA-256 is the one in `action.yml` at the tag. It needs
+  nothing on your repository beyond what `actions/checkout` needs. Every
+  input, and how the binary is verified: [the Action](action.md).
 - **Pin a tag**, and let Dependabot move it (`package-ecosystem:
   github-actions`). Read the changelog's *Adopters must* before merging its PR.
 - **SARIF** (`with: { sarif: true }`) puts findings inline on the pull request,
-  but needs GitHub code scanning — on a private repository that means GitHub
-  Advanced Security. Without it, the text output in the job log is the report.
+  but needs GitHub code scanning — on a private repository of yours, that
+  means GitHub Advanced Security. Without it, the text output in the job log is the report.
 - Add `tidemark check` to the local gate too (your `precommit:check` or
   equivalent), so the failure is found before the push.
 
@@ -288,7 +255,7 @@ is not stuck in a loop over something it cannot fix.
 **The binary must be on the PATH where Claude Code runs.** The hooks name
 `tidemark`, not a path, because a path is one machine's: whoever runs a
 session in the repository installs the release (see the
-[README](../README.md#use-it)) somewhere on their PATH, and a cloud or CI
+[README](../README.md#install)) somewhere on their PATH, and a cloud or CI
 session installs it in its setup (in Actions, the Action's `install: true`).
 Without it each hook fails with the shell's "command not found", a
 non-blocking error in Claude Code: you see it, the agent gets no feedback.

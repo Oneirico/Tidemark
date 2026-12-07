@@ -17,10 +17,8 @@
 #
 # Or only install it (#68): `with: { install: true }` puts the verified
 # `tidemark` on the PATH for the job's later steps and runs nothing. The
-# binary is fetched through the API with `token` (the job's own by default);
-# while this repository is private, a job in another repository passes a token
-# that can read it (docs/adopting.md), or adds `source: true`, which builds
-# from the action's checkout.
+# binary is fetched through the API with `token` (the job's own by default),
+# or `source: true` builds it from the action's checkout (docs/action.md).
 #
 # Needs no Node and no Rust: the first step downloads the `tidemark` binary of
 # the release this ref of the action names, for the runner's OS and

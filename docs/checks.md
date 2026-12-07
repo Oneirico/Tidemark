@@ -1,0 +1,90 @@
+# The checks
+
+Each check finds one kind of debt and names the practice it serves. `tidemark checks` lists them with a line each; this page says what each one finds. Settings for each are in `.tidemark/config.json` ([configuration](configuration.md)) and in the config's JSON Schema, `schema/config.schema.json`.
+
+Most checks are on by default. A few need to be told what only the repository knows (a pattern, a list of files) and stay off until they are.
+
+## Code: configuration and boundaries
+
+What crosses a line the repository draws: configuration that belongs to a deploy, a module that reaches into another layer, a call made outside the one place allowed to make it.
+
+| Check | Finds | Practice |
+|---|---|---|
+| `config-in-code` | Endpoints (`localhost`, private IPs, in-cluster services, your own domains) and credentials written into code; env reads that silently fall back to a deploy-specific value; branching on an environment's name | [12-factor III](https://12factor.net/config), [separate config from code](https://github.com/pragmint/open-practices/blob/main/practices/separate-config-from-code.md) |
+| `env` | Variables read but missing from the nearest `.env.example`; reads outside the declared config boundary | 12-factor III |
+| `layers` | Imports that cross a boundary *you* declare | Functional core / imperative shell; loose coupling |
+| `cycles` | Modules that import each other, directly or round a loop — one finding per cycle | Reduce coupling between abstractions |
+| `calls` | A call (`fetch(`, `prisma.`, `os.environ`) made outside the files *you* allow it in | Decouple from third parties; one place per concern |
+
+## Code: health
+
+What makes code hard to change safely, counted so the count can only fall.
+
+| Check | Finds | Practice |
+|---|---|---|
+| `parse` | A file with syntax errors, or one that takes too long to parse: every other check reads its tree, and a tree with errors is a guess | Checks that read what is there |
+| `size` | Files over 400 code lines; functions over 80 in Python, TS/JS and Julia — growth of an over-limit one fails | Refactor; reduce coupling |
+| `complexity` | Per function in Python, TS/JS, Julia and Rust: cyclomatic complexity over 15, control blocks nested over 4 deep, a *bumpy road* (two or more top-level statements each nested 2 deep), over 5 parameters, a condition with over 2 boolean operators. Each message says what to do; a function over a limit fails again when it gets worse. Every function also gets a report-only [health score](health.md), 1–10, with its deductions | Refactor; CodeScene's code-health smells (Complex Method, Deep Nesting, Bumpy Road, Excess Function Arguments, Complex Conditional) |
+| `error-handling` | `except Exception`, handlers that swallow (`pass`, empty `catch {}`), mask the failure with a default (`catch { return [] }`), or only log and rethrow — a documented one counts lower | Fail loudly, fail closed |
+| `escape-hatches` | `# noqa`, `type: ignore`, `@ts-ignore`, `eslint-disable`, `any`, skipped and `.only` tests — counted, so the count can only fall | Automate coding standards |
+| `stubs` | TODO/FIXME left in runtime code (medium beside auth or validation), not-implemented raises, empty bodies | Decisions deferred into production |
+| `comment-narration` | Comments that narrate history ("no longer … since #412", "this used to …"), cite an issue as the reason ("#123: …"), or defend a decision ("deliberately") — counted per file, never one instance; upstream-bug references and licence headers pass | Comments say why the code is so; the history is in git |
+| `tag-dispatch` | One vocabulary of tags (`copy/fork/snapshot`, `js/py/jl`) switched on across files — `===` ladders, `switch`, `match`, `in (…)`, and per-member tables keyed by it in several files — graded by spread: low from 3 sites in 2 files, medium 6 in 3, high 12 in 6. Grouped by tags, not by the subject's name. One registry table is credited as the cure; `allow` names a sanctioned convention with its reason | Build on an interface; Replace Conditional with Polymorphism |
+| `single-implementation` | An interface, abstract class (TS, Python `ABC`), trait or Julia abstract type with one implementation; a top-level function that only passes its arguments to one other call and that one call site calls. Counted across files, tests included, so a seam with a test double passes. **Report-only**: shown and baselined, never failing, until `ceiling` is set and the count passes it | Abstraction when it is needed (YAGNI) |
+| `test-only-code` | Runtime modules that only tests import | Dead code kept alive by its suite |
+| `hidden-unicode` | Bidirectional overrides, Unicode tag characters and zero-width characters — in code and in the files agents load as instructions (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/**`) | Trojan Source (CVE-2021-42574); prompt injection |
+
+## Tests
+
+A test suite that can still fail: no deleted tests, no assertions that cannot fail, no tests that run nowhere or test their own mocks.
+
+| Check | Finds | Practice |
+|---|---|---|
+| `test-count` | A test file's number of tests falling — a test deleted to get to green | Implement TDD; automate test checks |
+| `test-assertions` | Tests that assert nothing, or only what cannot fail (`toBeDefined()`, `assert True`) | Consistent testing strategy |
+| `source-pins` | A test that reads one production file as text and asserts it *contains* something — it passes when the line becomes conditional. Bans (`doesNotMatch`) and walks over a whole tree are guardrails and pass | Test behaviour, not spelling ([ADR-0002](arch/adr-0002-hollow-tests.md)) |
+| `dark-tests` | Tests skipped unless an environment variable is set that no CI file names — they run nowhere | Automate test checks |
+| `test-tautology` | An expression asserted equal to itself, a constant to its own literal, a golden fixture the test rewrites when missing | Tests that can fail |
+| `test-mirror` | An expected value written as the body of the function the test calls (it agrees with any bug in it); tests in one file whose bodies differ only in short literals (one table-driven test says it once); more than 20 snapshot assertions in a test file, or snapshots over 50 lines — both measured | Tests constrain the code |
+| `test-mocks` | A test that mocks what it tests (`vi.mock` of its own module, `patch` of the function it calls), whose only assertions are on mocks, or whose file averages more than three mocks a test. Mocking an HTTP client or a database passes | Mock infrastructure, not the unit under test |
+| `test-sleeps` | Fixed sleeps in tests (`setTimeout` promises, `waitForTimeout`, `time.sleep`) | Wait for the condition |
+
+## Documents
+
+Markdown that stays true and lives where it belongs: decision records, specs, agent instructions and the links between them. Which files are which is set in `documents` ([configuration](configuration.md#documents)).
+
+| Check | Finds | Practice |
+|---|---|---|
+| `doc-homes` | Markdown outside the closed list of globs in `documents.homes` — an agent's brief, draft or salvaged notes — wherever `exclude` says; `hook write` refuses the file before it is written. Nothing without `homes` | Documents have homes |
+| `decision-records` | Over `documents.decisions`: a record whose body opens "Superseded by ADR-N" while its status is Proposed or Accepted; a supersede that the other record does not name back (by link, path or number); two records with one number; a record over `maxBytes` (40,000) or `maxAmendments` (3). With `--base`, **report only**: records Proposed longer than `proposedDays` (30), and a commit that accepted `acceptedAtOnce` (5) or more at once. A `layers` or `calls` rule may name the record it enforces (`"decision": "docs/arch/adr-3.md"`): a rule naming a record that is gone, superseded, rejected or deprecated fails (`stale-enforcement`); with `unenforced: true`, each accepted record no rule names is reported, never gating (`unenforced`), unless it says `Enforced: no — <why>`. | A decision record says what its status says (`docs/research/agent-slop.md` §4) |
+| `doc-overlap` | Markdown files that restate each other (8-word phrase containment of the smaller, 30% by default; one finding per pair), fenced code copied from a source file, and documents no link reaches (report-only; with `orphanDays` and git, only those untouched that long). Every `.md` is read, whatever `exclude` says; `ignore` leaves some out, and so do archived changes (`documents.changes`). A live delta restating a spec or another delta, a fenced block in another language than the file it matches, and a source's comments are not compared; specs, live changes, `.claude/**` and a mirror's copies need no link. `templates` and a `mirrors` list (generated copies, which may only shrink) pass | Say a thing once; link, don't copy |
+| `spec-folding` | A live spec change (`documents.changes`) whose every delta, a section at a time, is at least `containment` % (default 90) in the specs by 8-word shingles: folded but not archived. With `staleDays`, and git, a live change no commit has touched for that many days before HEAD's. **Report-only** | Specs are the current truth; a change ends archived |
+| `decision-claims` | A path, `npm run` script, `make` target, `just` recipe, crate binary, package (an install command, `@scope/name`, a registry link) or config key (`keys`) that an accepted decision record's *Decision* section names and the tree or its manifests no longer have. Reads the records `documents.decisions` names; a rejected option, a name the decision removes, and a rename linked to its new name pass | Documentation that stays true |
+| `doc-claims` | The same names, and the commands a fenced shell block or a code span runs (`make x`, `just x`, `cargo run --bin x`, `node scripts/x.mjs`, `./x.sh`; a runner the repository has no file for is not judged) and the paths a Mermaid diagram's nodes name, in the documents people and agents act on: the agent instruction files (`AGENTS.md`, `CLAUDE.md`, `.claude/skills`, `.github/copilot-instructions.md`, … at any depth), the root `README.md`, and the specs `documents.specs` names (`files` replaces the list). Not read: decision records, spec changes, generated documents, changelogs. A name said to be absent ("no `x/`") or another's ("every product's `x/`") passes | Documentation that stays true |
+| `doc-links` | A relative link or image in any Markdown file whose file the tree does not have (`missing-file`, `missing-image`), or whose `#anchor` its target has no heading or HTML `id` for (`missing-anchor`, GitHub's slugs). Not judged: URLs, mail, templates, submodules, a docs site's extensionless `/page` some folder has, archived spec changes. `ignore` leaves documents out; `images: false` turns images off | Documentation that stays true |
+| `requirement-ids` | With `ids` set (a pattern, `\bREQ-\d+\b`): a test naming an id no spec in `documents.specs` has (`unknown-requirement`), and, report-only, a requirement — an id in a spec's heading or list item, outside a removed section — that no test names (`untested`). Off until `ids` is set | Specs and the tests that prove them |
+
+## Repository consistency
+
+Two places that must agree: a policy file and the tree, a version written in several files, flags defined and read, names declared in pairs. Most are off until you say what to compare.
+
+| Check | Finds | Practice |
+|---|---|---|
+| `dead-policy` | A path in `CODEOWNERS` (root, `.github/`, `docs/`), a `.gitattributes`, or an ignore list named in `files` that matches no file: an owner or rule left behind by a rename. Only a pattern with a `/` is judged; `*.png` or `dist` is policy for whatever comes. Negations, classes and submodules are not | Policy that still applies |
+| `versions` | With `sources` set (a file, and optionally a pattern whose first group is the version; without one, a manifest's own `version`): a source that disagrees with what most sources say (`disagrees`), or that reads nothing (`unread`). Off until set | One version, wherever written |
+| `flags` | With `defined` (JSON files whose top-level keys are the flags) and `read` (a pattern over code, comments blanked, whose first group is a flag read): a flag no code reads (`unread`) and a flag read that no file defines (`undefined`). Off until both are set | Configuration as an interface |
+| `pairs` | With `rules` set (each a `name` and two sides, `a` and `b`, each `files` globs and a `names` pattern read from paths or text, optionally `within` one block, such as a YAML mapping's or a dict literal's keys): a name on side `a` that side `b` does not have (`unpaired`), keyed by rule and name; the paired count per rule is a floor that may not fall. Off until set | What comes in pairs stays paired |
+
+## Severity and the ratchet
+
+Findings under tooling paths (`dev/`, `scripts/`, `infra/`, …) drop one
+severity: they run on an operator's box, not in the product.
+
+`source-pins` and `dark-tests` are measured: a new pin on an already-pinned
+file, or a new test behind an unset variable, is growth and fails.
+
+Two checks bend the ratchet. `test-count` keeps a **floor** per test file: the
+count may rise freely (the floor follows it on `baseline`), and a fall fails
+until `baseline --accept-new` records it in a reviewed diff. And a high
+`hidden-unicode` finding is never recorded by `--accept-new`: remove the
+character, or waive the line with a reason.

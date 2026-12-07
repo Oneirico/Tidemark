@@ -40,7 +40,7 @@ package by name rather than by relative path.
 ## Run it
 
 With the `tidemark` binary on the PATH (a release, installed as the
-[README](../README.md#use-it) shows; in CI, the Action's `install: true`):
+[README](../README.md#install) shows; in CI, the Action's `install: true`):
 
 ```bash
 tidemark mutate --plan             # the mutants, nothing run
