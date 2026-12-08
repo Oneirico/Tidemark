@@ -24,14 +24,42 @@ pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
 });
 
 /// Calls, and `.should` chains, which assert without a call of their own.
+/// So does what a fast-check property's predicate returns, under
+/// `fc.assert`: the run fails when it is `false`. A block-bodied predicate
+/// asserts through its `return`s; one with none asserts only through the
+/// calls in it. `fc.check` reports and never fails, so it is not read.
 const ASSERTS: &str = r#"
 (call_expression function: (_) @callee) @call
 (member_expression property: (property_identifier) @_should (#eq? @_should "should")) @assert
+(call_expression
+  function: (member_expression property: (property_identifier) @_assert (#eq? @_assert "assert"))
+  arguments: (arguments . (call_expression
+    function: [
+      (identifier) @_property
+      (member_expression property: (property_identifier) @_property)
+    ] (#any-of? @_property "property" "asyncProperty")
+    arguments: (arguments [
+      (arrow_function body: (expression) @assert)
+      (arrow_function body: (statement_block [
+        (return_statement (_)) @assert
+        (if_statement consequence: [
+          (return_statement (_)) @assert
+          (statement_block (return_statement (_)) @assert)
+        ])
+      ]))
+      (function_expression body: (statement_block [
+        (return_statement (_)) @assert
+        (if_statement consequence: [
+          (return_statement (_)) @assert
+          (statement_block (return_statement (_)) @assert)
+        ])
+      ]))
+    ] .))))
 "#;
 
 const CALLEE: &str = r"^(?:expect|assert|should)(?:\.\w+)*$|^t\.(?:equal|deepEqual|strictEqual|ok|is|not|true|false|throws|rejects|match|like|same|assert)\w*(?:\.\w+)*$|^sinon\.assert(?:\.\w+)*$";
 
-const TRIVIAL: &str = r"^expect\(.*\) ?\. ?(?:toBeDefined|toBeTruthy|toBeInstanceOf)\( ?[\w.$]* ?\)$|^expect\( ?true ?\)|^assert(?:\.ok)?\( ?true ?\)$";
+const TRIVIAL: &str = r"^expect\(.*\) ?\. ?(?:toBeDefined|toBeTruthy|toBeInstanceOf)\( ?[\w.$]* ?\)$|^expect\( ?true ?\)|^assert(?:\.ok)?\( ?true ?\)$|^true$";
 
 const EQUALITY: &str = r#"
 (call_expression

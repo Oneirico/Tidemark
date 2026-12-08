@@ -110,6 +110,12 @@ versions: [docs/releasing.md](docs/releasing.md).
   documents go in `doc-links`' `ignore`.
 
 ### Fixed
+- `test-assertions` (#20): a fast-check property under `fc.assert` asserts
+  through what its predicate returns, as fast-check fails the run on `false`.
+  `fc.assert(fc.property(fc.string(), d => decode(encode(d)) === d))` was
+  reported as asserting nothing. `() => true` is trivial; a block with no
+  `return`, `fc.check`, and a property never asserted are still reported.
+
 False positives in `config-in-code`, found running 0.7.0 over a new Rust
 repository. Every finding key is unchanged, so a baseline only loses entries.
 The two pilots see no change; the Rust repository loses 12 of its 22,
