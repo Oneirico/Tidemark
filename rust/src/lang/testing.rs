@@ -1,6 +1,6 @@
 //! The `testing` capability (see caps.rs): what a test is, what it asserts,
 //! and the shapes of a test that cannot fail (`test-count`, `test-assertions`,
-//! `test-sleeps`, `test-tautology`, `test-mirror`, `test-mocks`). Read from the tree, so a test named in a
+//! `test-sleeps`, `test-tautology`, `test-mirror`, `test-mocks`, `property-runs`). Read from the tree, so a test named in a
 //! comment or a string is not a test.
 use tree_sitter::{Node, Tree};
 
@@ -97,6 +97,10 @@ pub struct Testing {
     pub snapshots: &'static str,
     /// None for a language whose tests do not mock by call (Rust, Julia).
     pub mocks: Option<&'static Mocks>,
+    /// A property-test library's run count written as a number, as `@runs`,
+    /// with the setting's name as `@name` (`numRuns`, `max_examples`,
+    /// `with_cases`). None where no library is read (Julia).
+    pub runs: Option<&'static str>,
 }
 
 /// Every test in `tree`, in source order.

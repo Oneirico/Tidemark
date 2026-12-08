@@ -21,6 +21,7 @@ pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
         wraps: WRAPS,
         restores: RESTORES,
     }),
+    runs: Some(RUNS),
 });
 
 const ASSERTS: &str = r"
@@ -151,6 +152,19 @@ fn parametrized(node: Node, text: &str) -> bool {
         called.is_some_and(|c| text_of(&c, text).rsplit('.').next() == Some("parametrize"))
     })
 }
+
+/// Hypothesis's `max_examples`, given to `settings(…)` as a decorator or a
+/// value. Not `settings.register_profile(…)`: a profile is chosen by its name
+/// where the suite runs, which is how CI sets its own count.
+const RUNS: &str = r#"
+(call
+  function: [
+    (identifier) @_settings
+    (attribute attribute: (identifier) @_settings)
+  ] (#eq? @_settings "settings")
+  arguments: (argument_list
+    (keyword_argument name: (identifier) @name (#eq? @name "max_examples") value: (integer) @runs)))
+"#;
 
 /// syrupy's and inline-snapshot's `== snapshot` / `== snapshot(…)`, and
 /// pytest-snapshot's `snapshot.assert_match(…)`.

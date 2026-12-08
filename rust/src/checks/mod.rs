@@ -26,6 +26,7 @@ pub mod layers;
 pub mod pairs;
 pub mod parallel;
 pub mod parse;
+pub mod property_runs;
 pub mod requirement_ids;
 pub mod shingles;
 pub mod single_implementation;
@@ -134,6 +135,7 @@ pub fn all() -> &'static [&'static dyn Check] {
         &test_tautology::TestTautology,
         &test_mirror::TestMirror,
         &test_sleeps::TestSleeps,
+        &property_runs::PropertyRuns,
         &test_only_code::TestOnlyCode,
         &tag_dispatch::TagDispatch,
         &single_implementation::SingleImplementation,
