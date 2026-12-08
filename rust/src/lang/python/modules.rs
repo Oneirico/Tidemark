@@ -10,6 +10,7 @@ pub(in crate::lang) static CAP: Option<&Modules> = Some(&Modules {
     relative,
     rooted,
     module_id: Some(module_id),
+    local: Some(local),
     strings: r"(string_content) @text",
 });
 
@@ -59,6 +60,40 @@ fn deferred(node: &Node, text: &str) -> bool {
         at = n.parent();
     }
     false
+}
+
+/// An import in a function body, a method's or a nested function's, a `try`
+/// there included (#14). One under `if TYPE_CHECKING:` is read by a type
+/// checker alone, and one under `if __name__ == "__main__":` only when the
+/// file runs as a script: neither hides a dependency of the module.
+fn local(m: &Captures, text: &str) -> bool {
+    let Some(import) = m.get("import") else { return false };
+    let mut in_function = false;
+    let mut from = import;
+    let mut at = import.parent();
+    while let Some(n) = at {
+        match n.kind() {
+            "function_definition" => in_function = true,
+            "if_statement" if guards(&n, &from, text) => return false,
+            _ => {}
+        }
+        from = n;
+        at = n.parent();
+    }
+    in_function
+}
+
+/// Whether `child` is the body an `if TYPE_CHECKING:` or a `__main__` guard
+/// runs; its `else` runs as any other code does.
+fn guards(statement: &Node, child: &Node, text: &str) -> bool {
+    let body = statement.child_by_field_name("consequence").is_some_and(|c| c.id() == child.id());
+    let Some(condition) = statement.child_by_field_name("condition").filter(|_| body) else { return false };
+    let written: String =
+        text_of(&condition, text).chars().filter(|c| !c.is_whitespace() && !matches!(c, '"' | '\'')).collect();
+    written == "TYPE_CHECKING"
+        || written.ends_with(".TYPE_CHECKING")
+        || written == "__name__==__main__"
+        || written == "__main__==__name__"
 }
 
 /// `.a.b` from `pkg/m.py` is `pkg/a/b`; each further dot climbs a directory.

@@ -14,6 +14,7 @@ What crosses a line the repository draws: configuration that belongs to a deploy
 | `env` | Variables read but missing from the nearest `.env.example`; reads outside the declared config boundary | 12-factor III |
 | `layers` | Imports that cross a boundary *you* declare | Functional core / imperative shell; loose coupling |
 | `cycles` | Modules that import each other, directly or round a loop — one finding per cycle | Reduce coupling between abstractions |
+| `deferred-imports` | In Python: an import inside a function, method or nested function (a `try` there too) — the usual way to dodge an import cycle or hide a dependency, and one `cycles` does not follow. Keyed by file and module, so each file's count can only fall. Imports at module level (under `try`, `if` or a class too), under `if TYPE_CHECKING:` and under the `__main__` guard pass, and so do test files. `allow` names a module imported lazily on purpose (`{ "module": "torch", "because": "…" }`; it covers its submodules); `because` is required | Move the shared piece down a layer; reduce coupling |
 | `calls` | A call (`fetch(`, `prisma.`, `os.environ`) made outside the files *you* allow it in | Decouple from third parties; one place per concern |
 
 ## Code: health

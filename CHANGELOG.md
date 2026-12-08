@@ -13,6 +13,11 @@ versions: [docs/releasing.md](docs/releasing.md).
   its hand-typed sizes, colours and z-index values as findings on the first
   run. Run `tidemark report`, then `tidemark baseline --accept-new`, and
   review the diff; or switch it off (`"style-literals": false`).
+- **Re-baseline a Python repository with imports inside functions.**
+  `deferred-imports` (#14) is on by default and new: each import in a
+  function body is a finding on the first run. Run `tidemark report`, then
+  `tidemark baseline --accept-new`, and review the diff; or switch it off
+  (`"deferred-imports": false`).
 - **On a Mac, pin v0.8.0 or later.** Tidemark moved to a public repository
   under the same name, with its history and tags v0.1.0 to v0.7.0; their
   Linux binaries are the original ones, so an existing pin keeps working, but
@@ -29,6 +34,16 @@ versions: [docs/releasing.md](docs/releasing.md).
   ADR-0004. The vendored grammars keep their own licences.
 
 ### Added
+- `deferred-imports` (#14), on by default: in Python, an import inside a
+  function, method or nested function, a `try` there included — the usual
+  way to dodge an import cycle, which `cycles` does not follow. One finding
+  per import, keyed by file and module, never by line, so each file's count
+  of a module can only fall. Module-level imports (under `try`, `if` or a
+  class too), `if TYPE_CHECKING:` blocks, the `__main__` guard and test files
+  pass. `allow` lists modules imported lazily on purpose, each
+  `{ "module": "torch", "because": "…" }` (a module covers its submodules;
+  `because` is required). JavaScript's `import()` and `require` in a function
+  are not counted: code-splitting with `import()` is lazy by design.
 - `style-literals` (#24), on by default: sizes, colours and z-index values
   typed by hand into TS/JS style objects — a JSX `style` or `*Style`
   attribute, a binding named `*style`/`styles` or typed `CSSProperties`

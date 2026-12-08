@@ -410,6 +410,56 @@
             }
           ]
         },
+        "deferred-imports": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch deferred-imports off."
+            },
+            {
+              "const": true,
+              "description": "Run deferred-imports with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Imports are at the top of the module",
+              "properties": {
+                "allow": {
+                  "description": "Modules imported inside functions on purpose (a heavy optional dependency), each with the reason; a module allows its submodules.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "because": {
+                        "description": "Why it is imported lazily.",
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "module": {
+                        "description": "A module as imported: `torch`, `.plugins`.",
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "module",
+                      "because"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "doc-claims": {
           "anyOf": [
             {

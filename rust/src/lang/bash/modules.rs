@@ -9,6 +9,7 @@ pub(in crate::lang) static CAP: Option<&Modules> = Some(&Modules {
     rooted: |_| None,
     // A sourced path is often built from a variable: no graph to follow.
     module_id: None,
+    local: None,
     // A heredoc's first run of text, and all of one without expansions, has
     // no node of its own: `@body` is the heredoc less the code inside it.
     strings: r"
