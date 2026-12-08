@@ -30,6 +30,9 @@ pub(super) struct Said {
 pub(super) struct Index<'a> {
     pub paths: &'a [&'a str],
     pub numbers: &'a BTreeMap<u64, Vec<String>>,
+    /// The words the records' file names open with (`adr` for
+    /// `adr-0031-….md`), lowercased: the prefixes a claim's number may carry.
+    pub prefixes: &'a [String],
 }
 
 /// Blocks a person reads as prose; code and HTML say nothing.
@@ -38,13 +41,16 @@ fn prose(block: &Block) -> bool {
 }
 
 /// `plain` cut into sentences and lines, as byte ranges: at a newline, a
-/// `;`, or a `.` that ends a word (`adr-0031.md` stays whole).
+/// `;`, a `·` between list items, or a `.` that ends a word (`adr-0031.md`
+/// stays whole). A "supersedes" says nothing about the next item of a
+/// `Related: … · …` line (#10).
 fn sentences(plain: &str) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut start = 0;
     let mut chars = plain.char_indices().peekable();
     while let Some((i, c)) = chars.next() {
-        let ends = c == '\n' || c == ';' || (c == '.' && chars.peek().is_none_or(|(_, n)| n.is_whitespace()));
+        let ends =
+            c == '\n' || c == ';' || c == '·' || (c == '.' && chars.peek().is_none_or(|(_, n)| n.is_whitespace()));
         if ends {
             out.push((start, i));
             start = i + c.len_utf8();
@@ -87,7 +93,7 @@ fn block_claims(block: &Block, from: &str, decisions: &Decisions, index: &Index)
         let Some(claim) = claim_of(sentence, decisions, opens_with_code(sentence, block)) else { continue };
         let mut names: Vec<String> =
             placed.iter().filter(|(at, _)| (start..end).contains(at)).flat_map(|(_, n)| n.iter().cloned()).collect();
-        names.extend(numbered(sentence, index));
+        names.extend(numbered(sentence, index, true));
         names.retain(|n| index.paths.contains(&n.as_str()) && n != from);
         names.sort();
         names.dedup();
@@ -122,11 +128,11 @@ pub(super) fn named(doc: &Document, from: &str, index: &Index) -> Vec<String> {
     for block in doc.blocks.iter().filter(|b| prose(b)) {
         out.extend(block.links.iter().flat_map(|l| path_names(from, &l.target)));
         out.extend(block.code.iter().flat_map(|c| code_names(from, &c.text)));
-        out.extend(numbered(&block.plain, index));
+        out.extend(numbered(&block.plain, index, false));
     }
     for field in doc.front_matter.iter().flat_map(|f| f.fields.iter()) {
         out.extend(field.value.split([',', '[', ']', ' ', '\n']).flat_map(|v| code_names(from, v)));
-        out.extend(numbered(&field.value, index));
+        out.extend(numbered(&field.value, index, false));
     }
     out.retain(|n| index.paths.contains(&n.as_str()));
     out
@@ -134,16 +140,45 @@ pub(super) fn named(doc: &Document, from: &str, index: &Index) -> Vec<String> {
 
 /// `ADR-31`, `RFC_0031`, `#31`: letters (or `#`), maybe a `-` or `_`, then
 /// digits — the records with that number. A bare number or a date is not one.
-fn numbered(text: &str, index: &Index) -> Vec<String> {
+///
+/// `strict` is for a claim, which makes a finding: only a decision's own
+/// prefix counts — the word its file names open with, or an initialism
+/// (`ADR`, `RFC`) — so `T-2`, `Phase-3` and an issue's `#31` are not
+/// decisions (#10). Whether a record names another back stays lenient: a
+/// looser read there only ever removes a finding.
+fn numbered(text: &str, index: &Index, strict: bool) -> Vec<String> {
     let mut out = Vec::new();
     for token in text.split(|c: char| !(c.is_alphanumeric() || c == '-' || c == '_' || c == '#')) {
         let head = token.trim_end_matches(|c: char| c.is_ascii_digit());
         let digits = token.get(head.len()..).unwrap_or_default();
         let prefix = head.strip_suffix(['-', '_']).unwrap_or(head);
-        let lettered = !prefix.is_empty() && (prefix == "#" || prefix.chars().all(char::is_alphabetic));
+        let lettered = if strict {
+            decision_prefix(prefix, index)
+        } else {
+            !prefix.is_empty() && (prefix == "#" || prefix.chars().all(char::is_alphabetic))
+        };
         let Some(n) = digits.parse::<u64>().ok().filter(|_| lettered) else { continue };
         out.extend(index.numbers.get(&n).into_iter().flatten().cloned());
     }
+    out
+}
+
+fn decision_prefix(prefix: &str, index: &Index) -> bool {
+    let initialism = (2..=5).contains(&prefix.len()) && prefix.chars().all(|c| c.is_ascii_uppercase());
+    initialism || index.prefixes.contains(&prefix.to_lowercase())
+}
+
+/// The lowercased words `paths`' file names open with: `adr` for
+/// `docs/adr-0031-no-cache.md`; none for `0031-no-cache.md`.
+pub(super) fn prefixes(paths: &[&str]) -> Vec<String> {
+    let mut out: Vec<String> = paths
+        .iter()
+        .map(|p| p.rsplit('/').next().unwrap_or_default())
+        .map(|name| name.chars().take_while(char::is_ascii_alphabetic).collect::<String>().to_lowercase())
+        .filter(|p| !p.is_empty())
+        .collect();
+    out.sort();
+    out.dedup();
     out
 }
 
