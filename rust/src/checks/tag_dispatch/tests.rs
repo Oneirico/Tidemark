@@ -112,9 +112,16 @@ fn a_vocabulary_is_its_tags_not_its_subjects_name() {
     files.extend(spread(3, "verb", &["copy", "merge", "rebase"], "git"));
     let fs = run(&files);
     let found: BTreeSet<&str> = fs.iter().map(|f| f.key.as_str()).collect();
-    assert_eq!(found, BTreeSet::from(["Call|Identifier|Literal", "copy|fork|snapshot", "copy|merge|rebase"]));
-    let chain = fs.iter().find(|f| f.key == "copy|fork|snapshot").unwrap();
-    assert!(chain.message.contains("by kind, start"), "{}", chain.message);
+    // Each file is keyed by its own tags (#15), so `c` has a key of its own;
+    // its message says it is the chain's vocabulary, and the git verbs' is not.
+    let want = ["Call|Identifier|Literal", "copy|fork|pin_fork", "copy|fork|snapshot", "copy|merge|rebase"];
+    assert_eq!(found, BTreeSet::from(want));
+    for key in ["copy|fork|snapshot", "copy|fork|pin_fork"] {
+        let chain = fs.iter().find(|f| f.key == key).unwrap();
+        assert!(chain.message.contains("by kind, start"), "{}", chain.message);
+    }
+    let git = fs.iter().find(|f| f.key == "copy|merge|rebase").unwrap();
+    assert!(!git.message.contains("fork"), "{}", git.message);
 }
 
 #[test]
@@ -131,7 +138,8 @@ fn a_two_armed_ladder_counts_only_inside_a_vocabulary_others_establish() {
     files.extend(spread(1, "file.lang", &["js", "py", "jl"], "three"));
     assert_eq!(
         keys(&run(&files)),
-        ["src/three0.ts:low:jl|js|py=1", "src/two0.ts:low:jl|js|py=1", "src/two1.ts:low:jl|js|py=1"]
+        // Each keyed by the tags it compares itself (#15).
+        ["src/three0.ts:low:jl|js|py=1", "src/two0.ts:low:js|py=1", "src/two1.ts:low:js|py=1"]
     );
 }
 
@@ -318,7 +326,7 @@ fn python_reads_is_not_in_dict_tables_and_get_lookups() {
     ];
     let fs = run(&files);
     // `c` compares with `Lang.JL`, not "jl": its two shared tags still join it.
-    assert_eq!(keys(&fs), ["pkg/a.py:low:jl|js|py=1", "pkg/b.py:low:jl|js|py=1", "pkg/c.py:low:jl|js|py=1"]);
+    assert_eq!(keys(&fs), ["pkg/a.py:low:jl|js|py=1", "pkg/b.py:low:jl|js|py=1", "pkg/c.py:low:Lang.JL|js|py=1"]);
     assert!(fs[0].message.contains("the table at pkg/d.py:1 already holds it"), "{}", fs[0].message);
 }
 
@@ -401,4 +409,29 @@ fn settings_are_refused_by_name_and_shape() {
     // every vocabulary), is refused rather than read.
     assert!(check(json!({ "allow": [{ "tags": ["a"] }] })).unwrap_err().contains("because"));
     assert!(check(json!({ "allow": [{ "tags": [], "because": "x" }] })).unwrap_err().contains("tags"));
+}
+
+#[test]
+fn a_file_keeps_its_key_when_other_files_change_the_vocabulary() {
+    // The pilot's case (#15): more files comparing `CLAIMED` made it one of
+    // the vocabulary's three most common tags, and renamed the finding in
+    // every file that never mentions it.
+    let before = spread(3, "job.state", &["DONE", "ERROR", "QUEUED"], "a");
+    let mut after = before.clone();
+    after.extend(spread(4, "job.state", &["CLAIMED", "DONE", "ERROR"], "b"));
+    let key = |fs: &[Finding], file: &str| fs.iter().find(|f| f.file == file).map(|f| f.key.clone());
+    let (was, now) = (run(&before), run(&after));
+    assert_eq!(key(&was, "src/a0.ts").as_deref(), Some("DONE|ERROR|QUEUED"));
+    assert_eq!(key(&now, "src/a0.ts"), key(&was, "src/a0.ts"));
+    assert_eq!(key(&now, "src/b0.ts").as_deref(), Some("CLAIMED|DONE|ERROR"));
+    // The message still names the vocabulary's most common tags.
+    let message = now.iter().find(|f| f.file == "src/a0.ts").map(|f| f.message.clone()).unwrap_or_default();
+    assert!(message.starts_with("{DONE, ERROR, CLAIMED, QUEUED}"), "{message}");
+    // The nearest miss: a tag the file itself adds, sorting first, renames
+    // that file's finding and no other.
+    let mut own = before.clone();
+    own[0] = spread(1, "job.state", &["CANCELLED", "DONE", "ERROR", "QUEUED"], "a").remove(0);
+    let renamed = run(&own);
+    assert_eq!(key(&renamed, "src/a0.ts").as_deref(), Some("CANCELLED|DONE|ERROR"));
+    assert_eq!(key(&renamed, "src/a1.ts"), key(&was, "src/a1.ts"));
 }
