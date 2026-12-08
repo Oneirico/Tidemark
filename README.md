@@ -77,7 +77,7 @@ osv-scanner, gitleaks, jscpd and Semgrep: [docs/action.md](docs/action.md).
 
 ## What it checks
 
-37 checks, in five groups. Each finding names the practice it breaks.
+40 checks, in five groups. Each finding names the practice it breaks.
 
 | Group | Checks for |
 |---|---|
