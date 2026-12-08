@@ -13,6 +13,16 @@ versions: [docs/releasing.md](docs/releasing.md).
   its hand-typed sizes, colours and z-index values as findings on the first
   run. Run `tidemark report`, then `tidemark baseline --accept-new`, and
   review the diff; or switch it off (`"style-literals": false`).
+- **Re-record `tag-dispatch`'s entries once.** Its findings are re-keyed
+  (#15): each file by the first three tags, alphabetically, that the file
+  itself compares, not by the vocabulary's three most common, which a change
+  in any other file could reorder, renaming findings in files nobody
+  touched and forcing `--accept-new` on unrelated pull requests. Keys keep
+  their shape (`A|B|C`) and `BASELINE_VERSION` stays 2, but on the first run
+  a repository with `tag-dispatch` entries sees them fall and come back
+  under their new keys. Run `tidemark baseline --accept-new` and review the
+  diff: only `tag-dispatch` entries should change. The message still names
+  the vocabulary's most common tags.
 - **On a Mac, pin v0.8.0 or later.** Tidemark moved to a public repository
   under the same name, with its history and tags v0.1.0 to v0.7.0; their
   Linux binaries are the original ones, so an existing pin keeps working, but

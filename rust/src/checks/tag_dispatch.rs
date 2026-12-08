@@ -22,8 +22,12 @@
 //!
 //! What a language calls a comparison, a switch, a table and a lookup is its
 //! pack's (capability `dispatch`). Tests are not read. One finding per file,
-//! keyed by the vocabulary's three most common tags, measured by that file's
-//! sites, graded on the spread.
+//! measured by that file's sites, graded on the spread, and keyed by the
+//! three alphabetically first tags that file's own sites compare (#15). Not
+//! the vocabulary's most common three: those are counted over every file,
+//! so a change anywhere renamed the finding in files nobody touched. Only
+//! the file's own tags can rename it now, and only a tag that sorts before
+//! its third. The message still names the most common.
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
@@ -344,6 +348,13 @@ fn tags_of(group: &[&Site]) -> Vec<String> {
     tags.into_iter().map(|(t, _)| t.to_owned()).collect()
 }
 
+/// A file's key: the first three tags, alphabetically, that its own sites
+/// compare — what nothing outside the file can change.
+fn key_of(here: &[&Site]) -> String {
+    let own: BTreeSet<&str> = here.iter().flat_map(|s| &s.values).map(String::as_str).collect();
+    own.into_iter().take(3).collect::<Vec<_>>().join("|")
+}
+
 /// The findings for one vocabulary: one per file holding its sites.
 fn report(group: &[&Site], registry: Option<&Site>, lookups: usize, rules: &Rules) -> Vec<Finding> {
     let mut files: Vec<(&str, Vec<&Site>)> = Vec::new();
@@ -355,9 +366,6 @@ fn report(group: &[&Site], registry: Option<&Site>, lookups: usize, rules: &Rule
     }
     let Some(severity) = rules.grade(group.len(), files.len()) else { return Vec::new() };
     let tags = tags_of(group);
-    let mut top: Vec<&str> = tags.iter().take(3).map(String::as_str).collect();
-    top.sort_unstable();
-    let key = top.join("|");
     let subjects: BTreeSet<&str> = group.iter().filter(|s| s.form == Form::Branch).map(|s| s.name.as_str()).collect();
     let subjects = subjects.into_iter().collect::<Vec<_>>();
     let shown = tags.iter().take(5).map(String::as_str).collect::<Vec<_>>().join(", ");
@@ -378,6 +386,7 @@ fn report(group: &[&Site], registry: Option<&Site>, lookups: usize, rules: &Rule
         .into_iter()
         .map(|(file, here)| {
             let line = here.iter().map(|s| s.line).min().unwrap_or(0);
+            let key = key_of(&here);
             let message = format!(
                 "{{{shown}{more}}} is dispatched on in {total} places across {spread} files ({} here; by {by}{tables}) — {cure}",
                 here.len()
