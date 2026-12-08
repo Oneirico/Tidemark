@@ -103,6 +103,15 @@ fn python_imports_in_a_function_or_under_type_checking_are_deferred() {
 }
 
 #[test]
+fn python_local_imports_are_those_in_a_function_outside_its_guards() {
+    let text = "import a\ndef f():\n    import b\n    if TYPE_CHECKING:\n        import c\nclass K:\n    def m(self):\n        import d\nif __name__ == \"__main__\":\n    import e\n";
+    let parsed = parse(pack_of("a.py").unwrap(), "a.py", text, Duration::from_secs(5));
+    let local = local_imports_of(pack_of("a.py").unwrap(), "a.py", parsed.tree.as_ref().unwrap(), text);
+    let found: Vec<(String, usize)> = local.into_iter().map(|i| (i.target, i.line + 1)).collect();
+    assert_eq!(found, vec![("b".to_owned(), 3), ("d".to_owned(), 8)]);
+}
+
+#[test]
 fn julia_reads_every_module_a_using_names_and_each_include() {
     let text =
         "using A\nusing B.C, D\nimport E: f, g\nusing .F\nimport ..G.H\nimport I as J\ninclude(\"x.jl\")\nf(include)\n";

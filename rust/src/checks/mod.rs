@@ -9,6 +9,7 @@ pub mod dark_tests;
 pub mod dead_policy;
 pub mod decision_claims;
 pub mod decision_records;
+pub mod deferred_imports;
 pub mod doc_claims;
 pub mod doc_homes;
 pub mod doc_links;
@@ -126,6 +127,7 @@ pub fn all() -> &'static [&'static dyn Check] {
         &layers::Layers,
         &calls::Calls,
         &cycles::Cycles,
+        &deferred_imports::DeferredImports,
         &hidden_unicode::HiddenUnicode,
         &test_count::TestCount,
         &test_assertions::TestAssertions,
