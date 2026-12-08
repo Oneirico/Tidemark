@@ -1,0 +1,46 @@
+# The command line
+
+`tidemark <command> [options]`. With no command, `check`.
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `check` (default) | Fails (exit 1) on a finding that is new since the baseline, or a measured one (a file's length) that grew |
+| `report` | Same run, never fails; new findings tagged |
+| `baseline` | Lowers the mark to what is left. Shrink-only; `--accept-new` raises it, visibly, in the baseline's diff |
+| `init` | Writes a starter `.tidemark/config.json` naming every check, records the first baseline, suggests your own domains. `--own-domain a.com,b.com`; `--force` to start over |
+| `checks` | Lists the checks and the practice each serves ([the checks](checks.md)) |
+| `hook edit` / `hook stop` / `hook write` | Claude Code's hooks: the changed files after each edit, the full check before the agent stops, and new Markdown outside `documents.homes` refused before it is written; exit 2 hands the findings to the agent. `init --agent-hooks` writes them into `.claude/settings.json`: [adopting §7](adopting.md#7-the-code-health-loop-an-agent-a-story-a-feature) |
+| `schema` | Prints the config's JSON Schema (also at `schema/config.schema.json`) |
+| `mutate` | Plants a bug under each test that pins source text, runs that test file alone in a throwaway copy, and ratchets the survivors. Runs your own test commands, on a schedule: [mutate](mutate.md) |
+
+The fleet sweep — every repository a GitHub App can see, read-only, one JSON
+report each — is not a command of the binary but a script around it in this
+repository, `node src/sweep/main.mjs --org <org>`: [sweep](sweep.md).
+
+## Options
+
+`--root <dir>` · `--format text|json|sarif` · `--output <file>` · `--only <id,id>` ·
+`--import <tool.sarif>` (repeatable) — another tool's findings, ratcheted the
+same way ([wrapped tools](wrapped-tools.md)).
+
+## A feature, or an agent while it edits
+
+| Option (`check`, `report`) | Judges |
+|---|---|
+| `--base <commit>` | Against the mark *as it stood at that commit* — Tidemark's findings on that tree, by today's config — not the baseline file. Catches what a feature adds a little per story: a file growing into a God Class, a copied helper, a new cycle. Imported tools are judged against the baseline file as committed then. `report` and the JSON also list the **hotspots**: the files changed in most commits since, with their size and complexity, and the **tests that follow the code**: assertion literals rewritten with nearly every change to their subject |
+| `--changed` | Only the files that differ from `HEAD` (or from `--base`), tracked or new, with the checks that read one file at a time — fast enough for an edit hook. Short text: one line per thing to fix |
+
+Both read the repository's history with git's object reads only (nothing in
+the working tree is diffed, so no filter or hook of the repository runs) and
+judge only what git tracks or would track: an ignored build output is not in
+any commit. The JSON says what was judged against: `"mark": { "kind": "commit", "commit", "ref" }`
+or `{ "kind": "baseline", "path" }`.
+
+How the three points of feedback fit together — after each edit, before an
+agent stops, on the pull request: [adopting §7](adopting.md#7-the-code-health-loop-an-agent-a-story-a-feature).
+
+## Exit codes
+
+`0` clean · `1` above the mark · `2` usage or config error.
