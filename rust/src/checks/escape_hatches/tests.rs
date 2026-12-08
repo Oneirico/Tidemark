@@ -152,3 +152,63 @@ fn a_skip_object_outside_a_test_call_and_a_conditional_pytest_skip_are_not_hatch
         ]
     );
 }
+
+#[test]
+fn python_any_in_an_annotation_is_counted_however_it_is_spelled() {
+    let src = "import typing\nimport typing as t\nfrom typing import Any, Optional\n\n\
+               def explain(store: Any, flow: dict[str, Any], n: int = 0) -> list[Any]:\n    pass\n\n\
+               def g(x: Optional[Any] = None) -> typing.Any:\n    pass\n\n\
+               class Row:\n    payload: t.Any\n    nested: dict[str, list[typing.Optional[Any]]]\n\n\
+               value: Any = 1\ntype Json = dict[str, Any]\ndef h(**kwargs: Any) -> None: ...\n";
+    assert_eq!(
+        found(&[("a.py", src)]),
+        [
+            "a.py:any@12:low",
+            "a.py:any@13:low",
+            "a.py:any@15:low",
+            "a.py:any@16:low",
+            "a.py:any@17:low",
+            "a.py:any@5:low",
+            "a.py:any@8:low"
+        ]
+    );
+}
+
+#[test]
+fn python_any_outside_an_annotation_is_not_counted() {
+    // The import, a value (`cast`, an old-style alias), a string annotation,
+    // a comment, a docstring, and names that merely start with `Any`.
+    let src = "from typing import Any, cast\nimport typing\n\n\
+               def f(x: \"Any\") -> int:\n    \"\"\"Takes Any value.\"\"\"\n    return cast(Any, x)  # Any here is a value\n\n\
+               Json = dict[str, Any]\nclass AnyRow:\n    pass\nAnyway: int = 1\n\
+               def g(row: AnyRow, k: typing.AnyStr) -> Anything:\n    return isinstance(row, typing.Any)\n\
+               def h(x: Any.sub) -> None: ...\n";
+    assert!(found(&[("a.py", src)]).is_empty());
+}
+
+#[test]
+fn a_forwarding_getattr_is_counted_apart_from_any() {
+    let src = "class Progress:\n    def __init__(self, inner):\n        self._inner = inner\n\n\
+               def __getattr__(self, name: str) -> Any:\n        return getattr(self._inner, name)\n\n\
+               class Guarded:\n    def __getattr__(self, attr):\n        if attr.startswith('_'):\n            \
+               raise AttributeError(attr)\n        return getattr(self.wrapped, attr, None)\n";
+    assert_eq!(
+        found(&[("a.py", src)]),
+        ["a.py:any@5:low", "a.py:getattr-forward@5:medium", "a.py:getattr-forward@9:medium"]
+    );
+    let only = run(&EscapeHatches, &[("a.py", src)], json!({"ignore": ["any"]}));
+    assert_eq!(summary(&only), ["a.py:getattr-forward@5:medium", "a.py:getattr-forward@9:medium"]);
+    assert_eq!(only[0].key, "getattr-forward");
+}
+
+#[test]
+fn a_getattr_that_raises_or_computes_is_not_forwarding() {
+    let src = "class Strict:\n    def __getattr__(self, name):\n        raise AttributeError(name)\n\n\
+               class Computed:\n    def __getattr__(self, name):\n        return self._values[name]\n\n\
+               class Other:\n    def __getattr__(self, name):\n        return getattr(self._inner, 'fixed')\n\n\
+               class Nested:\n    def __getattr__(self, name):\n        def later():\n            \
+               return getattr(self._inner, name)\n        return later\n\n\
+               def __getattr__(name):\n    return getattr(_module, name)\n\n\
+               class Plain:\n    def get(self, name):\n        return getattr(self._inner, name)\n";
+    assert!(found(&[("a.py", src)]).is_empty());
+}

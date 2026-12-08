@@ -690,6 +690,7 @@
                       "cfg-off",
                       "eslint-disable",
                       "eslint-disable-file",
+                      "getattr-forward",
                       "lint-allow",
                       "lint-allow-module",
                       "lint-expect",

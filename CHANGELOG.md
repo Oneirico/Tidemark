@@ -18,6 +18,16 @@ versions: [docs/releasing.md](docs/releasing.md).
   Linux binaries are the original ones, so an existing pin keeps working, but
   v0.5.0 to v0.7.0 here carry no macOS binary.
 
+### Added
+- **`escape-hatches` counts Python's `Any` and forwarding `__getattr__`**
+  (#13). A Python repository sees new findings on its first run: `any` for
+  each line with `Any`, `typing.Any` or `t.Any` in an annotation (a
+  parameter, a return, a field, a `type` alias, nested as in `dict[str, Any]`),
+  and `getattr-forward` for a `__getattr__` that returns `getattr(self.<attr>,
+  name)`. `Any` as a value (`cast(Any, x)`, an import, a string annotation)
+  is not counted. The two kinds ratchet apart; `"ignore": ["getattr-forward"]`
+  skips one.
+
 ### Changed
 - Release binaries are built in CI, each on a GitHub-hosted runner of its own
   platform (#3): `aarch64-apple-darwin` too, which a person used to build on
