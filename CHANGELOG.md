@@ -8,6 +8,11 @@ versions: [docs/releasing.md](docs/releasing.md).
 ## [Unreleased]
 
 ### Adopters must
+- **Re-baseline a repository that writes inline styles.** `style-literals`
+  (#24) is on by default and new: a TS/JS repository with style objects sees
+  its hand-typed sizes, colours and z-index values as findings on the first
+  run. Run `tidemark report`, then `tidemark baseline --accept-new`, and
+  review the diff; or switch it off (`"style-literals": false`).
 - **On a Mac, pin v0.8.0 or later.** Tidemark moved to a public repository
   under the same name, with its history and tags v0.1.0 to v0.7.0; their
   Linux binaries are the original ones, so an existing pin keeps working, but
@@ -24,6 +29,19 @@ versions: [docs/releasing.md](docs/releasing.md).
   ADR-0004. The vendored grammars keep their own licences.
 
 ### Added
+- `style-literals` (#24), on by default: sizes, colours and z-index values
+  typed by hand into TS/JS style objects — a JSX `style` or `*Style`
+  attribute, a binding named `*style`/`styles` or typed `CSSProperties`
+  (or React Native's `ViewStyle`/`TextStyle`/`ImageStyle`), a function
+  returning one, `StyleSheet.create`. A number or px/rem/em string for a
+  spacing or size property is `size`; a hex, `rgb()` or `hsl()` literal in
+  any property, or in a JSX colour attribute (`fill`, `stroke`, `*Color`),
+  is `colour`; any numeric `zIndex` is `z-index` (medium). A name, member,
+  call or `var(--…)` is a token and passes; `0`, `auto` and percentages are
+  allowed by default. Counted per file and kind: the count may only fall.
+  Settings: `sizes`, `allow`, `percentages`, `ignore`, `tokens` (the files
+  that define the scale). Over one pilot's two front-end packages: 4,289
+  sizes, 51 colours and 76 z-index values in 373 files.
 - `pairs` (#6), off until `rules` is set: what a repository declares must
   come in pairs (a catalogue case and the test that names it, a migration's
   table and its classification). Each side is a set of names, read by a

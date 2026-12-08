@@ -29,6 +29,7 @@ pub static RUST: Pack = Pack {
         gates: gates::CAP,
         mutation: mutation::CAP,
         seams: seams::CAP,
+        styles: None,
     },
 };
 

@@ -1217,6 +1217,95 @@
             }
           ]
         },
+        "style-literals": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch style-literals off."
+            },
+            {
+              "const": true,
+              "description": "Run style-literals with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Style values come from tokens",
+              "properties": {
+                "allow": {
+                  "default": [
+                    "0",
+                    "auto"
+                  ],
+                  "description": "Size values that are no step on a scale, as written (`0`, `auto`, `1px`). Replaces the default list.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "ignore": {
+                  "description": "Kinds this repository does not count.",
+                  "items": {
+                    "enum": [
+                      "size",
+                      "colour",
+                      "z-index"
+                    ]
+                  },
+                  "type": "array"
+                },
+                "percentages": {
+                  "default": true,
+                  "description": "Whether a percentage (`100%`, `50%`) is allowed as a size.",
+                  "type": "boolean"
+                },
+                "sizes": {
+                  "default": [
+                    "padding*",
+                    "margin*",
+                    "gap",
+                    "rowGap",
+                    "columnGap",
+                    "fontSize",
+                    "lineHeight",
+                    "width",
+                    "height",
+                    "minWidth",
+                    "maxWidth",
+                    "minHeight",
+                    "maxHeight",
+                    "top",
+                    "left",
+                    "right",
+                    "bottom",
+                    "inset*",
+                    "borderRadius",
+                    "border*Radius"
+                  ],
+                  "description": "The properties whose numbers are sizes (camelCase; `*` matches any run of characters). Replaces the default list.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "tokens": {
+                  "description": "Globs of the files that define the tokens: their literals are the scale, not debt.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "tag-dispatch": {
           "anyOf": [
             {
