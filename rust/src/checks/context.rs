@@ -102,6 +102,8 @@ pub struct Ctx<'a> {
     pub workers: usize,
     /// When the CLI read them from git: how old the documents are (#87, #89, #90).
     pub ages: Option<&'a Ages>,
+    /// When the CLI read it from git: what changed under the documents (#19).
+    pub history: Option<&'a History>,
 }
 
 /// When each file was first and last committed, and the moment that is
@@ -127,12 +129,52 @@ impl Ages {
     }
 }
 
+/// Since each document's last commit, what changed in the paths it names
+/// (#19). Read from git by the CLI, as `Ages` are. Commits are numbered by
+/// their place in one history, oldest first, so "after the document's last
+/// commit" is a comparison of numbers; a commit that changed both a document
+/// and a path is the document's, so it is not after it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct History {
+    /// Document → the number of its last commit. One git has no commit for
+    /// is new, so nothing has drifted under it.
+    pub last: BTreeMap<String, usize>,
+    /// Path → each commit that touched it after the earliest last commit of
+    /// the documents that name it, oldest first.
+    pub edits: BTreeMap<String, Vec<Edit>>,
+    /// Path → its lines at its newest commit, blank lines left out: what a
+    /// share of its lines is counted against.
+    pub lines: BTreeMap<String, u64>,
+}
+
+/// One commit's change to one path.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Edit {
+    /// The commit's number in `History`.
+    pub at: usize,
+    /// Lines added and removed, whitespace ignored: 0 for a commit that only
+    /// reformatted the file.
+    pub lines: u64,
+}
+
 impl<'a> Ctx<'a> {
     /// A run over `files` alone, with no other files, documents or own domains.
     pub fn new(root: &'a Path, files: &'a [SourceFile]) -> Ctx<'a> {
         let (others, tree, skipped, markdown, own_domains) = (&[][..], &[][..], &[][..], &[][..], &[][..]);
         let documents = &NO_DOCUMENTS;
-        Ctx { root, files, others, tree, skipped, markdown, documents, own_domains, workers: 1, ages: None }
+        Ctx {
+            root,
+            files,
+            others,
+            tree,
+            skipped,
+            markdown,
+            documents,
+            own_domains,
+            workers: 1,
+            ages: None,
+            history: None,
+        }
     }
 
     /// `f` of each of `files`, in order, spread over `workers` threads: for
