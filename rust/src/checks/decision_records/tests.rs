@@ -97,6 +97,31 @@ fn a_supersede_that_points_one_way_is_reported_on_the_record_that_claims_it() {
 }
 
 #[test]
+fn a_supersede_names_only_decision_references_and_ends_at_a_list_separator() {
+    // The issue's case (#10): `T-2` and `Phase-3` are not records 2 and 3, and
+    // ADR-0001 is another item of the `Related:` list.
+    let record = |n: &str| format!("docs/adr/adr-{n}-example.md");
+    let plain = "# ADR\n\n**Status:** Accepted\n";
+    let related = "# ADR-0004: Example\n\n**Status:** Accepted\n**Related:** supersedes the parked choice in [notes](./notes.md) · [ADR-0001](./adr-0001-example.md) · task T-2 (Phase-3)\n";
+    let (one, two, three, four) = (record("0001"), record("0002"), record("0003"), record("0004"));
+    let files = [(one.as_str(), plain), (two.as_str(), plain), (three.as_str(), plain), (four.as_str(), related)];
+    assert!(keys(&files).is_empty(), "{:?}", keys(&files));
+    // An issue's number is not a record's either.
+    let issue = "**Status:** Accepted\n\nThis supersedes the cache (#2).\n";
+    assert!(keys(&[(two.as_str(), plain), (four.as_str(), issue)]).is_empty());
+    // The nearest miss still reports: the record's own prefix, written
+    // either way, or an initialism.
+    for named in ["ADR-0002", "adr-2", "RFC-2"] {
+        let claims = format!("**Status:** Accepted\n\nThis supersedes {named} · see also T-3.\n");
+        assert_eq!(
+            keys(&[(two.as_str(), plain), (four.as_str(), &claims)]),
+            [format!("{four}:one-way:{two}")],
+            "{named}"
+        );
+    }
+}
+
+#[test]
 fn two_records_with_one_number_are_each_reported_and_names_alone_never_are() {
     let a = "docs/adr/adr-0065-runs-alone.md";
     let b = "docs/adr/adr-0065-recorded-once.md";

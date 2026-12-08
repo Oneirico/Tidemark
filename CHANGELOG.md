@@ -138,6 +138,12 @@ versions: [docs/releasing.md](docs/releasing.md).
   documents go in `doc-links`' `ignore`.
 
 ### Fixed
+- `decision-records`' `one-way` read any lettered number in a sentence that
+  says "supersedes" as a record (#10): `T-2` and `Phase-3` as records 2 and
+  3, an issue's `#2` too, and the next item of a `Related: … · …` line. A
+  claim now counts only a record's own prefix (the word its file names open
+  with, such as `adr-2`, or an initialism, `ADR-0002`) or a link, and a `·`
+  ends it. Counts can only fall.
 - `test-assertions` (#20): a fast-check property under `fc.assert` asserts
   through what its predicate returns, as fast-check fails the run on `false`.
   `fc.assert(fc.property(fc.string(), d => decode(encode(d)) === d))` was
