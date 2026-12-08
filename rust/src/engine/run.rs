@@ -5,7 +5,7 @@ use std::num::NonZeroUsize;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-use crate::checks::context::{Ages, Ctx, DocFile, SourceFile};
+use crate::checks::context::{Ages, Ctx, DocFile, History, SourceFile};
 use crate::checks::finding::{Finding, Scope};
 use crate::checks::glob::matches_any;
 use crate::checks::parallel;
@@ -42,6 +42,9 @@ pub struct RunOptions {
     /// The documents' ages, which the CLI reads from git when a check asks
     /// (#87, #89, #90): a check runs no process.
     pub ages: Option<Ages>,
+    /// What changed under the documents since each last changed, which the
+    /// CLI reads from git when `doc-drift` runs (#19).
+    pub history: Option<History>,
 }
 
 /// Where a run's files are: on disk under its root, or held in memory by
@@ -103,6 +106,7 @@ pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -
         own_domains: &config.own_domains,
         workers,
         ages: options.ages.as_ref(),
+        history: options.history.as_ref(),
     };
     let mut acc = Acc::default();
     run_each(&ctx, &config, options, &mut acc);

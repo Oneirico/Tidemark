@@ -11,6 +11,7 @@ pub mod decision_claims;
 pub mod decision_records;
 pub mod deferred_imports;
 pub mod doc_claims;
+pub mod doc_drift;
 pub mod doc_homes;
 pub mod doc_links;
 pub mod doc_overlap;
@@ -150,6 +151,7 @@ pub fn all() -> &'static [&'static dyn Check] {
         &decision_claims::DecisionClaims,
         &doc_claims::DocClaims,
         &doc_links::DocLinks,
+        &doc_drift::DocDrift,
         &requirement_ids::RequirementIds,
         &dead_policy::DeadPolicy,
         &versions::Versions,

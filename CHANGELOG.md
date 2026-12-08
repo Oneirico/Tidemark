@@ -77,6 +77,16 @@ versions: [docs/releasing.md](docs/releasing.md).
   Settings: `sizes`, `allow`, `percentages`, `ignore`, `tokens` (the files
   that define the scale). Over one pilot's two front-end packages: 4,289
   sizes, 51 colours and 76 z-index values in 373 files.
+- `doc-drift` (#19), report-only: a document `doc-claims` reads whose named
+  files changed in `commits` (10) or more commits, or by `churn` % (50) of
+  their lines, since the document's own last commit; keyed by document and
+  file. The CLI reads the named files' history from git's objects (no diff
+  of the working tree); a commit that only reformats does not count, and one
+  that changed the document too counts as its review. Lockfiles, other
+  documents, excluded and vendored files, and a path given as an example or
+  said to be absent are not judged. Nothing is reported outside a repository
+  or in a clone too shallow to hold the document's last commit. Gates only
+  above a `ceiling`.
 - `pairs` (#6), off until `rules` is set: what a repository declares must
   come in pairs (a catalogue case and the test that names it, a migration's
   table and its classification). Each side is a set of names, read by a
