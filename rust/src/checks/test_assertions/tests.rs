@@ -88,6 +88,49 @@ fn every_way_of_asserting_is_an_assertion() {
 }
 
 #[test]
+fn a_fast_check_property_asserts_through_what_its_predicate_returns() {
+    // The property is the assertion: fast-check fails the run on `false`.
+    let ts = [
+        "import fc from 'fast-check';",
+        "test('round trip', () => { fc.assert(fc.property(fc.string(), (d) => decode(encode(d)) === d), { numRuns: 500 }); });",
+        "test('async', async () => { await fc.assert(fc.asyncProperty(fc.string(), async (d) => (await load(d)) === d)); });",
+        "test('returns', () => { fc.assert(fc.property(fc.nat(), function (n) { if (n < 0) return false; return f(n) >= 0; })); });",
+        "test('only in an if', () => { fc.assert(fc.property(fc.nat(), (n) => { if (n > 3) { return g(n); } })); });",
+        "test('named import', () => { assert(property(nat(), (n) => n + 0 === n)); });",
+        "test('expect inside', () => { fc.assert(fc.property(fc.nat(), (n) => { expect(sort([n])).toEqual([n]); })); });",
+    ]
+    .join("\n");
+    assert!(found(json!({}), &[("a.property.test.ts", &ts)]).is_empty());
+}
+
+#[test]
+fn the_nearest_misses_a_property_that_cannot_fail_or_is_never_asserted() {
+    let ts = [
+        // A predicate that returns nothing, with no assertion in it.
+        "test('block, no return', () => { fc.assert(fc.property(fc.nat(), (n) => { f(n); })); });",
+        // `fc.check` reports and never fails.
+        "test('check only', () => { fc.check(fc.property(fc.nat(), (n) => f(n) === n)); });",
+        // A property built and never run.
+        "test('built only', () => { const p = fc.property(fc.nat(), (n) => f(n) === n); });",
+        // A predicate that is always true.
+        "test('always true', () => { fc.assert(fc.property(fc.nat(), () => true)); });",
+        // Hollow inside: only a trivial expect.
+        "test('trivial inside', () => { fc.assert(fc.property(fc.nat(), (n) => { expect(f(n)).toBeDefined(); })); });",
+    ]
+    .join("\n");
+    assert_eq!(
+        found(json!({}), &[("a.property.test.ts", &ts)]),
+        [
+            "a.property.test.ts:none:block, no return",
+            "a.property.test.ts:none:built only",
+            "a.property.test.ts:none:check only",
+            "a.property.test.ts:trivial:always true",
+            "a.property.test.ts:trivial:trivial inside"
+        ]
+    );
+}
+
+#[test]
 fn one_real_assertion_among_trivial_ones_is_enough() {
     let js = "test('a', () => { expect(x).toBeDefined(); expect(x.n).toBe(2); });\ntest('b', () => { assert.ok(true); expect(true).toBe(true); });\n";
     assert_eq!(found(json!({}), &[("a.test.js", js)]), ["a.test.js:trivial:b"]);
