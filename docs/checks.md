@@ -27,6 +27,7 @@ What makes code hard to change safely, counted so the count can only fall.
 | `complexity` | Per function in Python, TS/JS, Julia and Rust: cyclomatic complexity over 15, control blocks nested over 4 deep, a *bumpy road* (two or more top-level statements each nested 2 deep), over 5 parameters, a condition with over 2 boolean operators. Each message says what to do; a function over a limit fails again when it gets worse. Every function also gets a report-only [health score](health.md), 1–10, with its deductions | Refactor; CodeScene's code-health smells (Complex Method, Deep Nesting, Bumpy Road, Excess Function Arguments, Complex Conditional) |
 | `error-handling` | `except Exception`, handlers that swallow (`pass`, empty `catch {}`), mask the failure with a default (`catch { return [] }`), or only log and rethrow — a documented one counts lower | Fail loudly, fail closed |
 | `escape-hatches` | `# noqa`, `type: ignore`, `@ts-ignore`, `eslint-disable`, `any`, skipped and `.only` tests — counted, so the count can only fall | Automate coding standards |
+| `style-literals` | In TS/JS style objects (a JSX `style` or `*Style` attribute, a binding named `*style`/`styles` or typed `CSSProperties`, a function returning one, `StyleSheet.create`): a size typed by hand for spacing and size properties (`padding: 12`, `"8px"`, `"1rem"`), a hex, `rgb()` or `hsl()` colour in any property, and any numeric `zIndex` (medium). A name, a member, a call or `var(--…)` is a token and passes, and so do `0`, `auto` and percentages unless set otherwise. Counted per file and kind, so the count can only fall | Design tokens: one shared scale for spacing, type, colour and z-index |
 | `stubs` | TODO/FIXME left in runtime code (medium beside auth or validation), not-implemented raises, empty bodies | Decisions deferred into production |
 | `comment-narration` | Comments that narrate history ("no longer … since #412", "this used to …"), cite an issue as the reason ("#123: …"), or defend a decision ("deliberately") — counted per file, never one instance; upstream-bug references and licence headers pass | Comments say why the code is so; the history is in git |
 | `tag-dispatch` | One vocabulary of tags (`copy/fork/snapshot`, `js/py/jl`) switched on across files — `===` ladders, `switch`, `match`, `in (…)`, and per-member tables keyed by it in several files — graded by spread: low from 3 sites in 2 files, medium 6 in 3, high 12 in 6. Grouped by tags, not by the subject's name. One registry table is credited as the cure; `allow` names a sanctioned convention with its reason | Build on an interface; Replace Conditional with Polymorphism |
@@ -80,6 +81,10 @@ Two places that must agree: a policy file and the tree, a version written in sev
 
 Findings under tooling paths (`dev/`, `scripts/`, `infra/`, …) drop one
 severity: they run on an operator's box, not in the product.
+
+`escape-hatches`, `comment-narration` and `style-literals` count per file:
+the count recorded is the mark, and a change that raises it fails, whatever
+line the new one is on.
 
 `source-pins` and `dark-tests` are measured: a new pin on an already-pinned
 file, or a new test behind an unset variable, is growth and fails.

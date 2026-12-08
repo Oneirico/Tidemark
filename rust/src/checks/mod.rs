@@ -34,6 +34,7 @@ pub mod size;
 pub mod source_pins;
 pub mod spec_folding;
 pub mod stubs;
+pub mod style_literals;
 pub mod tag_dispatch;
 pub mod test_assertions;
 pub mod test_count;
@@ -118,6 +119,7 @@ pub fn all() -> &'static [&'static dyn Check] {
         &config_in_code::ConfigInCode,
         &env::Env,
         &escape_hatches::EscapeHatches,
+        &style_literals::StyleLiterals,
         &size::Size,
         &complexity::Complexity,
         &error_handling::ErrorHandling,

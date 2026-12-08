@@ -135,6 +135,29 @@ and comment lines (`#`, `//`) neither end a block nor count. A `within` that
 matches nothing reads no names, so every name on the other side is unpaired
 and the rule fails loudly rather than passing empty.
 
+### Styles that take their values from tokens
+
+`style-literals` counts the sizes, colours and z-index values typed by hand
+into style objects. Its first run records the debt; from then on a change
+may lower a file's count and never raise it, so new code takes its values
+from the tokens and old code moves to them as it is touched. Tell it which
+files define the tokens, since their literals are the scale itself, and
+which values are no step on a scale:
+
+```json
+{ "checks": { "style-literals": {
+  "tokens": ["src/theme/**"],
+  "allow": ["0", "auto", "1px"],
+  "sizes": ["padding*", "margin*", "gap", "fontSize", "lineHeight", "width", "height", "borderRadius"]
+} } }
+```
+
+`sizes` and `allow` replace their defaults (`tidemark schema` shows them);
+`percentages: false` counts `50%` too, and `ignore: ["colour"]` leaves a kind
+out while the colour tokens do not exist yet. It reads style objects only, and
+cannot see the rendered page: a width that overflows at 320 px is a browser
+test's to find.
+
 ## 3. Record the mark
 
 ```bash
