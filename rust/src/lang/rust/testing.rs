@@ -19,6 +19,7 @@ pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
     sleeps: SLEEPS,
     snapshots: SNAPSHOTS,
     mocks: None,
+    runs: Some(RUNS),
 });
 
 /// Macros, and calls: a call reaches the file's own helpers that assert.
@@ -91,6 +92,28 @@ const WRITE: &str = r#"
   function: (scoped_identifier
     path: (_) @_file (#match? @_file "(^|::)File$")
     name: (identifier) @_create (#eq? @_create "create"))) @write
+"#;
+
+/// proptest's case count: `ProptestConfig::with_cases(n)`, its `cases`
+/// field, and test-strategy's `#[proptest(cases = n)]`; inside `proptest!`,
+/// where they are tokens, as much as outside. Not `PROPTEST_CASES`, which CI
+/// sets.
+const RUNS: &str = r#"
+(call_expression
+  function: [(identifier) @name (scoped_identifier name: (identifier) @name)] (#eq? @name "with_cases")
+  arguments: (arguments . (integer_literal) @runs .))
+(token_tree (identifier) @name (#eq? @name "with_cases") . (token_tree . (integer_literal) @runs .))
+(struct_expression
+  name: [(type_identifier) @_config (scoped_type_identifier name: (type_identifier) @_config)]
+  (#eq? @_config "ProptestConfig")
+  body: (field_initializer_list
+    (field_initializer field: (field_identifier) @name (#eq? @name "cases") value: (integer_literal) @runs)))
+(token_tree
+  (identifier) @_config (#eq? @_config "ProptestConfig") .
+  (token_tree (identifier) @name (#eq? @name "cases") . ":" . (integer_literal) @runs))
+(attribute
+  (identifier) @_proptest (#eq? @_proptest "proptest")
+  arguments: (token_tree (identifier) @name (#eq? @name "cases") . "=" . (integer_literal) @runs))
 "#;
 
 /// `thread::sleep(…)`, `tokio::time::sleep(…)`, a bare imported `sleep(…)`;

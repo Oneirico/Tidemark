@@ -21,6 +21,7 @@ pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
         wraps: None,
         restores: RESTORES,
     }),
+    runs: Some(RUNS),
 });
 
 /// Calls, and `.should` chains, which assert without a call of their own.
@@ -93,6 +94,16 @@ const WRITE: &str = r#"
     (identifier) @_write
     (member_expression property: (property_identifier) @_write)
   ] (#any-of? @_write "writeFile" "writeFileSync")) @write
+"#;
+
+/// fast-check's `numRuns`, in `fc.assert`'s parameters or `fc.configureGlobal`.
+const RUNS: &str = r#"
+(pair
+  key: [
+    (property_identifier) @name
+    (string (string_fragment) @name)
+  ] (#eq? @name "numRuns")
+  value: (number) @runs)
 "#;
 
 /// A zero wait yields a turn of the event loop; it is not a sleep.

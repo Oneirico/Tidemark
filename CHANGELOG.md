@@ -36,6 +36,16 @@ versions: [docs/releasing.md](docs/releasing.md).
   names are read only from the innermost block's direct children. A
   catalogue's `verbs.handlers` keys against a registry dict's keys, each way:
   [docs/adopting.md](docs/adopting.md#names-a-catalogue-declares-against-the-codes-registry).
+- `property-runs` (#22), on by default: a property test whose run count is
+  written as a number below `minRuns` (default 100), in a test file:
+  fast-check's `numRuns`, Hypothesis's `settings(max_examples=…)`, and
+  proptest's `with_cases(…)`, `ProptestConfig { cases, … }` and
+  `#[proptest(cases = …)]`, inside `proptest!` too. Lowering the count turns a
+  failing property green as deleting an assertion does. A count read from the
+  environment or a Hypothesis profile, or none, passes. Keyed by the test, or
+  by the setting outside one, never by the number: raising 5 to 50 is not a
+  new finding. A repository whose properties set a low count sees them; raise
+  it, set it in CI, or accept them in a reviewed baseline.
 - `doc-claims` (#146), on by default: a path, npm script, package or config
   key that an agent instruction file (`AGENTS.md`, `CLAUDE.md`,
   `.claude/skills/**`, `.github/copilot-instructions.md`, … at any depth),

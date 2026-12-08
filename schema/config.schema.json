@@ -1031,6 +1031,37 @@
             }
           ]
         },
+        "property-runs": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch property-runs off."
+            },
+            {
+              "const": true,
+              "description": "Run property-runs with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Property tests try enough inputs",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "minRuns": {
+                  "description": "The fewest runs a property may set as a number (default 100).",
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "requirement-ids": {
           "anyOf": [
             {

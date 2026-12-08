@@ -48,6 +48,7 @@ A test suite that can still fail: no deleted tests, no assertions that cannot fa
 | `test-mirror` | An expected value written as the body of the function the test calls (it agrees with any bug in it); tests in one file whose bodies differ only in short literals (one table-driven test says it once); more than 20 snapshot assertions in a test file, or snapshots over 50 lines — both measured | Tests constrain the code |
 | `test-mocks` | A test that mocks what it tests (`vi.mock` of its own module, `patch` of the function it calls), whose only assertions are on mocks, or whose file averages more than three mocks a test. Mocking an HTTP client or a database passes | Mock infrastructure, not the unit under test |
 | `test-sleeps` | Fixed sleeps in tests (`setTimeout` promises, `waitForTimeout`, `time.sleep`) | Wait for the condition |
+| `property-runs` | A property test's run count written as a number below `minRuns` (default 100): fast-check's `numRuns`, Hypothesis's `settings(max_examples=…)`, proptest's `with_cases`/`cases`. A count read from the environment or a Hypothesis profile, or no count at all, passes | Set the run count where the suite runs |
 
 ## Documents
 
