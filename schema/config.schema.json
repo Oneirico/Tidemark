@@ -1271,6 +1271,55 @@
             }
           ]
         },
+        "shapes": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch shapes off."
+            },
+            {
+              "const": true,
+              "description": "Run shapes with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "One type for one role",
+              "properties": {
+                "ceiling": {
+                  "description": "How many the repository may hold and the check only report; above it, a new one gates (default: none, report-only).",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "ignore": {
+                  "description": "Record names never reported, as declared (`Props`).",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "minFields": {
+                  "description": "Fields each record needs before its overlap is judged: small records share fields by chance. Default 4.",
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "overlap": {
+                  "description": "The share of field names two records must have in common (shared over all) to be reported. Default 0.7.",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1,
+                  "type": "number"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "single-implementation": {
           "anyOf": [
             {

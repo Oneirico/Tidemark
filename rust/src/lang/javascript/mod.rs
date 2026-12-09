@@ -12,6 +12,7 @@ mod health;
 mod literals;
 mod modules;
 mod mutation;
+mod records;
 mod seams;
 mod styles;
 mod testing;
@@ -32,6 +33,7 @@ pub static JAVASCRIPT: Pack = Pack {
         dispatch: dispatch::CAP,
         gates: gates::CAP,
         mutation: mutation::CAP,
+        records: records::CAP,
         seams: seams::CAP,
         styles: styles::CAP,
         literals: literals::CAP,

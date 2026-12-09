@@ -31,6 +31,7 @@ pub mod parallel;
 pub mod parse;
 pub mod property_runs;
 pub mod requirement_ids;
+pub mod shapes;
 pub mod shingles;
 pub mod single_implementation;
 pub mod size;
@@ -146,6 +147,7 @@ pub fn all() -> &'static [&'static dyn Check] {
         &tag_dispatch::TagDispatch,
         &single_implementation::SingleImplementation,
         &literals::Literals,
+        &shapes::Shapes,
         &decision_records::DecisionRecords,
         &doc_homes::DocHomes,
         &doc_overlap::DocOverlap,

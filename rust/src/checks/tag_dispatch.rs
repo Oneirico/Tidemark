@@ -40,7 +40,7 @@ mod sites;
 #[cfg(test)]
 mod tests;
 
-use sites::{Form, Site};
+use sites::{Form, Found, Site};
 
 pub struct TagDispatch;
 
@@ -214,16 +214,8 @@ impl Check for TagDispatch {
 }
 
 /// Every file's sites, weak sites, tables and lookups, gathered once.
-#[derive(Default)]
-struct All {
-    sites: Vec<Site>,
-    weak: Vec<Site>,
-    tables: Vec<Site>,
-    lookups: BTreeMap<String, usize>,
-}
-
-fn gather(ctx: &Ctx, rules: &Rules) -> All {
-    let mut all = All::default();
+fn gather(ctx: &Ctx, rules: &Rules) -> Found {
+    let mut all = Found::default();
     let read: Vec<&SourceFile> = ctx.files.iter().filter(|f| !f.is_test && f.pack.caps.dispatch.is_some()).collect();
     let each =
         ctx.each(&read, |file| file.pack.caps.dispatch.map(|d| sites::sites_in(file, d, &rules.ignore, rules.arms)));
@@ -301,7 +293,7 @@ fn clusters<'a>(sites: &[&'a Site], workers: usize) -> Vec<Vec<&'a Site>> {
 }
 
 /// One vocabulary's findings, or none when nobody branches on it or it is allowed.
-fn judge(group: &[&Site], all: &All, rules: &Rules) -> Vec<Finding> {
+fn judge(group: &[&Site], all: &Found, rules: &Rules) -> Vec<Finding> {
     let branches: Vec<&Site> = group.iter().copied().filter(|s| s.form == Form::Branch).collect();
     let tags: BTreeSet<&String> = group.iter().flat_map(|s| &s.values).collect();
     let joined: Vec<&Site> = all.weak.iter().filter(|w| w.values.iter().all(|v| tags.contains(v))).collect();
