@@ -9,6 +9,7 @@ pub(in crate::lang) static CAP: Option<&Modules> = Some(&Modules {
     rooted: |_| None,
     // `using` names a module, not a file, so there is no file graph to follow.
     module_id: None,
+    local: None,
     strings: r"[(content) (escape_sequence)] @text",
 });
 

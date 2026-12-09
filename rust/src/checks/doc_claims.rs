@@ -19,6 +19,7 @@ use super::decision_claims::commands::is_shell;
 use super::decision_claims::manifests::Known;
 use super::decision_claims::mermaid::is_mermaid;
 use super::decision_claims::{Voice, missing};
+use super::documents::Documents;
 use super::fields::{Problems, list};
 use super::glob::matches_any;
 use super::{Check, Output};
@@ -34,7 +35,7 @@ const FILES: &str = "files";
 const KEYS: &str = "keys";
 /// The files agents are told to obey, by the names their tools read, at any
 /// depth (a glob with no slash matches a basename anywhere).
-const DEFAULT_FILES: [&str; 11] = [
+pub(super) const DEFAULT_FILES: [&str; 11] = [
     "AGENTS.md",
     "**/AGENTS.md",
     "CLAUDE.md",
@@ -49,7 +50,7 @@ const DEFAULT_FILES: [&str; 11] = [
 ];
 /// And the README every reader starts from: the root's alone. A README deeper
 /// down is often a folder of evidence or a vendored package's.
-const ROOT_README: &str = "README.md";
+pub(super) const ROOT_README: &str = "README.md";
 const CHANGELOG: [&str; 2] = ["CHANGELOG*.md", "**/CHANGELOG*.md"];
 
 const VOICE: Voice = Voice { id: ID, noun: "document", tail: "correct it, or link it to what replaced it" };
@@ -89,7 +90,8 @@ impl Check for DocClaims {
         let named = |rel: &str| {
             matches_any(rel, &files) || ctx.documents.is_spec(rel) || (given.is_none() && rel == ROOT_README)
         };
-        let read: Vec<&DocFile> = ctx.markdown.iter().filter(|d| named(&d.rel) && is_read(ctx, &d.rel)).collect();
+        let read: Vec<&DocFile> =
+            ctx.markdown.iter().filter(|d| named(&d.rel) && is_read(ctx.documents, &d.rel)).collect();
         if read.is_empty() {
             return Vec::new();
         }
@@ -100,8 +102,7 @@ impl Check for DocClaims {
 }
 
 /// Named, and neither a decision, a change, generated nor a changelog.
-fn is_read(ctx: &Ctx, rel: &str) -> bool {
-    let docs = ctx.documents;
+pub(super) fn is_read(docs: &Documents, rel: &str) -> bool {
     let generated = docs.homes.as_ref().is_some_and(|h| matches_any(rel, &h.generated));
     let change = docs.changes.as_ref().is_some_and(|c| c.change_of(rel).is_some());
     let changelog = matches_any(rel, &CHANGELOG.map(str::to_owned));
@@ -109,7 +110,7 @@ fn is_read(ctx: &Ctx, rel: &str) -> bool {
 }
 
 /// Every block of prose, with the heading it stands under, if any.
-fn prose(doc: &Document) -> Vec<(&Block, Option<&Block>)> {
+pub(super) fn prose(doc: &Document) -> Vec<(&Block, Option<&Block>)> {
     let mut out = Vec::new();
     let mut under = None;
     for block in &doc.blocks {

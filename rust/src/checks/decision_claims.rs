@@ -131,7 +131,7 @@ fn decision_range(doc: &Document, sections: &[String]) -> BTreeSet<usize> {
 const REMOVING: [&str; 6] = ["remov", "delet", "retir", "drop", "obsolet", "gone"];
 
 /// Read from the prose, not the names in it: `src/gone.ts` is not a removal.
-fn removes(block: &Block) -> bool {
+pub(super) fn removes(block: &Block) -> bool {
     let plain = block.code.iter().fold(block.plain.to_lowercase(), |p, c| p.replace(&c.text.to_lowercase(), " "));
     plain.split(|c: char| !c.is_alphanumeric()).any(|word| REMOVING.iter().any(|r| word.starts_with(r)))
 }
@@ -187,7 +187,7 @@ pub(super) fn missing<'d>(
 /// is absent on purpose; "every product's `docs/kb/`" is another repository's.
 const NOT_HERE: [&str; 4] = ["no", "not", "without", "never"];
 
-fn disowned(block: &Block, claim: &Claim) -> bool {
+pub(super) fn disowned(block: &Block, claim: &Claim) -> bool {
     let before = block.text.get(..claim.at).unwrap_or_default().trim_end_matches(['`', '[', ' ']);
     let word = before.rsplit(|c: char| c.is_whitespace() || c == '(').next().unwrap_or_default().to_lowercase();
     NOT_HERE.contains(&word.as_str()) || word.ends_with("'s") || word.ends_with("’s")

@@ -31,6 +31,7 @@ pub(in crate::lang) static CAP: Option<&Modules> = Some(&Modules {
     // module and its `tests` child, `use super::*` both ways). A cycle check
     // would report what the language intends.
     module_id: None,
+    local: None,
     // A char literal is one token with no node inside it, so its quotes
     // could not stay code; one character cannot hold a call, so it stays.
     strings: r"[(string_content) (escape_sequence)] @text",

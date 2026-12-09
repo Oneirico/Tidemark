@@ -410,6 +410,56 @@
             }
           ]
         },
+        "deferred-imports": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch deferred-imports off."
+            },
+            {
+              "const": true,
+              "description": "Run deferred-imports with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Imports are at the top of the module",
+              "properties": {
+                "allow": {
+                  "description": "Modules imported inside functions on purpose (a heavy optional dependency), each with the reason; a module allows its submodules.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "because": {
+                        "description": "Why it is imported lazily.",
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "module": {
+                        "description": "A module as imported: `torch`, `.plugins`.",
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "module",
+                      "because"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "doc-claims": {
           "anyOf": [
             {
@@ -440,6 +490,61 @@
                 },
                 "keys": {
                   "description": "Globs of JSON config files whose dotted keys (`a.b.c`) a document may name (default none).",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
+        "doc-drift": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch doc-drift off."
+            },
+            {
+              "const": true,
+              "description": "Run doc-drift with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Documents moved on with the code they name",
+              "properties": {
+                "ceiling": {
+                  "description": "How many the repository may hold and the check only report; above it, a new one gates (default: none, report-only).",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "churn": {
+                  "description": "Or whose changes since then add up to this percentage of its lines (default 50).",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "commits": {
+                  "description": "Report a named file that this many commits changed since the document last changed (default 10).",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "files": {
+                  "description": "Globs of the Markdown files read, in place of doc-claims' default (the agent instruction files and the root README.md). Specs in documents.specs are always read.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "ignore": {
+                  "description": "Globs of named files never judged: a generated file the run still reads.",
                   "items": {
                     "type": "string"
                   },
@@ -690,6 +795,7 @@
                       "cfg-off",
                       "eslint-disable",
                       "eslint-disable-file",
+                      "getattr-forward",
                       "lint-allow",
                       "lint-allow-module",
                       "lint-expect",

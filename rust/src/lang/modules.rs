@@ -45,6 +45,11 @@ pub struct Modules {
     /// are both `src/a`); None for a language whose imports are not followed
     /// as a graph.
     pub module_id: Option<fn(&str) -> String>,
+    /// Whether a match of `query` is an import that runs when the function
+    /// around it is called, not when the module loads (`deferred-imports`,
+    /// #14). Not one only a type checker reads, nor one only a script's entry
+    /// runs. None where the language has no such import worth counting.
+    pub local: Option<fn(&Captures, &str) -> bool>,
     /// The contents of string literals: blanked with comments, so a pattern
     /// in a string is not a call. `@text` is a node of text; `@body` a node
     /// whose text lies between children that are code.
@@ -56,6 +61,18 @@ pub fn imports_of(pack: &Pack, path: &str, tree: &Tree, text: &str) -> Vec<Impor
     let Some(cap) = pack.caps.modules else { return Vec::new() };
     let mut out: Vec<Import> =
         captures(pack, path, tree, text, cap.query).iter().filter_map(|m| (cap.read)(m, text)).collect();
+    out.sort_by_key(|i| i.line);
+    out
+}
+
+/// The imports in `tree` that `Modules::local` keeps, in source order.
+pub fn local_imports_of(pack: &Pack, path: &str, tree: &Tree, text: &str) -> Vec<Import> {
+    let Some((cap, local)) = pack.caps.modules.and_then(|c| Some((c, c.local?))) else { return Vec::new() };
+    let mut out: Vec<Import> = captures(pack, path, tree, text, cap.query)
+        .iter()
+        .filter(|m| local(m, text))
+        .filter_map(|m| (cap.read)(m, text))
+        .collect();
     out.sort_by_key(|i| i.line);
     out
 }

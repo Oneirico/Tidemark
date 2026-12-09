@@ -31,7 +31,7 @@ use crate::lang::markdown::Document;
 mod claims;
 mod enforcement;
 
-use claims::{Claim, Index, claims, named};
+use claims::{Claim, Index, claims, named, prefixes};
 
 pub struct DecisionRecords;
 
@@ -150,7 +150,8 @@ fn numbers_shared(records: &[&DocFile], decisions: &Decisions) -> Vec<Finding> {
 fn drift(records: &[&DocFile], decisions: &Decisions) -> Vec<Finding> {
     let numbers = numbers(records, decisions);
     let paths: Vec<&str> = records.iter().map(|r| r.rel.as_str()).collect();
-    let index = Index { paths: &paths, numbers: &numbers };
+    let prefixes = prefixes(&paths);
+    let index = Index { paths: &paths, numbers: &numbers, prefixes: &prefixes };
     let names: BTreeMap<&str, Vec<String>> =
         records.iter().map(|r| (r.rel.as_str(), named(r.doc(), &r.rel, &index))).collect();
     let mut out = Vec::new();

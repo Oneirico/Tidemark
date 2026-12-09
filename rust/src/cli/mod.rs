@@ -18,6 +18,7 @@ use crate::report::{self, Mark, View};
 mod ages;
 mod args;
 mod base;
+mod drift;
 mod hook;
 mod init;
 mod mutate;
@@ -170,6 +171,7 @@ fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         imports: args.imports.clone(),
         coverage: args.coverage,
         ages: ages::ages_for(&args.root, &config, args.only.as_deref(), false),
+        history: drift::history_for(&args.root, &config, args.only.as_deref()),
         within: repository_files(&args.root)?,
         ..RunOptions::default()
     };

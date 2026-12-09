@@ -7,28 +7,64 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-12-09
+
 ### Adopters must
 - **Re-baseline a repository that writes inline styles.** `style-literals`
   (#24) is on by default and new: a TS/JS repository with style objects sees
   its hand-typed sizes, colours and z-index values as findings on the first
   run. Run `tidemark report`, then `tidemark baseline --accept-new`, and
   review the diff; or switch it off (`"style-literals": false`).
+- **Re-baseline a Python repository with imports inside functions.**
+  `deferred-imports` (#14) is on by default and new: each import in a
+  function body is a finding on the first run. Run `tidemark report`, then
+  `tidemark baseline --accept-new`, and review the diff; or switch it off
+  (`"deferred-imports": false`).
+- **Re-record `tag-dispatch`'s entries once.** Its findings are re-keyed
+  (#15): each file by the first three tags, alphabetically, that the file
+  itself compares, not by the vocabulary's three most common, which a change
+  in any other file could reorder, renaming findings in files nobody
+  touched and forcing `--accept-new` on unrelated pull requests. Keys keep
+  their shape (`A|B|C`) and `BASELINE_VERSION` stays 2, but on the first run
+  a repository with `tag-dispatch` entries sees them fall and come back
+  under their new keys. Run `tidemark baseline --accept-new` and review the
+  diff: only `tag-dispatch` entries should change. The message still names
+  the vocabulary's most common tags.
 - **On a Mac, pin v0.8.0 or later.** Tidemark moved to a public repository
   under the same name, with its history and tags v0.1.0 to v0.7.0; their
   Linux binaries are the original ones, so an existing pin keeps working, but
   v0.5.0 to v0.7.0 here carry no macOS binary.
-
-### Changed
-- Release binaries are built in CI, each on a GitHub-hosted runner of its own
-  platform (#3): `aarch64-apple-darwin` too, which a person used to build on
-  their Mac. Each build remaps its source paths and is refused if a home
-  folder is left in it (#7), and each binary gets a build-provenance
-  attestation (`gh attestation verify`).
-- Tidemark is licensed Apache-2.0 (#168): `LICENSE`, `NOTICE`, and the
-  manifests say so; it had no licence, so all rights were reserved. Why:
-  ADR-0004. The vendored grammars keep their own licences.
+- **Expect `escape-hatches` findings in a Python repository** that writes
+  `Any` in annotations or a forwarding `__getattr__` (#13): new kinds `any`
+  and `getattr-forward`. Run `tidemark report`, then `tidemark baseline
+  --accept-new`, and review the diff; or skip a kind (`"ignore": ["any"]`).
+- **Expect `property-runs` findings** where a property test writes its run
+  count below 100 (#22): raise it, set it where the suite runs, lower
+  `minRuns`, or `baseline --accept-new` after review.
+- **Expect `doc-claims`, `doc-links` and `dead-policy` findings** where an agent file or
+  the README names what is gone, or a link leads nowhere: fix the document,
+  or `baseline --accept-new` after review. Folders of copied or archived
+  documents go in `doc-links`' `ignore`.
 
 ### Added
+- **`escape-hatches` counts Python's `Any` and forwarding `__getattr__`**
+  (#13). A Python repository sees new findings on its first run: `any` for
+  each line with `Any`, `typing.Any` or `t.Any` in an annotation (a
+  parameter, a return, a field, a `type` alias, nested as in `dict[str, Any]`),
+  and `getattr-forward` for a `__getattr__` that returns `getattr(self.<attr>,
+  name)`. `Any` as a value (`cast(Any, x)`, an import, a string annotation)
+  is not counted. The two kinds ratchet apart; `"ignore": ["getattr-forward"]`
+  skips one.
+- `deferred-imports` (#14), on by default: in Python, an import inside a
+  function, method or nested function, a `try` there included — the usual
+  way to dodge an import cycle, which `cycles` does not follow. One finding
+  per import, keyed by file and module, never by line, so each file's count
+  of a module can only fall. Module-level imports (under `try`, `if` or a
+  class too), `if TYPE_CHECKING:` blocks, the `__main__` guard and test files
+  pass. `allow` lists modules imported lazily on purpose, each
+  `{ "module": "torch", "because": "…" }` (a module covers its submodules;
+  `because` is required). JavaScript's `import()` and `require` in a function
+  are not counted: code-splitting with `import()` is lazy by design.
 - `style-literals` (#24), on by default: sizes, colours and z-index values
   typed by hand into TS/JS style objects — a JSX `style` or `*Style`
   attribute, a binding named `*style`/`styles` or typed `CSSProperties`
@@ -42,6 +78,16 @@ versions: [docs/releasing.md](docs/releasing.md).
   Settings: `sizes`, `allow`, `percentages`, `ignore`, `tokens` (the files
   that define the scale). Over one pilot's two front-end packages: 4,289
   sizes, 51 colours and 76 z-index values in 373 files.
+- `doc-drift` (#19), report-only: a document `doc-claims` reads whose named
+  files changed in `commits` (10) or more commits, or by `churn` % (50) of
+  their lines, since the document's own last commit; keyed by document and
+  file. The CLI reads the named files' history from git's objects (no diff
+  of the working tree); a commit that only reformats does not count, and one
+  that changed the document too counts as its review. Lockfiles, other
+  documents, excluded and vendored files, and a path given as an example or
+  said to be absent are not judged. Nothing is reported outside a repository
+  or in a clone too shallow to hold the document's last commit. Gates only
+  above a `ceiling`.
 - `pairs` (#6), off until `rules` is set: what a repository declares must
   come in pairs (a catalogue case and the test that names it, a migration's
   table and its classification). Each side is a set of names, read by a
@@ -131,13 +177,23 @@ versions: [docs/releasing.md](docs/releasing.md).
   measure, for a measured key) in the mark and now; `now.n` is 0 when the key
   is gone. `baselineFell` stays the count. Text and SARIF are unchanged.
 
-### Adopters must
-- **Expect `doc-claims`, `doc-links` and `dead-policy` findings** where an agent file or
-  the README names what is gone, or a link leads nowhere: fix the document,
-  or `baseline --accept-new` after review. Folders of copied or archived
-  documents go in `doc-links`' `ignore`.
+### Changed
+- Release binaries are built in CI, each on a GitHub-hosted runner of its own
+  platform (#3): `aarch64-apple-darwin` too, which a person used to build on
+  their Mac. Each build remaps its source paths and is refused if a home
+  folder is left in it (#7), and each binary gets a build-provenance
+  attestation (`gh attestation verify`).
+- Tidemark is licensed Apache-2.0 (#168): `LICENSE`, `NOTICE`, and the
+  manifests say so; it had no licence, so all rights were reserved. Why:
+  ADR-0004. The vendored grammars keep their own licences.
 
 ### Fixed
+- `decision-records`' `one-way` read any lettered number in a sentence that
+  says "supersedes" as a record (#10): `T-2` and `Phase-3` as records 2 and
+  3, an issue's `#2` too, and the next item of a `Related: … · …` line. A
+  claim now counts only a record's own prefix (the word its file names open
+  with, such as `adr-2`, or an initialism, `ADR-0002`) or a link, and a `·`
+  ends it. Counts can only fall.
 - `test-assertions` (#20): a fast-check property under `fc.assert` asserts
   through what its predicate returns, as fast-check fails the run on `false`.
   `fc.assert(fc.property(fc.string(), d => decode(encode(d)) === d))` was

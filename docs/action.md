@@ -26,8 +26,8 @@ repository is run: Tidemark reads files, and each wrapped tool reads
 lockfiles or the tree.
 
 **Runners.** Linux on x86_64 or arm64 (the x86_64 binary from v0.7.0), with
-glibc 2.39 or newer (Ubuntu 24.04 and later). Apple-silicon macOS needs a
-release that carries its binary; v0.7.0 and earlier do not. Elsewhere — an
+glibc 2.39 or newer (Ubuntu 24.04 and later). Apple-silicon macOS from
+v0.8.0, the first release that carries its binary. Elsewhere — an
 older Ubuntu, an Intel Mac, a ref with no release yet — set `source: true`
 and the Action builds the binary from its own checkout, `--locked`, in a few
 minutes, fetching rustup by checksum and the locked crates.

@@ -1,9 +1,12 @@
 //! The `text` capability for this pack (see ../text.rs).
 use tree_sitter::Node;
 
+mod typing;
+
 use crate::lang::modules::inside;
 use crate::lang::text::{Fault, Handler, Hatch, Level, Pair, Site, Text, is_log, key_of, statements};
 use crate::lang::text_of;
+use typing::{is_any, is_getattr_forward};
 
 pub(in crate::lang) static CAP: Option<&Text> = Some(&Text {
     comments: "(comment) @comment",
@@ -61,6 +64,18 @@ static HATCHES: &[Hatch] = &[
         level: Level::Low,
         what: "a test is skipped unconditionally",
         site: Site::Node(is_skip),
+    },
+    Hatch {
+        kind: "any",
+        level: Level::Low,
+        what: "`Any` in an annotation opts out of the type system",
+        site: Site::Node(is_any),
+    },
+    Hatch {
+        kind: "getattr-forward",
+        level: Level::Medium,
+        what: "a `__getattr__` that forwards to a wrapped object: the class's interface is whatever that object has",
+        site: Site::Node(is_getattr_forward),
     },
     Hatch { kind: "test-xfail", level: Level::Low, what: "a test is expected to fail", site: Site::Query(TEST_XFAIL) },
 ];
