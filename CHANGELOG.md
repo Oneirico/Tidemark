@@ -7,6 +7,37 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+### Added
+- `literals` (#11): one rule's wording or payload written by hand in many
+  files — a string of at least three words, or an object of at least two
+  entries made only of literals (a refusal of an error code and empty
+  lists), in at least three files. Compared normalised (quotes, spacing, key
+  order), so a second spelling is the same literal; docstrings, interpolated
+  strings, log and format messages, import paths, types, keys and test files
+  are not read. Python, TS/JS and Rust; Bash and Julia are skipped. One
+  finding per copy, keyed by the literal, so a file's count can only fall.
+  `minWords`, `minEntries`, `minFiles`, and `allow` with a `because` for a
+  literal meant to be repeated. **Report-only**: its findings are shown and
+  baselined but never fail `check`, unless `checks.literals.ceiling` is set
+  and the repository holds more copies than that; they carry
+  `"advisory": true` in JSON. Nothing to do on upgrade.
+- `shapes` (#12): two types written for one role. `overlap` — two records
+  of at least 4 fields whose field names overlap by 70 % or more (Jaccard,
+  case and `_` ignored); `spelling` — two whose names stem alike
+  (`Injected`, `Injection`, `INJECTED_ARGS`) in different files and share
+  3 fields or more; two of one name must also overlap by 35 %. A record is
+  a Python class's annotated fields and what its `__init__` sets on `self`,
+  a TypeScript interface or object type, a Rust or Julia struct, or a
+  constant listing field names (`*_ARGS`, `*_KEYS`, `*_FIELDS`, …), read
+  by a new pack capability, `records`; the shell is skipped. A record and
+  what it extends, tests, two languages, and a list beside the type it lists
+  are never a pair. One finding per record, against the first it pairs
+  with, keyed by the two names sorted (and the other's file when they are
+  equal). **Report-only**, as `single-implementation` is: findings carry
+  `"advisory": true` and never fail `check` unless `checks.shapes.ceiling`
+  is set and passed. Settings: `overlap`, `minFields`, `ignore`, `ceiling`.
+  Nothing to do on upgrade.
+
 ## [0.8.0] — 2026-12-09
 
 ### Adopters must

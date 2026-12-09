@@ -7,8 +7,10 @@ mod dispatch;
 mod functions;
 mod gates;
 mod health;
+mod literals;
 mod modules;
 mod mutation;
+mod records;
 mod seams;
 mod testing;
 mod text;
@@ -28,8 +30,10 @@ pub static RUST: Pack = Pack {
         dispatch: dispatch::CAP,
         gates: gates::CAP,
         mutation: mutation::CAP,
+        records: records::CAP,
         seams: seams::CAP,
         styles: None,
+        literals: literals::CAP,
     },
 };
 

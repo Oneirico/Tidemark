@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, HashSet};
 use tree_sitter::Node;
 
 use super::context::{Ctx, SourceFile};
-use super::fields::integer;
+use super::fields::ceiling;
 use super::finding::{Finding, Severity};
 use super::{Check, Output};
 use crate::lang::functions::{ANONYMOUS, functions_of};
@@ -55,7 +55,7 @@ impl Check for SingleImplementation {
     }
     fn settings(&self) -> serde_json::Value {
         serde_json::json!({
-            "ceiling": integer(0, "How many the repository may hold and the check only report; above it, a new one gates (default: none, report-only)."),
+            "ceiling": ceiling(),
         })
     }
     fn run(&self, ctx: &Ctx, settings: &serde_json::Map<String, serde_json::Value>) -> Vec<Output> {

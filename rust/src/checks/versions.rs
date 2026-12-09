@@ -108,14 +108,8 @@ impl Check for Versions {
 fn sources(settings: &Map<String, Value>) -> Result<Vec<Source>, String> {
     let mut p = Problems::default();
     p.unknown(settings, &[SOURCES], "");
-    let list = settings.get(SOURCES).map(|v| v.as_array().ok_or("sources: must be an array")).transpose()?;
     let mut out = Vec::new();
-    for (i, entry) in list.into_iter().flatten().enumerate() {
-        let at = format!("{SOURCES}[{i}]");
-        let Some(object) = entry.as_object() else {
-            p.add(&at, "must be an object");
-            continue;
-        };
+    for (at, object) in p.objects(settings, SOURCES) {
         p.unknown(object, &["file", "pattern"], &at);
         let file = p.string(object, "file", &at);
         let written = p.string(object, "pattern", &at);

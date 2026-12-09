@@ -9,6 +9,7 @@ mod gates;
 mod health;
 mod modules;
 mod mutation;
+mod records;
 mod seams;
 mod testing;
 #[cfg(test)]
@@ -30,8 +31,10 @@ pub static JULIA: Pack = Pack {
         dispatch: dispatch::CAP,
         gates: gates::CAP,
         mutation: mutation::CAP,
+        records: records::CAP,
         seams: seams::CAP,
         styles: None,
+        literals: None,
     },
 };
 

@@ -77,12 +77,12 @@ osv-scanner, gitleaks, jscpd and Semgrep: [docs/action.md](docs/action.md).
 
 ## What it checks
 
-40 checks, in five groups. Each finding names the practice it breaks.
+42 checks, in five groups. Each finding names the practice it breaks.
 
 | Group | Checks for |
 |---|---|
 | [Configuration and boundaries](docs/checks.md#code-configuration-and-boundaries) | Endpoints and credentials in code, undeclared env vars, imports across your layers, import cycles, calls outside their allowed files |
-| [Code health](docs/checks.md#code-health) | File and function size, complexity, swallowed errors, suppressions, stubs, narrating comments, scattered tag switches, one-implementation abstractions, hidden Unicode |
+| [Code health](docs/checks.md#code-health) | File and function size, complexity, swallowed errors, suppressions, stubs, narrating comments, scattered tag switches, one-implementation abstractions, a rule's literal written in many files, two types for one role, hidden Unicode |
 | [Tests](docs/checks.md#tests) | Deleted tests, tests that assert nothing or cannot fail, tests that read source text, run nowhere, mock their subject or sleep |
 | [Documents](docs/checks.md#documents) | Markdown outside its homes, stale decision records, restated documents, paths and commands documents name that are gone, broken links, requirements no test names |
 | [Repository consistency](docs/checks.md#repository-consistency) | Dead `CODEOWNERS` paths, versions that disagree, flags defined but unread, names that must come in pairs |

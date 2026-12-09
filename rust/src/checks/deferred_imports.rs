@@ -39,19 +39,8 @@ fn read(settings: &Map<String, Value>) -> Result<Vec<Allowed>, String> {
     let mut p = Problems::default();
     p.unknown(settings, &["allow"], "");
     let mut out = Vec::new();
-    if let Some(value) = settings.get("allow") {
-        match value.as_array() {
-            Some(list) => {
-                for (n, entry) in list.iter().enumerate() {
-                    let at = format!("allow[{n}]");
-                    match entry.as_object() {
-                        Some(object) => out.extend(allowed(&mut p, object, &at)),
-                        None => p.add(&at, "must be an object"),
-                    }
-                }
-            }
-            None => p.add("allow", "must be an array"),
-        }
+    for (at, object) in p.objects(settings, "allow") {
+        out.extend(allowed(&mut p, object, &at));
     }
     p.into_result(out)
 }
@@ -60,17 +49,8 @@ fn read(settings: &Map<String, Value>) -> Result<Vec<Allowed>, String> {
 /// a waiver nobody can review.
 fn allowed(p: &mut Problems, object: &Object, at: &str) -> Option<Allowed> {
     p.unknown(object, KEYS, at);
-    let mut present = |key: &str| {
-        let value = p.string(object, key, at);
-        match value.as_deref().map(str::trim) {
-            Some("") => p.add(&format!("{at}.{key}"), "must not be empty"),
-            None if !object.contains_key(key) => p.add(&format!("{at}.{key}"), "is required"),
-            _ => {}
-        }
-        value.filter(|v| !v.trim().is_empty())
-    };
-    let module = present("module");
-    present("because")?;
+    let module = p.present(object, "module", at);
+    p.present(object, "because", at)?;
     Some(Allowed { module: module?.trim().to_owned() })
 }
 

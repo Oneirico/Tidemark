@@ -515,7 +515,7 @@
               "description": "Documents moved on with the code they name",
               "properties": {
                 "ceiling": {
-                  "description": "How many the repository may hold and the check only report; above it, a new one gates (default: none, report-only).",
+                  "description": "How many findings the repository may hold and the check only report; above it, a new one gates (default: none, report-only).",
                   "minimum": 0,
                   "type": "integer"
                 },
@@ -972,6 +972,79 @@
             }
           ]
         },
+        "literals": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch literals off."
+            },
+            {
+              "const": true,
+              "description": "Run literals with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "A rule's literal is written once",
+              "properties": {
+                "allow": {
+                  "description": "Literals meant to be written as literals (a vocabulary, an enum's spelling), each with the reason.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "because": {
+                        "description": "Why it is written in many places.",
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "literal": {
+                        "description": "A string's text, or the finding's key.",
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "literal",
+                      "because"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "ceiling": {
+                  "description": "How many findings the repository may hold and the check only report; above it, a new one gates (default: none, report-only).",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "minEntries": {
+                  "default": 2,
+                  "description": "The fewest entries an object of literals has to be counted.",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "minFiles": {
+                  "default": 3,
+                  "description": "The fewest files a literal is written in to be reported.",
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "minWords": {
+                  "default": 3,
+                  "description": "The fewest words a string has to be counted.",
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "pairs": {
           "anyOf": [
             {
@@ -1198,6 +1271,55 @@
             }
           ]
         },
+        "shapes": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch shapes off."
+            },
+            {
+              "const": true,
+              "description": "Run shapes with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "One type for one role",
+              "properties": {
+                "ceiling": {
+                  "description": "How many findings the repository may hold and the check only report; above it, a new one gates (default: none, report-only).",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "ignore": {
+                  "description": "Record names never reported, as declared (`Props`).",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "minFields": {
+                  "description": "Fields each record needs before its overlap is judged: small records share fields by chance. Default 4.",
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                "overlap": {
+                  "description": "The share of field names two records must have in common (shared over all) to be reported. Default 0.7.",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1,
+                  "type": "number"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "single-implementation": {
           "anyOf": [
             {
@@ -1213,7 +1335,7 @@
               "description": "Abstractions have more than one user",
               "properties": {
                 "ceiling": {
-                  "description": "How many the repository may hold and the check only report; above it, a new one gates (default: none, report-only).",
+                  "description": "How many findings the repository may hold and the check only report; above it, a new one gates (default: none, report-only).",
                   "minimum": 0,
                   "type": "integer"
                 },

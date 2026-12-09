@@ -93,20 +93,38 @@ impl Problems {
 
     /// `settings.rules`: every entry an object, each with its path.
     pub(in crate::checks) fn rules<'s>(&mut self, settings: &'s Object) -> Vec<(String, &'s Object)> {
-        let Some(value) = settings.get("rules") else { return Vec::new() };
+        self.objects(settings, "rules")
+    }
+
+    /// `settings[key]`, a list whose every entry is an object: each with its
+    /// path (`allow[2]`).
+    pub(in crate::checks) fn objects<'s>(&mut self, settings: &'s Object, key: &str) -> Vec<(String, &'s Object)> {
+        let Some(value) = settings.get(key) else { return Vec::new() };
         let Some(list) = value.as_array() else {
-            self.add("rules", "must be an array");
+            self.add(key, "must be an array");
             return Vec::new();
         };
         let mut out = Vec::new();
         for (n, entry) in list.iter().enumerate() {
-            let at = format!("rules[{n}]");
+            let at = format!("{key}[{n}]");
             match entry.as_object() {
                 Some(object) => out.push((at, object)),
                 None => self.add(&at, "must be an object"),
             }
         }
         out
+    }
+
+    /// A string that must be there and must say something: an allowance's
+    /// reason, or what it allows.
+    pub(in crate::checks) fn present(&mut self, object: &Object, key: &str, at: &str) -> Option<String> {
+        let value = self.string(object, key, at);
+        match value.as_deref().map(str::trim) {
+            Some("") => self.add(&join(at, key), "must not be empty"),
+            None if !object.contains_key(key) => self.add(&join(at, key), "is required"),
+            _ => {}
+        }
+        value.filter(|v| !v.trim().is_empty())
     }
 }
 
@@ -128,4 +146,12 @@ pub(in crate::checks) fn nonempty(description: &str) -> Value {
 /// A setting's schema: an integer of at least `minimum`.
 pub(in crate::checks) fn integer(minimum: u64, description: &str) -> Value {
     serde_json::json!({ "type": "integer", "minimum": minimum, "description": description })
+}
+
+/// The `ceiling` of a report-only check, one wording for all of them.
+pub(in crate::checks) fn ceiling() -> Value {
+    integer(
+        0,
+        "How many findings the repository may hold and the check only report; above it, a new one gates (default: none, report-only).",
+    )
 }
