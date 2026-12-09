@@ -188,7 +188,8 @@ fn total_waived(waived: &BTreeMap<String, u32>) -> u64 {
     waived.values().map(|n| u64::from(*n)).sum()
 }
 
-fn plural(n: usize) -> &'static str {
+/// The plural ending of a count: "1 finding", "2 findings".
+pub fn plural(n: usize) -> &'static str {
     if n == 1 { "" } else { "s" }
 }
 

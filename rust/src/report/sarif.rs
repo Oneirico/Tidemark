@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use super::View;
 use crate::checks::by_id;
 use crate::checks::finding::{Finding, Severity};
+use crate::engine::schema::REPOSITORY;
 
 fn level(s: Severity) -> &'static str {
     match s {
@@ -62,7 +63,7 @@ pub fn sarif(view: &View) -> String {
             "tool": { "driver": {
                 "name": "tidemark",
                 "version": view.version,
-                "informationUri": "https://github.com/Oneirico/tidemark",
+                "informationUri": REPOSITORY,
                 "rules": rules,
             } },
             "results": results,

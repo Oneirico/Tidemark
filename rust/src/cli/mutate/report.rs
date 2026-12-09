@@ -1,6 +1,7 @@
 //! `tidemark mutate`'s text: the plan, and the run.
 use super::{Report, is_new};
 use crate::mutate::{Plan, name};
+use crate::report::plural;
 
 pub(super) fn plan_text(plan: &Plan) -> String {
     let mut out = String::new();
@@ -25,12 +26,13 @@ pub(super) fn text(report: &Report) -> String {
     let invalid = if s.invalid > 0 { format!(", invalid {}", s.invalid) } else { String::new() };
     let percent = (s.survival_rate * 100.0).round();
     lines.push(format!(
-        "\ntidemark mutate: {} of {} planned mutants run; killed {}, survived {}{invalid}; survival {percent} %; {} new survivor(s)",
+        "\ntidemark mutate: {} of {} planned mutants run; killed {}, survived {}{invalid}; survival {percent} %; {} new survivor{}",
         report.mutants.len(),
         report.planned,
         s.killed,
         s.survived,
-        report.fresh
+        report.fresh,
+        plural(report.fresh)
     ));
     lines.push(
         "  (biased sample: mutants sit under tests that read source text — the rate describes those tests, not the suite)"

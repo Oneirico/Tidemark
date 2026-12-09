@@ -13,6 +13,7 @@ use crate::engine::baseline::{
 use crate::engine::config::{BASELINE_FILE, CONFIG_DIR, load_config};
 use crate::engine::run::{RunOptions, RunResult, Tree, run_with};
 use crate::git;
+use crate::report::plural;
 use crate::report::{self, Mark, View};
 
 mod ages;
@@ -227,20 +228,30 @@ fn write_mark(args: &Args, path: &Path, run: &RunResult, was: Option<&Baseline>,
     let mut out = String::new();
     if fell > 0 && !args.accept_new {
         out.push_str(&format!(
-            "tidemark: {fell} count(s) fell below their floor and were NOT lowered (use --accept-new)\n"
+            "tidemark: {fell} count{} fell below {} floor and {} NOT lowered (use --accept-new)\n",
+            plural(fell),
+            if fell == 1 { "its" } else { "their" },
+            if fell == 1 { "was" } else { "were" }
         ));
     }
     let fresh = run.findings.iter().filter(|f| f.is_new()).count();
     let after = next.entries.len();
     match was {
         Some(b) => {
-            out.push_str(&format!("tidemark: baseline {} -> {after} entries", b.entries.len()));
+            out.push_str(&format!(
+                "tidemark: baseline {} -> {after} entr{}",
+                b.entries.len(),
+                if after == 1 { "y" } else { "ies" }
+            ));
             if fresh > 0 && !args.accept_new {
-                out.push_str(&format!("; {fresh} new finding(s) NOT recorded (use --accept-new)"));
+                out.push_str(&format!("; {fresh} new finding{} NOT recorded (use --accept-new)", plural(fresh)));
             }
             out.push('\n');
         }
-        None => out.push_str(&format!("tidemark: baseline created with {after} entries\n")),
+        None => out.push_str(&format!(
+            "tidemark: baseline created with {after} entr{}\n",
+            if after == 1 { "y" } else { "ies" }
+        )),
     }
     print(&out)
 }

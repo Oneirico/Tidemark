@@ -7,13 +7,14 @@ use serde::Serialize;
 
 use super::args::Args;
 use super::hook::{RUNNER, write_agent_hooks};
-use super::{baseline_path, print};
+use super::{VERSION, baseline_path, print};
 use crate::engine::Error;
 use crate::engine::baseline::{Baseline, next_entries, next_floors, write_baseline};
 use crate::engine::config::{CONFIG_DIR, CONFIG_FILE};
 use crate::engine::run::{RunOptions, run_checks};
 
-use crate::engine::schema::SCHEMA_ID;
+use crate::engine::schema::{REPOSITORY, SCHEMA_ID};
+use crate::report::plural;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -67,20 +68,27 @@ pub fn run(args: &Args) -> Result<u8, Error> {
     write_baseline(&baseline_path(&args.root), &baseline)?;
 
     let mut lines = vec![format!(
-        "tidemark: wrote {CONFIG_DIR}/{CONFIG_FILE} and {CONFIG_DIR}/{} ({} files read)",
+        "tidemark: wrote {CONFIG_DIR}/{CONFIG_FILE} and {CONFIG_DIR}/{} ({} file{} read)",
         crate::engine::config::BASELINE_FILE,
-        run.files
+        run.files,
+        plural(run.files)
     )];
     for id in run.ran.iter().filter(|c| *c != "waivers") {
         let n = run.findings.iter().filter(|f| f.check == *id).count();
-        lines.push(format!("  {id:<16} {n} findings recorded"));
+        lines.push(format!("  {id:<16} {n} finding{} recorded", plural(n)));
     }
     lines.push(String::new());
-    lines.push(
-        "  Next: review the baseline as a list, commit .tidemark/ in its own PR, then add the Action to CI (docs/adopting.md)."
-            .to_owned(),
-    );
+    lines.push(format!(
+        "  Next: review the baseline as a list, commit .tidemark/ in its own PR, then add the Action to CI: {}",
+        adopting_url()
+    ));
     print(&(lines.join("\n") + "\n"))
+}
+
+/// The adoption guide's CI section at this binary's own tag: the adopter's
+/// repository has no `docs/adopting.md` of Tidemark's.
+fn adopting_url() -> String {
+    format!("{REPOSITORY}/blob/v{VERSION}/docs/adopting.md#4-gate-in-ci")
 }
 
 #[cfg(test)]

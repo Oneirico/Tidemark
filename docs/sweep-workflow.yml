@@ -28,7 +28,7 @@ jobs:
     environment: sweep
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - uses: Oneirico/tidemark@vX.Y.Z

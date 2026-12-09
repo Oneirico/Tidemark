@@ -7,6 +7,8 @@ use crate::checks::documents::Status;
 use crate::checks::{self, Check};
 
 /// Where the committed schema is published.
+/// Tidemark's own repository: where an adopter reads the docs of the version it runs.
+pub const REPOSITORY: &str = "https://github.com/Oneirico/tidemark";
 pub const SCHEMA_ID: &str = "https://github.com/Oneirico/tidemark/blob/main/schema/config.schema.json";
 
 fn globs(description: &str) -> Value {
