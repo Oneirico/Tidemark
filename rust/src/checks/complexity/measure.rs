@@ -10,9 +10,10 @@ use crate::lang::functions::Functions;
 use crate::lang::health::Health;
 use crate::lang::{Captures, captures};
 
-/// What one function measures.
+/// What the walk counts in one function: each chunk's depth and each
+/// condition's operators, which `Measures` (the health score's) sums up.
 #[derive(Debug, Default)]
-pub(super) struct Measure {
+pub(super) struct Tally {
     pub name: String,
     /// 1-based.
     pub line: u32,
@@ -69,10 +70,10 @@ struct Walk<'a> {
     functions: &'a Functions,
     health: &'a Health,
     marks: Marks,
-    out: Vec<Measure>,
+    out: Vec<Tally>,
 }
 
-pub(super) fn measures(file: &SourceFile, functions: &Functions, health: &Health) -> Vec<Measure> {
+pub(super) fn measures(file: &SourceFile, functions: &Functions, health: &Health) -> Vec<Tally> {
     let Some(tree) = file.parsed().tree.as_ref() else { return Vec::new() };
     let marks = marks(file, tree, health);
     let mut walk = Walk { file, functions, health, marks, out: Vec::new() };
@@ -109,7 +110,7 @@ impl Walk<'_> {
             let line = line_of(f.span.start_line);
             let code = self.file.code().get(f.span.start_line..=f.span.end_line).unwrap_or_default();
             let lines = count_code(code.iter());
-            self.out.push(Measure { name: f.name, line, complexity: 1, params, lines, ..Measure::default() });
+            self.out.push(Tally { name: f.name, line, complexity: 1, params, lines, ..Tally::default() });
             return Frame { owner: Some(self.out.len().saturating_sub(1)), ..Frame::default() };
         }
         let mut frame = parent;

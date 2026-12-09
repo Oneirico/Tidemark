@@ -30,6 +30,7 @@ pub static BASH: Pack = Pack {
         dispatch: dispatch::CAP,
         gates: gates::CAP,
         mutation: mutation::CAP,
+        records: None,
         seams: seams::CAP,
         styles: None,
     },

@@ -9,6 +9,7 @@ mod gates;
 mod health;
 mod modules;
 mod mutation;
+mod records;
 mod seams;
 mod testing;
 mod text;
@@ -28,6 +29,7 @@ pub static PYTHON: Pack = Pack {
         dispatch: dispatch::CAP,
         gates: gates::CAP,
         mutation: mutation::CAP,
+        records: records::CAP,
         seams: seams::CAP,
         styles: None,
     },

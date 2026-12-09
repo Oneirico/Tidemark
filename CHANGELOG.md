@@ -7,6 +7,24 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+### Added
+- `shapes` (#12): two types written for one role. `overlap` — two records
+  of at least 4 fields whose field names overlap by 70 % or more (Jaccard,
+  case and `_` ignored); `spelling` — two whose names stem alike
+  (`Injected`, `Injection`, `INJECTED_ARGS`) in different files and share
+  3 fields or more; two of one name must also overlap by 35 %. A record is
+  a Python class's annotated fields and what its `__init__` sets on `self`,
+  a TypeScript interface or object type, a Rust or Julia struct, or a
+  constant listing field names (`*_ARGS`, `*_KEYS`, `*_FIELDS`, …), read
+  by a new pack capability, `records`; the shell is skipped. A record and
+  what it extends, tests, two languages, and a list beside the type it lists
+  are never a pair. One finding per record, against the first it pairs
+  with, keyed by the two names sorted (and the other's file when they are
+  equal). **Report-only**, as `single-implementation` is: findings carry
+  `"advisory": true` and never fail `check` unless `checks.shapes.ceiling`
+  is set and passed. Settings: `overlap`, `minFields`, `ignore`, `ceiling`.
+  Nothing to do on upgrade.
+
 ## [0.8.0] — 2026-12-09
 
 ### Adopters must

@@ -9,7 +9,7 @@ pub(in crate::lang) static CAP: Option<&Seams> =
     Some(&Seams { abstraction, implements: implemented, callee, plain, import });
 
 /// `Name`, `Name{T}` or `Name <: Super` in a type head: the name, and the supertype.
-fn head<'t>(node: &Node<'t>, text: &str) -> Option<(Node<'t>, Option<Node<'t>>)> {
+pub(super) fn head<'t>(node: &Node<'t>, text: &str) -> Option<(Node<'t>, Option<Node<'t>>)> {
     let head = node.named_child(0).filter(|h| h.kind() == "type_head")?.named_child(0)?;
     let name = |n: Node<'t>| if n.kind() == "parametrized_type_expression" { n.named_child(0) } else { Some(n) };
     if head.kind() == "binary_expression" {

@@ -26,7 +26,7 @@ use super::{Check, Measures, Output};
 
 mod measure;
 
-use measure::{Measure, measures};
+use measure::{Tally, measures};
 
 pub struct Complexity;
 
@@ -110,7 +110,7 @@ impl Check for Complexity {
     }
 }
 
-fn findings(file: &SourceFile, m: &Measure, limits: &Limits) -> Vec<Finding> {
+fn findings(file: &SourceFile, m: &Tally, limits: &Limits) -> Vec<Finding> {
     let mut out = Vec::new();
     let mut at = |rule: &str, severity, measure: u64, message: String, line: u32| {
         let mut f = Finding::new("complexity", rule, severity, &file.rel, line, &m.name, &message);
@@ -156,7 +156,7 @@ fn findings(file: &SourceFile, m: &Measure, limits: &Limits) -> Vec<Finding> {
 }
 
 /// The measures the health score reads; the worst condition stands for them all.
-fn measured(file: &SourceFile, m: &Measure, bump_depth: u64) -> Output {
+fn measured(file: &SourceFile, m: &Tally, bump_depth: u64) -> Output {
     let measures = Measures {
         complexity: m.complexity,
         nesting: m.nesting,
@@ -169,7 +169,7 @@ fn measured(file: &SourceFile, m: &Measure, bump_depth: u64) -> Output {
 }
 
 /// The outermost control blocks that nest `depth` deep or more.
-fn bumps(m: &Measure, depth: u64) -> u64 {
+fn bumps(m: &Tally, depth: u64) -> u64 {
     m.chunks.iter().filter(|d| **d >= depth).fold(0, |n, _| n.saturating_add(1))
 }
 
