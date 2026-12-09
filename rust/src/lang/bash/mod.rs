@@ -32,6 +32,7 @@ pub static BASH: Pack = Pack {
         mutation: mutation::CAP,
         seams: seams::CAP,
         styles: None,
+        literals: None,
     },
 };
 

@@ -186,7 +186,7 @@ const ENV_DEFAULTS: &str = concat!(
 
 /// Between the quotes: a prefix (`b`, `r`, `br`) and a raw string's `#`s are
 /// outside it.
-fn literal(node: &Node, text: &str) -> Option<(usize, usize)> {
+pub(super) fn literal(node: &Node, text: &str) -> Option<(usize, usize)> {
     if !matches!(node.kind(), "string_literal" | "raw_string_literal") {
         return None;
     }
@@ -357,7 +357,7 @@ fn reason_above(node: &Node) -> Option<usize> {
 
 /// Inside a `#[test]` function, a `#[cfg(test)]` item, or a module opened with
 /// `#![cfg(test)]`.
-fn in_test(node: &Node, text: &str) -> bool {
+pub(super) fn in_test(node: &Node, text: &str) -> bool {
     let mut at = Some(*node);
     while let Some(n) = at {
         if attributes(n.prev_sibling(), Node::prev_sibling, "attribute_item").iter().any(|a| is_test(a, text)) {

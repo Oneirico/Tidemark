@@ -107,18 +107,8 @@ impl Settings {
 }
 
 fn mirrors(settings: &Object, p: &mut Problems) -> Vec<Mirror> {
-    let Some(value) = settings.get("mirrors") else { return Vec::new() };
-    let Some(entries) = value.as_array() else {
-        p.add("mirrors", "must be an array");
-        return Vec::new();
-    };
     let mut out = Vec::new();
-    for (n, entry) in entries.iter().enumerate() {
-        let at = format!("mirrors[{n}]");
-        let Some(object) = entry.as_object() else {
-            p.add(&at, "must be an object");
-            continue;
-        };
+    for (at, object) in p.objects(settings, "mirrors") {
         p.unknown(object, &["source", "copy", "generator"], &at);
         let mut side = |key: &str| {
             let s = p.string(object, key, &at);

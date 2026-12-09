@@ -7,6 +7,21 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+### Added
+- `literals` (#11): one rule's wording or payload written by hand in many
+  files — a string of at least three words, or an object of at least two
+  entries made only of literals (a refusal of an error code and empty
+  lists), in at least three files. Compared normalised (quotes, spacing, key
+  order), so a second spelling is the same literal; docstrings, interpolated
+  strings, log and format messages, import paths, types, keys and test files
+  are not read. Python, TS/JS and Rust; Bash and Julia are skipped. One
+  finding per copy, keyed by the literal, so a file's count can only fall.
+  `minWords`, `minEntries`, `minFiles`, and `allow` with a `because` for a
+  literal meant to be repeated. **Report-only**: its findings are shown and
+  baselined but never fail `check`, unless `checks.literals.ceiling` is set
+  and the repository holds more copies than that; they carry
+  `"advisory": true` in JSON. Nothing to do on upgrade.
+
 ## [0.8.0] — 2026-12-09
 
 ### Adopters must

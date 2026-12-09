@@ -25,6 +25,7 @@ pub mod flags;
 pub mod glob;
 pub mod hidden_unicode;
 pub mod layers;
+pub mod literals;
 pub mod pairs;
 pub mod parallel;
 pub mod parse;
@@ -144,6 +145,7 @@ pub fn all() -> &'static [&'static dyn Check] {
         &test_only_code::TestOnlyCode,
         &tag_dispatch::TagDispatch,
         &single_implementation::SingleImplementation,
+        &literals::Literals,
         &decision_records::DecisionRecords,
         &doc_homes::DocHomes,
         &doc_overlap::DocOverlap,

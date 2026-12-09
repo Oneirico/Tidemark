@@ -10,6 +10,7 @@ pub mod dispatch;
 pub mod functions;
 pub mod gates;
 pub mod health;
+pub mod literals;
 pub mod markdown;
 pub mod modules;
 pub mod mutation;

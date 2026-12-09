@@ -32,6 +32,7 @@ pub static JULIA: Pack = Pack {
         mutation: mutation::CAP,
         seams: seams::CAP,
         styles: None,
+        literals: None,
     },
 };
 
