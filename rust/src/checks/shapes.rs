@@ -36,6 +36,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use serde::Deserialize;
 
 use super::context::{Ctx, SourceFile};
+use super::fields::ceiling;
 use super::finding::{Finding, Severity};
 use super::{Check, Output};
 use crate::lang::records::Record;
@@ -108,11 +109,7 @@ impl Check for Shapes {
                 "items": { "type": "string" },
                 "description": "Record names never reported, as declared (`Props`).",
             },
-            "ceiling": {
-                "type": "integer",
-                "minimum": 0,
-                "description": "How many the repository may hold and the check only report; above it, a new one gates (default: none, report-only).",
-            },
+            "ceiling": ceiling(),
         })
     }
     fn run(&self, ctx: &Ctx, map: &serde_json::Map<String, serde_json::Value>) -> Vec<Output> {

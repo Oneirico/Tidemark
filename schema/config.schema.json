@@ -515,7 +515,7 @@
               "description": "Documents moved on with the code they name",
               "properties": {
                 "ceiling": {
-                  "description": "How many the repository may hold and the check only report; above it, a new one gates (default: none, report-only).",
+                  "description": "How many findings the repository may hold and the check only report; above it, a new one gates (default: none, report-only).",
                   "minimum": 0,
                   "type": "integer"
                 },
@@ -1011,7 +1011,7 @@
                   "type": "array"
                 },
                 "ceiling": {
-                  "description": "How many copies the repository may hold and the check only report; above it, a new one gates (default: none, report-only).",
+                  "description": "How many findings the repository may hold and the check only report; above it, a new one gates (default: none, report-only).",
                   "minimum": 0,
                   "type": "integer"
                 },
@@ -1286,7 +1286,7 @@
               "description": "One type for one role",
               "properties": {
                 "ceiling": {
-                  "description": "How many the repository may hold and the check only report; above it, a new one gates (default: none, report-only).",
+                  "description": "How many findings the repository may hold and the check only report; above it, a new one gates (default: none, report-only).",
                   "minimum": 0,
                   "type": "integer"
                 },
@@ -1335,7 +1335,7 @@
               "description": "Abstractions have more than one user",
               "properties": {
                 "ceiling": {
-                  "description": "How many the repository may hold and the check only report; above it, a new one gates (default: none, report-only).",
+                  "description": "How many findings the repository may hold and the check only report; above it, a new one gates (default: none, report-only).",
                   "minimum": 0,
                   "type": "integer"
                 },

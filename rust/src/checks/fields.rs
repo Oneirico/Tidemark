@@ -147,3 +147,11 @@ pub(in crate::checks) fn nonempty(description: &str) -> Value {
 pub(in crate::checks) fn integer(minimum: u64, description: &str) -> Value {
     serde_json::json!({ "type": "integer", "minimum": minimum, "description": description })
 }
+
+/// The `ceiling` of a report-only check, one wording for all of them.
+pub(in crate::checks) fn ceiling() -> Value {
+    integer(
+        0,
+        "How many findings the repository may hold and the check only report; above it, a new one gates (default: none, report-only).",
+    )
+}

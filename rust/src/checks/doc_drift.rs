@@ -27,7 +27,7 @@ use super::decision_claims::claims::{self, Claim, What};
 use super::decision_claims::{disowned, removes};
 use super::doc_claims::{DEFAULT_FILES, ROOT_README, is_read, prose};
 use super::documents::{Documents, is_markdown};
-use super::fields::{Problems, integer, list};
+use super::fields::{Problems, ceiling, integer, list};
 use super::finding::{Finding, Severity};
 use super::glob::matches_any;
 use super::{Check, Output};
@@ -79,7 +79,7 @@ impl Check for DocDrift {
             COMMITS: integer(1, "Report a named file that this many commits changed since the document last changed (default 10)."),
             CHURN: integer(1, "Or whose changes since then add up to this percentage of its lines (default 50)."),
             IGNORE: list("Globs of named files never judged: a generated file the run still reads."),
-            CEILING: integer(0, "How many the repository may hold and the check only report; above it, a new one gates (default: none, report-only)."),
+            CEILING: ceiling(),
         })
     }
     fn run(&self, ctx: &Ctx, settings: &Map<String, Value>) -> Vec<Output> {

@@ -27,7 +27,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Map, Value as Json};
 
 use super::context::Ctx;
-use super::fields::{Object, Problems, integer};
+use super::fields::{Object, Problems, ceiling, integer};
 use super::finding::{Finding, Severity};
 use super::{Check, Output};
 use crate::lang::literals::Value as LiteralValue;
@@ -129,7 +129,7 @@ impl Check for Literals {
                     "additionalProperties": false,
                 },
             },
-            "ceiling": integer(0, "How many copies the repository may hold and the check only report; above it, a new one gates (default: none, report-only)."),
+            "ceiling": ceiling(),
         })
     }
     fn run(&self, ctx: &Ctx, settings: &Map<String, Json>) -> Vec<Output> {
