@@ -215,6 +215,30 @@ fn init_writes_a_config_and_baseline_and_will_not_overwrite() {
     assert_eq!(r.code(&["init", "--force"]), 0);
 }
 
+/// An adopter reads these lines outside Tidemark's repository (#29): counts
+/// read as English, and the next step is a link, not a path of ours.
+#[test]
+fn init_and_check_speak_of_one_finding_and_link_the_guide_at_their_tag() {
+    let r = broken("words");
+    let (_, out, _) = r.run(&["init"]);
+    assert!(out.contains("(2 files read)"), "{out}");
+    assert!(out.contains(" parse            1 finding recorded\n"), "{out}");
+    assert!(out.contains(" env              0 findings recorded\n"), "{out}");
+    let tag = format!(
+        "https://github.com/Oneirico/tidemark/blob/v{}/docs/adopting.md#4-gate-in-ci",
+        env!("CARGO_PKG_VERSION")
+    );
+    assert!(out.contains(&tag), "{out}");
+    assert!(!out.contains("(docs/adopting.md)"), "{out}");
+    r.write(".tidemark/baseline.json", "{\"version\": 2, \"entries\": {}}\n");
+    let (code, out, _) = r.run(&["check"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("tidemark: 2 files, checks:"), "{out}");
+    assert!(out.contains("  1 finding (high 0, medium 1"), "{out}");
+    assert!(out.contains("FAIL: 1 new finding. Fix each"), "{out}");
+    assert!(!out.contains("(s)"), "{out}");
+}
+
 #[test]
 fn only_runs_the_checks_named() {
     let r = broken("only");

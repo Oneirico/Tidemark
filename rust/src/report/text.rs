@@ -31,10 +31,11 @@ fn footer(view: &View, fresh: usize) -> Vec<String> {
     let c = counts(view.findings);
     let checks: Vec<&str> = view.ran.iter().map(String::as_str).filter(|id| *id != "waivers").collect();
     let mut lines = vec![
-        format!("\ntidemark: {} files, checks: {}", view.files, checks.join(", ")),
+        format!("\ntidemark: {} file{}, checks: {}", view.files, plural(view.files), checks.join(", ")),
         format!(
-            "  {} findings (high {}, medium {}, low {}); {fresh} above the mark; {} waived",
+            "  {} finding{} (high {}, medium {}, low {}); {fresh} above the mark; {} waived",
             view.findings.len(),
+            plural(view.findings.len()),
             c.high,
             c.medium,
             c.low,
@@ -57,7 +58,8 @@ fn footer(view: &View, fresh: usize) -> Vec<String> {
     }
     if view.gating && fresh > 0 {
         lines.push(format!(
-            "  FAIL: {fresh} new finding(s). Fix them, or waive one with `tidemark: allow <check> <reason>`."
+            "  FAIL: {fresh} new finding{}. Fix each, or waive one with `tidemark: allow <check> <reason>`.",
+            plural(fresh)
         ));
     }
     lines
@@ -279,7 +281,7 @@ mod tests {
         let out = text(&view(&fs, &ran, &waived, true));
         assert!(out.contains("a.js:3  does not parse\n"));
         assert!(!out.contains("b.js"));
-        assert!(out.contains("FAIL: 1 new finding(s)."));
+        assert!(out.contains("FAIL: 1 new finding. Fix each"));
     }
 
     #[test]

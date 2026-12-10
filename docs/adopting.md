@@ -185,7 +185,7 @@ jobs:
   gate:
     runs-on: ubuntu-latest                # x86_64 or aarch64 (ubuntu-24.04-arm)
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: Oneirico/tidemark@vX.Y.Z    # v0.5.0 or later; needs no Node, no Rust
 ```
 

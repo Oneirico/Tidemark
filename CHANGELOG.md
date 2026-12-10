@@ -7,6 +7,17 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+### Fixed
+- **What an adopter reads, from outside Tidemark's repository** (#29, found
+  checking #4). `init` ends with a link to the adoption guide's CI section
+  at the binary's own tag, not `docs/adopting.md`, a path the adopter's
+  repository does not have. Counts read as English: "1 finding", "1 file",
+  "1 entry", never "finding(s)" or "1 findings" (`init`, `check`,
+  `baseline`, `mutate`). The text report's wording is not an interface;
+  a script that parsed it should read `--format json`. The documented
+  workflows name `actions/checkout@v5`; `@v4` now warns that Node 20 is
+  deprecated.
+
 ## [0.8.0] — 2026-12-09
 
 ### Adopters must

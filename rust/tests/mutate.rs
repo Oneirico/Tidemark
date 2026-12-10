@@ -140,7 +140,7 @@ fn a_pin_only_test_lets_the_guard_survive_a_behaviour_test_kills_it_and_a_record
     assert_eq!(keys, ["mutation|survived|test/pin.test.mjs|src/gate.mjs guard await assertAllowed(req, allowed);"]);
     let (code, out, _) = run(&r.0, &["mutate"])?;
     assert_eq!(code, 0, "a recorded survivor is the mark, not news: {out}");
-    assert!(out.contains("killed 1, survived 1; survival 50 %; 0 new survivor(s)"), "{out}");
+    assert!(out.contains("killed 1, survived 1; survival 50 %; 0 new survivors"), "{out}");
 
     // `check` neither runs mutation nor drops its entries.
     assert_eq!(run(&r.0, &["baseline", "--accept-new"])?.0, 0);

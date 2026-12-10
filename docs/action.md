@@ -6,7 +6,7 @@ checked-out repository. A first workflow, and what to settle before turning it
 on: [adopting §4](adopting.md#4-gate-in-ci). This page is the reference.
 
 ```yaml
-- uses: actions/checkout@v4
+- uses: actions/checkout@v5
 - uses: Oneirico/tidemark@vX.Y.Z       # pin a release tag (or its commit); let Dependabot move it
   with:
     sarif: true                         # findings inline on the PR (needs code scanning)

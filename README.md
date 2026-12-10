@@ -67,7 +67,7 @@ commit the first baseline, living with it: [docs/adopting.md](docs/adopting.md).
 ## In CI
 
 ```yaml
-- uses: actions/checkout@v4
+- uses: actions/checkout@v5
 - uses: Oneirico/tidemark@vX.Y.Z       # pin a release tag; let Dependabot move it
 ```
 
