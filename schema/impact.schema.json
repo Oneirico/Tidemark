@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Oneirico/tidemark/blob/main/schema/impact.schema.json",
+  "title": "tidemark/impact@1",
+  "description": "A change map, written by `tidemark impact --base <commit>` (ADR-0006): the files a change touched, the test files that reach them through imports, changed source no test reaches, the imports the graph could not follow, and the per-repository rules that matched. Report only. Every list is sorted; there are no times and no absolute paths, so the same trees give the same bytes. A field may be added within impact@1; one removed or changed in meaning is impact@2.",
+  "type": "object",
+  "properties": {
+    "schema": { "const": "tidemark/impact@1" },
+    "tidemark": { "type": "string", "description": "The version of Tidemark that wrote the map." },
+    "base": {
+      "type": "object",
+      "description": "The commit the working tree is compared with.",
+      "properties": {
+        "ref": { "type": "string", "description": "As given to --base." },
+        "commit": { "type": "string", "pattern": "^[0-9a-f]{40,64}$", "description": "The full commit id it names." }
+      },
+      "required": ["ref", "commit"],
+      "additionalProperties": false
+    },
+    "changed": {
+      "type": "array",
+      "description": "Every file that differs from the base, sorted by path.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "file": { "$ref": "#/$defs/path" },
+          "language": { "type": ["string", "null"], "description": "The language pack that reads it (javascript, python, julia, shell, rust); null where none does." },
+          "status": { "enum": ["added", "modified", "deleted"] },
+          "kind": {
+            "enum": ["test", "support", "source", "other"],
+            "description": "test: impact.tests matches it. support: test code that is not a test (the config's `tests` match it), such as a helper or a fixture. source: a pack reads it and it is neither. other: no pack reads it, or `exclude` drops it."
+          }
+        },
+        "required": ["file", "language", "status", "kind"],
+        "additionalProperties": false
+      }
+    },
+    "tests": {
+      "type": "array",
+      "description": "Every test file the change affects, sorted by path: one that reaches a changed file through imports (a changed test file reaches itself), or one a matching rule names.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "file": { "$ref": "#/$defs/path" },
+          "language": { "type": ["string", "null"] },
+          "reaches": {
+            "type": "array",
+            "description": "Per changed file the test reaches, sorted by that file: the shortest import path from the test to it.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "changed": { "$ref": "#/$defs/path" },
+                "path": {
+                  "type": "array",
+                  "items": { "$ref": "#/$defs/path" },
+                  "minItems": 1,
+                  "description": "From the test file to the changed file, each file importing the next."
+                }
+              },
+              "required": ["changed", "path"],
+              "additionalProperties": false
+            }
+          },
+          "rules": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "The names of the matching rules whose `tests` name this file, sorted."
+          }
+        },
+        "required": ["file", "language", "reaches", "rules"],
+        "additionalProperties": false
+      }
+    },
+    "unreached": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/path" },
+      "description": "Changed source files (kind source, not deleted) that no test file reaches, sorted. A rule's tests do not count as reaching a file."
+    },
+    "unresolved": {
+      "type": "array",
+      "description": "Imports anywhere in the tree that should land in the repository and were not found: a relative one, one that names a workspace package, or one whose first part is a package under a source root. Where the map is blind. Sorted by file, line, target.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "file": { "$ref": "#/$defs/path" },
+          "line": { "type": "integer", "minimum": 1 },
+          "target": { "type": "string", "description": "As written in the import." }
+        },
+        "required": ["file", "line", "target"],
+        "additionalProperties": false
+      }
+    },
+    "rules": {
+      "type": "array",
+      "description": "The rules of impact.rules that matched a changed file, in the config's order.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "matched": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "The changed files its `when` matched, sorted." },
+          "tests": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "The files in the tree its `tests` globs match, sorted." },
+          "suites": { "type": "array", "items": { "type": "string" }, "description": "Its suite names, as written: what each runs is the consumer's to define." }
+        },
+        "required": ["name", "matched", "tests", "suites"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["schema", "tidemark", "base", "changed", "tests", "unreached", "unresolved", "rules"],
+  "additionalProperties": false,
+  "$defs": {
+    "path": { "type": "string", "description": "Relative to the root Tidemark ran in, forward slashes." }
+  }
+}
