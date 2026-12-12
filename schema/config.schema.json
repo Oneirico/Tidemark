@@ -9,6 +9,39 @@
     "checks": {
       "additionalProperties": false,
       "properties": {
+        "agent-config": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch agent-config off."
+            },
+            {
+              "const": true,
+              "description": "Run agent-config with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Agent configuration runs nothing unpinned or unseen",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "files": {
+                  "description": "Globs of the agent settings files to read. Replaces the default list (`.claude/settings.json`, `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, `.gemini/settings.json`).",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "calls": {
           "anyOf": [
             {
