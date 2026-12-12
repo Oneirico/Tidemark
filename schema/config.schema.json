@@ -493,6 +493,39 @@
             }
           ]
         },
+        "dependencies": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch dependencies off."
+            },
+            {
+              "const": true,
+              "description": "Run dependencies with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Imports are declared",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "ignore": {
+                  "description": "Globs over package names never judged: what a bundler or a host provides (`virtual:*` needs none; `$app/*`, `vscode`).",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "doc-claims": {
           "anyOf": [
             {

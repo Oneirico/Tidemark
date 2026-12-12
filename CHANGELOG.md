@@ -45,6 +45,21 @@ versions: [docs/releasing.md](docs/releasing.md).
   and Gemini CLI (`files` replaces the list). Four kinds: `pipe-to-shell`
   and `allow-all` (high), `missing-script` and `unpinned-server` (medium).
   Static: nothing is fetched or run.
+### Adopters must
+- **Declare, or baseline, the packages the code imports undeclared.**
+  `dependencies` (#33) is on by default and new: an import of a package no
+  manifest above the file declares (often a transitive dependency that
+  happens to be installed) is a finding on the first run, and each direct
+  dependency is reported, never gating, as `new-dependency`. Declare what
+  the code imports, or run `tidemark report`, then `tidemark baseline
+  --accept-new`, and review the diff; list what a bundler or host provides
+  in `ignore`; or switch it off (`"dependencies": false`).
+
+### Added
+- **`dependencies`** (#33): imports against manifests, with no network.
+  `undeclared` names the package and the nearest manifest; `new-dependency`
+  makes adding a direct dependency a visible, reviewed step. JavaScript and
+  TypeScript, Python, Rust and Julia; see [the checks](docs/checks.md).
 
 ### Fixed
 - **What an adopter reads, from outside Tidemark's repository** (#29, found

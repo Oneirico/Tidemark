@@ -4,6 +4,7 @@
 //! files beyond joining a relative path to the importing file's directory.
 use tree_sitter::{Node, Tree};
 
+use super::packages::Packages;
 use super::{Captures, Pack, Span, captures, text_of};
 
 /// How an import binds: what the cycle graph keeps.
@@ -54,6 +55,9 @@ pub struct Modules {
     /// in a string is not a call. `@text` is a node of text; `@body` a node
     /// whose text lies between children that are code.
     pub strings: &'static str,
+    /// Which third-party package an import names (`dependencies`, #33);
+    /// None for a language without packages (Bash sources files).
+    pub packages: Option<&'static Packages>,
 }
 
 /// Every import in `tree`, in source order.

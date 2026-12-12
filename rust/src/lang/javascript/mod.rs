@@ -12,6 +12,7 @@ mod health;
 mod literals;
 mod modules;
 mod mutation;
+mod packages;
 mod records;
 mod seams;
 mod styles;
