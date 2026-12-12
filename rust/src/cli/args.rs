@@ -18,6 +18,7 @@ pub enum Format {
     Text,
     Json,
     Sarif,
+    Markdown,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -68,7 +69,8 @@ fn format_of(v: &str) -> Result<Format, String> {
         "text" => Ok(Format::Text),
         "json" => Ok(Format::Json),
         "sarif" => Ok(Format::Sarif),
-        _ => Err("--format must be text, json or sarif".to_owned()),
+        "markdown" => Ok(Format::Markdown),
+        _ => Err("--format must be text, json, sarif or markdown".to_owned()),
     }
 }
 
@@ -195,7 +197,7 @@ mod tests {
     fn refuses_what_it_does_not_know() {
         assert_eq!(parse(&["lint"]).unwrap_err(), "unknown command \"lint\"");
         assert_eq!(parse(&["--fast"]).unwrap_err(), "unknown option \"--fast\"");
-        assert_eq!(parse(&["--format", "xml"]).unwrap_err(), "--format must be text, json or sarif");
+        assert_eq!(parse(&["--format", "xml"]).unwrap_err(), "--format must be text, json, sarif or markdown");
         assert_eq!(parse(&["--root"]).unwrap_err(), "--root needs a value");
         assert_eq!(parse(&["--output", "--only"]).unwrap_err(), "--output needs a value");
     }
@@ -205,6 +207,7 @@ mod tests {
         let a = parse(&["check", "--base", "main", "--changed"]).unwrap();
         assert_eq!((a.base.as_deref(), a.changed), (Some("main"), true));
         assert!(parse(&["init", "--agent-hooks"]).unwrap().agent_hooks);
+        assert_eq!(parse(&["report", "--format", "markdown"]).unwrap().format, Format::Markdown);
         assert_eq!(parse(&["schema"]).unwrap().command, Command::Schema);
         assert!(parse(&["sweep", "--org", "x"]).unwrap_err().contains("ADR-0003 §2.3"));
         assert_eq!(parse(&["check", "--base"]).unwrap_err(), "--base needs a value");
