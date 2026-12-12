@@ -18,6 +18,7 @@ mod seams;
 mod styles;
 mod testing;
 mod text;
+mod workspace;
 
 pub static JAVASCRIPT: Pack = Pack {
     id: "javascript",

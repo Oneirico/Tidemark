@@ -36,6 +36,7 @@ pub(in crate::lang) static CAP: Option<&Modules> = Some(&Modules {
     // could not stay code; one character cannot hold a call, so it stays.
     strings: r"[(string_content) (escape_sequence)] @text",
     packages: Some(&super::packages::PACKAGES),
+    manifest: None,
 });
 
 const QUERY: &str = r"

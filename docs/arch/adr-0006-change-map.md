@@ -64,6 +64,8 @@ as every command does. It never exits 1: nothing in the map is above a mark.
 ### 2.2 The graph
 
 One node per file a pack reads (what `exclude` leaves), test files included.
+A file whose pack names no module for it (Julia, Bash, Rust today) is a node
+without edges, as `cycles` does not follow it either.
 An edge for every import, whatever it binds: `import type`, a dynamic
 `import()` and a deferred Python import all mean the importer can break when
 the imported file does.
@@ -75,7 +77,7 @@ importer's pack; nothing outside `lang/` knows a language.
 2. **Through a manifest.** A pack may name a manifest file and read from it
    where its bare imports land. JavaScript and TypeScript read `package.json`:
    a workspace package's `name`, then its `exports` (subpaths, `*` patterns and
-   conditions, each condition tried in the order written), else `main`,
+   conditions, each path tried until one is a file of the tree), else `main`,
    `module` and `types`, else `index`. A target under `dist/`, `build/` or
    `out/` that is not in the tree is tried again under `src/`, because a
    workspace's `exports` usually names the build of a source the graph holds.
@@ -186,6 +188,6 @@ that imports the file, whether or not it calls that function.
 
 - Symbol-level impact (§2.6).
 - A gate on unreached changes (§2.1).
-- Languages whose pack names no module for a file (Julia, Bash, Rust): their
-  relative includes are followed where the target is a file the tree holds;
-  they read no manifest.
+- Edges for languages whose pack names no module for a file (Julia's
+  `include`, Bash's `source`, Rust's `mod`): until a pack names one, a change
+  there is reached only by a rule.

@@ -44,6 +44,7 @@ fn config(sarif: BTreeMap<String, SarifSettings>) -> Config {
         mutate: Value::Null,
         documents: crate::checks::documents::Documents::default(),
         coverage: crate::engine::config::CoverageSettings::default(),
+        impact: crate::engine::config::ImpactSettings::default(),
     }
 }
 

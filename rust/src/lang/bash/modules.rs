@@ -17,6 +17,7 @@ pub(in crate::lang) static CAP: Option<&Modules> = Some(&Modules {
 (heredoc_body) @body
 ",
     packages: None,
+    manifest: None,
 });
 
 // `source f` and `. f`: the file is the first argument.

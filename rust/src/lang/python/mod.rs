@@ -12,6 +12,7 @@ mod modules;
 mod mutation;
 mod packages;
 mod records;
+mod roots;
 mod seams;
 mod testing;
 mod text;

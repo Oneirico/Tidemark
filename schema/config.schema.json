@@ -2253,6 +2253,83 @@
       },
       "type": "array"
     },
+    "impact": {
+      "additionalProperties": false,
+      "description": "`tidemark impact` (#54, ADR-0006): the change map. Read only by `impact`; nothing gates on it.",
+      "properties": {
+        "roots": {
+          "description": "Directories bare imports resolve against, beside those the manifests name (a pyproject.toml's src layout), e.g. \"src\".",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "rules": {
+          "description": "Links that are not imports: a change matching `when` adds `tests` and `suites` to the map, tagged with the rule.",
+          "items": {
+            "additionalProperties": false,
+            "anyOf": [
+              {
+                "required": [
+                  "tests"
+                ]
+              },
+              {
+                "required": [
+                  "suites"
+                ]
+              }
+            ],
+            "properties": {
+              "because": {
+                "description": "Why the link holds; for the reader of the file.",
+                "type": "string"
+              },
+              "name": {
+                "description": "Named in the map beside each test it adds.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "suites": {
+                "description": "Suite names passed through to the consumer, which defines what each runs.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "tests": {
+                "description": "Test files in the tree the rule adds to the map.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "when": {
+                "description": "Changed paths that set the rule off.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "name",
+              "when"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "tests": {
+          "description": "Test files by their own names: where the walk from a changed file stops. Extends the defaults (*.test.*, *.spec.*, test_*.py, *_test.py); start with \"!defaults\" to replace them. A helper in a test folder is walked through, not stopped at.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "mutate": {
       "additionalProperties": false,
       "description": "How `tidemark mutate` runs one test file (#42). Read only by `mutate`; `check` never runs a process.",

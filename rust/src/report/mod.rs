@@ -11,11 +11,13 @@ use crate::engine::baseline::Fell;
 use crate::engine::coverage::Shares;
 use crate::engine::health::Health;
 
+mod impact;
 mod json;
 mod markdown;
 mod sarif;
 mod text;
 
+pub use impact::{ImpactBase, impact_json};
 pub use json::json;
 pub use markdown::markdown;
 pub use sarif::sarif;
