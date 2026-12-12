@@ -7,6 +7,14 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+### Added
+- **A waiver can expire** (#34). `tidemark: allow <check> until 2027-03-01
+  <reason>` waives through that day; after it the finding returns, says the
+  waiver expired, and gates as new. "Today" is `HEAD`'s commit time, so a
+  commit is judged the same on every run; outside a git repository a dated
+  waiver waives. Existing waivers parse as before: only `until` followed by
+  a date is an expiry, never a reason that mentions one.
+
 ### Fixed
 - **What an adopter reads, from outside Tidemark's repository** (#29, found
   checking #4). `init` ends with a link to the adoption guide's CI section
