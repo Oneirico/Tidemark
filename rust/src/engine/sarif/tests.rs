@@ -299,3 +299,46 @@ fn a_contract_linters_findings_keep_their_key_when_the_contract_moves() {
     let doc = log("spectral", vec![result("operation-description", "api/openapi.yaml", 7)], json!([]));
     assert_ne!(tmp.findings(&doc)[0].baseline_key(), before[0].baseline_key());
 }
+
+/// #37: a workflow linter's results, shaped as zizmor 1.33 and actionlint's
+/// SARIF template write them — no fingerprints, a rule id with the tool's
+/// prefix (zizmor) or a `%SRCROOT%` base (actionlint) — keep their key when
+/// the workflow grows a job above the flagged step.
+#[test]
+fn a_workflow_linters_findings_keep_their_key_when_the_workflow_grows() {
+    let workflow =
+        "on: push\njobs:\n  test:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: actions/checkout@v5\n";
+    let grown = format!("{workflow}  lint:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: npm run lint\n");
+    let grown =
+        grown.replacen("jobs:\n", "jobs:\n  first:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: true\n", 1);
+    let tmp = Tmp::new(&[(".github/workflows/ci.yml", workflow)]);
+    let zizmor = |line: u32| {
+        let r = with(
+            result("zizmor/unpinned-uses", ".github/workflows/ci.yml", line),
+            json!({ "level": "error", "kind": "fail",
+                "properties": { "zizmor/confidence": "High", "zizmor/severity": "High" } }),
+        );
+        log("zizmor", vec![r], json!([{ "id": "zizmor/unpinned-uses", "name": "unpinned-uses" }]))
+    };
+    let actionlint = |line: u32| {
+        let mut r = result("action", ".github/workflows/ci.yml", line);
+        r["locations"][0]["physicalLocation"]["artifactLocation"]["uriBaseId"] = json!("%SRCROOT%");
+        log("GitHub Actions lint", vec![r], json!([{ "id": "action", "defaultConfiguration": { "level": "error" } }]))
+    };
+    let before = [tmp.findings(&zizmor(6)), tmp.findings(&actionlint(6))].concat();
+    std::fs::write(tmp.0.join(".github/workflows/ci.yml"), &grown).unwrap();
+    let after = [tmp.findings(&zizmor(10)), tmp.findings(&actionlint(10))].concat();
+    let checks: Vec<_> = before.iter().map(|f| (f.check.as_str(), f.rule.as_str(), f.key.as_str())).collect();
+    assert_eq!(
+        checks,
+        [
+            ("sarif:zizmor", "zizmor/unpinned-uses", "- uses: actions/checkout@v5"),
+            ("sarif:github-actions-lint", "action", "- uses: actions/checkout@v5")
+        ]
+    );
+    assert_eq!(before[0].severity, Severity::High);
+    let keys = |fs: &[Finding]| fs.iter().map(Finding::baseline_key).collect::<Vec<_>>();
+    assert_eq!(keys(&before), keys(&after), "the step moved; the keys did not");
+    // The nearest miss: another step flagged is another finding.
+    assert_ne!(tmp.findings(&zizmor(14))[0].baseline_key(), before[0].baseline_key());
+}
