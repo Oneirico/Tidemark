@@ -30,6 +30,21 @@ versions: [docs/releasing.md](docs/releasing.md).
   CI now runs zizmor over its workflows and `action.yml`, and pins every
   action in `ci.yml` by commit, as `release-build.yml` already did; its
   checkouts no longer keep the token on disk (`persist-credentials: false`).
+### Adopters must
+- **Expect `agent-config` findings in a repository that commits agent
+  settings** (#36). It is on by default and new: a hook or MCP server that
+  pipes a download into a shell, runs a script the tree does not have, or
+  launches an unpinned package, and a permission that allows every shell
+  command, are findings on the first run. Fix the file, or run `tidemark
+  report`, then `tidemark baseline --accept-new`, and review the diff; or
+  switch it off (`"agent-config": false`).
+
+### Added
+- **`agent-config`** (#36): reads the settings agents trust as committed —
+  `.claude/settings.json`, `.mcp.json`, and the MCP files of Cursor, VS Code
+  and Gemini CLI (`files` replaces the list). Four kinds: `pipe-to-shell`
+  and `allow-all` (high), `missing-script` and `unpinned-server` (medium).
+  Static: nothing is fetched or run.
 
 ### Fixed
 - **What an adopter reads, from outside Tidemark's repository** (#29, found
