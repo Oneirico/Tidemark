@@ -1,0 +1,5 @@
+# What a run finds and grows; the seeds kept in the repository are in seeds/.
+corpus/
+artifacts/
+coverage/
+target/

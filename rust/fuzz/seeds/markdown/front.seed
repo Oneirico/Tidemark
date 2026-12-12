@@ -1,0 +1,19 @@
+---
+status: accepted
+date: 2026-01-01
+---
+# T
+
+**Status:** draft
+
+- [a](b.md#c)
+
+```ts
+const x = 1;
+```
+
+> quote
+
+| a | b |
+|---|---|
+| 1 | 2 |

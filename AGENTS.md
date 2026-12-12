@@ -12,6 +12,8 @@ roadmap file to keep in step with them.
 | `cd rust && cargo test` | Tidemark's tests; `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` and `sh licences.sh` as in CI |
 | `npm test` | The sweep's tests (`node --test test/*.test.mjs`) |
 | `npm run check` | The binary gates Tidemark itself against `.tidemark/baseline.json` |
+| `npm run bench` | Times a full run over this repository's tree at a tag (`scripts/bench.mjs`) |
+| `sh rust/fuzz/run.sh [seconds] [target…]` | The fuzz targets (nightly and `cargo-fuzz`; CONTRIBUTING.md) |
 | `npm run precommit:check` | All three — run before every push |
 | `cargo run --manifest-path rust/Cargo.toml -q -- schema > schema/config.schema.json` | Regenerate the schema after changing a check's `settings` (a test fails when stale) |
 
@@ -30,6 +32,7 @@ binary. Paths below are under `rust/src/`.
 | `lang/` | One pack per language (JavaScript/TypeScript, Python, Julia, Bash, Rust): a tree-sitter grammar and its capabilities (`caps.rs` names them), one file per capability per pack. A check asks `file.pack.caps` and skips a language without the capability; nothing outside `lang/` compares a pack's id with a literal (#44, #45; the `calls` rule in `.tidemark/config.json` enforces it). Beside the packs, `markdown.rs`: a hand-written reader of documents, not a pack (ADR-0003 §7). The bottom layer: it imports nothing of Tidemark's |
 | `git/` | Read-only git for `--base`, `--changed` and hotspots (#51–#53): object reads only, never a working-tree diff, with the settings that could run a program switched off. Reached only from the CLI |
 | `mutate/` | `tidemark mutate` (#42): plants bugs under pinned tests in a throwaway copy and runs the repository's own test command, each in a process group of its own |
+| `rust/fuzz/` | Fuzz targets for the readers (#38): a crate of its own, outside the binary and `licences.sh`; seeds in `seeds/` |
 | `rust/vendor/` | Patched copies of the JavaScript, TypeScript, Bash and Julia grammars; each `TIDEMARK.md` says what was patched and when to drop it |
 | `src/sweep/` (repository root) | The fleet sweep (#28), a Node script around the binary (ADR-0003 §2.3): the GitHub App, the shallow clone, then the binary's `report` once per repository with the credentials kept out of its environment. The only code that holds a credential or reaches the network; imports only `node:` and itself |
 | `scripts/release-cut.mjs` (repository root) | The release command (#72): gates `origin/main`, takes the binaries `release-build.yml` built on GitHub-hosted runners, commits its SHA-256 into `action.yml` on no branch, tags it and writes the release. A person runs it; `.claude/hooks/no-releases.mjs` stops an agent tagging or releasing. Node built-ins only |

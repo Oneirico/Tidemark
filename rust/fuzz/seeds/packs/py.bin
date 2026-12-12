@@ -1,0 +1,12 @@
+import os
+from a import b
+
+def f(x, *args, **kw):
+    try:
+        return os.environ["X"] if x else b(x)
+    except Exception:
+        pass
+
+class C:
+    async def g(self):
+        await f(1)
