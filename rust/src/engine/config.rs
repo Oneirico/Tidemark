@@ -12,10 +12,13 @@ use crate::engine::Error;
 
 mod coverage;
 mod documents;
+mod impact;
 mod mutate;
 use coverage::read_coverage;
 pub use coverage::{CoverageSettings, Layer, PerTest};
 use documents::read_documents;
+use impact::read_impact;
+pub use impact::{DEFAULT_IMPACT_TESTS, ImpactRule, ImpactSettings};
 use mutate::read_mutate;
 pub use mutate::{MutateCommand, MutateSettings, mutate_settings};
 
@@ -76,6 +79,8 @@ pub struct Config {
     pub documents: Documents,
     /// The test layers' LCOV files (#92); read only with `--coverage`.
     pub coverage: CoverageSettings,
+    /// What `tidemark impact` treats as a test, and its rules (#54).
+    pub impact: ImpactSettings,
 }
 
 impl Config {
@@ -119,6 +124,7 @@ fn read_config(file: &Value, errors: &mut Vec<String>) -> Config {
         mutate: Value::Object(Map::new()),
         documents: Documents::default(),
         coverage: CoverageSettings::default(),
+        impact: ImpactSettings::default(),
     };
     let Some(top) = file.as_object() else {
         errors.push("(root): must be an object".to_owned());
@@ -136,15 +142,26 @@ fn read_config(file: &Value, errors: &mut Vec<String>) -> Config {
             "checks" => config.checks = checks(value, errors),
             "sarif" => config.sarif = sarif(value, errors),
             "documents" => config.documents = read_documents(value, errors),
-            "coverage" => config.coverage = read_coverage(value, errors),
-            "mutate" => {
-                read_mutate(value, errors);
-                config.mutate = value.clone();
-            }
+            _ if read_command_section(&mut config, key, value, errors) => {}
             _ => errors.push(format!("{key}: unknown setting")),
         }
     }
     config
+}
+
+/// The sections only one command reads (`--coverage`, `mutate`, `impact`);
+/// false when `key` is none of them.
+fn read_command_section(config: &mut Config, key: &str, value: &Value, errors: &mut Vec<String>) -> bool {
+    match key {
+        "coverage" => config.coverage = read_coverage(value, errors),
+        "impact" => config.impact = read_impact(value, errors),
+        "mutate" => {
+            read_mutate(value, errors);
+            config.mutate = value.clone();
+        }
+        _ => return false,
+    }
+    true
 }
 
 fn owned(list: &[&str]) -> Vec<String> {

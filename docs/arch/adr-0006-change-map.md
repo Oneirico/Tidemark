@@ -1,0 +1,193 @@
+# ADR-0006 — A change map: `tidemark impact`, report only
+
+**Status:** Proposed
+**Date:** 2026-12-12
+**Deciders:** Lead Architect (Oneirico)
+**Amends:** [ADR-0003](adr-0003-rust.md) §2.2 (targets are read as written) and
+§6 (name resolution across files): the change map resolves an import to a
+file, never to a symbol
+**Work:** #54
+
+## 1. Context
+
+Two tools want to know what one change touches. A referee wants to run only
+the tests a change can affect at its fast stage, and to say which changed code
+no test reaches. A portal wants to show a person what to test on a story.
+Both need the same thing: from the files a change touched, the test files
+that import them, directly or through other files.
+
+Tidemark already parses five languages and reads their imports (the `modules`
+capability), and already reads git for `--base` (#51–#53). A second tool would
+parse the same files again with other parsers and other bugs.
+
+What `cycles` builds is not that graph. It drops test files, `import type`,
+and imports inside a function or under `if TYPE_CHECKING:`, because none of
+those makes a cycle at load. It does not resolve a workspace package name
+(`rooted` is `|_| None` for JavaScript), and resolves absolute Python imports
+only against `pythonRoots`, which a repository writes by hand.
+
+Measured on a private polyglot monorepo of about 600 TypeScript and Python
+files, over its 20 most recent merged pull requests that changed code: of the
+test files a pull request itself changed, how many a walk from its changed
+source files finds. Tidemark's own import reader with relative imports only
+found 128 of 232. With Python source roots it found 228; with workspace package
+`exports` 229, the same as a symbol-graph tool tuned for that repository.
+Reading every import took about 2 seconds. The walk was a script that copied
+`cycles`, so these numbers are a target for this work, not a measurement of it.
+
+The issue left three questions open. This record settles them.
+
+## 2. Decision
+
+### 2.1 A command of the binary, and never a gate
+
+`tidemark impact --base <commit>` writes one JSON document,
+`tidemark/impact@1`, and exits 0. It exits 2 on a usage, config or git error,
+as every command does. It never exits 1: nothing in the map is above a mark.
+
+- **The binary, not a shared library.** The map is a reading of the import
+  graph, and the import graph is the packs (ADR-0003 §2.2). The binary already
+  ships report-only readings beside the gate: hotspots (#53), tests that follow
+  the code (#94) and the health score. A library for other tools to link would
+  be a second interface to keep stable, in a language its consumers may not
+  use, and a supply-chain grant to each of them (ADR-0003 §2.4). Consumers run
+  the pinned binary and read its JSON, as the sweep does (ADR-0003 §2.3).
+- **No ratchet.** The map has no key, no baseline entry and no finding. A
+  changed file no test reaches is a fact for the consumer to weigh, not debt.
+  If a repository wants it to fail, that is a check of its own, with keys,
+  decided in its own record.
+- **Read-only git, as for `--base`.** The changed files are the working tree's
+  files that differ from the commit, hashed as git would (#51), and the files
+  the commit has that the tree no longer does. Nothing here runs a program but
+  `git`, and nothing reaches the network.
+
+### 2.2 The graph
+
+One node per file a pack reads (what `exclude` leaves), test files included.
+A file whose pack names no module for it (Julia, Bash, Rust today) is a node
+without edges, as `cycles` does not follow it either.
+An edge for every import, whatever it binds: `import type`, a dynamic
+`import()` and a deferred Python import all mean the importer can break when
+the imported file does.
+
+An import resolves in this order. Each is the `modules` capability of the
+importer's pack; nothing outside `lang/` knows a language.
+
+1. **Relative**, as today: `../db` from `src/routes/a.ts` is `src/db`.
+2. **Through a manifest.** A pack may name a manifest file and read from it
+   where its bare imports land. JavaScript and TypeScript read `package.json`:
+   a workspace package's `name`, then its `exports` (subpaths, `*` patterns and
+   conditions, each path tried until one is a file of the tree), else `main`,
+   `module` and `types`, else `index`. A target under `dist/`, `build/` or
+   `out/` that is not in the tree is tried again under `src/`, because a
+   workspace's `exports` usually names the build of a source the graph holds.
+   Python reads `pyproject.toml` for its source roots: setuptools' `where`
+   and `package-dir`, Poetry's `from` and Hatch's `packages`; a project's own
+   directory is always a root.
+3. **Against roots the config names** (`impact.roots`), for a layout no
+   manifest describes.
+
+A Python name that is not a module (`from pkg import name`) falls back to the
+package, as `cycles` does (#120). An absolute import resolved under more than
+one root links to each: a map that names a test too many costs a test run, one
+that names too few misses a break.
+
+An import that should be in the repository and is not found is **unresolved**,
+and listed with its file and line: a relative one, a bare one that names a
+workspace package, or a Python one whose first part is a package under a root.
+Anything else names a third-party package and is not the map's business.
+
+### 2.3 A test file is a file, not a folder
+
+The walk goes from each changed file to the files that import it, to any
+depth, and stops at a **test file**: a file `impact.tests` matches. Its
+defaults name test files by their own names (`*.test.*`, `*.spec.*`,
+`test_*.py`, `*_test.py`), not by the folder they sit in.
+
+The run's `tests` globs say what is test code, so its default holds
+`**/test/**` and `**/fixtures/**`. A helper under `test/` that ten test files
+import is test code, but it is not a test, and stopping at it would lose the
+ten. So the walk passes through every file that is not a test, helpers and
+fixtures included, and a changed helper lists the tests that import it.
+
+### 2.4 The map
+
+Sorted and free of times and absolute paths: the same trees give the same
+bytes.
+
+| Field | Holds |
+|---|---|
+| `changed` | every changed file: its path, its pack's language (or none), `added`, `modified` or `deleted`, and its kind: `test`, `support` (test code that is not a test), `source`, or `other` (no pack reads it, or `exclude` drops it) |
+| `tests` | each affected test file, with, per changed file it reaches, the shortest import path from the test to it, and the rules that named it |
+| `unreached` | changed `source` files no test file reaches |
+| `unresolved` | §2.2's unresolved imports, everywhere in the tree: a blind spot anywhere may be the missing link |
+| `rules` | each rule that matched: the changed files it matched, the test files and suites it names |
+
+A deleted file is listed in `changed` and nowhere else: it is in no graph of
+the working tree. A test that imported it either changed too, and is in the
+map, or lists the import as unresolved.
+
+The schema is `schema/impact.schema.json`, published with the release like the
+config schema. A field may be added in `impact@1`; one removed or changed in
+meaning is `impact@2`, and the changelog says so under **Adopters must**.
+
+### 2.5 Per-repository rules live here
+
+Some links are not imports: a SQL migration and the tests of the code that
+queries it, policy data and its evaluator, two services that meet over HTTP.
+`impact.rules` in `.tidemark/config.json` lists them: when a changed path
+matches a rule's `when`, the map adds the test files its `tests` globs match
+and the suite names its `suites` holds, tagged with the rule's `name`.
+
+- **Here, not in each consumer.** Which files depend on which is a fact about
+  the repository, like its layers, and belongs with them (ADR-0001 §2.2). Two
+  consumers that each kept their own list would give one change two maps.
+- **A suite is a name the consumer defines.** Tidemark does not know how a
+  suite runs; it passes the name through. The consumer's config says what
+  `db-integration` is.
+- A rule is refused when the file is read if it has no `name`, no `when`, or
+  neither `tests` nor `suites`, like the rest of the file.
+
+### 2.6 File-level, not symbol-level
+
+The map links files. A change to one function of a file affects every test
+that imports the file, whether or not it calls that function.
+
+- The measured gain of a symbol graph was one test in 232 (§1), at the price
+  of name resolution across files, which ADR-0003 §6 leaves undecided and a
+  syntax tree cannot do soundly (re-exports, `import *`, dynamic attributes).
+- Over-selection costs a test run; under-selection lets a break through. A
+  file graph errs toward the cheaper mistake (ADR-0001 §5).
+- Reopened if a consumer measures that file-level selection runs too many
+  tests to be worth it at its fast stage.
+
+## 3. Options considered
+
+| Option | Outcome |
+|---|---|
+| A. A library crate the binary and consumers share | Rejected (§2.1): a second stable interface, and a dependency for every consumer |
+| B. Each consumer builds its own graph (codegraph, its own parser) | Rejected: a parser and resolver per consumer, each with its own blind spots |
+| C. Extend `cycles` to keep tests and type imports | Rejected: a cycle check must not see them (§1); one graph with a switch would make each reading harder to trust |
+| D. Rules in each consumer's config | Rejected (§2.5) |
+| E. Symbol-level impact | Rejected for now (§2.6) |
+| **F. A report-only command of the binary, file-level, rules in `.tidemark/`** | **Proposed** |
+
+## 4. Consequences
+
+- A consumer runs `tidemark impact --base <commit>` and reads one JSON file;
+  it pins Tidemark's version as an adopter does.
+- `impact@1` is a promise to two consumers: a change to its meaning is a new
+  version of the schema, not a patch.
+- A repository whose tests reach code through something other than imports
+  (pytest's `conftest.py` fixtures, a test runner's globals, a server under
+  test started by URL) sees that code as unreached until it writes a rule.
+- `cycles` is unchanged: it still drops tests and type-only and deferred
+  imports, and still reads `pythonRoots`.
+
+## 5. Not decided here
+
+- Symbol-level impact (§2.6).
+- A gate on unreached changes (§2.1).
+- Edges for languages whose pack names no module for a file (Julia's
+  `include`, Bash's `source`, Rust's `mod`): until a pack names one, a change
+  there is reached only by a rule.

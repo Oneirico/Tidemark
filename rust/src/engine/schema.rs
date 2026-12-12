@@ -219,6 +219,40 @@ fn coverage() -> Value {
 
 /// The whole schema. serde_json's map is sorted here, so keys print in
 /// alphabetical order; JSON Schema does not depend on it.
+fn impact() -> Value {
+    let rule = json!({
+        "type": "object",
+        "properties": {
+            "name": { "type": "string", "minLength": 1, "description": "Named in the map beside each test it adds." },
+            "when": globs("Changed paths that set the rule off."),
+            "tests": globs("Test files in the tree the rule adds to the map."),
+            "suites": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "Suite names passed through to the consumer, which defines what each runs.",
+            },
+            "because": { "type": "string", "description": "Why the link holds; for the reader of the file." },
+        },
+        "required": ["name", "when"],
+        "anyOf": [{ "required": ["tests"] }, { "required": ["suites"] }],
+        "additionalProperties": false,
+    });
+    json!({
+        "type": "object",
+        "description": "`tidemark impact` (#54, ADR-0006): the change map. Read only by `impact`; nothing gates on it.",
+        "properties": {
+            "tests": globs("Test files by their own names: where the walk from a changed file stops. Extends the defaults (*.test.*, *.spec.*, test_*.py, *_test.py); start with \"!defaults\" to replace them. A helper in a test folder is walked through, not stopped at."),
+            "roots": globs("Directories bare imports resolve against, beside those the manifests name (a pyproject.toml's src layout), e.g. \"src\"."),
+            "rules": {
+                "type": "array",
+                "description": "Links that are not imports: a change matching `when` adds `tests` and `suites` to the map, tagged with the rule.",
+                "items": rule,
+            },
+        },
+        "additionalProperties": false,
+    })
+}
+
 pub fn config_schema() -> Value {
     let checks: Map<String, Value> = checks::all().iter().map(|c| (c.id().to_owned(), check_schema(*c))).collect();
     json!({
@@ -237,6 +271,7 @@ pub fn config_schema() -> Value {
             "mutate": mutate(),
             "coverage": coverage(),
             "documents": documents(),
+            "impact": impact(),
         },
         "additionalProperties": false,
     })

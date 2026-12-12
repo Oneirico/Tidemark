@@ -53,6 +53,21 @@ Markdown file is read whatever `exclude` says:
 }
 ```
 
+## The change map
+
+`impact` is read only by `tidemark impact`: which files are tests (by name;
+`tests` extends `*.test.*`, `*.spec.*`, `test_*.py`, `*_test.py`), source
+roots no manifest names, and rules for links that are not imports
+([the change map](impact.md)):
+
+```json
+"impact": {
+  "roots": ["src"],
+  "rules": [{ "name": "migrations", "when": ["db/migrations/**"],
+              "tests": ["api/tests/test_db_*.py"], "suites": ["db-integration"] }]
+}
+```
+
 ## Waivers
 
 ```python

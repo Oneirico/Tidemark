@@ -4,6 +4,7 @@
 //! files beyond joining a relative path to the importing file's directory.
 use tree_sitter::{Node, Tree};
 
+use super::mounts::Manifest;
 use super::packages::Packages;
 use super::{Captures, Pack, Span, captures, text_of};
 
@@ -58,6 +59,9 @@ pub struct Modules {
     /// Which third-party package an import names (`dependencies`, #33);
     /// None for a language without packages (Bash sources files).
     pub packages: Option<&'static Packages>,
+    /// The manifest that says where the repository's own bare imports land
+    /// (`tidemark impact`, ADR-0006 §2.2); None where the pack reads none.
+    pub manifest: Option<&'static Manifest>,
 }
 
 /// Every import in `tree`, in source order.

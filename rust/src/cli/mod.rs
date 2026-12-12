@@ -21,6 +21,7 @@ mod args;
 mod base;
 mod drift;
 mod hook;
+mod impact;
 mod init;
 mod mutate;
 mod schema;
@@ -47,6 +48,10 @@ tidemark <command> [options]
   mutate     Plant a bug under each test that pins source text, run that
              test file alone, ratchet the survivors (#42): `tidemark mutate
              --help`. Runs the repository's own test commands.
+  impact     The change map of one change (#54): `tidemark impact --base
+             <commit>` writes tidemark/impact@1 JSON — the test files that
+             reach each changed file through imports, the changed source no
+             test reaches, and where the graph is blind. Report only.
   hook       `hook edit` / `hook stop` / `hook write`: Claude Code's hooks
              (#54, #88) — the changed files after an edit, the full check
              before stopping, and a new Markdown file outside
@@ -77,6 +82,7 @@ pub fn main(argv: &[String]) -> ExitCode {
     match argv.first().map(String::as_str) {
         Some("mutate") => return mutate::main(argv.get(1..).unwrap_or_default(), &cwd),
         Some("hook") => return hook::main(argv.get(1..).unwrap_or_default(), &cwd),
+        Some("impact") => return impact::main(argv.get(1..).unwrap_or_default(), &cwd),
         _ => {}
     }
     let args = match parse_args(argv, &cwd) {

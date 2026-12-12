@@ -13,6 +13,7 @@ pub mod health;
 pub mod literals;
 pub mod markdown;
 pub mod modules;
+pub mod mounts;
 pub mod mutation;
 pub mod packages;
 mod query;

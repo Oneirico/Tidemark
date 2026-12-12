@@ -16,6 +16,7 @@ pub(in crate::lang) static CAP: Option<&Modules> = Some(&Modules {
     local: None,
     strings: r"[(string_fragment) (escape_sequence) (regex_pattern)] @text",
     packages: Some(&super::packages::PACKAGES),
+    manifest: Some(&super::workspace::MANIFEST),
 });
 
 // `import x = require("…")` is TypeScript's alone, so its source is found in
