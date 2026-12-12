@@ -1,6 +1,9 @@
 //! `tidemark: allow <check> <reason>` on the line, or alone on the line above,
 //! waives that check there. The reason is required: a waiver nobody can read
 //! later is an escape hatch, and counting those is half of what Tidemark is for.
+//! `tidemark: allow <check> until <YYYY-MM-DD> <reason>` waives through that
+//! day (#34): after it the finding returns, saying the waiver expired. "Today"
+//! is the moment the CLI gives, HEAD's commit time: the engine reads no clock.
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Component, Path};
 use std::sync::LazyLock;
@@ -23,9 +26,27 @@ static ALLOW: LazyLock<Option<Regex>> =
 
 const CLOSERS: [&str; 3] = ["*/", "-->", "=#"];
 
+// Only `until` followed by something date-shaped is an expiry: "until the
+// upstream fix lands" was a reason before #34 and still is.
+static UNTIL: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r"^until\s+([0-9]{4}-[0-9]{2}-[0-9]{2})(?:\s+(\S.*))?$").ok());
+
+const DAY: i64 = 86_400;
+
+#[derive(Debug, PartialEq, Eq)]
+enum Until {
+    Always,
+    /// The last day waived, in days since 1970-01-01.
+    Day(i64, String),
+    /// Date-shaped but no day of the calendar (`2027-02-30`): it waives
+    /// nothing, rather than waive for ever by a typo.
+    NotADate(String),
+}
+
 struct Waiver {
     check: String,
     reason: String,
+    until: Until,
     /// 1-based: where the waiver is written.
     line: u32,
 }
@@ -37,7 +58,62 @@ fn parse_waiver(text: &str, line: u32) -> Option<Waiver> {
     // The optional reason is tried first, so in `allow c -->` the closer alone
     // is taken for one: a bare waiver must not pass for a reasoned one.
     let reason = if CLOSERS.contains(&reason) { "" } else { reason };
-    Some(Waiver { check, reason: reason.to_owned(), line })
+    let (until, reason) = until_of(reason);
+    Some(Waiver { check, reason: reason.to_owned(), until, line })
+}
+
+/// The expiry a reason starts with, and the reason after it.
+fn until_of(reason: &str) -> (Until, &str) {
+    let Some(caps) = UNTIL.as_ref().and_then(|re| re.captures(reason)) else { return (Until::Always, reason) };
+    let (Some(date), rest) = (caps.get(1), caps.get(2).map_or("", |m| m.as_str())) else {
+        return (Until::Always, reason);
+    };
+    let date = date.as_str().to_owned();
+    match day_of(&date) {
+        Some(day) => (Until::Day(day, date), rest),
+        None => (Until::NotADate(date), rest),
+    }
+}
+
+/// `YYYY-MM-DD` as days since 1970-01-01, if it is a day of the calendar.
+fn day_of(date: &str) -> Option<i64> {
+    let mut parts = date.split('-').map(str::parse::<i64>);
+    let (Some(Ok(y)), Some(Ok(m)), Some(Ok(d)), None) = (parts.next(), parts.next(), parts.next(), parts.next()) else {
+        return None;
+    };
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let length = match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return None,
+    };
+    if !(1..=length).contains(&d) {
+        return None;
+    }
+    // Days from civil (H. Hinnant): years start in March, so February's
+    // length is the last thing in a year.
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let year_of_era = y - era * 400;
+    let day_of_year = (153 * ((m + 9) % 12) + 2) / 5 + d - 1;
+    Some(era * 146_097 + year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year - 719_468)
+}
+
+impl Waiver {
+    /// Why the waiver no longer waives at `now` (seconds since the epoch), if
+    /// it does not. Without a `now` (no commit to date the run by) a dated
+    /// waiver still waives: nothing can say it expired.
+    fn lapsed(&self, now: Option<i64>) -> Option<String> {
+        match &self.until {
+            Until::Always => None,
+            Until::Day(day, date) => {
+                now.filter(|now| now.div_euclid(DAY) > *day).map(|_| format!("the waiver expired: it ran until {date}"))
+            }
+            Until::NotADate(date) => Some(format!("the waiver waives nothing: {date} is not a date")),
+        }
+    }
 }
 
 /// The waiver covering 1-based `line`. `code` is the line's code with comments
@@ -72,7 +148,8 @@ fn read_outside(root: &Path, rel: &str) -> Option<Vec<String>> {
 /// Drop the findings a reasoned waiver covers; add a `waivers/no-reason`
 /// finding for each waiver without a reason. `files` are the run's; a finding
 /// in another file (an imported tool's, in a YAML) is read from `root`.
-pub fn apply_waivers(root: &Path, findings: Vec<Finding>, files: &[SourceFile]) -> Waived {
+/// `now` dates the run, for waivers with an expiry.
+pub fn apply_waivers(root: &Path, findings: Vec<Finding>, files: &[SourceFile], now: Option<i64>) -> Waived {
     let by_rel: HashMap<&str, &SourceFile> = files.iter().map(|f| (f.rel.as_str(), f)).collect();
     let mut outside: HashMap<String, Option<Vec<String>>> = HashMap::new();
     let mut kept = Vec::new();
@@ -80,7 +157,7 @@ pub fn apply_waivers(root: &Path, findings: Vec<Finding>, files: &[SourceFile]) 
     // Insertion order, deduplicated: several findings may share one bare waiver.
     let mut unreasoned: Vec<(String, u32)> = Vec::new();
     let mut seen = HashSet::new();
-    for f in findings {
+    for mut f in findings {
         // A finding about the whole file has no line to waive it on.
         let w = if f.line == 0 {
             None
@@ -91,10 +168,16 @@ pub fn apply_waivers(root: &Path, findings: Vec<Finding>, files: &[SourceFile]) 
             raw.as_deref().and_then(|raw| waiver_at(raw, None, f.line))
         };
         match w {
-            Some(w) if w.check == f.check && !w.reason.is_empty() => {
-                *waived.entry(format!("{}/{}", f.check, f.rule)).or_insert(0) += 1;
-                continue;
-            }
+            // An expired waiver returns the finding as it was, key and all, so
+            // it gates as new against a mark that never held it; only the
+            // message says why.
+            Some(w) if w.check == f.check && !w.reason.is_empty() => match w.lapsed(now) {
+                None => {
+                    *waived.entry(format!("{}/{}", f.check, f.rule)).or_insert(0) += 1;
+                    continue;
+                }
+                Some(why) => f.message = format!("{} ({why})", f.message),
+            },
             Some(w) if w.check == f.check && seen.insert((f.file.clone(), w.line)) => {
                 unreasoned.push((f.file.clone(), w.line));
             }
@@ -143,7 +226,8 @@ mod tests {
     fn a_reasoned_waiver_waives_its_check_a_bare_one_is_itself_a_finding() {
         let file =
             source("a.ts", &["const a = x; // tidemark: allow c local-only CLI", "const b = x; // tidemark: allow c"]);
-        let w = apply_waivers(&nowhere(), vec![at("c", "a.ts", 1), at("c", "a.ts", 2), at("c", "a.ts", 2)], &[file]);
+        let w =
+            apply_waivers(&nowhere(), vec![at("c", "a.ts", 1), at("c", "a.ts", 2), at("c", "a.ts", 2)], &[file], None);
         assert_eq!(w.waived, BTreeMap::from([("c/r".to_owned(), 1)]));
         assert_eq!(ids(&w), ["c/r@2", "c/r@2", "waivers/no-reason@2"]);
         let nr = w.kept.last().unwrap();
@@ -159,7 +243,7 @@ mod tests {
             "a.ts",
             &["const a = x; // tidemark: allow other a reason", "const b = x; // tidemark: allow other"],
         );
-        let w = apply_waivers(&nowhere(), vec![at("c", "a.ts", 1), at("c", "a.ts", 2)], &[file]);
+        let w = apply_waivers(&nowhere(), vec![at("c", "a.ts", 1), at("c", "a.ts", 2)], &[file], None);
         assert!(w.waived.is_empty());
         assert_eq!(ids(&w), ["c/r@1", "c/r@2"]);
     }
@@ -168,7 +252,7 @@ mod tests {
     fn a_waiver_alone_on_the_line_above_waives_the_next_line() {
         let file =
             source("a.ts", &["// tidemark: allow c a reason", "const a = x;", "// tidemark: allow c", "const b = x;"]);
-        let w = apply_waivers(&nowhere(), vec![at("c", "a.ts", 2), at("c", "a.ts", 4)], &[file]);
+        let w = apply_waivers(&nowhere(), vec![at("c", "a.ts", 2), at("c", "a.ts", 4)], &[file], None);
         assert_eq!(w.waived.get("c/r"), Some(&1));
         assert_eq!(ids(&w), ["c/r@4", "waivers/no-reason@3"]);
     }
@@ -176,7 +260,7 @@ mod tests {
     #[test]
     fn a_waiver_trailing_a_line_of_code_does_not_cover_the_next_line() {
         let file = source("a.ts", &["const a = x; // tidemark: allow c a reason", "const b = x;"]);
-        let w = apply_waivers(&nowhere(), vec![at("c", "a.ts", 2)], &[file]);
+        let w = apply_waivers(&nowhere(), vec![at("c", "a.ts", 2)], &[file], None);
         assert!(w.waived.is_empty());
         assert_eq!(ids(&w), ["c/r@2"]);
     }
@@ -184,7 +268,7 @@ mod tests {
     #[test]
     fn a_finding_about_the_whole_file_is_never_waived() {
         let file = source("a.ts", &["// tidemark: allow c a reason"]);
-        let w = apply_waivers(&nowhere(), vec![at("c", "a.ts", 0), at("c", "a.ts", 1)], &[file]);
+        let w = apply_waivers(&nowhere(), vec![at("c", "a.ts", 0), at("c", "a.ts", 1)], &[file], None);
         assert_eq!(ids(&w), ["c/r@0"]);
     }
 
@@ -214,9 +298,88 @@ mod tests {
             at("sarif:x", "ci/missing.yml", 1),
             at("sarif:x", "../a.yml", 1),
         ];
-        let w = apply_waivers(&root, findings, &[]);
+        let w = apply_waivers(&root, findings, &[], None);
         std::fs::remove_dir_all(&root).unwrap();
         assert_eq!(w.waived.get("sarif:x/r"), Some(&2));
         assert_eq!(ids(&w), ["sarif:x/r@5", "sarif:x/r@1", "sarif:x/r@1", "waivers/no-reason@4"]);
+    }
+
+    /// Noon UTC on `date`, as HEAD's commit time would give it.
+    fn noon(date: &str) -> Option<i64> {
+        day_of(date).map(|d| d * DAY + DAY / 2)
+    }
+
+    #[test]
+    fn an_expired_waiver_waives_nothing_and_says_so() {
+        let file = source("a.ts", &["x(); // tidemark: allow c until 2027-03-01 the cache is optional"]);
+        let w = apply_waivers(&nowhere(), vec![at("c", "a.ts", 1)], &[file], noon("2027-03-02"));
+        assert!(w.waived.is_empty());
+        assert_eq!(ids(&w), ["c/r@1"]);
+        let f = w.kept.first().unwrap();
+        assert_eq!(f.key, "k", "the key is the unwaived finding's, so the mark knows it");
+        assert_eq!(f.message, "m (the waiver expired: it ran until 2027-03-01)");
+    }
+
+    #[test]
+    fn a_dated_waiver_waives_through_its_day_and_when_the_run_has_no_date() {
+        for now in [noon("2027-03-01").map(|t| t + DAY / 2 - 1), noon("2026-12-12"), None] {
+            let file = source("a.ts", &["x(); // tidemark: allow c until 2027-03-01 the cache is optional"]);
+            let w = apply_waivers(&nowhere(), vec![at("c", "a.ts", 1)], &[file], now);
+            assert_eq!(w.waived.get("c/r"), Some(&1), "at {now:?}");
+            assert!(w.kept.is_empty());
+        }
+    }
+
+    #[test]
+    fn an_undated_waiver_and_a_reason_that_only_mentions_a_date_never_expire() {
+        let file = source(
+            "a.ts",
+            &[
+                "x(); // tidemark: allow c the cache is optional",
+                "x(); // tidemark: allow c fixed upstream on 2027-03-01",
+                "x(); // tidemark: allow c until the upstream fix lands",
+                "x(); // tidemark: allow c until2027-03-01 no space, so a reason",
+            ],
+        );
+        let findings = (1..=4).map(|l| at("c", "a.ts", l)).collect();
+        let w = apply_waivers(&nowhere(), findings, &[file], noon("2099-01-01"));
+        assert_eq!(w.waived.get("c/r"), Some(&4));
+        assert!(w.kept.is_empty());
+    }
+
+    #[test]
+    fn a_dated_waiver_still_needs_a_reason_and_a_date_that_is_one() {
+        let file = source(
+            "a.ts",
+            &["x(); // tidemark: allow c until 2027-03-01", "x(); // tidemark: allow c until 2027-02-30 why"],
+        );
+        let w = apply_waivers(&nowhere(), vec![at("c", "a.ts", 1), at("c", "a.ts", 2)], &[file], None);
+        assert!(w.waived.is_empty());
+        assert_eq!(ids(&w), ["c/r@1", "c/r@2", "waivers/no-reason@1"]);
+        assert_eq!(w.kept.get(1).unwrap().message, "m (the waiver waives nothing: 2027-02-30 is not a date)");
+    }
+
+    #[test]
+    fn an_expiry_is_read_from_the_reason_and_leaves_the_rest_of_it() {
+        let w = |text: &str| parse_waiver(text, 1).map(|w| (w.reason, w.until));
+        let day = |d: &str| Until::Day(day_of(d).unwrap(), d.to_owned());
+        assert_eq!(
+            w("/* tidemark: allow c until 2027-03-01 a reason */"),
+            Some(("a reason".to_owned(), day("2027-03-01")))
+        );
+        assert_eq!(w("# tidemark: allow c until 2027-03-01"), Some((String::new(), day("2027-03-01"))));
+        assert_eq!(w("# tidemark: allow c until soon"), Some(("until soon".to_owned(), Until::Always)));
+        assert_eq!(w("# tidemark: allow c until 27-03-01 x"), Some(("until 27-03-01 x".to_owned(), Until::Always)));
+    }
+
+    #[test]
+    fn days_are_counted_from_1970_across_leap_years() {
+        assert_eq!(day_of("1970-01-01"), Some(0));
+        assert_eq!(day_of("2000-03-01"), Some(11_017));
+        assert_eq!(day_of("2024-02-29").map(|d| d + 1), day_of("2024-03-01"));
+        assert_eq!(day_of("2100-02-29"), None, "1900 and 2100 are not leap years");
+        assert_eq!(day_of("2027-13-01"), None);
+        assert_eq!(day_of("2027-04-31"), None);
+        assert_eq!(day_of("2027-01-00"), None);
     }
 }

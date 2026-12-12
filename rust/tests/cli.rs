@@ -722,3 +722,31 @@ fn spec_folding_reports_a_folded_change_and_one_git_has_not_touched_for_stale_da
     // Report-only: `check` does not fail on them.
     assert_eq!(r.code(&["check"]), 0);
 }
+
+#[test]
+fn a_waiver_expires_by_the_date_of_head_not_the_clock() {
+    let r = Repo::new("waiver-expiry");
+    r.write(".tidemark/config.json", "{ \"checks\": { \"size\": { \"maxFunctionLines\": 4 } } }\n");
+    r.git(&["init", "-q", "-b", "main"]);
+    let commit_on = |until: &str, date: &str| {
+        r.write("src/a.js", &format!("// tidemark: allow size until {until} a fixture that must stay long\n{LONG}"));
+        r.git(&["add", "-A"]);
+        let out = Command::new("git")
+            .args(["commit", "-q", "-m", "c"])
+            .current_dir(&r.dir)
+            .envs(GIT_ENV.iter().copied())
+            .env("GIT_COMMITTER_DATE", date)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    };
+    // Its last day: still waived.
+    commit_on("2027-03-01", "2027-03-01T23:00:00Z");
+    let (code, out, err) = r.run(&["check"]);
+    assert_eq!(code, 0, "{out}{err}");
+    // The day after: the finding is back, new against the mark, and says why.
+    commit_on("2027-02-28", "2027-03-01T23:00:00Z");
+    let (code, out, _) = r.run(&["check"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("the waiver expired: it ran until 2027-02-28"), "{out}");
+}

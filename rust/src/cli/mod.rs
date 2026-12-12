@@ -175,6 +175,7 @@ fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         ages: ages::ages_for(&args.root, &config, args.only.as_deref(), false),
         history: drift::history_for(&args.root, &config, args.only.as_deref()),
         within: repository_files(&args.root)?,
+        now: ages::now(&args.root),
         ..RunOptions::default()
     };
     let mut run = run_with(&args.root, config, Tree::Disk, &options)?;
