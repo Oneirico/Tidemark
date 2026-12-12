@@ -30,6 +30,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
       # As in ci.yml: rustup by version, refused unless its checksum matches.
       - name: Install rustup
         run: |
@@ -40,7 +42,10 @@ jobs:
       - run: rustup toolchain install "$TOOLCHAIN" --profile minimal
       - run: cargo "+$TOOLCHAIN" install cargo-fuzz --version 0.13.2 --locked
       - name: Fuzz every target
-        run: sh rust/fuzz/run.sh "${{ inputs.seconds || '120' }}"
+        # Through the environment, never expanded into the script: an input is text someone typed.
+        env:
+          FUZZ_SECONDS: ${{ inputs.seconds || '120' }}
+        run: sh rust/fuzz/run.sh "$FUZZ_SECONDS"
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -56,6 +61,7 @@ jobs:
         with:
           # The benchmark's tree is a tag's: unpacked from git objects.
           fetch-depth: 0
+          persist-credentials: false
       - name: Install rustup
         run: |
           curl -fsSLo rustup-init "https://static.rust-lang.org/rustup/archive/1.28.2/x86_64-unknown-linux-gnu/rustup-init"
