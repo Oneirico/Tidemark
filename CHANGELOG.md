@@ -7,6 +7,23 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+### Adopters must
+- **Expect `agent-config` findings in a repository that commits agent
+  settings** (#36). It is on by default and new: a hook or MCP server that
+  pipes a download into a shell, runs a script the tree does not have, or
+  launches an unpinned package, and a permission that allows every shell
+  command, are findings on the first run. Fix the file, or run `tidemark
+  report`, then `tidemark baseline --accept-new`, and review the diff; or
+  switch it off (`"agent-config": false`).
+- **Declare, or baseline, the packages the code imports undeclared.**
+  `dependencies` (#33) is on by default and new: an import of a package no
+  manifest above the file declares (often a transitive dependency that
+  happens to be installed) is a finding on the first run, and each direct
+  dependency is reported, never gating, as `new-dependency`. Declare what
+  the code imports, or run `tidemark report`, then `tidemark baseline
+  --accept-new`, and review the diff; list what a bundler or host provides
+  in `ignore`; or switch it off (`"dependencies": false`).
+
 ### Added
 - **`--format markdown`, and the Action's step summary** (#35). A fourth
   report format beside text, JSON and SARIF: the new findings as a short
@@ -30,32 +47,11 @@ versions: [docs/releasing.md](docs/releasing.md).
   CI now runs zizmor over its workflows and `action.yml`, and pins every
   action in `ci.yml` by commit, as `release-build.yml` already did; its
   checkouts no longer keep the token on disk (`persist-credentials: false`).
-### Adopters must
-- **Expect `agent-config` findings in a repository that commits agent
-  settings** (#36). It is on by default and new: a hook or MCP server that
-  pipes a download into a shell, runs a script the tree does not have, or
-  launches an unpinned package, and a permission that allows every shell
-  command, are findings on the first run. Fix the file, or run `tidemark
-  report`, then `tidemark baseline --accept-new`, and review the diff; or
-  switch it off (`"agent-config": false`).
-
-### Added
 - **`agent-config`** (#36): reads the settings agents trust as committed —
   `.claude/settings.json`, `.mcp.json`, and the MCP files of Cursor, VS Code
   and Gemini CLI (`files` replaces the list). Four kinds: `pipe-to-shell`
   and `allow-all` (high), `missing-script` and `unpinned-server` (medium).
   Static: nothing is fetched or run.
-### Adopters must
-- **Declare, or baseline, the packages the code imports undeclared.**
-  `dependencies` (#33) is on by default and new: an import of a package no
-  manifest above the file declares (often a transitive dependency that
-  happens to be installed) is a finding on the first run, and each direct
-  dependency is reported, never gating, as `new-dependency`. Declare what
-  the code imports, or run `tidemark report`, then `tidemark baseline
-  --accept-new`, and review the diff; list what a bundler or host provides
-  in `ignore`; or switch it off (`"dependencies": false`).
-
-### Added
 - **`dependencies`** (#33): imports against manifests, with no network.
   `undeclared` names the package and the nearest manifest; `new-dependency`
   makes adding a direct dependency a visible, reviewed step. JavaScript and
