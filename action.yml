@@ -118,6 +118,7 @@ runs:
         TIDEMARK: ${{ steps.install.outputs.path }}
         ASKED: ${{ inputs.sarif }} ${{ inputs.osv }} ${{ inputs.semgrep }} ${{ inputs.gitleaks }} ${{ inputs.jscpd }}
         IMPORT: ${{ inputs.import }}
+      # tidemark: allow sarif:zizmor install puts on the PATH the folder of the binary the step above verified by SHA-256; that is what it is for
       run: |
         set -eu
         # install runs nothing: a scan asked for beside it would be silently skipped, so it is refused.

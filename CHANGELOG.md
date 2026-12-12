@@ -7,6 +7,16 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+### Added
+- **A workflow linter, wrapped** (#37). `docs/wrapped-tools.md` shows how to
+  run zizmor (and actionlint, through its SARIF template) at a pinned,
+  checksum-verified version and import its SARIF: findings are
+  `sarif:zizmor` / `sarif:github-actions-lint`, keyed by the flagged line's
+  text, so a workflow growing a job does not make them new. Tidemark's own
+  CI now runs zizmor over its workflows and `action.yml`, and pins every
+  action in `ci.yml` by commit, as `release-build.yml` already did; its
+  checkouts no longer keep the token on disk (`persist-credentials: false`).
+
 ### Fixed
 - **What an adopter reads, from outside Tidemark's repository** (#29, found
   checking #4). `init` ends with a link to the adoption guide's CI section
