@@ -1,0 +1,150 @@
+{
+  "$schema": "../schema/config.schema.json",
+  "ownDomains": [],
+  "exclude": [
+    "rules/**",
+    "schema/**",
+    ".claude/**"
+  ],
+  "tests": [
+    "**/tests.rs",
+    "**/tests_*.rs",
+    "**/harness.rs",
+    "**/testkit.rs"
+  ],
+  "documents": {
+    "decisions": {
+      "files": [
+        "docs/arch/adr-*.md"
+      ],
+      "number": "^adr-(\\d{4})-"
+    },
+    "homes": {
+      "files": [
+        "AGENTS.md",
+        "CHANGELOG.md",
+        "CLAUDE.md",
+        "CONTRIBUTING.md",
+        "README.md",
+        "SECURITY.md",
+        "docs/**",
+        "**/fixtures/**"
+      ]
+    }
+  },
+  "checks": {
+    "versions": {
+      "sources": [
+        { "file": "rust/Cargo.toml" },
+        { "file": "CHANGELOG.md", "pattern": "(?m)^## \\[(\\d+\\.\\d+\\.\\d+)\\]" }
+      ]
+    },
+    "doc-overlap": {
+      "ignore": [
+        "rust/src/**/fixtures/**"
+      ]
+    },
+    "env": {
+      "boundary": [
+        "rust/src/cli/**"
+      ]
+    },
+    "layers": {
+      "rules": [
+        {
+          "name": "the language packs are the bottom layer",
+          "decision": "docs/arch/adr-0003-rust.md",
+          "files": [
+            "rust/src/lang/**"
+          ],
+          "forbid": [
+            "^rust/src/(checks|engine|report|cli)(/|$)"
+          ],
+          "match": "path",
+          "because": "the engine and every check read a language through its pack (#45); a pack that imported a check or the engine would make the dependency circular"
+        },
+        {
+          "name": "checks know nothing of how they are run or shown",
+          "decision": "docs/arch/adr-0003-rust.md",
+          "files": [
+            "rust/src/checks/**"
+          ],
+          "forbid": [
+            "^rust/src/(engine|report|cli)(/|$)"
+          ],
+          "match": "path",
+          "because": "a check is a pure function of the files it is given; the engine runs it, the CLI and the formats are the shell"
+        },
+        {
+          "name": "the engine never reaches up into the CLI or the formats",
+          "decision": "docs/arch/adr-0003-rust.md",
+          "files": [
+            "rust/src/engine/**"
+          ],
+          "forbid": [
+            "^rust/src/(report|cli)(/|$)"
+          ],
+          "match": "path",
+          "because": "the dependency points one way: cli -> report -> engine -> checks -> lang"
+        },
+        {
+          "name": "the formats never reach up into the CLI",
+          "decision": "docs/arch/adr-0003-rust.md",
+          "files": [
+            "rust/src/report/**"
+          ],
+          "forbid": [
+            "^rust/src/cli(/|$)"
+          ],
+          "match": "path",
+          "because": "the dependency points one way: cli -> report -> engine -> checks -> lang"
+        },
+        {
+          "name": "only the git reader and mutate run a process",
+          "decision": "docs/arch/adr-0003-rust.md",
+          "files": [
+            "rust/src/**"
+          ],
+          "except": [
+            "rust/src/git/**",
+            "rust/src/mutate/**"
+          ],
+          "forbid": [
+            "^std::process$",
+            "^std::process::(Command|Child|Stdio|exit|abort)\\b"
+          ],
+          "match": "specifier",
+          "because": "a scan reads the files it is given; git (#51) reads a repository's history and mutate (#42) runs its own tests, and the CLI reaches each through one entry (ADR-0003 §2.4)"
+        },
+        {
+          "name": "the binary reaches no network",
+          "decision": "docs/arch/adr-0003-rust.md",
+          "files": [
+            "rust/src/**"
+          ],
+          "forbid": [
+            "^std::net(::|$)"
+          ],
+          "match": "specifier",
+          "because": "Tidemark runs in other people's CI; the sweep, the one part that talks to GitHub, stays outside the binary (ADR-0003 §2.3, §2.4)"
+        }
+      ]
+    },
+    "calls": {
+      "rules": [
+        {
+          "name": "only a language pack knows a language",
+          "decision": "docs/arch/adr-0003-rust.md",
+          "pattern": "\\.id\\s*[!=]=\\s*\"|\"\\s*[!=]=\\s*[\\w.]*\\.id\\b|\\bmatch\\s+[\\w.]*\\bpack\\.id\\b",
+          "allowedIn": [
+            "rust/src/lang/**"
+          ],
+          "languages": [
+            "rust"
+          ],
+          "because": "a check or the engine asks file.pack.caps for a capability; comparing a pack's id with a literal puts one language's knowledge outside its pack (#44, #45)"
+        }
+      ]
+    }
+  }
+}

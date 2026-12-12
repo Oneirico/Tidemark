@@ -29,6 +29,37 @@ closed so the discussion happens where it is recorded.
 - `npm run precommit:check` passes before you push: formatting, lints, the
   licence list, the tests, and Tidemark gating itself.
 
+## Fuzzing and the benchmark
+
+A gate that crashes has not answered, and Tidemark reads whatever a repository
+holds. The readers are fuzzed (#38) from `rust/fuzz/`, a crate of its own:
+nothing of it is compiled into `tidemark`, so its dependency
+(`libfuzzer-sys`) is outside the list `rust/licences.sh` keeps. It needs a
+nightly compiler and `cargo-fuzz`:
+
+```sh
+rustup toolchain install nightly --profile minimal
+cargo +nightly install cargo-fuzz --locked
+sh rust/fuzz/run.sh 300                 # every target, 5 minutes each
+sh rust/fuzz/run.sh 60 markdown packs   # only these
+```
+
+The targets are `markdown`, `config`, `baseline`, `sarif`, `waivers` and
+`packs` (each language pack, through every check). Seeds are kept in
+`rust/fuzz/seeds/<target>/`; what a run adds goes to `rust/fuzz/corpus/`,
+which is not committed. A crash is written to `rust/fuzz/artifacts/<target>/`;
+reproduce it with `cd rust/fuzz && cargo +nightly fuzz run <target> <file>`,
+then fix it with a regression test in the normal test suite, and add the input
+to the seeds when it reaches something new.
+
+`npm run bench` builds the release binary and times `tidemark report` over
+this repository's tree at a tag (`v0.8.0` by default, `--ref` for another),
+one warm-up and five timed runs; `--per-check` times each check alone, and
+`--json` prints the numbers for a script. Compare medians on one machine, a
+branch against `main`: the numbers mean nothing across machines.
+
+The `fuzz` workflow runs both weekly and when dispatched by hand.
+
 ## Licence
 
 Contributions are accepted under the Apache License 2.0, as section 5 of

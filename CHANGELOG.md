@@ -60,6 +60,13 @@ versions: [docs/releasing.md](docs/releasing.md).
   `undeclared` names the package and the nearest manifest; `new-dependency`
   makes adding a direct dependency a visible, reviewed step. JavaScript and
   TypeScript, Python, Rust and Julia; see [the checks](docs/checks.md).
+- **Fuzz targets and a benchmark** (#38), for Tidemark's own development;
+  nothing an adopter runs changes. `rust/fuzz/` is a crate of its own, never
+  compiled into the binary, with a target for the Markdown reader, the config,
+  the baseline, imported SARIF, in-line waivers and each language pack run
+  through every check; `npm run bench` times a full run over this
+  repository's tree at a tag. `.github/workflows/fuzz.yml` runs both weekly
+  and on demand.
 
 ### Fixed
 - **What an adopter reads, from outside Tidemark's repository** (#29, found

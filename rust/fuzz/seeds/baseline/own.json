@@ -1,0 +1,147 @@
+{
+  "version": 2,
+  "entries": {
+    "complexity|bumpy-road|rust/src/checks/source_pins.rs|events": {
+      "n": 1,
+      "m": 3
+    },
+    "complexity|bumpy-road|rust/src/checks/tag_dispatch.rs|clusters": {
+      "n": 1,
+      "m": 2
+    },
+    "complexity|bumpy-road|rust/src/report/text.rs|text": {
+      "n": 1,
+      "m": 2
+    },
+    "complexity|conditional|rust/src/engine/sarif.rs|source_line": {
+      "n": 1,
+      "m": 3
+    },
+    "complexity|conditional|rust/src/lang/python/health.rs|empty_body": {
+      "n": 1,
+      "m": 3
+    },
+    "complexity|conditional|rust/src/lang/rust/modules.rs|inline_target": {
+      "n": 1,
+      "m": 3
+    },
+    "complexity|cyclomatic|rust/src/checks/dark_tests.rs|Scope::present": {
+      "n": 1,
+      "m": 16
+    },
+    "complexity|cyclomatic|rust/src/checks/source_pins.rs|pins_in": {
+      "n": 1,
+      "m": 16
+    },
+    "complexity|cyclomatic|rust/src/lang/javascript/gates.rs|value": {
+      "n": 1,
+      "m": 21
+    },
+    "complexity|cyclomatic|rust/src/lang/julia/gates.rs|value": {
+      "n": 1,
+      "m": 20
+    },
+    "complexity|cyclomatic|rust/src/lang/python/gates.rs|value": {
+      "n": 1,
+      "m": 24
+    },
+    "complexity|parameters|rust/src/checks/context.rs|SourceFile::new": {
+      "n": 1,
+      "m": 6
+    },
+    "complexity|parameters|rust/src/checks/finding.rs|Finding::new": {
+      "n": 1,
+      "m": 7
+    },
+    "complexity|parameters|rust/src/checks/hidden_unicode.rs|finding": {
+      "n": 1,
+      "m": 6
+    },
+    "complexity|parameters|rust/src/engine/run.rs|collect": {
+      "n": 1,
+      "m": 6
+    },
+    "complexity|parameters|rust/src/lang/dispatch.rs|dotted": {
+      "n": 1,
+      "m": 6
+    },
+    "escape-hatches|lint-allow-module|rust/src/lib.rs|lint-allow-module": {
+      "n": 1
+    },
+    "escape-hatches|lint-allow-module|rust/tests/cli.rs|lint-allow-module": {
+      "n": 1
+    }
+  },
+  "floors": {
+    "test-count|rust/src/checks/calls/tests.rs|tests": 7,
+    "test-count|rust/src/checks/comment_narration/tests.rs|tests": 8,
+    "test-count|rust/src/checks/complexity/tests.rs|tests": 13,
+    "test-count|rust/src/checks/complexity/tests_per_rule.rs|tests": 4,
+    "test-count|rust/src/checks/config_in_code/tests.rs|tests": 20,
+    "test-count|rust/src/checks/cycles/tests.rs|tests": 10,
+    "test-count|rust/src/checks/dark_tests/tests.rs|tests": 13,
+    "test-count|rust/src/checks/decision_claims/tests.rs|tests": 11,
+    "test-count|rust/src/checks/decision_records/tests.rs|tests": 7,
+    "test-count|rust/src/checks/doc_homes/tests.rs|tests": 6,
+    "test-count|rust/src/checks/doc_overlap/tests.rs|tests": 12,
+    "test-count|rust/src/checks/env/tests.rs|tests": 8,
+    "test-count|rust/src/checks/error_handling/tests.rs|tests": 16,
+    "test-count|rust/src/checks/escape_hatches/tests.rs|tests": 13,
+    "test-count|rust/src/checks/hidden_unicode/tests.rs|tests": 8,
+    "test-count|rust/src/checks/layers/tests.rs|tests": 11,
+    "test-count|rust/src/checks/single_implementation/tests.rs|tests": 15,
+    "test-count|rust/src/checks/size/tests.rs|tests": 8,
+    "test-count|rust/src/checks/source_pins/tests.rs|tests": 14,
+    "test-count|rust/src/checks/spec_folding/tests.rs|tests": 4,
+    "test-count|rust/src/checks/stubs/tests.rs|tests": 11,
+    "test-count|rust/src/checks/tag_dispatch/tests.rs|tests": 22,
+    "test-count|rust/src/checks/test_assertions/tests.rs|tests": 11,
+    "test-count|rust/src/checks/test_count/tests.rs|tests": 3,
+    "test-count|rust/src/checks/test_mirror/tests.rs|tests": 6,
+    "test-count|rust/src/checks/test_mocks/tests.rs|tests": 10,
+    "test-count|rust/src/checks/test_only_code/tests.rs|tests": 7,
+    "test-count|rust/src/checks/test_sleeps/tests.rs|tests": 4,
+    "test-count|rust/src/checks/test_tautology/tests.rs|tests": 7,
+    "test-count|rust/src/checks/tests_schema.rs|tests": 5,
+    "test-count|rust/src/cli/base/follows/tests.rs|tests": 4,
+    "test-count|rust/src/cli/base/records/tests.rs|tests": 1,
+    "test-count|rust/src/cli/base/tests.rs|tests": 4,
+    "test-count|rust/src/cli/hook/tests.rs|tests": 6,
+    "test-count|rust/src/cli/hook/write/tests.rs|tests": 6,
+    "test-count|rust/src/cli/mutate/tests.rs|tests": 2,
+    "test-count|rust/src/engine/baseline/tests.rs|tests": 13,
+    "test-count|rust/src/engine/config/documents/tests.rs|tests": 4,
+    "test-count|rust/src/engine/health/tests.rs|tests": 8,
+    "test-count|rust/src/engine/sarif/tests.rs|tests": 14,
+    "test-count|rust/src/git/tests.rs|tests": 14,
+    "test-count|rust/src/lang/bash/tests.rs|tests": 7,
+    "test-count|rust/src/lang/functions/tests.rs|tests": 10,
+    "test-count|rust/src/lang/gates/tests.rs|tests": 8,
+    "test-count|rust/src/lang/javascript/testing/tests.rs|tests": 6,
+    "test-count|rust/src/lang/julia/testing/tests.rs|tests": 2,
+    "test-count|rust/src/lang/julia/tests.rs|tests": 5,
+    "test-count|rust/src/lang/markdown/tests.rs|tests": 13,
+    "test-count|rust/src/lang/markdown/tests_documents.rs|tests": 3,
+    "test-count|rust/src/lang/modules/tests.rs|tests": 12,
+    "test-count|rust/src/lang/python/testing/tests.rs|tests": 3,
+    "test-count|rust/src/lang/rust/health/tests.rs|tests": 8,
+    "test-count|rust/src/lang/rust/modules/tests.rs|tests": 13,
+    "test-count|rust/src/lang/rust/testing/tests.rs|tests": 10,
+    "test-count|rust/src/lang/rust/text/tests.rs|tests": 20,
+    "test-count|rust/src/lang/seams/tests.rs|tests": 4,
+    "test-count|rust/src/lang/testing/tests.rs|tests": 4,
+    "test-count|rust/src/lang/tests.rs|tests": 23,
+    "test-count|rust/src/lang/text/tests.rs|tests": 3,
+    "test-count|rust/src/mutate/isolate/tests.rs|tests": 3,
+    "test-count|rust/src/mutate/operators/tests.rs|tests": 9,
+    "test-count|rust/src/mutate/process/tests.rs|tests": 4,
+    "test-count|rust/src/mutate/tests.rs|tests": 6,
+    "test-count|rust/src/report/tests_threads.rs|tests": 2,
+    "test-count|rust/tests/cli.rs|tests": 35,
+    "test-count|rust/tests/mutate.rs|tests": 4,
+    "test-count|test/install-tidemark.test.mjs|tests": 5,
+    "test-count|test/no-releases.test.mjs|tests": 3,
+    "test-count|test/release-cut.test.mjs|tests": 14,
+    "test-count|test/sweep.test.mjs|tests": 13
+  }
+}

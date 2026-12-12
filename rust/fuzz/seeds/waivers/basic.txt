@@ -1,0 +1,6 @@
+env reason
+const x = process.env.A;
+size too long */
+export function f() { return 1; }
+calls -->
+eval("x")
