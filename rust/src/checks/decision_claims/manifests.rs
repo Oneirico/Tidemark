@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use super::claims::Registry;
 use crate::checks::context::Ctx;
+use crate::checks::manifests::{self, quoted, requirement};
 
 /// The manifests, by the name each ecosystem gives them, at any depth.
 const PACKAGE_JSON: [&str; 2] = ["package.json", "**/package.json"];
@@ -65,14 +66,14 @@ impl Known {
             known.package_json(&text);
         }
         for (_, text) in ctx.read_tree(&globs(&CARGO)) {
-            cargo(&text, &mut known.cargo);
+            let declared = manifests::cargo(&text);
+            known.cargo.extend(declared.own.into_iter().chain(declared.deps));
         }
         for (_, text) in ctx.read_tree(&globs(&PYPROJECT)) {
-            pyproject(&text, &mut known.python);
+            known.python.extend(manifests::pyproject_generous(&text));
         }
         for (_, text) in ctx.read_tree(&globs(&REQUIREMENTS)) {
-            let names = text.lines().map(str::trim).filter(|l| !l.starts_with(['#', '-']));
-            known.python.extend(names.filter_map(requirement));
+            known.python.extend(manifests::requirements(&text));
         }
         known.targets = names(ctx.read_tree(&globs(&MAKEFILES)), make_targets);
         known.recipes = names(ctx.read_tree(&globs(&JUSTFILES)), just_recipes);
@@ -95,15 +96,9 @@ impl Known {
     }
 
     fn package_json(&mut self, text: &str) {
+        let declared = manifests::package_json(text);
+        self.npm.extend(declared.own.into_iter().chain(declared.deps));
         let Ok(Value::Object(json)) = serde_json::from_str::<Value>(text) else { return };
-        if let Some(name) = json.get("name").and_then(Value::as_str) {
-            self.npm.insert(name.to_owned());
-        }
-        for field in ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"] {
-            if let Some(Value::Object(deps)) = json.get(field) {
-                self.npm.extend(deps.keys().cloned());
-            }
-        }
         if let Some(Value::Object(scripts)) = json.get("scripts") {
             self.scripts.extend(scripts.keys().cloned());
         }
@@ -156,85 +151,6 @@ fn under(value: &Value, path: &[&str]) -> bool {
         Value::Array(items) => items.iter().any(|item| under(item, path)),
         _ => false,
     }
-}
-
-/// The dependency tables' keys (`[dependencies]`, `[dev-dependencies]`,
-/// `[target.'cfg(x)'.dependencies]`, `[workspace.dependencies]`, a
-/// `[dependencies.name]` table), what a `package = "…"` renames, and the
-/// package's own name. Line by line, not TOML: enough for names.
-fn cargo(text: &str, out: &mut BTreeSet<String>) {
-    let mut table = String::new();
-    for line in text.lines().map(|l| l.split('#').next().unwrap_or(l).trim()) {
-        if line.starts_with('[') {
-            table = line.trim_matches(['[', ']']).trim().to_owned();
-            if let Some((_, name)) = table.rsplit_once('.').filter(|(head, _)| head.ends_with("dependencies")) {
-                out.insert(name.trim_matches(['"', '\'']).replace('_', "-"));
-            }
-            continue;
-        }
-        let Some((key, value)) = line.split_once('=') else { continue };
-        let key = key.trim().trim_matches('"');
-        if table.ends_with("dependencies") {
-            out.insert(key.split('.').next().unwrap_or(key).replace('_', "-"));
-            if let Some((_, renamed)) = value.split_once("package") {
-                out.extend(quoted(renamed).first().map(|n| n.replace('_', "-")));
-            }
-        } else if (table == "package" && key == "name") || key == "package" {
-            out.extend(quoted(value).first().map(|n| n.replace('_', "-")));
-        }
-    }
-}
-
-/// Every requirement a quoted string names, wherever it stands, and the keys
-/// of Poetry's dependency tables: generous, so a package is never missed.
-fn pyproject(text: &str, out: &mut BTreeSet<String>) {
-    let mut table = String::new();
-    for line in text.lines().map(str::trim) {
-        if line.starts_with('[') && !line.starts_with("[\"") {
-            table = line.trim_matches(['[', ']']).trim().to_owned();
-            continue;
-        }
-        if table.ends_with("dependencies")
-            && let Some((key, _)) = line.split_once('=')
-        {
-            out.extend(requirement(key.trim().trim_matches('"')));
-        }
-        out.extend(quoted(line).iter().filter_map(|q| requirement(q)));
-    }
-}
-
-/// The strings between quotes on a line.
-fn quoted(line: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut rest = line;
-    while let Some(start) = rest.find(['"', '\'']) {
-        let quote = rest.get(start..=start).unwrap_or("\"");
-        let after = rest.get(start + 1..).unwrap_or_default();
-        let Some(end) = after.find(quote) else { break };
-        out.push(after.get(..end).unwrap_or_default().to_owned());
-        rest = after.get(end + 1..).unwrap_or_default();
-    }
-    out
-}
-
-/// A requirement's name, normalised as PyPI compares them (PEP 503):
-/// `Foo_Bar[x]>=1` is `foo-bar`.
-fn requirement(text: &str) -> Option<String> {
-    let name: String = text.trim().chars().take_while(|c| c.is_ascii_alphanumeric() || "-_.".contains(*c)).collect();
-    if !name.chars().next().is_some_and(|c| c.is_ascii_alphanumeric()) {
-        return None;
-    }
-    let mut out = String::new();
-    for c in name.to_lowercase().chars() {
-        if "-_.".contains(c) {
-            if !out.ends_with('-') {
-                out.push('-');
-            }
-        } else {
-            out.push(c);
-        }
-    }
-    Some(out)
 }
 
 /// Every name the files define, or None when there are none or one of them

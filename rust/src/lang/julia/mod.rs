@@ -9,6 +9,7 @@ mod gates;
 mod health;
 mod modules;
 mod mutation;
+mod packages;
 mod records;
 mod seams;
 mod testing;

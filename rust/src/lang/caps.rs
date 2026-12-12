@@ -9,7 +9,8 @@ pub struct Caps {
     pub functions: Option<&'static functions::Functions>,
     /// Decisions, boolean operators, nesting, stubs (`complexity`, `stubs`).
     pub health: Option<&'static health::Health>,
-    /// What an import names (`layers`, `calls`, `cycles`, `deferred-imports`).
+    /// What an import names (`layers`, `calls`, `cycles`, `deferred-imports`,
+    /// `dependencies`).
     pub modules: Option<&'static modules::Modules>,
     /// Escape hatches, environment reads, error handlers (`escape-hatches`,
     /// `env`, `config-in-code`, `error-handling`).
