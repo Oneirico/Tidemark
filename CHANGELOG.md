@@ -7,6 +7,16 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+### Added
+- **`--format markdown`, and the Action's step summary** (#35). A fourth
+  report format beside text, JSON and SARIF: the new findings as a short
+  table (check, file, what to do), the counts, and the baseline entries that
+  fell; a clean run is one line. Text a finding quotes from the scanned
+  source is escaped. The Action appends it to the job's step summary by
+  default, so a repository without code scanning sees its findings on the
+  run's page; `summary: false` turns it off. The gate's exit code, the SARIF
+  upload and the text report are unchanged.
+
 ### Fixed
 - **What an adopter reads, from outside Tidemark's repository** (#29, found
   checking #4). `init` ends with a link to the adoption guide's CI section

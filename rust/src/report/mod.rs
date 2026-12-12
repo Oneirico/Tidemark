@@ -1,5 +1,6 @@
-//! How a run is shown: text for a person, JSON for a scorecard, SARIF 2.1.0
-//! for code scanning (findings land inline on the pull request).
+//! How a run is shown: text for a person, JSON for a scorecard, Markdown for
+//! a CI step summary, SARIF 2.1.0 for code scanning (findings land inline on
+//! the pull request).
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
@@ -11,10 +12,12 @@ use crate::engine::coverage::Shares;
 use crate::engine::health::Health;
 
 mod json;
+mod markdown;
 mod sarif;
 mod text;
 
 pub use json::json;
+pub use markdown::markdown;
 pub use sarif::sarif;
 pub use text::{summary, text};
 
