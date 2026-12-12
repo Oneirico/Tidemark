@@ -21,9 +21,15 @@ repository, `node src/sweep/main.mjs --org <org>`: [sweep](sweep.md).
 
 ## Options
 
-`--root <dir>` · `--format text|json|sarif` · `--output <file>` · `--only <id,id>` ·
+`--root <dir>` · `--format text|json|sarif|markdown` · `--output <file>` · `--only <id,id>` ·
 `--import <tool.sarif>` (repeatable) — another tool's findings, ratcheted the
 same way ([wrapped tools](wrapped-tools.md)).
+
+`--format markdown` is for a CI job's step summary: the new findings as a
+table (check, file, what to do), the counts, and the baseline entries that
+fell; a clean run is one line. Text quoted from the scanned source is
+escaped so it cannot break the table or add markup. The Action appends it to
+`$GITHUB_STEP_SUMMARY` by default ([the Action](action.md#the-step-summary)).
 
 ## A feature, or an agent while it edits
 

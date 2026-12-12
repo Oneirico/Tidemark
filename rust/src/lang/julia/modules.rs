@@ -11,6 +11,7 @@ pub(in crate::lang) static CAP: Option<&Modules> = Some(&Modules {
     module_id: None,
     local: None,
     strings: r"[(content) (escape_sequence)] @text",
+    packages: Some(&super::packages::PACKAGES),
 });
 
 // Every module a `using` or `import` names (`using A, B.C`, `import D: f`,

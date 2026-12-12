@@ -39,6 +39,7 @@ minutes, fetching rustup by checksum and the locked crates.
 | `root` | the workspace | Directory to scan |
 | `command` | `check` | `check` (the gate) or `report` (never fails) |
 | `sarif` | `false` | Also write `tidemark.sarif` and upload it to code scanning |
+| `summary` | `true` | Append the findings as Markdown to the job's step summary (below) |
 | `import` | | Newline-separated SARIF files other steps produced, ratcheted with Tidemark's own findings |
 | `osv`, `osv-version`, `osv-sha256` | `false` | Run osv-scanner over the lockfiles at the version you pin, verified against your checksum |
 | `semgrep`, `semgrep-config` | `false` | Run Tidemark's Semgrep pack (`rules/semgrep`), and any extra configs, with the semgrep already on the runner |
@@ -54,6 +55,17 @@ osv-scanner, gitleaks and jscpd run on Linux runners. Each is downloaded at
 the version you pin and refused unless its SHA-256 matches: there is no
 default version. Any other tool's SARIF goes in through `import`. All of
 them: [wrapped tools](wrapped-tools.md).
+
+## The step summary
+
+Every run appends a short Markdown report to the job's step summary, shown on
+the run's page whatever the repository's plan — no code scanning needed: the
+new findings as a table (check, file, what to do), the counts, and the
+baseline entries that fell; a clean run is one line. It is
+`tidemark <command> --format markdown` run beside the gate: it never changes
+the gate's result, and if it cannot be written the step warns and goes on.
+Text a finding quotes from your source is escaped, so a `|`, a backtick or a
+tag in it cannot break the table. `summary: false` turns it off.
 
 ## Only install it
 

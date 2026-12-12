@@ -12,6 +12,7 @@ pub(in crate::lang) static CAP: Option<&Modules> = Some(&Modules {
     module_id: Some(module_id),
     local: Some(local),
     strings: r"(string_content) @text",
+    packages: Some(&super::packages::PACKAGES),
 });
 
 // `from __future__ import …` is a compiler directive, not a module.

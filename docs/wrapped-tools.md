@@ -493,6 +493,65 @@ A contract tool that does not write SARIF (a GraphQL schema checker, a
 breaking-change differ) needs a small converter to SARIF 2.1.0 first, as
 vulture's does above.
 
+### GitHub Actions workflows: zizmor and actionlint (#37)
+
+A workflow is code that runs with the repository's token: an action named by
+a tag its owner can move, a checkout that leaves its credentials on disk, an
+issue title spliced into a shell script. [zizmor](https://docs.zizmor.sh)
+finds those; it reads the workflows and `action.yml` files and runs nothing.
+It writes SARIF itself. Fetch the release you pin and refuse it unless the
+SHA-256 GitHub records for the asset matches (the release page lists it;
+zizmor publishes no checksum file of its own):
+
+```yaml
+- name: zizmor (pinned, verified)
+  run: |
+    curl -fsSLo zizmor.tar.gz "https://github.com/zizmorcore/zizmor/releases/download/vX.Y.Z/zizmor-x86_64-unknown-linux-gnu.tar.gz"
+    echo "…  zizmor.tar.gz" | sha256sum --check
+    tar -xzf zizmor.tar.gz zizmor && rm zizmor.tar.gz
+    ./zizmor --offline --format sarif . > zizmor.sarif
+- uses: Oneirico/tidemark@vX.Y.Z
+  with:
+    import: zizmor.sarif
+```
+
+```bash
+gh api repos/zizmorcore/zizmor/releases/tags/vX.Y.Z --jq '.assets[] | .name + " " + .digest'
+```
+
+With `--format sarif` zizmor exits 0 whatever it finds — the gate is
+Tidemark's — and non-zero only when it fails, so no `|| true`. `--offline`
+runs the audits that need no GitHub token; drop it and pass `GH_TOKEN` for
+the online ones (known-vulnerable actions, impostor commits). This
+repository's own CI runs it this way over its workflows and `action.yml`.
+
+Its findings are the check `sarif:zizmor`, rules `zizmor/<audit>`
+(`zizmor/unpinned-uses`, `zizmor/artipacked`, …), severity from each
+result's `level`. zizmor writes no fingerprint, so each is keyed by the text
+of the line it flags — usually the step's `uses:` or `run:` line. The key
+holds when a job is added above the step, and changes when the step does:
+pinning `actions/checkout@v5` to a commit is a fix, not a moved finding. A
+finding on a `run: |` block is keyed `run: |`, shared by every block in the
+file, so there the baseline counts them rather than telling them apart. Waive
+one with `# tidemark: allow sarif:zizmor <reason>` alone on the line above
+the flagged one; zizmor's own `# zizmor: ignore[<audit>]` also works, but
+Tidemark then cannot count it.
+
+[actionlint](https://github.com/rhysd/actionlint) checks a workflow's syntax,
+expressions and `uses:` inputs rather than its security. It has no SARIF
+format of its own; its repository ships a Go template that writes one,
+`testdata/format/sarif_template.txt` — take it from the tag you pin, and the
+binary from that release, checked against its `actionlint_X.Y.Z_checksums.txt`. It exits
+1 when it finds something, so let only that through:
+
+```bash
+actionlint -format "$(cat sarif_template.txt)" > actionlint.sarif || [ $? -eq 1 ]
+```
+
+The template names the tool `GitHub Actions lint`, so its findings are the
+check `sarif:github-actions-lint`, rules actionlint's own (`expression`,
+`action`, …), keyed by the flagged line's text as zizmor's are.
+
 ## Coverage by test layer: LCOV (#92)
 
 Nobody can say what share of the code each test layer covers, and no source

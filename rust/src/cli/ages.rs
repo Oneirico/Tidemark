@@ -24,6 +24,13 @@ pub(super) fn ages_for(root: &Path, config: &Config, only: Option<&[String]>, re
     Some(Ages { now, first, last })
 }
 
+/// The moment a run is judged at (#34): HEAD's commit time, as for the ages,
+/// so a commit's waivers expire the same on every run and on every machine.
+/// `None` outside a repository or before its first commit.
+pub(super) fn now(root: &Path) -> Option<i64> {
+    git::file_times(root, &[]).ok().map(|(now, _)| now)
+}
+
 /// The globs whose history some enabled check will read.
 fn wanted(config: &Config, only: Option<&[String]>, records: bool) -> Vec<String> {
     let on = |id: &str, setting: Option<&str>| {

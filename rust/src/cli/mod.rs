@@ -53,7 +53,7 @@ tidemark <command> [options]
              documents.homes refused before it is written; exit 2 hands
              the findings to the agent.
 
-Options: --root <dir> (default: cwd) · --format text|json|sarif ·
+Options: --root <dir> (default: cwd) · --format text|json|sarif|markdown ·
          --output <file> · --only <id,id> · --accept-new ·
          --own-domain <a.com,b.com> · --force (init) · --agent-hooks (init) ·
          --import <tool.sarif> (repeatable): another tool's findings, ratcheted ·
@@ -157,6 +157,7 @@ fn render(format: Format, view: &View) -> String {
         Format::Text => report::text(view),
         Format::Json => report::json(view),
         Format::Sarif => report::sarif(view),
+        Format::Markdown => report::markdown(view),
     }
 }
 
@@ -174,6 +175,7 @@ fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         ages: ages::ages_for(&args.root, &config, args.only.as_deref(), false),
         history: drift::history_for(&args.root, &config, args.only.as_deref()),
         within: repository_files(&args.root)?,
+        now: ages::now(&args.root),
         ..RunOptions::default()
     };
     let mut run = run_with(&args.root, config, Tree::Disk, &options)?;

@@ -45,6 +45,10 @@ pub struct RunOptions {
     /// What changed under the documents since each last changed, which the
     /// CLI reads from git when `doc-drift` runs (#19).
     pub history: Option<History>,
+    /// The moment the run is judged at, in seconds since the epoch: HEAD's
+    /// commit time, which the CLI reads from git. A waiver's expiry (#34) is
+    /// weighed against it; `None` (no commit) lets dated waivers waive.
+    pub now: Option<i64>,
 }
 
 /// Where a run's files are: on disk under its root, or held in memory by
@@ -130,7 +134,7 @@ pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -
     } else {
         None
     };
-    let waived = apply_waivers(root, acc.findings, &judged);
+    let waived = apply_waivers(root, acc.findings, &judged, options.now);
     // The engine's own rule: always runs, so its baseline entries are always judged.
     acc.ran.push("waivers".to_owned());
     let mut sources = judged;

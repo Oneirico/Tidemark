@@ -16,13 +16,15 @@ jobs:
     # pull request must not run on a machine of ours (ADR-0005 §3.2, #175).
     runs-on: ${{ github.event.repository.private && vars.SELF_HOSTED_RUNNER || 'ubuntu-24.04' }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
       - run: npm test
       # The Semgrep pack's rules against their must-match / must-not-match cases (#26).
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - run: python -m pip install --quiet semgrep==1.180.0
@@ -38,7 +40,9 @@ jobs:
       run:
         working-directory: rust
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - name: Install rustup
         run: |
           case "$(uname -m)" in
@@ -55,7 +59,23 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
-      # Tidemark gates itself (ADR-0003 §2.6 step 3), from the repository root.
+      # Tidemark gates itself (ADR-0003 §2.6 step 3), from the repository root, with zizmor's findings on this
+      # repository's workflows and action.yml imported and ratcheted (#37). zizmor is fetched by version and refused
+      # unless its checksum matches: the SHA-256 GitHub records for the release asset, as the project publishes no
+      # list of its own. --offline: its online audits need a token, and nothing here hands one to a scanner.
       - run: cargo build --locked --release
-      - run: ./rust/target/release/tidemark check
+      - name: Install zizmor
+        working-directory: .
+        run: |
+          case "$(uname -m)" in
+            aarch64) arch=aarch64 sum=aa487c792a7cbbe86e4f8dccd3b66de33b3b51813c090aaa0842d7ea08a3fc35 ;;
+            x86_64) arch=x86_64 sum=3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43 ;;
+            *) echo "::error::no zizmor checksum for $(uname -m)"; exit 1 ;;
+          esac
+          curl -fsSLo zizmor.tar.gz "https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-$arch-unknown-linux-gnu.tar.gz"
+          echo "$sum  zizmor.tar.gz" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/zizmor" && tar -xzf zizmor.tar.gz -C "$RUNNER_TEMP/zizmor" zizmor && rm zizmor.tar.gz
+      - run: '"$RUNNER_TEMP/zizmor/zizmor" --offline --format sarif . > "$RUNNER_TEMP/zizmor.sarif"'
+        working-directory: .
+      - run: ./rust/target/release/tidemark check --import "$RUNNER_TEMP/zizmor.sarif"
         working-directory: .

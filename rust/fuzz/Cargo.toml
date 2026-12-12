@@ -1,0 +1,63 @@
+# Fuzz targets for Tidemark's readers (#38). A crate of its own, never compiled
+# into the `tidemark` binary: `licences.sh` judges the binary's dependencies,
+# and `libfuzzer-sys` is not one of them (ADR-0003 §2.4 is about what is
+# compiled in). How to run them: CONTRIBUTING.md.
+[package]
+name = "tidemark-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+tidemark = { path = ".." }
+
+# Not a member of the tidemark package's build: its own lockfile, its own target.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "markdown"
+path = "fuzz_targets/markdown.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "config"
+path = "fuzz_targets/config.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "baseline"
+path = "fuzz_targets/baseline.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sarif"
+path = "fuzz_targets/sarif.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "waivers"
+path = "fuzz_targets/waivers.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "packs"
+path = "fuzz_targets/packs.rs"
+test = false
+doc = false
+bench = false

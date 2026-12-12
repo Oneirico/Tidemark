@@ -1,0 +1,78 @@
+name: fuzz
+
+# Hostile input for Tidemark's readers (#38): a short run of every fuzz target
+# in rust/fuzz/, from the seeds kept in the repository, weekly and on demand.
+# A crash fails the job and uploads the input that caused it; reproduce it with
+# `cargo +nightly fuzz run <target> <file>` (CONTRIBUTING.md). The benchmark
+# runs beside it, so its timings for a known tree are in the job summary.
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Seconds per target
+        default: "120"
+
+permissions:
+  contents: read
+
+env:
+  # cargo-fuzz needs a nightly compiler (for the sanitizer); pinned, so a run
+  # does not change because the nightly did.
+  TOOLCHAIN: nightly-2026-12-12
+
+jobs:
+  fuzz:
+    # GitHub's own runners: a scheduled job on a public repository must not
+    # run on a machine of ours (ADR-0005 §3.2).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      # As in ci.yml: rustup by version, refused unless its checksum matches.
+      - name: Install rustup
+        run: |
+          curl -fsSLo rustup-init "https://static.rust-lang.org/rustup/archive/1.28.2/x86_64-unknown-linux-gnu/rustup-init"
+          echo "20a06e644b0d9bd2fbdbfd52d42540bdde820ea7df86e92e533c073da0cdd43c  rustup-init" | sha256sum --check
+          chmod +x rustup-init && ./rustup-init -y --no-modify-path --profile minimal --default-toolchain none && rm rustup-init
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - run: rustup toolchain install "$TOOLCHAIN" --profile minimal
+      - run: cargo "+$TOOLCHAIN" install cargo-fuzz --version 0.13.2 --locked
+      - name: Fuzz every target
+        # Through the environment, never expanded into the script: an input is text someone typed.
+        env:
+          FUZZ_SECONDS: ${{ inputs.seconds || '120' }}
+        run: sh rust/fuzz/run.sh "$FUZZ_SECONDS"
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: fuzz-artifacts
+          path: rust/fuzz/artifacts/
+          if-no-files-found: ignore
+
+  bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          # The benchmark's tree is a tag's: unpacked from git objects.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install rustup
+        run: |
+          curl -fsSLo rustup-init "https://static.rust-lang.org/rustup/archive/1.28.2/x86_64-unknown-linux-gnu/rustup-init"
+          echo "20a06e644b0d9bd2fbdbfd52d42540bdde820ea7df86e92e533c073da0cdd43c  rustup-init" | sha256sum --check
+          chmod +x rustup-init && ./rustup-init -y --no-modify-path --profile minimal --default-toolchain none && rm rustup-init
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - run: cd rust && (rustup show active-toolchain || rustup toolchain install)
+      - name: Benchmark a full run
+        run: |
+          {
+            echo '```'
+            node scripts/bench.mjs --runs 5 --per-check
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,9 @@
+module M
+using Test
+function f(x::Int)
+    x > 1 ? x : ENV["A"]
+end
+@testset "a" begin
+    @test f(2) == 2
+end
+end

@@ -1,4 +1,5 @@
 //! One module per check. A check is a pure function of the files it is given.
+pub mod agent_config;
 pub mod calls;
 pub mod comment_narration;
 pub mod complexity;
@@ -10,6 +11,7 @@ pub mod dead_policy;
 pub mod decision_claims;
 pub mod decision_records;
 pub mod deferred_imports;
+pub mod dependencies;
 pub mod doc_claims;
 pub mod doc_drift;
 pub mod doc_homes;
@@ -26,6 +28,7 @@ pub mod glob;
 pub mod hidden_unicode;
 pub mod layers;
 pub mod literals;
+pub mod manifests;
 pub mod pairs;
 pub mod parallel;
 pub mod parse;
@@ -131,7 +134,9 @@ pub fn all() -> &'static [&'static dyn Check] {
         &calls::Calls,
         &cycles::Cycles,
         &deferred_imports::DeferredImports,
+        &dependencies::Dependencies,
         &hidden_unicode::HiddenUnicode,
+        &agent_config::AgentConfig,
         &test_count::TestCount,
         &test_assertions::TestAssertions,
         &test_mocks::TestMocks,

@@ -66,6 +66,28 @@ counts. The JSON report carries each rule's waiver rate; past ~10 % the text
 report warns that the rule, not the code, is probably wrong
 ([ADR-0001](arch/adr-0001-tidemark.md) §5).
 
+A waiver can say when it ends:
+
+```python
+except Exception:  # tidemark: allow error-handling until 2027-03-01 the cache is optional
+```
+
+`until <YYYY-MM-DD>` straight after the check waives through that day (UTC).
+After it the waiver waives nothing: the finding returns, its message says the
+waiver expired, and since the baseline never held it, `check` fails until the
+code is fixed, the date moved, or the finding accepted with `baseline
+--accept-new`. A dated waiver still needs a reason after the date. A date that
+is not a day of the calendar (`2027-02-30`) waives nothing, rather than for
+ever. Only `until` followed by a date is an expiry: a reason that begins
+"until the fix lands", or mentions a date anywhere else, is a reason as
+before, and a waiver without a date never expires.
+
+"Today" is the commit time of `HEAD`, read from git — not the clock — so the
+same commit is judged the same on every run and every machine, as the
+documents' ages are. Outside a git repository, or before its first commit,
+there is no today, and a dated waiver waives. With `--base`, the commit's own
+mark keeps its waivers, so a waiver that has expired since shows as new.
+
 ## The baseline
 
 `.tidemark/baseline.json` is the mark: the findings the repository had when it

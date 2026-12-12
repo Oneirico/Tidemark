@@ -1,0 +1,1 @@
+export const A = ({ x }: { x: number }) => <div className="a">{x > 1 ? <b>{x}</b> : null}</div>;

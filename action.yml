@@ -4,6 +4,7 @@
 #   - uses: Oneirico/tidemark@vX.Y.Z
 #     with:
 #       sarif: true                      # findings inline on the PR (code scanning)
+#       summary: false                   # no Markdown in the job's step summary (#35)
 #       osv: true                        # vulnerable dependencies (#24)
 #       osv-version: "X.Y.Z"             # a release of google/osv-scanner
 #       osv-sha256: "<sha256 of osv-scanner_linux_<arch> for that release>"
@@ -43,6 +44,9 @@ inputs:
   sarif:
     description: Also write tidemark.sarif and upload it to code scanning.
     default: "false"
+  summary:
+    description: Append the findings as Markdown (tidemark --format markdown) to the job's step summary, so the run's page shows them without code scanning. Never changes the gate's result.
+    default: "true"
   import:
     description: Newline-separated paths of SARIF files other steps produced, ratcheted with Tidemark's own findings.
     default: ""
@@ -118,6 +122,7 @@ runs:
         TIDEMARK: ${{ steps.install.outputs.path }}
         ASKED: ${{ inputs.sarif }} ${{ inputs.osv }} ${{ inputs.semgrep }} ${{ inputs.gitleaks }} ${{ inputs.jscpd }}
         IMPORT: ${{ inputs.import }}
+      # tidemark: allow sarif:zizmor install puts on the PATH the folder of the binary the step above verified by SHA-256; that is what it is for
       run: |
         set -eu
         # install runs nothing: a scan asked for beside it would be silently skipped, so it is refused.
@@ -215,6 +220,7 @@ runs:
         TIDEMARK_COMMAND: ${{ inputs.command }}
         TIDEMARK_IMPORT: ${{ inputs.import }}
         TIDEMARK_SARIF: ${{ inputs.sarif }}
+        TIDEMARK_SUMMARY: ${{ inputs.summary }}
       run: |
         set -uo pipefail
         args=()
@@ -222,6 +228,13 @@ runs:
         # ${args[@]+…}: macOS's bash 3.2 calls an empty array unbound under set -u.
         if [ "$TIDEMARK_SARIF" = "true" ]; then
           "$TIDEMARK" report --root "$TIDEMARK_ROOT" ${args[@]+"${args[@]}"} --format sarif --output tidemark.sarif
+        fi
+        # The summary is a view of the gate, never the gate: its exit code is ignored.
+        if [ "$TIDEMARK_SUMMARY" = "true" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          md="$RUNNER_TEMP/tidemark-summary.md"
+          rm -f "$md"
+          "$TIDEMARK" "$TIDEMARK_COMMAND" --root "$TIDEMARK_ROOT" ${args[@]+"${args[@]}"} --format markdown --output "$md" || true
+          if [ -s "$md" ]; then cat "$md" >> "$GITHUB_STEP_SUMMARY"; else echo "::warning::tidemark wrote no step summary"; fi
         fi
         "$TIDEMARK" "$TIDEMARK_COMMAND" --root "$TIDEMARK_ROOT" ${args[@]+"${args[@]}"}
     - name: Upload SARIF

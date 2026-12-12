@@ -68,6 +68,8 @@ fn mark_at(args: &Args, commit: &str, config: &Config, changed: Option<&BTreeSet
     let blobs = git::read_tree(&args.root, commit).map_err(git_error)?;
     let scratch = Scratch::new()?;
     scratch.write_others(&blobs)?;
+    // No `now`: the mark is the tree as it was waived then, so a waiver that
+    // has since expired shows its finding as new here, as `check` does.
     let options = RunOptions { only: args.only.clone(), changed: changed.cloned(), ..RunOptions::default() };
     let run = run_with(scratch.path(), config.clone(), Tree::Memory(&blobs), &options)?;
     let mut entries = next_entries(&run.findings, None, false, None);
@@ -110,6 +112,7 @@ pub(super) fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         } else {
             super::ages::ages_for(&args.root, &config, args.only.as_deref(), args.base.is_some())
         },
+        now: super::ages::now(&args.root),
         ..RunOptions::default()
     };
     let mut run = run_with(&args.root, config, Tree::Disk, &options)?;
