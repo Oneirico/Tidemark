@@ -163,14 +163,14 @@ pub struct Health {
 }
 
 /// A whole number is written as an integer (10, not 10.0), as the JavaScript wrote it.
-fn number<S: Serializer>(x: &f64, s: S) -> Result<S::Ok, S::Error> {
+pub(crate) fn number<S: Serializer>(x: &f64, s: S) -> Result<S::Ok, S::Error> {
     let whole = x.fract() == 0.0 && x.abs() < 1e15;
     // Exact: a whole number this small converts without loss.
     if whole { s.serialize_i64(*x as i64) } else { s.serialize_f64(*x) }
 }
 
 /// `x` to `places` decimals, as the JavaScript's `Math.round(x * 10 ** p) / 10 ** p`.
-fn round(x: f64, places: i32) -> f64 {
+pub(crate) fn round(x: f64, places: i32) -> f64 {
     let scale = 10f64.powi(places);
     (x * scale).round() / scale
 }

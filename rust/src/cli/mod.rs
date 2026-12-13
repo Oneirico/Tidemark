@@ -25,6 +25,7 @@ mod impact;
 mod init;
 mod mcp;
 mod mutate;
+mod overview;
 mod schema;
 mod since;
 
@@ -55,6 +56,12 @@ tidemark <command> [options]
              <commit>` writes tidemark/impact@1 JSON — the test files that
              reach each changed file through imports, the changed source no
              test reaches, and where the graph is blind. Report only.
+  overview   Rounds side by side (#73): `tidemark overview --rounds
+             initial=<ref>,round1=<ref>` measures each commit's tree by
+             today's config — totals, findings per rule and directory,
+             complexity and parameter bands, the most complex functions,
+             the files that moved most. `--format json` writes
+             tidemark/overview@1. Report only: `tidemark overview --help`.
   hook       `hook edit` / `hook stop` / `hook write`: Claude Code's hooks
              (#54, #88) — the changed files after an edit, the full check
              before stopping, and a new Markdown file outside
@@ -93,6 +100,7 @@ pub fn main(argv: &[String]) -> ExitCode {
         Some("hook") => return hook::main(argv.get(1..).unwrap_or_default(), &cwd),
         Some("impact") => return impact::main(argv.get(1..).unwrap_or_default(), &cwd),
         Some("mcp") => return mcp::main(argv.get(1..).unwrap_or_default(), &cwd),
+        Some("overview") => return overview::main(argv.get(1..).unwrap_or_default(), &cwd),
         _ => {}
     }
     let args = match parse_args(argv, &cwd) {
@@ -112,6 +120,34 @@ pub fn main(argv: &[String]) -> ExitCode {
     };
     match code {
         Ok(c) => ExitCode::from(c),
+        Err(e) => {
+            eprintln!("{}", error_text(&e));
+            ExitCode::from(2)
+        }
+    }
+}
+
+/// A command with arguments of its own, report-only: its usage on `--help`,
+/// else its run; exit 2 on a usage, config or git error, never 1.
+fn own_command<A>(
+    parsed: Result<A, String>,
+    usage: &str,
+    help: fn(&A) -> bool,
+    run: impl Fn(&A) -> Result<(), Error>,
+) -> ExitCode {
+    let args = match parsed {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("tidemark: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    if help(&args) {
+        print!("{usage}");
+        return ExitCode::SUCCESS;
+    }
+    match run(&args) {
+        Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{}", error_text(&e));
             ExitCode::from(2)
