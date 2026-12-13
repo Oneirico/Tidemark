@@ -77,6 +77,9 @@ impl Check for Duplication {
     fn description(&self) -> &'static str {
         "A function's body copied into another function: two copies drift apart. Tokens as written, comments left out; test files and generated files are not read."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[super::Need::FUNCTIONS])
+    }
     fn per_file(&self) -> bool {
         false
     }

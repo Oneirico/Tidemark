@@ -18,6 +18,7 @@ mod markdown;
 mod overview;
 mod overview_html;
 mod sarif;
+mod strict;
 mod text;
 
 pub use impact::{ImpactBase, impact_json};
@@ -42,6 +43,9 @@ pub struct View<'a> {
     pub shrunk: &'a [Fell],
     /// `check`: show only what is above the mark, and say FAIL.
     pub gating: bool,
+    /// `--strict` / `baseline.strict` (#87): an entry that fell fails `check`
+    /// until `tidemark baseline` lowers the committed mark.
+    pub strict: bool,
     /// What the run was judged against.
     pub mark: Mark<'a>,
     /// `--changed`: the short answer for an agent's edit hook (#52).
@@ -67,6 +71,18 @@ impl View<'_> {
     /// What is above the mark.
     fn fresh(&self) -> Vec<&Finding> {
         self.findings.iter().filter(|f| f.is_new()).collect()
+    }
+
+    /// Strict mode, and the baseline file still holds entries this run found
+    /// lower: the slack a fix left is open until the mark is lowered (#87). A
+    /// mark at a commit (`--base`) is not the file, and lowering it is no fix.
+    pub fn stale(&self) -> bool {
+        self.strict && self.gating && self.mark == Mark::Baseline && !self.shrunk.is_empty()
+    }
+
+    /// The exit code `check` gives this run: 1 above the mark, or stale.
+    pub fn failed(&self) -> bool {
+        self.gating && (self.findings.iter().any(Finding::is_new) || self.stale())
     }
 }
 
@@ -248,6 +264,7 @@ pub(crate) mod fixture {
             waived,
             shrunk: &[],
             gating,
+            strict: false,
             mark: Mark::Baseline,
             changed: None,
             hotspots: None,

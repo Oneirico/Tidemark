@@ -51,6 +51,9 @@ impl Check for DarkTests {
     fn description(&self) -> &'static str {
         "Tests skipped unless an environment variable is set that no CI file names — they run nowhere."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[super::Need::SKIPS])
+    }
     fn per_file(&self) -> bool {
         false
     }

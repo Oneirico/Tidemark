@@ -6,6 +6,18 @@
     "$schema": {
       "type": "string"
     },
+    "baseline": {
+      "additionalProperties": false,
+      "description": "How `check` treats the committed mark (.tidemark/baseline.json).",
+      "properties": {
+        "strict": {
+          "default": false,
+          "description": "Fail `check` while an entry that fell (debt paid, a file deleted) is still recorded at its old value, so the slack a fix left cannot be spent again; `tidemark baseline` lowers it (#87). Same as `check --strict`.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
     "checks": {
       "additionalProperties": false,
       "properties": {

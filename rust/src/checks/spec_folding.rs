@@ -40,6 +40,9 @@ impl Check for SpecFolding {
     fn description(&self) -> &'static str {
         "Live spec changes whose every delta is already in the specs, and changes untouched for a long time."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::NoSource
+    }
     fn per_file(&self) -> bool {
         false
     }

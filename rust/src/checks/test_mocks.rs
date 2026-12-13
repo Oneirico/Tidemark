@@ -55,6 +55,9 @@ impl Check for TestMocks {
     fn description(&self) -> &'static str {
         "Tests that mock their own subject, assert only on mocks, or mock more than a few times a test."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[super::Need::MOCKS, super::Need::MODULES, super::Need::GATES])
+    }
     fn per_file(&self) -> bool {
         true
     }

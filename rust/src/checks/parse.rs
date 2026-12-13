@@ -22,6 +22,9 @@ impl Check for Parse {
     fn description(&self) -> &'static str {
         "A file with syntax errors, or one that takes too long to parse, is reported: every other check reads its tree, and a tree with errors is a guess."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[])
+    }
     fn per_file(&self) -> bool {
         true
     }

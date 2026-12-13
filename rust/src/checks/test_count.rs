@@ -23,6 +23,9 @@ impl Check for TestCount {
     fn description(&self) -> &'static str {
         "Each test file's count of test definitions is a floor: it may rise, and a fall fails until recorded."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[super::Need::TESTING])
+    }
     fn per_file(&self) -> bool {
         true
     }

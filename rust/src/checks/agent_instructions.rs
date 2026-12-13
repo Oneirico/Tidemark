@@ -56,6 +56,9 @@ impl Check for AgentInstructions {
     fn description(&self) -> &'static str {
         "An @path import the tree does not have, a template placeholder left in, and the bytes loaded at start-up over a limit, which may then only fall."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::NoSource
+    }
     fn per_file(&self) -> bool {
         false
     }

@@ -39,6 +39,9 @@ impl Check for SingleImplementation {
     fn description(&self) -> &'static str {
         "Interfaces, abstract classes and traits with one implementation, and thin wrappers with one caller."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[super::Need::SEAMS])
+    }
     fn per_file(&self) -> bool {
         false
     }

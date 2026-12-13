@@ -105,6 +105,9 @@ impl Check for Literals {
     fn description(&self) -> &'static str {
         "Strings, and objects of literals, written by hand in many files — an error message, a refusal payload: name each once."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[super::Need::LITERALS])
+    }
     fn per_file(&self) -> bool {
         false
     }

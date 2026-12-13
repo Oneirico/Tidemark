@@ -35,6 +35,9 @@ impl Check for StyleLiterals {
     fn description(&self) -> &'static str {
         "Sizes, colours and z-index typed by hand into style objects — counted per file, ratcheted so the count only falls."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[super::Need::STYLES])
+    }
     fn per_file(&self) -> bool {
         true
     }

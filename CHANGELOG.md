@@ -53,6 +53,23 @@ versions: [docs/releasing.md](docs/releasing.md).
   and `size` (the bytes a root file loads at start-up with its imports,
   transitively, an import cycle measured once; over `maxBytes` it may only
   fall). Settings: `instructionFiles`, `roots`, `maxBytes`.
+- **Which languages each check reads: `tidemark languages`, and the report
+  says what it skipped** (#89). A check skips a file whose language's pack
+  lacks what it needs, so no findings there meant either clean or not looked
+  at. Each check now declares its needs (`Check::reads`); `tidemark
+  languages` prints the table of checks by language from those needs and the
+  packs' capabilities, and `docs/checks.md#languages` holds it (`npm run
+  docs:languages` regenerates it; a test fails when it is stale). `tidemark
+  report` names, once per run, each check that skipped a language the
+  repository has (`test-mocks: go`); `check` stays quiet about it.
+- **Strict mode: `baseline.strict` in config, or `check --strict`** (#87).
+  Off by default. `check` then fails while a baseline entry that fell —
+  fewer findings, a smaller measure, or its file deleted — is still recorded
+  at its old value, names each one, and prints the fix, `tidemark baseline`
+  (shrink-only). Without it, the slack a cleanup left stays open until
+  someone lowers the mark. Not applied to `--base` or `--changed`;
+  [adopting §5](docs/adopting.md#5-living-with-it) recommends it once a
+  repository is past adoption.
 - **Rounds side by side: `tidemark overview --rounds initial=<ref>,round1=<ref>,…`**
   (#73). A command of its own, report-only. Each ref's tree is read from
   git's objects and measured by today's config, so every round is judged by

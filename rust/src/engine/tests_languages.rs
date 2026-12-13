@@ -1,0 +1,136 @@
+//! A check's `reads()` is a declaration, so it can drift from what `run`
+//! asks of a pack. These tests read each check's source and hold the two
+//! together: a capability the code asks for is declared, unless it only
+//! narrows what is read; a capability declared is asked for.
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use regex::Regex;
+
+use super::{reads, table};
+use crate::checks::{self, Need, Reads};
+use crate::lang;
+
+/// The pack helpers that ask a capability on a check's behalf.
+const HELPERS: &[(&str, &str)] = &[
+    ("functions_of", "functions"),
+    ("tests_of", "testing"),
+    ("imports_of", "modules"),
+    ("local_imports_of", "modules"),
+    ("strings_of", "modules"),
+    ("packages_of", "modules"),
+    ("assertion_literals", "gates"),
+];
+
+/// Capabilities a check asks for without skipping a file that lacks them:
+/// it reads less of that file, or reads it some other way.
+const OPTIONAL: &[(&str, &str)] = &[
+    // Strings are scanned as prose when the pack has none.
+    ("hidden-unicode", "text"),
+    // A stub is found from `health`; `functions` only names it.
+    ("stubs", "functions"),
+    // Test files are not read; `testing` only marks tests in production files.
+    ("duplication", "testing"),
+    // Helpers that assert on a test's behalf: defined in the file, or imported.
+    ("test-assertions", "functions"),
+    ("test-assertions", "modules"),
+    ("test-mocks", "functions"),
+    ("test-mocks", "testing"),
+    // Tests are found by `testing`; functions only say what a test covers.
+    ("test-mirror", "functions"),
+    // Which function a pin sits in, where the pack has functions.
+    ("source-pins", "functions"),
+    // The scope a comparison sits in; without functions, the top level.
+    ("tag-dispatch", "functions"),
+    // A wrapper that only forwards, found among the file's functions.
+    ("single-implementation", "functions"),
+];
+
+/// A check's own source: its file and its folder, its tests left out.
+fn source(id: &str) -> String {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/checks");
+    let name = id.replace('-', "_");
+    let mut text = std::fs::read_to_string(dir.join(format!("{name}.rs"))).unwrap();
+    for entry in std::fs::read_dir(dir.join(&name)).into_iter().flatten().flatten() {
+        let file = entry.file_name().to_string_lossy().into_owned();
+        if !file.starts_with("tests") {
+            text.push_str(&std::fs::read_to_string(entry.path()).unwrap());
+        }
+    }
+    text
+}
+
+/// The capabilities, by `Caps` field, the source asks for.
+fn asked(source: &str) -> BTreeSet<String> {
+    let caps = Regex::new(r"caps\.(\w+)").unwrap();
+    let mut out: BTreeSet<String> = caps.captures_iter(source).map(|c| c[1].to_owned()).collect();
+    for (helper, cap) in HELPERS {
+        if Regex::new(&format!(r"\b{helper}\(")).unwrap().is_match(source) {
+            out.insert((*cap).to_owned());
+        }
+    }
+    out
+}
+
+fn field(need: Need) -> &'static str {
+    need.name.split('.').next().unwrap_or_default()
+}
+
+#[test]
+fn every_capability_a_check_asks_for_is_declared_and_every_one_declared_is_asked_for() {
+    let mut wrong = Vec::new();
+    let mut excused = BTreeSet::new();
+    for check in checks::all() {
+        let id = check.id();
+        let asked = asked(&source(id));
+        let declared: BTreeSet<&str> = match check.reads() {
+            Reads::Code(needs) => needs.iter().map(|n| field(*n)).collect(),
+            Reads::NoSource => BTreeSet::new(),
+        };
+        for cap in &asked {
+            if OPTIONAL.contains(&(id, cap.as_str())) {
+                excused.insert((id, cap.clone()));
+            } else if !declared.contains(cap.as_str()) {
+                wrong.push(format!("{id} asks for `{cap}` and does not declare it"));
+            }
+        }
+        for cap in declared {
+            if !asked.contains(cap) {
+                wrong.push(format!("{id} declares `{cap}` and never asks for it"));
+            }
+        }
+    }
+    // An excuse nothing needs is stale: it would hide a real omission later.
+    for (id, cap) in OPTIONAL {
+        if !excused.contains(&(*id, (*cap).to_owned())) {
+            wrong.push(format!("{id} is excused `{cap}` and does not ask for it"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_check_that_needs_what_a_pack_lacks_skips_its_language_and_one_needing_nothing_reads_every_one() {
+    let lacking = lang::packs().iter().find(|p| !Need::MOCKS.met(&p.caps)).unwrap();
+    let mocks = checks::by_id("test-mocks").unwrap();
+    assert_eq!(reads(mocks, lacking), Some(false));
+    let having = lang::packs().iter().find(|p| Need::MOCKS.met(&p.caps)).unwrap();
+    assert_eq!(reads(mocks, having), Some(true));
+    // The nearest pass: `parse` needs nothing, so it reads every language.
+    let parse = checks::by_id("parse").unwrap();
+    assert!(lang::packs().iter().all(|p| reads(parse, p) == Some(true)));
+    assert_eq!(reads(checks::by_id("doc-links").unwrap(), lacking), None);
+}
+
+#[test]
+fn the_table_has_a_row_per_check_that_reads_source_and_names_the_rest() {
+    let table = table();
+    for check in checks::all() {
+        let row = format!("| `{}` |", check.id());
+        let listed = format!("`{}`", check.id());
+        match check.reads() {
+            Reads::Code(_) => assert!(table.contains(&row), "{}", check.id()),
+            Reads::NoSource => assert!(!table.contains(&row) && table.contains(&listed), "{}", check.id()),
+        }
+    }
+}

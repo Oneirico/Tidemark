@@ -323,6 +323,35 @@ fn the_committed_schema_is_what_tidemark_schema_prints() {
     assert_eq!(schema["properties"]["checks"]["properties"]["size"]["anyOf"][0]["const"], false);
 }
 
+#[test]
+fn the_language_table_in_the_docs_is_what_tidemark_languages_prints() {
+    let r = Repo::new("languages");
+    let (code, printed, _) = r.run(&["languages"]);
+    assert_eq!(code, 0);
+    let doc = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/checks.md");
+    let doc = std::fs::read_to_string(doc).unwrap();
+    let (_, rest) = doc.split_once("<!-- tidemark languages: start -->\n").unwrap();
+    let (committed, _) = rest.split_once("<!-- tidemark languages: end -->").unwrap();
+    assert!(printed == committed, "docs/checks.md's table of languages is stale — run `npm run docs:languages`");
+    assert!(printed.contains("| `test-mocks` |") && printed.contains("**no**"), "{printed}");
+}
+
+#[test]
+fn the_report_names_once_the_languages_a_check_skipped_and_the_gate_does_not() {
+    let r = Repo::new("unread");
+    r.write("src/a.test.js", "test('a', () => { expect(1).toBe(1); });\n");
+    // JavaScript's pack has what test-mocks needs: nothing is skipped.
+    let (code, out, _) = r.run(&["report", "--only", "test-mocks"]);
+    assert!(code == 0 && !out.contains("not read"), "{out}");
+    r.write("b_test.go", "package b\n\nimport \"testing\"\n\nfunc TestB(t *testing.T) {}\n");
+    let (code, out, _) = r.run(&["report", "--only", "test-mocks"]);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(out.matches("not read").count(), 1, "{out}");
+    assert!(out.contains("  test-mocks: go\n"), "{out}");
+    let (_, out, _) = r.run(&["check", "--only", "test-mocks"]);
+    assert!(!out.contains("not read"), "{out}");
+}
+
 // --base, --changed and hotspots (#51–#53), over throwaway git repositories.
 
 const SIZE: &str = "{ \"checks\": { \"size\": { \"maxFileLines\": 5, \"maxFunctionLines\": 4 } } }\n";
@@ -851,4 +880,54 @@ fn a_waiver_expires_by_the_date_of_head_not_the_clock() {
     let (code, out, _) = r.run(&["check"]);
     assert_eq!(code, 1, "{out}");
     assert!(out.contains("the waiver expired: it ran until 2027-02-28"), "{out}");
+}
+
+// Strict mode (#87): debt paid but the mark not lowered fails `check`.
+
+#[test]
+fn strict_fails_while_an_entry_that_fell_is_still_recorded_and_plain_check_passes() {
+    let r = Repo::new("strict");
+    r.write(".tidemark/config.json", SIZE).write("src/big.js", &lines(30, "b"));
+    assert_eq!(r.code(&["baseline"]), 0);
+    r.write("src/big.js", &lines(20, "b"));
+    let (code, out, _) = r.run(&["check"]);
+    assert_eq!(code, 0, "off by default, as before: {out}");
+    assert!(out.contains("1 baseline entries fell"), "{out}");
+    let (code, out, _) = r.run(&["check", "--strict"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("FAIL (strict)") && out.contains("size|file|src/big.js|file"), "the entry is named: {out}");
+    assert!(out.contains("(30 -> 20)") && out.contains("Run `tidemark baseline`"), "{out}");
+    let (code, out, _) = r.run(&["check", "--strict", "--format", "markdown"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.starts_with("### Tidemark: FAIL") && out.contains(r"- size\|file\|src/big.js\|file"), "{out}");
+    // `report` never fails, strict or not.
+    assert_eq!(r.code(&["report", "--strict"]), 0);
+    // The config says the same as the flag.
+    r.write(
+        ".tidemark/config.json",
+        "{ \"checks\": { \"size\": { \"maxFileLines\": 5 } }, \"baseline\": { \"strict\": true } }\n",
+    );
+    assert_eq!(r.code(&["check"]), 1);
+    // The fix is the one command, shrink-only: then strict passes, and new debt still fails.
+    assert_eq!(r.code(&["baseline"]), 0);
+    assert_eq!(r.code(&["check"]), 0);
+    r.write("src/big.js", &lines(21, "b"));
+    assert_eq!(r.code(&["check"]), 1);
+}
+
+#[test]
+fn strict_fails_the_same_way_when_the_file_of_an_entry_was_deleted() {
+    let r = broken("strict-deleted");
+    assert_eq!(r.code(&["baseline"]), 0);
+    std::fs::remove_file(r.dir.join("src/bad.js")).unwrap();
+    assert_eq!(r.code(&["check"]), 0);
+    let (code, out, _) = r.run(&["check", "--strict"]);
+    assert_eq!(code, 1, "a deleted file's entry is not skipped: {out}");
+    assert!(out.contains("parse|syntax|src/bad.js") && out.contains("(gone)"), "{out}");
+    let (code, out, _) = r.run(&["check", "--strict", "--format", "json"]);
+    assert_eq!(code, 1);
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["baselineFell"], 1, "{out}");
+    assert_eq!(r.code(&["baseline"]), 0);
+    assert_eq!(r.code(&["check", "--strict"]), 0);
 }

@@ -182,6 +182,7 @@ fn of_files(root: &Path, files: &BTreeSet<String>, only: Option<Vec<String>>, fo
         waived: &run.waived,
         shrunk: &shrunk,
         gating: true,
+        strict: false,
         mark: Mark::Baseline,
         changed: Some(Changed {
             against: "HEAD",

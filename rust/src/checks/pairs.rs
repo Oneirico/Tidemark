@@ -143,6 +143,9 @@ impl Check for Pairs {
     fn description(&self) -> &'static str {
         "A name on one side of a declared pair (a catalogue case, a migration's table) that the other side (its test, its classification) does not have."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::NoSource
+    }
     fn per_file(&self) -> bool {
         false
     }

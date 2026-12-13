@@ -45,6 +45,9 @@ impl Check for DocLinks {
     fn description(&self) -> &'static str {
         "A relative link or image in a Markdown document whose file the tree does not have, or whose #anchor its target has no heading for."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::NoSource
+    }
     fn per_file(&self) -> bool {
         false
     }

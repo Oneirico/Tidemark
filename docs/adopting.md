@@ -261,10 +261,17 @@ jobs:
 | A PR fails with a new finding | Fix it. The message names the practice it breaks. |
 | The finding is right but this line is the exception | `// tidemark: allow <check> <reason>` on the line or alone on the line above. The reason is required and will be read. |
 | The finding is wrong | A Tidemark bug: open an issue. Waive with a reason that says "false positive, Oneirico/tidemark#N". |
-| You cleaned something up | `tidemark baseline` lowers the mark — commit it with the cleanup. `check` reminds you when entries fell. |
+| You cleaned something up | `tidemark baseline` lowers the mark — commit it with the cleanup. `check` reminds you when entries fell; in [strict mode](configuration.md#strict-mode) it fails until you do. |
 | A deliberate, reviewed decision to take on new debt | `tidemark baseline --accept-new`. It shows in the baseline's diff; the reviewer decides. Never to get past red. |
 | `.tidemark/baseline.json` conflicts when you merge the base branch | Take the base branch's file, then run `tidemark baseline`: [below](#when-the-baseline-conflicts). |
 | A rule's waiver rate passes 10 % | The text report warns. That rule is probably wrong for you — tell us, and switch it off until it is fixed. |
+
+**Once you are past adoption, turn on strict mode**: `"baseline": { "strict":
+true }` in `.tidemark/config.json`. The ratchet holds the line only as tightly
+as the last `tidemark baseline`; strict mode makes the cleanup's own pull
+request lower the mark, instead of leaving the slack for the next change to
+spend. Leave it off while the baseline is still moving every day, and turn it
+on in a pull request of its own that runs `tidemark baseline` first.
 
 ### When the baseline conflicts
 
