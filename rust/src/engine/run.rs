@@ -305,9 +305,9 @@ fn collect(
                     acc.floors.insert(format!("{}|{file}|{key}", check.id()), value);
                 }
             }
-            Output::Measured { file, key, line, measures } => {
+            Output::Measured { file, key, owner, line, measures } => {
                 if !excluded(&file) {
-                    acc.measured.push(Measured { file, key, line, measures });
+                    acc.measured.push(Measured { file, key, owner, line, measures });
                 }
             }
             Output::Finding(mut f) => {

@@ -428,6 +428,7 @@ What the JSON gives whatever reads it:
 | `summary` | One sentence of at most 500 characters: how many, and the worst by name (`complexity/cyclomatic whatsNext in server/…`) |
 | `mark` | What the run was judged against: `{ "kind": "commit", "commit", "ref" }` |
 | `hotspots` | With `--base`: the files changed in most commits since; with `--since 30d`, in that window of time (#72) — each with its size and complexity, for whoever plans the cleanup |
+| `inventory` | Every file the run read, by path: `path`, `language` (the pack that read it), `test`, and `codeLines` — non-blank lines with comments left out, the count `size` limits and `hotspots` report. A file the walk skips or `exclude` names is not listed. Absent with `--changed`, which parses only the edited files |
 | `testFollowsCode` | With `--base`: each test file whose assertion literals changed in ≥ 90 % of its subject's commits since (3 or more): `test`, `subject`, `commits`, `followed` |
 
 The `Oneirico/tidemark` Action stays the repository's plain gate against its

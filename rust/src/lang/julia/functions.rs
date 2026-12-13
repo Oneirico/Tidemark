@@ -24,7 +24,13 @@ fn describe(node: Node, text: &str) -> Option<Function> {
             let body = last_named(&node)?;
             let params = node.named_child(0).filter(|p| p.kind() == "argument_list");
             let params = params.map_or(1, |p| count_named(Some(p)));
-            Some(Function { name: ANONYMOUS.to_owned(), span: Span::of(&node), body: Span::of(&body), params })
+            Some(Function {
+                name: ANONYMOUS.to_owned(),
+                owner: None,
+                span: Span::of(&node),
+                body: Span::of(&body),
+                params,
+            })
         }
         _ => None,
     }
@@ -44,5 +50,6 @@ fn function(node: &Node, body: Span, call: Node, text: &str) -> Function {
     let callee = call.named_child(0).filter(|c| matches!(c.kind(), "identifier" | "field_expression" | "operator"));
     let name = callee.map_or(ANONYMOUS, |c| text_of(&c, text)).to_owned();
     let params = count_named(call.named_child(1).filter(|a| a.kind() == "argument_list"));
-    Function { name, span: Span::of(node), body, params }
+    // A method in Julia belongs to its generic function, not to a type.
+    Function { name, owner: None, span: Span::of(node), body, params }
 }

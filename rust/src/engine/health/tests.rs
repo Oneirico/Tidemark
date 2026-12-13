@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use super::*;
 use crate::engine::run::{RunOptions, run_checks};
 
-struct Repo(PathBuf);
+pub(super) struct Repo(pub(super) PathBuf);
 
 impl Drop for Repo {
     fn drop(&mut self) {
@@ -17,7 +17,7 @@ impl Drop for Repo {
     }
 }
 
-fn repo(config: &Value, files: &[(&str, String)]) -> Repo {
+pub(super) fn repo(config: &Value, files: &[(&str, String)]) -> Repo {
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let root = std::env::temp_dir().join(format!("tidemark-health-{}-{n}", std::process::id()));

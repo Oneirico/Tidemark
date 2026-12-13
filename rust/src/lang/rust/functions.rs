@@ -13,16 +13,23 @@ fn describe(node: Node, text: &str) -> Option<Function> {
         "function_item" => {
             let body = node.child_by_field_name("body")?;
             let name = node.child_by_field_name("name").map_or(ANONYMOUS, |n| text_of(&n, text));
-            let name = match owner(node, text) {
+            let owner = owner(node, text);
+            let name = match &owner {
                 Some(owner) => format!("{owner}::{name}"),
                 None => name.to_owned(),
             };
-            Some(Function { name, span: Span::of(&node), body: Span::of(&body), params: params(node) })
+            Some(Function { name, owner, span: Span::of(&node), body: Span::of(&body), params: params(node) })
         }
         "closure_expression" => {
             let body = node.child_by_field_name("body")?;
             let params = count_named(node.child_by_field_name("parameters"));
-            Some(Function { name: ANONYMOUS.to_owned(), span: Span::of(&node), body: Span::of(&body), params })
+            Some(Function {
+                name: ANONYMOUS.to_owned(),
+                owner: None,
+                span: Span::of(&node),
+                body: Span::of(&body),
+                params,
+            })
         }
         _ => None,
     }
@@ -36,7 +43,8 @@ fn params(node: Node) -> usize {
 }
 
 /// The type an `impl` is for, or the trait a default method belongs to,
-/// without generic arguments: `impl<T> Check for Size<T>` is `Size`.
+/// without generic arguments: `impl<T> Check for Size<T>` is `Size`. A `fn`
+/// nested in a method's body is in a block, not an `impl`: it has none.
 fn owner(node: Node, text: &str) -> Option<String> {
     let holder = node.parent().filter(|p| p.kind() == "declaration_list")?.parent()?;
     let named = match holder.kind() {

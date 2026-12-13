@@ -7,7 +7,15 @@ use crate::engine::config::load_config;
 use crate::engine::health::{FunctionHealth, Limits};
 
 fn function(key: &str, score: f64, lines: u64) -> FunctionHealth {
-    FunctionHealth { key: key.to_owned(), line: 1, lines, score, deductions: Vec::new(), measures: Measures::default() }
+    FunctionHealth {
+        key: key.to_owned(),
+        owner: None,
+        line: 1,
+        lines,
+        score,
+        deductions: Vec::new(),
+        measures: Measures::default(),
+    }
 }
 
 fn file(path: &str, mean: f64) -> FileHealth {

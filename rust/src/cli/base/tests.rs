@@ -72,8 +72,7 @@ fn hotspots_rank_by_commits_then_path_and_carry_only_size_and_complexity() {
     size.measure = Some(4);
     let other = Finding::new("stubs", "todo", Severity::Low, "hot.js", 1, "k", "m");
     let got = rank(&counts, &sources, &[size, other]);
-    let rows: Vec<(&str, u32, usize, bool)> =
-        got.iter().map(|h| (h.file.as_str(), h.commits, h.lines, h.test)).collect();
+    let rows: Vec<(&str, u32, u64, bool)> = got.iter().map(|h| (h.file.as_str(), h.commits, h.lines, h.test)).collect();
     assert_eq!(rows, [("hot.js", 3, 2, false), ("t.test.js", 1, 0, true), ("warm.js", 1, 1, false)]);
     let first = got.first().unwrap();
     assert_eq!(first.findings.len(), 1);

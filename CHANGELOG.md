@@ -31,6 +31,19 @@ versions: [docs/releasing.md](docs/releasing.md).
   hotspots; the JSON adds `hotspotsWindow`. `check --since` is refused: a
   window judges nothing. A malformed window (`30`, `30x`) or a date after
   HEAD's commit is refused with a message saying what is accepted.
+- **Every file's code lines in the JSON report** (#70). `report --format
+  json` (and `check`) gains `inventory`: each file the run read, with its
+  `path`, `language`, whether it is a `test`, and its `codeLines` — the
+  count `size` limits and hotspots report, now one function so the three
+  cannot drift. A file holding no function is listed too; a skipped or
+  excluded one is not. Absent with `--changed`. The text and Markdown
+  reports are unchanged.
+- **A health entry names its function's `owner`** (#69): the class, Rust
+  `impl` type or Go receiver a method belongs to, so two same-named methods
+  in one file read apart in `report --format json`. Beside the key, not in
+  it: no finding's key changes, the baseline stays at version 2, and
+  `tidemark/health@1` scores as before. A free function carries no `owner`.
+  [docs/health.md](docs/health.md).
 - **Hooks for Gemini CLI, Codex and GitHub Copilot, and `tidemark mcp`**
   (#44). `tidemark init --agent-hooks --agent gemini,codex,copilot` writes
   the edit and stop hooks to `.gemini/settings.json`, `.codex/hooks.json` and

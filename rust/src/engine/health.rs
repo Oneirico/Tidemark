@@ -109,6 +109,7 @@ impl Serialize for Limits {
 pub struct Measured {
     pub file: String,
     pub key: String,
+    pub owner: Option<String>,
     pub line: u32,
     pub measures: Measures,
 }
@@ -126,6 +127,10 @@ pub struct Deduction {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct FunctionHealth {
     pub key: String,
+    /// The class, `impl` or receiver it is a method of; absent for a free
+    /// function. Not part of the key or the score (#69).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
     pub line: u32,
     pub lines: u64,
     /// Rounded to one place.
@@ -215,9 +220,9 @@ pub fn health_of(measured: Vec<Measured>, config: &Config) -> Option<Health> {
     }
     let limits = limits_of(config);
     let mut by_file: BTreeMap<String, Vec<FunctionHealth>> = BTreeMap::new();
-    for Measured { file, key, line, measures } in measured {
+    for Measured { file, key, owner, line, measures } in measured {
         let (score, deductions) = score(&measures, &limits);
-        let f = FunctionHealth { key, line, lines: measures.lines, score, deductions, measures };
+        let f = FunctionHealth { key, owner, line, lines: measures.lines, score, deductions, measures };
         by_file.entry(file).or_default().push(f);
     }
     let files: Vec<FileHealth> = by_file
@@ -248,3 +253,5 @@ pub fn lowest(health: &Health, n: usize) -> Vec<(&str, &FunctionHealth)> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_owner;

@@ -75,6 +75,9 @@ pub enum Output {
         file: String,
         /// The function's name, as its findings are keyed.
         key: String,
+        /// The class, `impl` or receiver the function is a method of: beside
+        /// the key, never in it (#69).
+        owner: Option<String>,
         /// 1-based; for navigation only.
         line: u32,
         measures: Measures,
