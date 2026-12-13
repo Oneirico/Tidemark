@@ -81,7 +81,7 @@ test("the SARIF is keyed by ecosystem and name, and is what the binary's import 
   const created = Date.parse(ANSWERS["https://registry.npmjs.org/left-pad"].body.time.created);
   const young = await ask([dep("npm", "left-pad", "web/package.json")], { get, now: created + 86_400_000 });
   const got = sarif([...results, ...young.results]);
-  const want = JSON.parse(readFileSync(join(FIXTURES, "findings.sarif"), "utf8"));
+  const want = JSON.parse(readFileSync(join(FIXTURES, "findings.sarif.json"), "utf8"));
   assert.deepEqual(got, want);
 });
 

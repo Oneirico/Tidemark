@@ -354,7 +354,7 @@ fn a_workflow_linters_findings_keep_their_key_when_the_workflow_grows() {
 #[test]
 fn the_action_registry_steps_sarif_ratchets_by_ecosystem_and_name() {
     // What src/registries writes (test/registries.test.mjs asserts it is this file).
-    let doc: Value = serde_json::from_str(include_str!("../../../../test/fixtures/registries/findings.sarif")).unwrap();
+    let doc: Value = serde_json::from_str(include_str!("../../../../test/fixtures/registries/findings.sarif.json")).unwrap();
     let tmp = Tmp::new(&[("web/package.json", "{}")]);
     let got: Vec<(String, String, Severity, u32, String)> = tmp
         .findings(&doc)
