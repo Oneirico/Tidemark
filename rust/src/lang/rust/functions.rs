@@ -45,7 +45,7 @@ fn params(node: Node) -> usize {
 /// The type an `impl` is for, or the trait a default method belongs to,
 /// without generic arguments: `impl<T> Check for Size<T>` is `Size`. A `fn`
 /// nested in a method's body is in a block, not an `impl`: it has none.
-fn owner(node: Node, text: &str) -> Option<String> {
+pub(super) fn owner(node: Node, text: &str) -> Option<String> {
     let holder = node.parent().filter(|p| p.kind() == "declaration_list")?.parent()?;
     let named = match holder.kind() {
         "impl_item" => holder.child_by_field_name("type")?,

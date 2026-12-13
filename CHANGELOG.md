@@ -123,6 +123,17 @@ versions: [docs/releasing.md](docs/releasing.md).
   whose `action.yml` records its checksum; until then `source: true`.
 
 ### Changed
+- **Rust and Go class counts and sizes change in the overview** (#81). A
+  Rust struct or union with a method in an inherent `impl` (`impl Foo { fn
+  … }`) is now a `class`, not a `record`; trait impls alone (`Display`,
+  `From`) leave it a `record`. A Go struct with a receiver method is a
+  `class` too: Go satisfies interfaces implicitly, so any method counts. A
+  Rust or Go type's `codeLines` is now its declaration plus its methods
+  across every `impl` or receiver in the file, each line once, so it ranks
+  beside a Python class, which counts its body. `totals.classes`,
+  `largestClasses` and the JSON `inventory`'s `classes` move with it;
+  Python, JavaScript/TypeScript and Julia are unchanged, and no finding's
+  key changes.
 - **The baseline is written one entry per line, sorted** (#43), so two pull
   requests that each lower the mark no longer conflict unless they moved the
   same entry or its neighbour. The JSON and `BASELINE_VERSION` are
