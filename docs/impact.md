@@ -16,7 +16,9 @@ object reads only, over the files git tracks or would track.
 
 ## How a test is found
 
-Every file a language pack reads is a node, test files included. Every
+Every file a language pack reads that git tracks is a node, test files
+included, whatever `exclude` says: `exclude` is about which code Tidemark
+judges, not which code a test can import. Every
 import is an edge, whatever it binds: `import type`, a dynamic `import()` and
 an import inside a function or under `if TYPE_CHECKING:` all count, though
 `cycles` leaves them out. From each changed file the walk goes to the files
@@ -29,7 +31,10 @@ that imports it. A test that imports another test is not reached through it.
 
 An import resolves to a file:
 
-1. **Relative** (`../db`, `from .models import User`): joined to the file's folder.
+1. **Relative** (`../db`, `from .models import User`): joined to the file's
+   folder. A relative path to a file no pack reads (`./data.json`,
+   `./page.css`) is an edge to that file, so a test that imports it is
+   reached when it changes.
 2. **A workspace package** (`@acme/core/money`): its `package.json`'s `name`,
    then `exports` — subpaths, `*` patterns and conditions, each path tried
    until one is in the tree — else `main`, `module`, `types`, then `index`. A
@@ -42,22 +47,24 @@ An import resolves to a file:
 4. **The config's roots** (`impact.roots`), for a layout no manifest describes.
 
 Julia, Bash and Rust files are nodes without edges: their packs name no
-module for a file. A change to one is reached only by a rule.
+module for a file. A change to one is `unmapped`, not `unreached`: the map
+cannot say which tests reach it. Only a rule names tests for it.
 
 ## The map
 
 | Field | Holds |
 |---|---|
-| `changed` | Each changed file: `language`, `status` (`added`, `modified`, `deleted`), `kind`: `test`, `support` (test code that is not a test), `source`, `other` (no pack reads it, or `exclude` drops it) |
+| `changed` | Each changed file: `language`, `status` (`added`, `modified`, `deleted`), `kind`: `test`, `support` (test code that is not a test), `source`, `other` (no pack reads it). A deleted file's kind is read from its path |
 | `tests` | Each affected test file; per changed file it reaches, the shortest `path` of imports from the test to it; the `rules` that name it |
-| `unreached` | Changed source files no test reaches |
+| `unreached` | Changed source files the graph follows that no test reaches |
+| `unmapped` | Changed source and support files of a language whose imports the map does not follow (Julia, Bash, Rust): the map cannot say which tests reach them |
 | `unresolved` | Imports the graph could not follow (`file`, `line`, `target`): relative ones, ones naming a workspace package, ones whose first part is a local Python package. Where the map is blind |
 | `rules` | Each rule that matched: the changed files, its tests, its suites |
 
 ```json
 {
   "schema": "tidemark/impact@1",
-  "tidemark": "0.8.0",
+  "tidemark": "0.9.0",
   "base": { "ref": "origin/main", "commit": "…" },
   "changed": [{ "file": "packages/core/src/money.ts", "language": "javascript", "status": "modified", "kind": "source" }],
   "tests": [{
@@ -67,15 +74,55 @@ module for a file. A change to one is reached only by a rule.
     "rules": []
   }],
   "unreached": [],
+  "unmapped": [],
   "unresolved": [],
   "rules": []
 }
 ```
 
 Every list is sorted, and nothing in the map is a time or an absolute path:
-the same trees give the same bytes. A deleted file is in `changed` only. A
-field may be added within `impact@1`; one removed or changed in meaning is
-`impact@2`, under **Adopters must** in the changelog.
+the same trees give the same bytes. A deleted file is in `changed` only:
+never an affected test, never `unreached` or `unmapped`.
+
+## Reading the map to select tests
+
+The map is the answer to "which tests must run" only where it says it can
+see. A consumer that must never skip a test it needed runs everything, or
+everything of that language, when any of these holds:
+
+- `unresolved` is not empty: an import the graph could not follow may hide
+  an edge. It lists only imports the repository should hold (relative, a
+  workspace package, a local Python package), never a third-party one.
+- `unmapped` is not empty: changed code whose imports the map does not follow.
+- a changed file is `other` and no rule matched it (`package.json`, a
+  `tsconfig.json`, a workflow): the map does not know what it configures.
+
+Otherwise the tests to run are `tests[].file`, and each `rules[].suites`.
+`unreached` is not a reason to run more: those files are followed, and no
+test imports them.
+
+## Stability: `impact@1` is stable
+
+From v0.9.0, the first release that carries `tidemark impact`, `impact@1` is
+a contract. A consumer may rely on:
+
+- every field above being present, with the meaning written here and in the
+  [schema](../schema/impact.schema.json), and every list sorted as stated;
+- the same trees, config and Tidemark version giving the same bytes;
+- the exit codes: 0 with a map, 2 without one, never 1.
+
+Within `impact@1` a release may add a field (the schema's objects are open:
+ignore a field you do not know), find more edges (a language gaining
+imports moves its files from `unmapped` to `tests` or `unreached`; a new
+manifest resolves an import that was `unresolved`), and add a `language` or
+a value a field's description already allows for. A field removed, renamed,
+or changed in meaning is `impact@2`, a new `schema` value, under **Adopters
+must** in the changelog. A consumer should check `schema` and refuse a value
+it does not know.
+
+Not part of the contract: which of two equally short paths `reaches[].path`
+names (it is stable across runs of one version, not across versions), and
+the text of an error on stderr.
 
 ## Rules: links that are not imports
 
@@ -104,5 +151,12 @@ suite runs is the consumer's to define. A rule needs a `name`, `when`, and
 
 - pytest's `conftest.py` fixtures, a runner's global setup, and anything a
   test reaches without importing it: write a rule.
+- TypeScript's `paths` and `baseUrl` aliases (`@/lib/money`): no manifest
+  the map reads names them, so such an import is taken for a package and is
+  not followed, nor listed as `unresolved`. For a `baseUrl` layout, name the
+  folder in `impact.roots`; an alias with a prefix is not followed yet.
+- An absolute Python import in a project with no `pyproject.toml` and no
+  `impact.roots`: nothing says where its source root is, so it is not
+  followed.
 - A symbol: the map links files. A change to one function affects every test
   that imports its file (ADR-0006 §2.6).

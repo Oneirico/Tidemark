@@ -8,7 +8,7 @@ use std::process::ExitCode;
 
 use crate::checks::parallel;
 use crate::engine::Error;
-use crate::engine::config::load_config;
+use crate::engine::config::{Config, load_config};
 use crate::engine::files::collect_on;
 use crate::engine::impact::{Input, Status, map};
 use crate::git;
@@ -23,7 +23,8 @@ tidemark impact --base <commit> [--root <dir>] [--output <file>]
   Writes the change map, tidemark/impact@1 JSON (schema/impact.schema.json):
   the files that differ from <commit>, the test files that reach them through
   imports, with the path that links each, the changed source no test
-  reaches, the imports the graph could not follow, and the rules of
+  reaches, the changed code whose imports it cannot follow, the imports the
+  graph could not follow, and the rules of
   .tidemark/config.json → impact.rules that matched. Report only.
 
 Exit: 0 the map was written · 2 usage, config or git error. Never 1.
@@ -92,13 +93,17 @@ fn run(args: &Args) -> Result<(), Error> {
     let changed = changed(&args.root, &commit, &within)?;
     let config = load_config(&args.root)?;
     let workers = parallel::workers(None);
-    let collected = collect_on(&args.root, &config, workers, Some(&within))?;
+    // `exclude` says which code Tidemark judges, not which code a test can
+    // import: the graph holds every file a pack reads that git tracks.
+    let whole = Config { exclude: Vec::new(), ..config.clone() };
+    let collected = collect_on(&args.root, &whole, workers, Some(&within))?;
     let manifests = manifests(&args.root, &collected.tree);
     let input = Input {
         files: &collected.files,
         tree: &collected.tree,
         manifests: &manifests,
         changed: &changed,
+        support: &config.tests,
         settings: &config.impact,
         workers,
     };

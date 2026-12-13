@@ -2,7 +2,7 @@
 //! test files that reach them through imports, the changed source no test
 //! reaches, where the graph is blind, and the per-repository rules that
 //! matched. A pure function of the files it is given; report only.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::checks::context::SourceFile;
 use crate::checks::glob::matches_any;
@@ -14,6 +14,8 @@ mod walk;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_blind;
 
 /// The model the map is written in: `schema/impact.schema.json`.
 pub const SCHEMA: &str = "tidemark/impact@1";
@@ -42,7 +44,7 @@ pub enum Kind {
     /// Test code that is not a test (the run's `tests` match it): a helper.
     Support,
     Source,
-    /// No pack reads it, or `exclude` drops it.
+    /// No pack reads it (or it is too large, or not UTF-8, to read).
     Other,
 }
 
@@ -102,6 +104,9 @@ pub struct Impact {
     pub changed: Vec<Changed>,
     pub tests: Vec<Affected>,
     pub unreached: Vec<String>,
+    /// Changed source and support files of a language whose imports the map
+    /// does not follow: no test can be said to reach them, or not to.
+    pub unmapped: Vec<String>,
     pub unresolved: Vec<Unresolved>,
     pub rules: Vec<RuleMatch>,
 }
@@ -116,6 +121,9 @@ pub struct Input<'a> {
     pub manifests: &'a [(String, String)],
     /// The files that differ from the base.
     pub changed: &'a BTreeMap<String, Status>,
+    /// The run's `tests` globs: what a deleted file's kind is read from, as
+    /// the collected files' `is_test` is for the rest.
+    pub support: &'a [String],
     pub settings: &'a ImpactSettings,
     pub workers: usize,
 }
@@ -124,9 +132,11 @@ pub fn map(input: &Input) -> Impact {
     let settings = input.settings;
     let is_test = |rel: &str| matches_any(rel, &settings.tests);
     let changed = classify(input, &is_test);
-    let index = graph::Index::new(input.files, input.manifests, &settings.roots);
+    let index = graph::Index::new(input.files, input.tree, input.manifests, &settings.roots);
     let (edges, unresolved) = graph::graph(&index, input.files, input.workers);
-    let (mut tests, unreached) = walk_changes(&walk::reversed(&edges), &changed, &is_test);
+    let mapped: BTreeSet<&str> = input.files.iter().filter(|f| graph::mapped(f)).map(|f| f.rel.as_str()).collect();
+    let walked = walk_changes(&walk::reversed(&edges), &changed, &|rel| mapped.contains(rel), &is_test);
+    let Walked { mut tests, unreached, unmapped } = walked;
     let rules = rule_matches(input, &changed);
     for rule in &rules {
         for test in &rule.tests {
@@ -138,18 +148,25 @@ pub fn map(input: &Input) -> Impact {
         t.rules.sort();
         t.rules.dedup();
     }
-    Impact { changed, tests, unreached, unresolved, rules }
+    Impact { changed, tests, unreached, unmapped, unresolved, rules }
 }
 
-/// Each changed file with its language and kind.
+/// Each changed file with its language and kind. A deleted file's kind is
+/// read from its path, as it would have been while it was there.
 fn classify(input: &Input, is_test: &dyn Fn(&str) -> bool) -> Vec<Changed> {
     let by_rel: BTreeMap<&str, &SourceFile> = input.files.iter().map(|f| (f.rel.as_str(), f)).collect();
-    let kind = |rel: &str, status: Status| match by_rel.get(rel) {
-        _ if status == Status::Deleted => Kind::Other,
-        None => Kind::Other,
-        Some(_) if is_test(rel) => Kind::Test,
-        Some(f) if f.is_test => Kind::Support,
-        Some(_) => Kind::Source,
+    let kind = |rel: &str, status: Status| {
+        let (read, support) = match by_rel.get(rel) {
+            _ if status == Status::Deleted => (pack_of(rel).is_some(), matches_any(rel, input.support)),
+            None => (false, false),
+            Some(f) => (true, f.is_test),
+        };
+        match (read, support) {
+            (false, _) => Kind::Other,
+            _ if is_test(rel) => Kind::Test,
+            (true, true) => Kind::Support,
+            (true, false) => Kind::Source,
+        }
     };
     input
         .changed
@@ -163,25 +180,41 @@ fn classify(input: &Input, is_test: &dyn Fn(&str) -> bool) -> Vec<Changed> {
         .collect()
 }
 
-/// The tests each changed file of the graph reaches, by test; and the
-/// changed source none reaches.
+struct Walked {
+    tests: BTreeMap<String, Affected>,
+    unreached: Vec<String>,
+    unmapped: Vec<String>,
+}
+
+/// The tests each changed file reaches, by test; the changed source none
+/// reaches; and the changed code the graph cannot follow. A file no pack
+/// reads is walked too: a test may import it (`./data.json`). A deleted one
+/// is not: no test can run it or import it now.
 fn walk_changes(
     importers: &graph::Edges,
     changed: &[Changed],
+    mapped: &dyn Fn(&str) -> bool,
     is_test: &dyn Fn(&str) -> bool,
-) -> (BTreeMap<String, Affected>, Vec<String>) {
-    let mut tests: BTreeMap<String, Affected> = BTreeMap::new();
-    let mut unreached = Vec::new();
-    for c in changed.iter().filter(|c| c.kind != Kind::Other) {
+) -> Walked {
+    let mut out = Walked { tests: BTreeMap::new(), unreached: Vec::new(), unmapped: Vec::new() };
+    for c in changed.iter().filter(|c| c.status != Status::Deleted) {
+        let code = matches!(c.kind, Kind::Source | Kind::Support);
+        if code && !mapped(&c.file) {
+            out.unmapped.push(c.file.clone());
+            continue;
+        }
+        if c.kind == Kind::Other && is_test(&c.file) {
+            continue;
+        }
         let found = walk::tests_reaching(importers, &c.file, is_test);
         if found.is_empty() && c.kind == Kind::Source {
-            unreached.push(c.file.clone());
+            out.unreached.push(c.file.clone());
         }
         for (test, path) in found {
-            affected(&mut tests, &test).reaches.push(Reach { changed: c.file.clone(), path });
+            affected(&mut out.tests, &test).reaches.push(Reach { changed: c.file.clone(), path });
         }
     }
-    (tests, unreached)
+    out
 }
 
 /// The entry for `test`, made on first use. Changed files are visited in

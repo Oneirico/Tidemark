@@ -22,6 +22,15 @@ pub(super) struct Index<'a> {
     dirs: HashSet<String>,
     /// Manifest file name → its mounts, then the config's roots.
     mounts: HashMap<&'static str, Vec<Mount>>,
+    /// Every file of the tree: what a relative import of a file no pack
+    /// reads (`./data.json`, `./page.css`) lands on.
+    tree: HashSet<&'a str>,
+}
+
+/// Whether the map can follow `f`'s imports: its pack names a module for it.
+/// A file without (Julia, Bash, Rust) is a node no import reaches.
+pub(super) fn mapped(f: &SourceFile) -> bool {
+    module_cap(f).is_some()
 }
 
 fn module_cap(f: &SourceFile) -> Option<&'static Modules> {
@@ -29,7 +38,12 @@ fn module_cap(f: &SourceFile) -> Option<&'static Modules> {
 }
 
 impl<'a> Index<'a> {
-    pub(super) fn new(files: &'a [SourceFile], manifests: &[(String, String)], roots: &[String]) -> Index<'a> {
+    pub(super) fn new(
+        files: &'a [SourceFile],
+        tree: &'a [String],
+        manifests: &[(String, String)],
+        roots: &[String],
+    ) -> Index<'a> {
         let mut by_id: HashMap<String, Vec<&SourceFile>> = HashMap::new();
         let mut dirs = HashSet::new();
         for f in files {
@@ -41,7 +55,8 @@ impl<'a> Index<'a> {
             by_id.entry(id).or_default().push(f);
         }
         let mounts = mounts(manifests, roots);
-        Index { by_id, dirs, mounts }
+        let tree = tree.iter().map(String::as_str).collect();
+        Index { by_id, dirs, mounts, tree }
     }
 
     /// The files of module `id` that `from`'s language can import.
@@ -59,7 +74,13 @@ impl<'a> Index<'a> {
     fn resolve(&self, from: &SourceFile, cap: &Modules, target: &str) -> Option<BTreeSet<String>> {
         let id = cap.module_id?;
         if let Some(path) = (cap.relative)(target, &from.rel) {
-            return Some(self.files(from, &path).into_iter().collect());
+            let mut found: BTreeSet<String> = self.files(from, &path).into_iter().collect();
+            // A relative path whose extension no pack strips is a file's own
+            // path: a test importing `./data.json` breaks when it changes.
+            if found.is_empty() && self.tree.contains(path.as_str()) {
+                found.insert(path);
+            }
+            return Some(found);
         }
         let manifest = cap.manifest?;
         let spec = (manifest.bare)(target)?;

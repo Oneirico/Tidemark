@@ -8,13 +8,13 @@ use crate::engine::config::{DEFAULT_IMPACT_TESTS, ImpactRule};
 /// The run's default `tests`, which hold folders: what `Support` means.
 const RUN_TESTS: &[&str] = &["**/test/**", "**/tests/**", "conftest.py", "*.test.*", "test_*.py"];
 
-struct Tree {
-    files: Vec<SourceFile>,
+pub(super) struct Tree {
+    pub(super) files: Vec<SourceFile>,
     tree: Vec<String>,
     manifests: Vec<(String, String)>,
 }
 
-fn tree(entries: &[(&str, &str)]) -> Tree {
+pub(super) fn tree(entries: &[(&str, &str)]) -> Tree {
     let run_tests: Vec<String> = RUN_TESTS.iter().map(|s| (*s).to_owned()).collect();
     let mut files = Vec::new();
     let mut manifests = Vec::new();
@@ -41,27 +41,35 @@ fn tree(entries: &[(&str, &str)]) -> Tree {
     Tree { files, tree, manifests }
 }
 
-fn settings(rules: Vec<ImpactRule>) -> ImpactSettings {
+pub(super) fn settings(rules: Vec<ImpactRule>) -> ImpactSettings {
     ImpactSettings { tests: DEFAULT_IMPACT_TESTS.iter().map(|s| (*s).to_owned()).collect(), roots: Vec::new(), rules }
 }
 
-fn draw(t: &Tree, changed: &[(&str, Status)], settings: &ImpactSettings) -> Impact {
+pub(super) fn draw(t: &Tree, changed: &[(&str, Status)], settings: &ImpactSettings) -> Impact {
     let changed: BTreeMap<String, Status> = changed.iter().map(|(r, s)| ((*r).to_owned(), *s)).collect();
-    let input =
-        Input { files: &t.files, tree: &t.tree, manifests: &t.manifests, changed: &changed, settings, workers: 2 };
+    let support = owned(RUN_TESTS);
+    let input = Input {
+        files: &t.files,
+        tree: &t.tree,
+        manifests: &t.manifests,
+        changed: &changed,
+        support: &support,
+        settings,
+        workers: 2,
+    };
     map(&input)
 }
 
-fn modified(files: &[&'static str]) -> Vec<(&'static str, Status)> {
+pub(super) fn modified(files: &[&'static str]) -> Vec<(&'static str, Status)> {
     files.iter().map(|f| (*f, Status::Modified)).collect()
 }
 
 /// Each affected test, with the path to each changed file it reaches.
-fn paths(m: &Impact) -> Vec<(String, Vec<Vec<String>>)> {
+pub(super) fn paths(m: &Impact) -> Vec<(String, Vec<Vec<String>>)> {
     m.tests.iter().map(|t| (t.file.clone(), t.reaches.iter().map(|r| r.path.clone()).collect())).collect()
 }
 
-fn owned(list: &[&str]) -> Vec<String> {
+pub(super) fn owned(list: &[&str]) -> Vec<String> {
     list.iter().map(|s| (*s).to_owned()).collect()
 }
 
@@ -75,7 +83,7 @@ const CORE: &str = r#"{
   }
 }"#;
 
-fn workspace() -> Tree {
+pub(super) fn workspace() -> Tree {
     tree(&[
         ("package.json", r#"{ "name": "root", "private": true, "workspaces": ["packages/*", "apps/*"] }"#),
         ("packages/core/package.json", CORE),
@@ -189,7 +197,7 @@ fn the_nearest_false_positive_a_test_folder_is_not_a_test_and_a_test_stops_the_w
 }
 
 #[test]
-fn changed_source_no_test_reaches_is_unreached_and_a_file_no_pack_reads_is_other() {
+fn changed_source_no_test_reaches_is_unreached_and_a_file_no_pack_reads_is_other_and_a_deleted_one_is_not_walked() {
     let t = workspace();
     let changed = [
         ("packages/core/src/unused.ts", Status::Modified),
@@ -204,7 +212,7 @@ fn changed_source_no_test_reaches_is_unreached_and_a_file_no_pack_reads_is_other
         kinds,
         [
             ("README.md", None, Kind::Other),
-            ("packages/core/src/gone.ts", Some("javascript"), Kind::Other),
+            ("packages/core/src/gone.ts", Some("javascript"), Kind::Source),
             ("packages/core/src/unused.ts", Some("javascript"), Kind::Source),
         ]
     );
@@ -324,6 +332,7 @@ fn the_same_trees_give_the_same_map_whatever_the_threads() {
             tree: &t.tree,
             manifests: &t.manifests,
             changed: &changed,
+            support: &owned(RUN_TESTS),
             settings: &s,
             workers,
         })
