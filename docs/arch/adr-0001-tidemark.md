@@ -1,8 +1,11 @@
 # ADR-0001 — Tidemark: quality gates as their own work
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-10-10
 **Deciders:** Lead Architect (Oneirico)
+**Amended by:** [ADR-0003](adr-0003-rust.md) (§2.4's "no runtime dependencies"; §5,
+a line scanner's numbers); [ADR-0004](adr-0004-licence.md) and
+[ADR-0005](adr-0005-publishing.md) (§2.5: the licence, and publishing)
 **Context records:** the infrastructure repository's ADR-0001 (the baseline) and ADR-0002 (shape rules, §3.2
 copy-not-link, §3.6 the CI runners); the first product's code-size ratchet and its ADR-0048 (the second-consumer rule)
 

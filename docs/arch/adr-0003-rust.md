@@ -1,6 +1,6 @@
 # ADR-0003 — Tidemark is written in Rust
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-11-26
 **Deciders:** Lead Architect (Oneirico)
 **Amends:** [ADR-0001](adr-0001-tidemark.md) §2.4 (how the tool is built: "no
@@ -182,10 +182,10 @@ checks. Nobody runs it, so there is nothing to keep in step.
 | B. JavaScript with `// @ts-check` and `tsc` in CI | The fallback if this is rejected. Catches most of §1 with no dependency; the types are erased at run time, so what is read from `.tidemark/` is still unchecked |
 | C. TypeScript | Rejected: B with a build step |
 | D. Go | Rejected: one binary and quick to build, but a missing field reads as zero, which is a valid count; no closed set of cases; and a second compiled language next to the sibling tools' Rust |
-| **E. Rust** | **Proposed, as E3.** Stricter to write and slower to build; reviewing it takes Rust. Sibling tools already need it |
+| **E. Rust** | **Accepted, as E3.** Stricter to write and slower to build; reviewing it takes Rust. Sibling tools already need it |
 | E1. Rust, line scanner first, trees later | Rejected: every rule written twice, and the first version ported only to be replaced |
 | E2. Rust, each language's own parser | Rejected (§2.2): a tree shape per language and no Julia |
-| **E3. Rust, tree-sitter from the start** | **Proposed** (§2.2) |
+| **E3. Rust, tree-sitter from the start** | **Accepted** (§2.2) |
 
 ## 4. Consequences
 
@@ -321,7 +321,7 @@ Nothing in `rust/src/` names one.
 |---|---|
 | A. `tree-sitter-md` (the tree-sitter-grammars Markdown grammar, MIT) | Rejected. Two grammars, block and inline, each with an external C scanner; the inline one is run again on every inline range. A third and fourth grammar to keep on the runtime's ABI (§2.4), for a language with no syntax errors to recover from, which is most of what §2.2 chose tree-sitter for. It reads front matter as an opaque block, so a reader of it would be written anyway. |
 | B. `pulldown-cmark` or `comrak` (MIT, BSD-2) | Rejected. Full CommonMark, and a dependency that renders HTML, for checks that read lines. Positions are byte ranges of events, not lines, and front matter is an extension each handles differently. |
-| **C. A hand-written reader** | **Proposed.** About 760 lines of code (and 400 of tests), no dependency, linear, and only what the checks ask for. Not CommonMark-complete, by design (§7.2). |
+| **C. A hand-written reader** | **Accepted.** About 760 lines of code (and 400 of tests), no dependency, linear, and only what the checks ask for. Not CommonMark-complete, by design (§7.2). |
 
 ### 7.4 When to stop
 
