@@ -41,3 +41,5 @@ if ($code -ne 2 -or (Test-Path (Join-Path $dir 'tidemark.exe'))) { throw "a bina
 
 Write-Output "install.ps1: installs a matching binary, refuses another"
 Remove-Item -Recurse -Force $stub
+# The refusal above leaves its exit code behind, and the shell that ran this would report it.
+exit 0
