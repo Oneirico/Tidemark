@@ -25,7 +25,9 @@ repository, `node src/sweep/main.mjs --org <org>`: [sweep](sweep.md).
 
 `--root <dir>` · `--format text|json|sarif|markdown` · `--output <file>` · `--only <id,id>` ·
 `--import <tool.sarif>` (repeatable) — another tool's findings, ratcheted the
-same way ([wrapped tools](wrapped-tools.md)).
+same way ([wrapped tools](wrapped-tools.md)) · `--strict` (`check`) — fail
+while an entry that fell is still recorded at its old value, as
+[`baseline.strict`](configuration.md#strict-mode) does.
 
 `--format markdown` is for a CI job's step summary: the new findings as a
 table (check, file, what to do), the counts, and the baseline entries that
@@ -52,4 +54,4 @@ agent stops, on the pull request: [adopting §7](adopting.md#7-the-code-health-l
 
 ## Exit codes
 
-`0` clean · `1` above the mark · `2` usage or config error. `impact` and `overview` never exit 1.
+`0` clean · `1` above the mark, or in strict mode a mark not lowered · `2` usage or config error. `impact` and `overview` never exit 1.

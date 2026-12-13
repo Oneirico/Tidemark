@@ -21,6 +21,7 @@ fn shown(root: &Path, run: &RunResult) -> (String, String, String, String) {
         waived: &run.waived,
         shrunk: &[],
         gating: false,
+        strict: false,
         mark: Mark::Baseline,
         changed: None,
         hotspots: None,

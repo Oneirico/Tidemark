@@ -70,6 +70,7 @@ fn a_layer_without_per_test_data_is_reported_unmeasured() {
         waived: &Default::default(),
         shrunk: &[],
         gating: true,
+        strict: false,
         mark: Mark::Baseline,
         changed: None,
         hotspots: None,

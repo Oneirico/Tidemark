@@ -31,6 +31,8 @@ pub struct Args {
     pub output: Option<PathBuf>,
     pub only: Option<Vec<String>>,
     pub accept_new: bool,
+    /// `--strict` (#87): an entry that fell fails `check` until the mark is lowered.
+    pub strict: bool,
     pub own_domains: Vec<String>,
     pub force: bool,
     pub imports: Vec<PathBuf>,
@@ -84,6 +86,7 @@ fn format_of(v: &str) -> Result<Format, String> {
 fn switch(a: &mut Args, flag: &str) -> bool {
     match flag {
         "--accept-new" => a.accept_new = true,
+        "--strict" => a.strict = true,
         "--force" => a.force = true,
         "--coverage" => a.coverage = true,
         "--version" => a.command = Command::Version,
@@ -103,6 +106,7 @@ pub fn parse_args(argv: &[String], cwd: &Path) -> Result<Args, String> {
         output: None,
         only: None,
         accept_new: false,
+        strict: false,
         own_domains: Vec::new(),
         force: false,
         imports: Vec::new(),

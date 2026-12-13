@@ -24,6 +24,14 @@ versions: [docs/releasing.md](docs/releasing.md).
   `exclude`.
 
 ### Added
+- **Strict mode: `baseline.strict` in config, or `check --strict`** (#87).
+  Off by default. `check` then fails while a baseline entry that fell —
+  fewer findings, a smaller measure, or its file deleted — is still recorded
+  at its old value, names each one, and prints the fix, `tidemark baseline`
+  (shrink-only). Without it, the slack a cleanup left stays open until
+  someone lowers the mark. Not applied to `--base` or `--changed`;
+  [adopting §5](docs/adopting.md#5-living-with-it) recommends it once a
+  repository is past adoption.
 - **Rounds side by side: `tidemark overview --rounds initial=<ref>,round1=<ref>,…`**
   (#73). A command of its own, report-only. Each ref's tree is read from
   git's objects and measured by today's config, so every round is judged by

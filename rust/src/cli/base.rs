@@ -203,6 +203,10 @@ pub(super) fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         waived: &run.waived,
         shrunk: &shrunk,
         gating,
+        // Strict (#87) judges the baseline file over the whole tree: `--base`
+        // judges a commit, which no `tidemark baseline` lowers, and `--changed`
+        // is the edit hook's, which should not stop an agent mid-fix.
+        strict: false,
         mark,
         changed,
         hotspots: hot.as_deref(),
@@ -216,7 +220,7 @@ pub(super) fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         inventory: scope.changed.is_none().then_some(&run.sources[..]),
     };
     let body = render(args.format, &view);
-    Ok((u8::from(gating && findings.iter().any(Finding::is_new)), Some(body)))
+    Ok((u8::from(view.failed()), Some(body)))
 }
 
 #[cfg(test)]
