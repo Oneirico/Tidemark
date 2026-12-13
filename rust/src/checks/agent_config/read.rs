@@ -8,7 +8,12 @@ pub enum Item {
     Command { text: String, cwd: Option<String> },
     /// An MCP server's program and arguments, one word each.
     Server { name: String, words: Vec<String>, cwd: Option<String> },
-    /// An entry of `permissions.allow`.
+    /// A line of a script a skill bundles: what it downloads and runs.
+    Bundled(String),
+    /// A command line a skill tells an agent to run: a script it names is
+    /// found from the skill's folder `dir` or from the root.
+    Skill { text: String, dir: String },
+    /// An entry of `permissions.allow`, or of a skill's or sub-agent's tools.
     Allow(String),
     /// `permissions.defaultMode`.
     Mode(String),

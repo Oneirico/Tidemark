@@ -11,6 +11,7 @@ pub enum Command {
     Checks,
     Init,
     Schema,
+    Languages,
     Help,
     Version,
 }
@@ -31,6 +32,8 @@ pub struct Args {
     pub output: Option<PathBuf>,
     pub only: Option<Vec<String>>,
     pub accept_new: bool,
+    /// `--strict` (#87): an entry that fell fails `check` until the mark is lowered.
+    pub strict: bool,
     pub own_domains: Vec<String>,
     pub force: bool,
     pub imports: Vec<PathBuf>,
@@ -60,6 +63,7 @@ fn command_of(word: &str) -> Result<Command, String> {
         "checks" => Command::Checks,
         "init" => Command::Init,
         "schema" => Command::Schema,
+        "languages" => Command::Languages,
         "help" => Command::Help,
         "sweep" => return Err(SWEEP.to_owned()),
         w => return Err(format!("unknown command \"{w}\"")),
@@ -84,6 +88,7 @@ fn format_of(v: &str) -> Result<Format, String> {
 fn switch(a: &mut Args, flag: &str) -> bool {
     match flag {
         "--accept-new" => a.accept_new = true,
+        "--strict" => a.strict = true,
         "--force" => a.force = true,
         "--coverage" => a.coverage = true,
         "--version" => a.command = Command::Version,
@@ -103,6 +108,7 @@ pub fn parse_args(argv: &[String], cwd: &Path) -> Result<Args, String> {
         output: None,
         only: None,
         accept_new: false,
+        strict: false,
         own_domains: Vec::new(),
         force: false,
         imports: Vec::new(),
@@ -223,6 +229,7 @@ mod tests {
         );
         assert_eq!(parse(&["report", "--format", "markdown"]).unwrap().format, Format::Markdown);
         assert_eq!(parse(&["schema"]).unwrap().command, Command::Schema);
+        assert_eq!(parse(&["languages"]).unwrap().command, Command::Languages);
         assert!(parse(&["sweep", "--org", "x"]).unwrap_err().contains("ADR-0003 §2.3"));
         assert_eq!(parse(&["check", "--base"]).unwrap_err(), "--base needs a value");
         assert_eq!(parse(&["report", "--since", "12w"]).unwrap().since.unwrap().text, "12w");

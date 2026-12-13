@@ -52,6 +52,9 @@ impl Check for TestTautology {
     fn description(&self) -> &'static str {
         "Assertions of an expression against itself, of a constant against its own literal, and golden fixtures a test regenerates when missing."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[super::Need::TESTING])
+    }
     fn per_file(&self) -> bool {
         true
     }

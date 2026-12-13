@@ -12,18 +12,28 @@
 //! - `unpinned-server`: an MCP server launched from a registry package with no
 //!   version (`npx some-server`, `uvx some-server`): each start may fetch new code.
 //!
+//! The same rules read the files agents load as instructions (#83, the list
+//! `doc-claims` and `hidden-unicode` read): a skill's, sub-agent's or
+//! command's `allowed-tools`/`tools` front matter (`allow-all`), the shell
+//! blocks of a `SKILL.md`, and the scripts a skill bundles (`pipe-to-shell`,
+//! `missing-script`).
+//!
 //! Static: nothing is fetched or run. Keys name what was found, never where.
 use serde_json::{Map, Value};
 
 use super::context::Ctx;
 use super::fields::{Problems, list};
 use super::finding::{Finding, Severity};
+use super::instructions;
 use super::{Check, Output};
 
 mod read;
 mod rules;
+mod skills;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_skills;
 
 use read::Item;
 
@@ -31,12 +41,7 @@ pub struct AgentConfig;
 
 const ID: &str = "agent-config";
 const FILES: &str = "files";
-
-/// The committed settings whose format is documented: Claude Code's project
-/// settings and MCP servers, and the MCP files of Cursor, VS Code and Gemini
-/// CLI. A local settings file is a developer's own and is not committed.
-const DEFAULT: &[&str] =
-    &[".claude/settings.json", ".mcp.json", ".cursor/mcp.json", ".vscode/mcp.json", ".gemini/settings.json"];
+const INSTRUCTIONS: &str = "instructionFiles";
 
 impl Check for AgentConfig {
     fn id(&self) -> &'static str {
@@ -46,37 +51,40 @@ impl Check for AgentConfig {
         "Agent configuration runs nothing unpinned or unseen"
     }
     fn description(&self) -> &'static str {
-        "Hooks and MCP servers that pipe a download into a shell, run a missing script or an unpinned package; permissions that allow every command."
+        "Hooks, MCP servers, skills and their scripts that pipe a download into a shell, run a missing script or an unpinned package; permissions and skill or sub-agent tools that allow every command."
+    }
+    fn reads(&self) -> super::Reads {
+        super::Reads::NoSource
     }
     fn per_file(&self) -> bool {
         false
     }
     fn validate(&self, settings: &Map<String, Value>) -> Result<(), String> {
         let mut problems = Problems::default();
-        problems.unknown(settings, &[FILES], "");
+        problems.unknown(settings, &[FILES, INSTRUCTIONS], "");
         problems.strings(settings, FILES, "");
+        problems.strings(settings, INSTRUCTIONS, "");
         problems.into_result(())
     }
     fn settings(&self) -> Value {
         serde_json::json!({
             FILES: list("Globs of the agent settings files to read. Replaces the default list (`.claude/settings.json`, `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, `.gemini/settings.json`)."),
+            INSTRUCTIONS: list("Globs of the files agents load as instructions, whose front matter, shell blocks and bundled scripts are read. Replaces the default list, the one doc-claims and hidden-unicode read (AGENTS.md, CLAUDE.md, .claude/skills/**, .claude/agents, .claude/commands, …)."),
         })
     }
     fn run(&self, ctx: &Ctx, settings: &Map<String, Value>) -> Vec<Output> {
-        let globs: Vec<String> = match settings.get(FILES).and_then(Value::as_array) {
-            Some(l) => l.iter().filter_map(Value::as_str).map(str::to_owned).collect(),
-            None => DEFAULT.iter().map(|g| (*g).to_owned()).collect(),
-        };
         let exists = |rel: &str| present(ctx, rel);
-        let mut out = Vec::new();
         // Read whatever `exclude` says: a repository excludes `.claude/**` from
         // the code checks, not from what its agents are allowed to run.
-        for (rel, text) in ctx.read_tree(&globs) {
-            let mut found: Vec<Finding> = read::items(&text)
-                .iter()
-                .flat_map(|item| judge(item, &exists))
-                .map(|h| finding(&rel, &text, h))
-                .collect();
+        let configs = ctx.read_tree(&instructions::globs(settings, FILES, &instructions::SETTINGS));
+        let taught = ctx.read_tree(&instructions::globs(settings, INSTRUCTIONS, &instructions::FILES));
+        let skills = skills::skill_dirs(taught.iter().map(|(rel, _)| rel.as_str()));
+        let read = configs.into_iter().map(|(rel, text)| (read::items(&text), rel, text));
+        let taught = taught.into_iter().map(|(rel, text)| (skills::items(&rel, &text, &skills), rel, text));
+        let mut out = Vec::new();
+        for (items, rel, text) in read.chain(taught) {
+            let mut found: Vec<Finding> =
+                items.iter().flat_map(|item| judge(item, &exists)).map(|h| finding(&rel, &text, h)).collect();
             // JSON objects are read in key order: the file's order reads better.
             found.sort_by_key(|f| f.line);
             out.extend(found);
@@ -107,6 +115,15 @@ pub(super) struct Hit {
 fn judge(item: &Item, exists: &dyn Fn(&str) -> bool) -> Vec<Hit> {
     match item {
         Item::Command { text, cwd } => command(text, cwd.as_deref(), exists),
+        // What a script runs by path is the script's business: only a download is judged.
+        Item::Bundled(line) => piped(line).into_iter().collect(),
+        Item::Skill { text, dir } => {
+            // Missing only when it is neither in the skill's folder nor at the root.
+            let at_root = command(text, None, exists);
+            let mut hits = command(text, Some(dir), exists);
+            hits.retain(|h| h.kind != "missing-script" || at_root.iter().any(|r| r.kind == h.kind && r.near == h.near));
+            hits
+        }
         Item::Server { name, words, cwd } => {
             let mut hits = command(&words.join(" "), cwd.as_deref(), exists);
             hits.extend(rules::unpinned(words).map(|package| Hit {
@@ -140,18 +157,19 @@ fn judge(item: &Item, exists: &dyn Fn(&str) -> bool) -> Vec<Hit> {
     }
 }
 
+fn piped(text: &str) -> Option<Hit> {
+    rules::pipes_to_shell(text).map(|pipe| Hit {
+        kind: "pipe-to-shell",
+        message: format!(
+            "`{pipe}` runs whatever the server sends today, on every machine that loads this: download a pinned file and check its hash, or vendor it."
+        ),
+        near: pipe.split_whitespace().next().unwrap_or_default().to_owned(),
+        what: pipe,
+    })
+}
+
 fn command(text: &str, cwd: Option<&str>, exists: &dyn Fn(&str) -> bool) -> Vec<Hit> {
-    let mut hits: Vec<Hit> = rules::pipes_to_shell(text)
-        .map(|pipe| Hit {
-            kind: "pipe-to-shell",
-            message: format!(
-                "`{pipe}` runs whatever the server sends today, on every machine that loads this: download a pinned file and check its hash, or vendor it."
-            ),
-            near: pipe.split_whitespace().next().unwrap_or_default().to_owned(),
-            what: pipe,
-        })
-        .into_iter()
-        .collect();
+    let mut hits: Vec<Hit> = piped(text).into_iter().collect();
     for (written, path) in rules::scripts(text, cwd) {
         if !exists(&path) {
             hits.push(Hit {

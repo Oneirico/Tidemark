@@ -45,6 +45,9 @@ impl Check for Versions {
     fn description(&self) -> &'static str {
         "A version in the manifests, the changelog or the docs that disagrees with the one most of the named sources have."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::NoSource
+    }
     fn per_file(&self) -> bool {
         false
     }

@@ -38,6 +38,9 @@ impl Check for DocHomes {
     fn description(&self) -> &'static str {
         "Markdown files outside the closed list of globs in documents.homes: agents' briefs, drafts and salvaged notes."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::NoSource
+    }
     fn per_file(&self) -> bool {
         true
     }

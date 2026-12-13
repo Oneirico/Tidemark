@@ -27,6 +27,7 @@ pub mod finding;
 pub mod flags;
 pub mod glob;
 pub mod hidden_unicode;
+pub mod instructions;
 pub mod layers;
 pub mod literals;
 pub mod manifests;
@@ -59,6 +60,18 @@ pub mod versions;
 
 use context::Ctx;
 use finding::Finding;
+
+pub use crate::lang::caps::Need;
+
+/// Which languages a check reads (#89).
+#[derive(Clone, Copy)]
+pub enum Reads {
+    /// Source files, in every language whose pack has all of these: a file in
+    /// another language is skipped. Empty: every language.
+    Code(&'static [Need]),
+    /// No source file through a pack: Markdown, manifests, the tree.
+    NoSource,
+}
 
 /// What a check hands back.
 pub enum Output {
@@ -105,6 +118,11 @@ pub trait Check: Sync {
     fn id(&self) -> &'static str;
     fn title(&self) -> &'static str;
     fn description(&self) -> &'static str;
+    /// Which languages it reads, declared rather than found by running it:
+    /// `tidemark languages` prints the table, and `report` names the languages
+    /// present that a check skipped. Declare every capability `run` gives up
+    /// on a file without; `tests_languages` holds this to the source.
+    fn reads(&self) -> Reads;
     /// Reads one file at a time, so it can run on only the changed files.
     fn per_file(&self) -> bool;
     /// Its output over files `a` then `b` is its output over `a` followed by

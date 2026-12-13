@@ -33,8 +33,40 @@ versions: [docs/releasing.md](docs/releasing.md).
   findings on its first run with this version. Run `tidemark report`, then
   `tidemark baseline --accept-new`, and review the diff; or add `**/*.go` to
   `exclude`.
+- **Expect `agent-config` and `hidden-unicode` findings in skills,
+  sub-agents and commands** (#83). The files agents load as instructions
+  are now one list, read alike by `doc-claims`, `hidden-unicode` and
+  `agent-config`: `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.claude/skills/**`,
+  `.claude/agents/**/*.md`, `.claude/commands/**/*.md`, Copilot's and
+  Cursor's. `agent-config` now flags a skill's, sub-agent's or command's
+  `allowed-tools`/`tools` front matter that allows every shell command
+  (`allow-all`), a download piped into a shell in a `SKILL.md` shell block
+  or in a script a skill bundles (`pipe-to-shell`), and a script a
+  `SKILL.md` runs that is neither in its folder nor at the root
+  (`missing-script`). `hidden-unicode` reads Markdown instruction files
+  whatever `exclude` says, as the document checks do, and no longer reads
+  `.claude/**` beyond the list and the agent settings files. Narrow the tool
+  list (`Bash(git status:*)`), pin and check the download, or, for a
+  reviewed decision, `tidemark baseline --accept-new`.
 
 ### Added
+- **Which languages each check reads: `tidemark languages`, and the report
+  says what it skipped** (#89). A check skips a file whose language's pack
+  lacks what it needs, so no findings there meant either clean or not looked
+  at. Each check now declares its needs (`Check::reads`); `tidemark
+  languages` prints the table of checks by language from those needs and the
+  packs' capabilities, and `docs/checks.md#languages` holds it (`npm run
+  docs:languages` regenerates it; a test fails when it is stale). `tidemark
+  report` names, once per run, each check that skipped a language the
+  repository has (`test-mocks: go`); `check` stays quiet about it.
+- **Strict mode: `baseline.strict` in config, or `check --strict`** (#87).
+  Off by default. `check` then fails while a baseline entry that fell —
+  fewer findings, a smaller measure, or its file deleted — is still recorded
+  at its old value, names each one, and prints the fix, `tidemark baseline`
+  (shrink-only). Without it, the slack a cleanup left stays open until
+  someone lowers the mark. Not applied to `--base` or `--changed`;
+  [adopting §5](docs/adopting.md#5-living-with-it) recommends it once a
+  repository is past adoption.
 - **Rounds side by side: `tidemark overview --rounds initial=<ref>,round1=<ref>,…`**
   (#73). A command of its own, report-only. Each ref's tree is read from
   git's objects and measured by today's config, so every round is judged by

@@ -10,7 +10,8 @@
 //!   see in a file an agent reads as instructions.
 //!
 //! What is about text stays text (ADR-0003 §2.2): this reads characters, in
-//! every source file and in the files agents load as instructions. The tree
+//! every source file and in the files agents load as instructions (the list
+//! `doc-claims` and `agent-config` read too, #83) and their settings. The tree
 //! answers one question only: inside a string literal a zero-width joiner is
 //! usually an emoji, so `invisible` there is low. `bidi` and `tag` are high
 //! everywhere — a comment is exactly where Trojan Source hides them.
@@ -22,10 +23,9 @@ use serde_json::{Map, Value};
 use super::context::{Ctx, SourceFile};
 use super::fields::list;
 use super::finding::{Finding, Severity};
+use super::instructions;
 use super::{Check, Output};
 use crate::lang::text::literals;
-
-mod instructions;
 
 pub struct HiddenUnicode;
 
@@ -40,6 +40,9 @@ impl Check for HiddenUnicode {
     }
     fn description(&self) -> &'static str {
         "Bidirectional overrides, Unicode tag characters and zero-width characters — in source and in agent instruction files."
+    }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[])
     }
     fn per_file(&self) -> bool {
         true
@@ -57,14 +60,12 @@ impl Check for HiddenUnicode {
     }
     fn settings(&self) -> serde_json::Value {
         serde_json::json!({
-            "instructionFiles": list("Globs of non-source files agents load as instructions. Replaces the default list."),
+            "instructionFiles": list("Globs of non-source files agents load as instructions or settings. Replaces the default list: the instruction files every agent check reads (AGENTS.md, CLAUDE.md, .claude/skills/**, .claude/agents, .claude/commands, …) and the agent settings files."),
         })
     }
     fn run(&self, ctx: &Ctx, settings: &Map<String, Value>) -> Vec<Output> {
-        let globs: Vec<String> = match settings.get("instructionFiles").and_then(Value::as_array) {
-            Some(list) => list.iter().filter_map(Value::as_str).map(str::to_owned).collect(),
-            None => instructions::DEFAULT.iter().map(|g| (*g).to_owned()).collect(),
-        };
+        let default: Vec<&str> = instructions::FILES.iter().chain(&instructions::SETTINGS).copied().collect();
+        let globs = instructions::globs(settings, "instructionFiles", &default);
         let mut out: Vec<Finding> = ctx.files.iter().flat_map(scan_source).collect();
         for (rel, text) in instructions::read(ctx, &globs) {
             out.extend(scan(&rel, &text, &[]));

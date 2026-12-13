@@ -1,5 +1,6 @@
 //! The shell: arguments, commands, exit codes.
-//! Exit: 0 clean · 1 findings above the mark · 2 usage or config error.
+//! Exit: 0 clean · 1 findings above the mark (or, strict, a mark not
+//! lowered) · 2 usage or config error.
 use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -44,6 +45,8 @@ tidemark <command> [options]
              With no baseline yet, records everything (adoption).
   checks     List the checks.
   schema     Print the JSON Schema of .tidemark/config.json.
+  languages  Print which languages each check reads, from what it needs
+             and what each language's pack offers (docs/checks.md, #89).
   init       Write a starter .tidemark/config.json and the first baseline.
              `--own-domain a.com,b.com` names the organisation's domains;
              `--force` overwrites an existing config; `--agent-hooks` writes
@@ -74,6 +77,8 @@ tidemark <command> [options]
 
 Options: --root <dir> (default: cwd) · --format text|json|sarif|markdown ·
          --output <file> · --only <id,id> · --accept-new ·
+         --strict (check): fail while an entry that fell is still recorded
+           at its old value — `tidemark baseline` lowers it (#87) ·
          --own-domain <a.com,b.com> · --force (init) · --agent-hooks (init) ·
          --import <tool.sarif> (repeatable): another tool's findings, ratcheted ·
          --coverage: read the test layers' LCOV files (config `coverage`) and
@@ -89,7 +94,8 @@ Options: --root <dir> (default: cwd) · --format text|json|sarif|markdown ·
 The sweep, which reads every repository a GitHub App can see, is a script
 around this binary, not part of it (ADR-0003 §2.3).
 
-Exit: 0 clean · 1 findings above the mark · 2 usage or config error.
+Exit: 0 clean · 1 findings above the mark (or, strict, a mark not
+lowered) · 2 usage or config error.
 ";
 
 pub fn main(argv: &[String]) -> ExitCode {
@@ -115,6 +121,7 @@ pub fn main(argv: &[String]) -> ExitCode {
         Command::Version => print(&format!("{VERSION}\n")),
         Command::Checks => print(&list_checks()),
         Command::Schema => print(&schema::text()),
+        Command::Languages => print(&crate::engine::languages::table()),
         Command::Init => init::run(&args),
         Command::Check | Command::Report | Command::Baseline => gate(&args),
     };
@@ -257,6 +264,7 @@ fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         waived: &run.waived,
         shrunk: &shrunk,
         gating,
+        strict: args.strict || run.config.strict,
         mark: Mark::Baseline,
         changed: None,
         hotspots: None,
@@ -268,7 +276,7 @@ fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         inventory: Some(&run.sources),
     };
     let body = render(args.format, &view);
-    Ok((u8::from(gating && findings.iter().any(Finding::is_new)), Some(body)))
+    Ok((u8::from(view.failed()), Some(body)))
 }
 
 /// What a full run reads in a git repository (#123): the files git tracks or

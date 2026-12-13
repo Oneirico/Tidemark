@@ -13,7 +13,7 @@ impl Drop for Repo {
     }
 }
 
-fn findings_with(files: &[(&str, &str)], settings: &str) -> Vec<String> {
+pub(super) fn findings_with(files: &[(&str, &str)], settings: &str) -> Vec<String> {
     static N: AtomicU32 = AtomicU32::new(0);
     let n = N.fetch_add(1, Ordering::SeqCst);
     let repo = Repo(std::env::temp_dir().join(format!("tidemark-agent-config-{}-{n}", std::process::id())));
@@ -37,7 +37,7 @@ fn findings_with(files: &[(&str, &str)], settings: &str) -> Vec<String> {
     run.findings.into_iter().map(|f| format!("{}:{} {}", f.file, f.line, f.key)).collect()
 }
 
-fn findings(files: &[(&str, &str)]) -> Vec<String> {
+pub(super) fn findings(files: &[(&str, &str)]) -> Vec<String> {
     findings_with(files, "{}")
 }
 

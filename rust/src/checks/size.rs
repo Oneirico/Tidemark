@@ -31,6 +31,9 @@ impl Check for Size {
     fn description(&self) -> &'static str {
         "Files over the line limit, and functions over the function limit, in Python, TS/JS and Julia. Growth of an over-limit one fails."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[super::Need::FUNCTIONS])
+    }
     fn per_file(&self) -> bool {
         true
     }

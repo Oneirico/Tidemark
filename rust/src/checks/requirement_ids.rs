@@ -41,6 +41,9 @@ impl Check for RequirementIds {
     fn description(&self) -> &'static str {
         "A spec requirement whose id no test names, and a test naming a requirement id no spec has."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[])
+    }
     fn per_file(&self) -> bool {
         false
     }

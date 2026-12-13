@@ -87,3 +87,14 @@ fn settings_are_checked() {
     assert!(check(json!({"instructionFiles": [1]})).is_err());
     assert_eq!(check(json!({"files": []})), Err("files: unknown setting".to_owned()));
 }
+
+#[test]
+fn a_skill_sub_agent_or_command_is_an_instruction_file() {
+    let skill = format!("---\nname: x\n---\nRun the tests.{TAG}\n");
+    let files = [
+        (".claude/skills/x/SKILL.md", skill.as_str()),
+        (".claude/agents/y.md", &skill),
+        (".claude/notes/z.md", &skill),
+    ];
+    assert_eq!(summary(&found(&files)), [".claude/agents/y.md:tag@4:high", ".claude/skills/x/SKILL.md:tag@4:high"]);
+}

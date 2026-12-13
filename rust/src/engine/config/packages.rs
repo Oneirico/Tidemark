@@ -26,8 +26,19 @@ use crate::engine::files::walked;
 
 /// The root's settings no package may set: they decide what is read at all,
 /// or are read by a command over the whole repository.
-const ROOT_ONLY: &[&str] =
-    &["ownDomains", "exclude", "tests", "tooling", "sarif", "mutate", "documents", "coverage", "impact", "packages"];
+const ROOT_ONLY: &[&str] = &[
+    "ownDomains",
+    "exclude",
+    "tests",
+    "tooling",
+    "sarif",
+    "mutate",
+    "documents",
+    "coverage",
+    "impact",
+    "packages",
+    "baseline",
+];
 
 /// A package's folder and its checks: every check its config or one above it
 /// names, already inherited and validated.

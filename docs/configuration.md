@@ -155,3 +155,21 @@ pull requests moving different entries merge without a conflict; when they
 do conflict, [take the base branch's file and run `tidemark baseline`](adopting.md#when-the-baseline-conflicts).
 An older Tidemark wrote each entry over several lines; both layouts read the
 same, and the next `tidemark baseline` rewrites it.
+
+### Strict mode
+
+```json
+{ "baseline": { "strict": true } }
+```
+
+Off by default. When debt is paid, `check` passes and only says that entries
+fell; until someone runs `tidemark baseline`, the slack the fix left is open —
+a file whose count fell from 5 to 3 can take two new findings back and still
+pass. With `baseline.strict` (or `check --strict` for one run), `check` fails
+while an entry that fell is still recorded at its old, higher value, names
+each such entry, and prints the fix: `tidemark baseline`, which is
+shrink-only, so strict mode costs a commit, never a decision. An entry whose
+file was deleted counts the same: it fell to nothing. Strict mode judges the
+baseline file over the whole tree: `check --base` (a commit's mark, which no
+`tidemark baseline` lowers) and `check --changed` (an edit hook, mid-fix) are
+not affected; `report` never fails. A package config cannot set it.

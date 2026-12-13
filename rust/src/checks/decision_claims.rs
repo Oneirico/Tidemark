@@ -57,6 +57,9 @@ impl Check for DecisionClaims {
     fn description(&self) -> &'static str {
         "A path, npm script, package or config key that an accepted decision record's Decision section names, and the tree or its manifests no longer have."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::NoSource
+    }
     fn per_file(&self) -> bool {
         false
     }

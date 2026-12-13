@@ -37,6 +37,9 @@ impl Check for DeadPolicy {
     fn description(&self) -> &'static str {
         "A path in CODEOWNERS, .gitattributes or a named ignore list that matches no file in the tree."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::NoSource
+    }
     fn per_file(&self) -> bool {
         false
     }
