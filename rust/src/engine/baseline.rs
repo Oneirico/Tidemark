@@ -17,6 +17,12 @@
 //! The file is parsed strictly (ADR-0003 §1): in the JavaScript a misspelt
 //! count read as `undefined` and a `null` floor compared as 0, and both passed
 //! debt the intact file failed. Here neither can be built.
+//!
+//! The file is written one entry and one floor per line, sorted (#43): two
+//! pull requests that each move the mark then touch different lines, and git
+//! merges them unless the lines are neighbours. The JSON is the same, so a
+//! Tidemark that wrote the older, nested layout reads this one, and this one
+//! reads that.
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -48,8 +54,8 @@ mod file {
     use std::fmt;
     use std::marker::PhantomData;
 
+    use serde::Deserialize;
     use serde::de::{Deserializer, Error as _, MapAccess, Visitor};
-    use serde::{Deserialize, Serialize};
 
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -63,22 +69,14 @@ mod file {
         pub floors: BTreeMap<String, u64>,
     }
 
-    #[derive(Deserialize, Serialize)]
+    #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
     pub struct RawEntry {
         pub n: u32,
         // `default` alone would read `"m": null` as no measure, and an
         // unmeasured key never grows.
-        #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+        #[serde(default, deserialize_with = "present")]
         pub m: Option<u64>,
-    }
-
-    #[derive(Serialize)]
-    pub struct Write {
-        pub version: u32,
-        pub entries: BTreeMap<String, RawEntry>,
-        #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-        pub floors: BTreeMap<String, u64>,
     }
 
     fn present<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u64>, D::Error> {
@@ -153,17 +151,44 @@ pub fn read_baseline(path: &Path) -> Result<Option<Baseline>, Error> {
     Ok(Some(Baseline { entries, floors: read.floors }))
 }
 
-/// Sorted keys, two-space JSON, trailing newline; creates `.tidemark/`.
+/// Sorted keys, one entry or floor per line, trailing newline; creates `.tidemark/`.
 pub fn write_baseline(path: &Path, baseline: &Baseline) -> Result<(), Error> {
     let io = |m: String| Error::Io(format!("{}: {m}", path.display()));
     if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir).map_err(|e| io(e.to_string()))?;
     }
-    let entries = baseline.entries.iter().map(|(k, e)| (k.clone(), file::RawEntry { n: e.n, m: e.m })).collect();
-    let doc = file::Write { version: BASELINE_VERSION, entries, floors: baseline.floors.clone() };
-    let mut text = serde_json::to_string_pretty(&doc).map_err(|e| io(e.to_string()))?;
-    text.push('\n');
+    let text = render(baseline).map_err(|e| io(e.to_string()))?;
     std::fs::write(path, text).map_err(|e| io(e.to_string()))
+}
+
+/// The file's text. Keys go through serde_json so a quote or a control
+/// character in a path is escaped as any JSON writer would.
+fn render(baseline: &Baseline) -> Result<String, serde_json::Error> {
+    let key = |k: &String| serde_json::to_string(k);
+    let entries = baseline.entries.iter().map(|(k, e)| {
+        let m = e.m.map(|m| format!(", \"m\": {m}")).unwrap_or_default();
+        Ok(format!("{}: {{\"n\": {}{m}}}", key(k)?, e.n))
+    });
+    let mut out = format!("{{\n  \"version\": {BASELINE_VERSION},\n  \"entries\": ");
+    push_object(&mut out, &entries.collect::<Result<Vec<_>, _>>()?);
+    if !baseline.floors.is_empty() {
+        let floors = baseline.floors.iter().map(|(k, f)| Ok(format!("{}: {f}", key(k)?)));
+        out.push_str(",\n  \"floors\": ");
+        push_object(&mut out, &floors.collect::<Result<Vec<_>, serde_json::Error>>()?);
+    }
+    out.push_str("\n}\n");
+    Ok(out)
+}
+
+/// `{}` when empty, else one member per line at four spaces.
+fn push_object(out: &mut String, members: &[String]) {
+    if members.is_empty() {
+        out.push_str("{}");
+        return;
+    }
+    out.push_str("{\n    ");
+    out.push_str(&members.join(",\n    "));
+    out.push_str("\n  }");
 }
 
 /// The findings under one key, in run order.

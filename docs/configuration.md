@@ -110,3 +110,9 @@ was recorded, keyed by what was found, never by line. `tidemark baseline`
 lowers it to what is left; `--accept-new` raises it in a diff a reviewer
 reads. Commit it with the change that moved it. When to do which:
 [adopting §5](adopting.md#5-living-with-it).
+
+It is written one entry and one floor per line, sorted by key, so that two
+pull requests moving different entries merge without a conflict; when they
+do conflict, [take the base branch's file and run `tidemark baseline`](adopting.md#when-the-baseline-conflicts).
+An older Tidemark wrote each entry over several lines; both layouts read the
+same, and the next `tidemark baseline` rewrites it.

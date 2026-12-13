@@ -216,7 +216,31 @@ jobs:
 | The finding is wrong | A Tidemark bug: open an issue. Waive with a reason that says "false positive, Oneirico/tidemark#N". |
 | You cleaned something up | `tidemark baseline` lowers the mark — commit it with the cleanup. `check` reminds you when entries fell. |
 | A deliberate, reviewed decision to take on new debt | `tidemark baseline --accept-new`. It shows in the baseline's diff; the reviewer decides. Never to get past red. |
+| `.tidemark/baseline.json` conflicts when you merge the base branch | Take the base branch's file, then run `tidemark baseline`: [below](#when-the-baseline-conflicts). |
 | A rule's waiver rate passes 10 % | The text report warns. That rule is probably wrong for you — tell us, and switch it off until it is fixed. |
+
+### When the baseline conflicts
+
+The baseline is written one entry per line, sorted, so two pull requests that
+each lower the mark usually touch different lines and merge cleanly. They
+conflict when both moved the same entry, or two neighbouring ones. Never
+resolve that by hand: the baseline is derived from the code, so derive it
+again from the merged code.
+
+```bash
+git merge origin/main                        # or whatever your base branch is
+git checkout --theirs .tidemark/baseline.json   # the base branch's mark
+tidemark baseline                            # lowers it to what the merged code has left
+git add .tidemark/baseline.json && git commit
+```
+
+Starting from the base branch's file is never weaker than what is already
+merged, and `tidemark baseline` keeps every entry your branch lowered, because
+the merged code has those fixes. What it does not keep is debt your branch
+accepted with `--accept-new`: `tidemark check` then fails on it, and you run
+`tidemark baseline --accept-new` again, in the same reviewed diff as before.
+(In a rebase, `--ours` and `--theirs` swap: take the side that is the base
+branch.)
 
 ## 6. Reading the numbers
 
