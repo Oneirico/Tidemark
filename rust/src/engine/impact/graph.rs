@@ -74,13 +74,7 @@ impl<'a> Index<'a> {
     fn resolve(&self, from: &SourceFile, cap: &Modules, target: &str) -> Option<BTreeSet<String>> {
         let id = cap.module_id?;
         if let Some(path) = (cap.relative)(target, &from.rel) {
-            let mut found: BTreeSet<String> = self.files(from, &path).into_iter().collect();
-            // A relative path whose extension no pack strips is a file's own
-            // path: a test importing `./data.json` breaks when it changes.
-            if found.is_empty() && self.tree.contains(path.as_str()) {
-                found.insert(path);
-            }
-            return Some(found);
+            return Some(self.relative(from, path));
         }
         let manifest = cap.manifest?;
         let spec = (manifest.bare)(target)?;
@@ -94,6 +88,17 @@ impl<'a> Index<'a> {
             }
         }
         (ours || !out.is_empty()).then_some(out)
+    }
+
+    /// The files a relative import's `path` names. A path whose extension no
+    /// pack strips is a file's own path: a test importing `./data.json`
+    /// breaks when it changes.
+    fn relative(&self, from: &SourceFile, path: String) -> BTreeSet<String> {
+        let mut found: BTreeSet<String> = self.files(from, &path).into_iter().collect();
+        if found.is_empty() && self.tree.contains(path.as_str()) {
+            found.insert(path);
+        }
+        found
     }
 
     /// Whether the first part of `spec` is a package under the root `mount`:
