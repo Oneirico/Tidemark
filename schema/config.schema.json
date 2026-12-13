@@ -49,6 +49,51 @@
             }
           ]
         },
+        "agent-instructions": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch agent-instructions off."
+            },
+            {
+              "const": true,
+              "description": "Run agent-instructions with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Agent instructions import what exists, hold no placeholders, and do not grow",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "instructionFiles": {
+                  "description": "Globs of the files agents load as instructions. Replaces the default list, the one doc-claims, hidden-unicode and agent-config read (AGENTS.md, CLAUDE.md, .claude/skills/**, …).",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "maxBytes": {
+                  "description": "Bytes a root instruction file and its imports may load at start-up (default 16384); over it, the size may only fall.",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "roots": {
+                  "description": "Globs of the instruction files loaded at start-up, whose size counts their imports. Replaces the default list (AGENTS.md, CLAUDE.md, GEMINI.md, .github/copilot-instructions.md, at any depth).",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "calls": {
           "anyOf": [
             {

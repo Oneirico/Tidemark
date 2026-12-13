@@ -1,4 +1,4 @@
-//! The three checks read one list: the same instruction file, planted with
+//! The checks of agent instructions read one list: the same instruction file, planted with
 //! what each looks for, is found by all of them or by none.
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use super::FILES;
 use crate::engine::run::{RunOptions, run_checks};
 
-const CHECKS: [&str; 3] = ["doc-claims", "hidden-unicode", "agent-config"];
+const CHECKS: [&str; 4] = ["doc-claims", "hidden-unicode", "agent-config", "agent-instructions"];
 
 /// Instruction documents of every kind on the list, and two that are not on it.
 const PLANTED: [&str; 12] = [
@@ -40,8 +40,9 @@ fn found_by(files: &[&str]) -> Vec<(&'static str, BTreeSet<String>)> {
     let n = N.fetch_add(1, Ordering::SeqCst);
     let repo = Repo(std::env::temp_dir().join(format!("tidemark-instructions-{}-{n}", std::process::id())));
     let _ = std::fs::remove_dir_all(&repo.0);
-    // A stale path, a hidden tag character and a tool list that allows every command.
-    let planted = "---\nallowed-tools: Bash\n---\n\nEdit `src/gone.ts`.\u{E0041}\n";
+    // A stale path, a hidden tag character, a tool list that allows every
+    // command and a dead import.
+    let planted = "---\nallowed-tools: Bash\n---\n\nEdit `src/gone.ts`.\u{E0041}\n\n@lost/x.md\n";
     let config = r#"{ "exclude": [".claude/**"] }"#;
     let base = [(".tidemark/config.json", config), ("src/app.ts", "export {};\n")];
     let all = files.iter().map(|rel| (*rel, planted)).chain(base);

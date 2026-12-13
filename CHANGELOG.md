@@ -37,8 +37,22 @@ versions: [docs/releasing.md](docs/releasing.md).
   `.claude/**` beyond the list and the agent settings files. Narrow the tool
   list (`Bash(git status:*)`), pin and check the download, or, for a
   reviewed decision, `tidemark baseline --accept-new`.
+- **Expect `agent-instructions` findings in agent instruction files**
+  (#84). The check is new and on by default: an `@path` import whose
+  target is gone, a template placeholder left in (`<project name>`, a bare
+  `TODO`), and a root instruction file that loads more than 16384 bytes at
+  start-up with its imports are findings on the first run. Fix them, raise
+  `maxBytes`, or run `tidemark report`, then `tidemark baseline
+  --accept-new`, and review the diff; or switch it off
+  (`"agent-instructions": false`).
 
 ### Added
+- **`agent-instructions`** (#84): over the files agents load as
+  instructions, `dead-import` (an `@path` import the tree does not have),
+  `placeholder` (angle-bracketed prose or a `TODO`/`TBD` standing alone)
+  and `size` (the bytes a root file loads at start-up with its imports,
+  transitively, an import cycle measured once; over `maxBytes` it may only
+  fall). Settings: `instructionFiles`, `roots`, `maxBytes`.
 - **Rounds side by side: `tidemark overview --rounds initial=<ref>,round1=<ref>,…`**
   (#73). A command of its own, report-only. Each ref's tree is read from
   git's objects and measured by today's config, so every round is judged by
