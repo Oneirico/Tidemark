@@ -41,6 +41,9 @@ impl Check for TestAssertions {
     fn description(&self) -> &'static str {
         "Tests with no assertion, or only assertions that cannot fail usefully."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[super::Need::ASSERTS])
+    }
     fn per_file(&self) -> bool {
         true
     }

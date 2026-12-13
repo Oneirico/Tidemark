@@ -46,6 +46,9 @@ impl Check for SourcePins {
     fn description(&self) -> &'static str {
         "A test that asserts one production file's text contains something — a pin on its spelling, not its behaviour."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[super::Need::READS])
+    }
     fn per_file(&self) -> bool {
         false
     }

@@ -74,6 +74,9 @@ impl Check for DeferredImports {
     fn description(&self) -> &'static str {
         "Imports inside a function, counted per file and module so the count can only fall: each hides a dependency, often a cycle."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[super::Need::LOCAL_IMPORTS])
+    }
     fn per_file(&self) -> bool {
         true
     }

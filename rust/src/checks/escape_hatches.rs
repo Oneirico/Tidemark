@@ -32,6 +32,9 @@ impl Check for EscapeHatches {
     fn description(&self) -> &'static str {
         "Lint and type suppressions, skipped and focused tests, `any` — counted per file, ratcheted so the count only falls."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[super::Need::TEXT])
+    }
     fn per_file(&self) -> bool {
         true
     }

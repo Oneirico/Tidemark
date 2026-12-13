@@ -24,6 +24,15 @@ versions: [docs/releasing.md](docs/releasing.md).
   `exclude`.
 
 ### Added
+- **Which languages each check reads: `tidemark languages`, and the report
+  says what it skipped** (#89). A check skips a file whose language's pack
+  lacks what it needs, so no findings there meant either clean or not looked
+  at. Each check now declares its needs (`Check::reads`); `tidemark
+  languages` prints the table of checks by language from those needs and the
+  packs' capabilities, and `docs/checks.md#languages` holds it (`npm run
+  docs:languages` regenerates it; a test fails when it is stale). `tidemark
+  report` names, once per run, each check that skipped a language the
+  repository has (`test-mocks: go`); `check` stays quiet about it.
 - **Rounds side by side: `tidemark overview --rounds initial=<ref>,round1=<ref>,…`**
   (#73). A command of its own, report-only. Each ref's tree is read from
   git's objects and measured by today's config, so every round is judged by

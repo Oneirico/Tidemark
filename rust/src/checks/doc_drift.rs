@@ -57,6 +57,9 @@ impl Check for DocDrift {
     fn description(&self) -> &'static str {
         "A document whose named files changed in many commits, or in much of their text, since the document itself last changed."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::NoSource
+    }
     fn per_file(&self) -> bool {
         false
     }

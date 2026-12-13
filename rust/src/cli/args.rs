@@ -11,6 +11,7 @@ pub enum Command {
     Checks,
     Init,
     Schema,
+    Languages,
     Help,
     Version,
 }
@@ -60,6 +61,7 @@ fn command_of(word: &str) -> Result<Command, String> {
         "checks" => Command::Checks,
         "init" => Command::Init,
         "schema" => Command::Schema,
+        "languages" => Command::Languages,
         "help" => Command::Help,
         "sweep" => return Err(SWEEP.to_owned()),
         w => return Err(format!("unknown command \"{w}\"")),
@@ -223,6 +225,7 @@ mod tests {
         );
         assert_eq!(parse(&["report", "--format", "markdown"]).unwrap().format, Format::Markdown);
         assert_eq!(parse(&["schema"]).unwrap().command, Command::Schema);
+        assert_eq!(parse(&["languages"]).unwrap().command, Command::Languages);
         assert!(parse(&["sweep", "--org", "x"]).unwrap_err().contains("ADR-0003 §2.3"));
         assert_eq!(parse(&["check", "--base"]).unwrap_err(), "--base needs a value");
         assert_eq!(parse(&["report", "--since", "12w"]).unwrap().since.unwrap().text, "12w");

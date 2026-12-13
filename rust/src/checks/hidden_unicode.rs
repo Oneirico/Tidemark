@@ -41,6 +41,9 @@ impl Check for HiddenUnicode {
     fn description(&self) -> &'static str {
         "Bidirectional overrides, Unicode tag characters and zero-width characters — in source and in agent instruction files."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[])
+    }
     fn per_file(&self) -> bool {
         true
     }
