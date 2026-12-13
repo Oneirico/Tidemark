@@ -5,8 +5,9 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
 
+use crate::checks::Output;
 use crate::checks::documents::{Documents, NO_DOCUMENTS};
-use crate::checks::finding::Scope;
+use crate::checks::finding::{Finding, Scope};
 use crate::checks::glob::matches_any;
 use crate::checks::parallel;
 use crate::lang::markdown::{self, Document};
@@ -202,13 +203,20 @@ impl<'a> Ctx<'a> {
     }
 
     fn read_matching(&self, paths: &[String], globs: &[String]) -> Vec<(String, String)> {
-        let readable = |rel: &String| self.read_file(rel).map(|text| (rel.clone(), text));
+        let readable = |rel: &String| read_small(self.root, rel).map(|text| (rel.clone(), text));
         paths.iter().filter(|rel| matches_any(rel, globs)).filter_map(readable).collect()
     }
 
-    fn read_file(&self, rel: &str) -> Option<String> {
-        let path = self.root.join(rel);
-        let small = std::fs::metadata(&path).is_ok_and(|m| m.len() <= MAX_BYTES);
-        small.then(|| std::fs::read_to_string(&path).ok()).flatten()
+    /// Of the files that do not hold a test, each one's findings from `f`.
+    pub fn runtime_findings(&self, f: impl Fn(&SourceFile) -> Vec<Finding>) -> Vec<Output> {
+        self.files.iter().filter(|file| !file.is_test).flat_map(f).map(Output::Finding).collect()
     }
+}
+
+/// The text of the file at `rel` under `root`; none when it cannot be read,
+/// is not UTF-8, or is over `MAX_BYTES`.
+pub fn read_small(root: &Path, rel: &str) -> Option<String> {
+    let path = root.join(rel);
+    let small = std::fs::metadata(&path).is_ok_and(|m| m.len() <= MAX_BYTES);
+    small.then(|| std::fs::read_to_string(&path).ok()).flatten()
 }

@@ -92,6 +92,16 @@ duplicated blocks across 200+ languages. Since v5 it is one self-contained
 binary (no Node.js, no npm dependencies) with its own SARIF reporter, so
 Tidemark reads its output as it is — no converter.
 
+**Which to use.** Tidemark's own `duplication` check (on by default, see
+[the checks](checks.md)) is the first line: it runs on every runner and
+locally, needs nothing downloaded, and reads the languages Tidemark has packs
+for, comparing whole function bodies. jscpd stays beside it, off unless asked
+for, for what the native check does not read: languages without a pack, and
+copies that are not a function's body (a block of statements pasted into the
+middle of another function, top-level code, markup). Run both and a copied
+function in a pack's language is reported twice, once by each; raise jscpd's
+`--min-tokens` or narrow it with `--format` to the languages Tidemark lacks.
+
 It reads the tree and writes a report; it runs nothing from the repository.
 The Action always ignores what Tidemark never reads as source
 (`node_modules`, `dist`, `build`, `coverage`, `.venv`, `vendor`, `.next`,

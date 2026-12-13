@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use crate::checks::context::{Edit, History, MAX_BYTES};
+use crate::checks::context::{Edit, History, read_small};
 use crate::checks::doc_drift::{self, ID};
 use crate::checks::documents::is_markdown;
 use crate::engine::config::{CheckSetting, Config};
@@ -28,19 +28,13 @@ pub(super) fn history_for(root: &Path, config: &Config, only: Option<&[String]>)
     let code: BTreeSet<String> = files.iter().filter(|rel| !is_markdown(rel)).cloned().collect();
     let mut named = BTreeMap::new();
     for rel in files.iter().filter(|rel| is_markdown(rel) && doc_drift::reads(&config.documents, &settings, rel)) {
-        let Some(text) = read(root, rel) else { continue };
+        let Some(text) = read_small(root, rel) else { continue };
         let paths: BTreeSet<String> = doc_drift::named(rel, &markdown::read(&text), &code).into_keys().collect();
         if !paths.is_empty() {
             named.insert(rel.clone(), paths);
         }
     }
     history(root, &named).ok()
-}
-
-fn read(root: &Path, rel: &str) -> Option<String> {
-    let path = root.join(rel);
-    let small = std::fs::metadata(&path).is_ok_and(|m| m.len() <= MAX_BYTES);
-    small.then(|| std::fs::read_to_string(&path).ok()).flatten()
 }
 
 /// `named`: document → the files it names. One `log` over all of them gives

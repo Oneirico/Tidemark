@@ -780,6 +780,45 @@
             }
           ]
         },
+        "duplication": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch duplication off."
+            },
+            {
+              "const": true,
+              "description": "Run duplication with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Code is written once",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "minShare": {
+                  "default": 80,
+                  "description": "The share, in percent, of the smaller body's runs of tokens the other holds.",
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "minTokens": {
+                  "default": 50,
+                  "description": "The fewest tokens the smaller body of a copy has to be reported.",
+                  "minimum": 10,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "env": {
           "anyOf": [
             {
