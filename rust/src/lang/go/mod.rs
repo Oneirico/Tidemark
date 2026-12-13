@@ -5,6 +5,7 @@ use tree_sitter::{Language, Node};
 
 use super::{Caps, Pack};
 
+mod classes;
 mod functions;
 mod health;
 mod modules;
@@ -32,6 +33,7 @@ pub static GO: Pack = Pack {
         seams: None,
         styles: None,
         literals: None,
+        classes: classes::CAP,
     },
 };
 

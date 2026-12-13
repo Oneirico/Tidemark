@@ -24,6 +24,14 @@ versions: [docs/releasing.md](docs/releasing.md).
   `exclude`.
 
 ### Added
+- **Each file's classes in the JSON `inventory`** (#71). An entry lists
+  the class-like types its file declares as `classes` — `name`, `kind`
+  (`record`, `exception`, `interface`, `enum` or `class`), `methods`,
+  `codeLines` and `line` — from a new `classes` capability in the Python,
+  JavaScript/TypeScript, Rust, Go and Julia packs. A Rust or Go type counts
+  the methods of every `impl` or receiver in its file. Kinds come from the
+  declaration alone: a base imported from another module is not resolved.
+  The key is omitted for a file that declares no class.
 - **Hotspots over a window of time: `report --since <window>`** (#72).
   `30d`, `12w` or a date ranks the hotspots by the commits in that window,
   counted back from HEAD's commit, with no base commit to name. With
