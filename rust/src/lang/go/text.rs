@@ -8,7 +8,7 @@ use tree_sitter::Node;
 mod handlers;
 
 use crate::lang::modules::inside as within_kind;
-use crate::lang::text::{Hatch, Level, Pair, Site, Text, inside};
+use crate::lang::text::{Hatch, Level, Pair, Site, Text, binary_sides, inside};
 use crate::lang::text_of;
 
 pub(in crate::lang) static CAP: Option<&Text> = Some(&Text {
@@ -149,13 +149,7 @@ fn only(list: Node) -> Option<Node> {
 }
 
 fn comparison<'t>(node: &Node<'t>, _text: &str) -> Option<Pair<'t>> {
-    if node.kind() != "binary_expression" {
-        return None;
-    }
-    let op = node.child_by_field_name("operator")?;
-    matches!(op.kind(), "==" | "!=")
-        .then(|| Some((node.child_by_field_name("left")?, node.child_by_field_name("right")?)))
-        .flatten()
+    binary_sides(node, &["==", "!="])
 }
 
 #[cfg(test)]

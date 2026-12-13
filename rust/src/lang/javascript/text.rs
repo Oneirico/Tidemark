@@ -3,7 +3,9 @@ use tree_sitter::Node;
 
 mod answers;
 
-use crate::lang::text::{Fault, Handler, Hatch, Level, Pair, Site, Text, inside, is_log, key_of, statements};
+use crate::lang::text::{
+    Fault, Handler, Hatch, Level, Pair, Site, Text, binary_sides, inside, is_log, key_of, statements,
+};
 use answers::answers;
 
 pub(in crate::lang) static CAP: Option<&Text> = Some(&Text {
@@ -152,13 +154,7 @@ fn assignment<'t>(node: &Node<'t>, _text: &str) -> Option<Pair<'t>> {
 }
 
 fn comparison<'t>(node: &Node<'t>, _text: &str) -> Option<Pair<'t>> {
-    if node.kind() != "binary_expression" {
-        return None;
-    }
-    let op = node.child_by_field_name("operator")?;
-    matches!(op.kind(), "==" | "===" | "!=" | "!==")
-        .then(|| Some((node.child_by_field_name("left")?, node.child_by_field_name("right")?)))
-        .flatten()
+    binary_sides(node, &["==", "===", "!=", "!=="])
 }
 
 const EMPTY: &str = "an empty catch: the error is discarded without a trace";

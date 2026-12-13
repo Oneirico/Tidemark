@@ -67,6 +67,19 @@ pub struct Handler {
 /// A pair of nodes: an assignment's target and value, or a comparison's sides.
 pub type Pair<'t> = (Node<'t>, Node<'t>);
 
+/// The two sides of a `binary_expression` whose operator is one of `ops`:
+/// the shape an equality test has in the grammars that name the node so.
+pub(in crate::lang) fn binary_sides<'t>(node: &Node<'t>, ops: &[&str]) -> Option<Pair<'t>> {
+    if node.kind() != "binary_expression" {
+        return None;
+    }
+    let op = node.child_by_field_name("operator")?;
+    if !ops.contains(&op.kind()) {
+        return None;
+    }
+    Some((node.child_by_field_name("left")?, node.child_by_field_name("right")?))
+}
+
 pub struct Text {
     /// Comments only, as `@comment` (a Python docstring is prose, not a directive).
     pub comments: &'static str,
