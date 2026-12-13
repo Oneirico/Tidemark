@@ -24,6 +24,18 @@ versions: [docs/releasing.md](docs/releasing.md).
   `exclude`.
 
 ### Added
+- **Rounds side by side: `tidemark overview --rounds initial=<ref>,round1=<ref>,…`**
+  (#73). A command of its own, report-only. Each ref's tree is read from
+  git's objects and measured by today's config, so every round is judged by
+  the same rules. Per round: totals (files, code lines, functions, methods,
+  classes by kind, mean health), findings per rule and per top-level
+  directory, functions per fixed complexity and parameter band, the most
+  complex and widest functions and the classes with the most methods
+  (`--top`, default 10); and, first round to last, the files whose code
+  lines or health moved most. `--format json` writes `tidemark/overview@1`,
+  defined field by field in [the overview](docs/overview.md); text is a short
+  summary. A ref that does not resolve, a round name given twice and fewer
+  than two rounds are refused.
 - **Each file's classes in the JSON `inventory`** (#71). An entry lists
   the class-like types its file declares as `classes` — `name`, `kind`
   (`record`, `exception`, `interface`, `enum` or `class`), `methods`,

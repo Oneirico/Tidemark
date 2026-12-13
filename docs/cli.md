@@ -14,6 +14,7 @@
 | `hook edit` / `hook stop` / `hook write` | Claude Code's hooks: the changed files after each edit, the full check before the agent stops, and new Markdown outside `documents.homes` refused before it is written; exit 2 hands the findings to the agent. `init --agent-hooks` writes them into `.claude/settings.json`: [adopting §7](adopting.md#7-the-code-health-loop-an-agent-a-story-a-feature) |
 | `schema` | Prints the config's JSON Schema (also at `schema/config.schema.json`) |
 | `impact --base <commit>` | The change map of one change, as `tidemark/impact@1` JSON: the test files that reach each changed file through imports, with the path, the changed source no test reaches, where the graph is blind, and the rules that matched. Report only, never exits 1: [the change map](impact.md) |
+| `overview --rounds <name>=<ref>,<name>=<ref>[,…]` | Rounds of a repository side by side: each commit's tree, read from git's objects and measured by today's config — totals, findings per rule and per top-level directory, functions per complexity and parameter band, the most complex and widest functions and the classes with the most methods, and the files whose code lines or health moved most from the first round to the last. `--format text\|json` (JSON is `tidemark/overview@1`), `--top N` (default 10), `--root`, `--output`. A ref that does not resolve, a round name given twice and fewer than two rounds are refused. Report only, never exits 1: [the overview](overview.md) |
 | `mutate` | Plants a bug under each test that pins source text, runs that test file alone in a throwaway copy, and ratchets the survivors. Runs your own test commands, on a schedule: [mutate](mutate.md) |
 
 The fleet sweep — every repository a GitHub App can see, read-only, one JSON
@@ -51,4 +52,4 @@ agent stops, on the pull request: [adopting §7](adopting.md#7-the-code-health-l
 
 ## Exit codes
 
-`0` clean · `1` above the mark · `2` usage or config error. `impact` never exits 1.
+`0` clean · `1` above the mark · `2` usage or config error. `impact` and `overview` never exit 1.

@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use crate::engine::Error;
 use crate::lang;
 
-pub(super) struct Scratch(PathBuf);
+pub(in crate::cli) struct Scratch(PathBuf);
 
 impl Drop for Scratch {
     fn drop(&mut self) {
@@ -32,7 +32,7 @@ fn safe(rel: &str) -> bool {
 }
 
 impl Scratch {
-    pub(super) fn new() -> Result<Scratch, Error> {
+    pub(in crate::cli) fn new() -> Result<Scratch, Error> {
         static N: AtomicU32 = AtomicU32::new(0);
         let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
         let name = format!("tidemark-base-{}-{nanos}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed));
@@ -49,12 +49,12 @@ impl Scratch {
         Ok(scratch)
     }
 
-    pub(super) fn path(&self) -> &Path {
+    pub(in crate::cli) fn path(&self) -> &Path {
         &self.0
     }
 
     /// Writes every blob no language pack reads; returns how many.
-    pub(super) fn write_others(&self, blobs: &BTreeMap<String, Vec<u8>>) -> Result<usize, Error> {
+    pub(in crate::cli) fn write_others(&self, blobs: &BTreeMap<String, Vec<u8>>) -> Result<usize, Error> {
         let mut n = 0;
         for (rel, bytes) in blobs.iter().filter(|(rel, _)| lang::pack_of(rel).is_none() && safe(rel)) {
             let path = self.0.join(rel);

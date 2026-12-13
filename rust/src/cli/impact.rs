@@ -60,24 +60,7 @@ pub(super) fn parse(argv: &[String], cwd: &Path) -> Result<Args, String> {
 }
 
 pub(super) fn main(argv: &[String], cwd: &Path) -> ExitCode {
-    let args = match parse(argv, cwd) {
-        Ok(a) => a,
-        Err(e) => {
-            eprintln!("tidemark: {e}");
-            return ExitCode::from(2);
-        }
-    };
-    if args.help {
-        print!("{USAGE}");
-        return ExitCode::SUCCESS;
-    }
-    match run(&args) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("{}", super::error_text(&e));
-            ExitCode::from(2)
-        }
-    }
+    super::own_command(parse(argv, cwd), USAGE, |a| a.help, run)
 }
 
 fn git_error(e: git::GitError) -> Error {

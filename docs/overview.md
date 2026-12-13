@@ -1,0 +1,151 @@
+# The overview — `tidemark/overview@1`
+
+A repository paying down its debt in rounds wants each round's numbers side
+by side: which rules, which modules, which files and which functions moved
+(#73). `tidemark overview` draws them from the same run the gate makes, so
+they cannot drift from what the gate counts. It is **report-only**: it adds
+no finding, writes no baseline and never exits 1.
+
+```
+tidemark overview --rounds initial=v1.0.0,round1=v1.1.0,round2=HEAD --format json
+```
+
+Each `<name>=<ref>` is a round: a name of your choosing and anything git
+resolves to a commit (a tag, a branch, a commit id, `HEAD~3`). Each round's
+tree is read from git's objects — never checked out — and run in memory by
+**today's** `.tidemark/config.json`, as `--base` reads an old tree, so every
+round is measured by the same rules and limits. The working tree's edits are
+in no round. Waivers are the tree's own: a finding waived in a round's tree
+is not counted in that round.
+
+Refused, with exit 2 and a message: a ref that does not resolve (the message
+names the round), a round name given twice, an item that is not
+`<name>=<ref>`, and fewer than two rounds.
+
+| Option | |
+|---|---|
+| `--rounds <name>=<ref>,…` | Two or more, in the order to show them. The first is *before* and the last *after* for `files` |
+| `--format text\|json` | `text` (default) is a short summary; `json` is the format below |
+| `--top N` | How many rows each ranked list holds at most; default 10 |
+| `--root <dir>`, `--output <file>` | As for `report` |
+
+## The format
+
+The JSON is the whole overview, nothing derived elsewhere: a page or
+dashboard draws it as it is. The same commits and config give the same
+bytes — no time, no absolute path. Changing a field's meaning, a band, or an
+order bumps the version and goes in the changelog, as `tidemark/health@1`
+does; adding a field does not.
+
+### Top level
+
+| Field | |
+|---|---|
+| `format` | `"tidemark/overview@1"` |
+| `tidemark` | The binary's version |
+| `top` | `--top` |
+| `rounds` | One [round](#a-round) per `--rounds` item, in the order given |
+| `files` | [The files that moved most](#files), first round to last |
+
+### A round
+
+| Field | |
+|---|---|
+| `name` | As given |
+| `ref` | As given |
+| `commit` | The full commit id it resolved to |
+| `totals` | [Totals](#totals) |
+| `findings` | [Findings](#findings) |
+| `complexity` | Functions per [complexity band](#bands) |
+| `parameters` | Functions per [parameter band](#bands) |
+| `mostComplex` | The `top` [functions](#a-function) with the highest cyclomatic complexity; ties by more code lines, then file, then key |
+| `widest` | The `top` [functions](#a-function) with the most parameters; ties by higher complexity, then file, then key |
+| `largestClasses` | The `top` [classes](#a-class) with the most methods; ties by more code lines, then file, then name |
+
+### Totals
+
+| Field | |
+|---|---|
+| `files` | Every file a language pack read, test files included: the JSON report's `inventory` (#70) |
+| `testFiles` | Those that are tests (`tests` in the config) |
+| `codeLines` | Their code lines — non-blank, comments blanked, what `size` counts — test files included |
+| `testCodeLines` | The test files' share of `codeLines` |
+| `functions` | Every function the [health score](health.md) measured |
+| `methods` | Those with an `owner` (#69): a class's, `impl`'s or receiver's |
+| `classes` | The classes the JSON report's `inventory` lists (#71), counted by kind, every kind present: `record`, `exception`, `interface`, `enum`, `class`. Each kind is defined with the [`inventory`](adopting.md) field; a kind is read from the declaration alone, never by resolving an import |
+| `health` | The repository's line-weighted mean health, as `tidemark/health@1` gives it; `null` when no function was measured |
+
+### Findings
+
+Every finding of the round's run, as `report` lists them (a waived finding
+is not one). No baseline is read: an overview compares rounds, not a mark.
+
+| Field | |
+|---|---|
+| `total` | How many |
+| `byRule` | `check/rule` (SARIF's `ruleId`) → how many; a rule with none is absent |
+| `byDirectory` | The path's first segment → how many; `.` for a file at the root of the repository; a directory with none is absent |
+
+### Bands
+
+Fixed by the format, not taken from the config, so rounds and repositories
+compare. Each band is `{ "from", "to", "functions" }`, both ends inclusive;
+`to` is `null` for the open top band. Every band is present, with
+`functions: 0` when empty.
+
+| | Bands |
+|---|---|
+| `complexity` (cyclomatic, as `complexity` measures it) | 1–5, 6–10, 11–15, 16–25, 26 and over |
+| `parameters` (not `self`/`cls`) | 0–2, 3–5, 6–8, 9 and over |
+
+### A function
+
+| Field | |
+|---|---|
+| `file` | Repository-relative path |
+| `key` | Its health entry's key: the name (Rust `Type::name`, Go `Type.Name`) |
+| `owner` | The class, `impl` or receiver it is a method of; absent for a free function |
+| `line` | Where it starts in that round's tree |
+| `complexity`, `params`, `lines` | Its measures: cyclomatic complexity, parameters, code lines |
+| `score` | Its health score, 1–10 |
+
+A function that moved between files is listed in each round under the file
+it is in then; the overview does not pair functions across rounds.
+
+### A class
+
+| Field | |
+|---|---|
+| `file`, `name`, `line` | Where it is |
+| `kind` | As in `totals.classes` |
+| `methods` | How many methods it defines; for Rust and Go, across every `impl` or receiver in its file |
+| `codeLines` | Its declaration's code lines |
+
+### Files
+
+The first round against the last. A file is listed when its code lines or its
+health moved; each list is cut to `top`.
+
+| Field | |
+|---|---|
+| `from`, `to` | The first round's name and the last's |
+| `lines` | The files whose code lines moved most, either way, largest move first; ties by path |
+| `health` | The files whose mean health moved most, either way, largest move first; ties by path. Only files with a health in both rounds |
+
+Each entry:
+
+| Field | |
+|---|---|
+| `path` | Repository-relative |
+| `before`, `after` | The file in the first and the last round, or `null` when it is not in that round (added, deleted or renamed): `{ "codeLines", "functions", "findings", "health" }`, `health` `null` when the file has no measured function |
+| `codeLines` | After minus before; a missing side counts as 0 |
+| `health` | After minus before, to two places; `null` unless both sides have one |
+
+A renamed file is two entries: one with `after: null`, one with
+`before: null`.
+
+## The text summary
+
+A few lines a person reads at a terminal: the totals with one column per
+round, the two band tables, and the files whose code lines moved most. Its
+shape is not a format; read the JSON for anything a program uses.

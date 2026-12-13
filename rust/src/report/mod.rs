@@ -15,12 +15,14 @@ use crate::engine::health::Health;
 mod impact;
 mod json;
 mod markdown;
+mod overview;
 mod sarif;
 mod text;
 
 pub use impact::{ImpactBase, impact_json};
 pub use json::json;
 pub use markdown::markdown;
+pub use overview::{overview_json, overview_text};
 pub use sarif::sarif;
 pub use text::{summary, text};
 

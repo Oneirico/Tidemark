@@ -20,7 +20,7 @@ use crate::report::{Changed, HotWindow, Hotspot, Mark, View};
 mod follows;
 mod hotspots;
 mod records;
-mod scratch;
+pub(super) mod scratch;
 
 use follows::follows;
 use hotspots::{Since, hotspots};
