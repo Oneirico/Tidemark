@@ -15,6 +15,8 @@ mod walk;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_aliases;
+#[cfg(test)]
 mod tests_blind;
 
 /// The model the map is written in: `schema/impact.schema.json`.

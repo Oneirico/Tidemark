@@ -139,13 +139,9 @@ fn changed(
     Ok(out)
 }
 
-/// Every manifest a pack reads, by path: what says where bare imports land.
-/// One that cannot be read as text is left out, as a source file would be.
+/// Every manifest and alias config a pack reads, by path, with what those
+/// configs extend: what says where bare imports land. One that cannot be
+/// read as text is left out, as a source file would be.
 fn manifests(root: &Path, tree: &[String]) -> Vec<(String, String)> {
-    let names: Vec<&str> =
-        crate::lang::packs().iter().filter_map(|p| p.caps.modules?.manifest).map(|m| m.file).collect();
-    tree.iter()
-        .filter(|rel| rel.rsplit('/').next().is_some_and(|name| names.contains(&name)))
-        .filter_map(|rel| Some((rel.clone(), std::fs::read_to_string(root.join(rel)).ok()?)))
-        .collect()
+    crate::lang::aliases::configs(tree, &mut |rel| std::fs::read_to_string(root.join(rel)).ok())
 }

@@ -8,7 +8,7 @@ set -eu
 cd "$(dirname "$0")"
 seconds=${1:-60}
 [ $# -gt 0 ] && shift
-targets=${*:-markdown config baseline sarif waivers packs}
+targets=${*:-markdown config baseline sarif waivers packs manifests}
 for t in $targets; do
   mkdir -p "corpus/$t"
   echo "== $t, ${seconds}s"

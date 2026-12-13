@@ -5,7 +5,7 @@
 use crate::lang::modules::{dirname, join};
 use crate::lang::mounts::{Manifest, Mount};
 
-pub(in crate::lang) static MANIFEST: Manifest = Manifest { file: "pyproject.toml", read, bare };
+pub(in crate::lang) static MANIFEST: Manifest = Manifest { file: "pyproject.toml", read, bare, aliases: None };
 
 /// `pkg.mod` is `pkg/mod`; a relative import is not bare.
 fn bare(target: &str) -> Option<String> {

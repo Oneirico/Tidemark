@@ -40,11 +40,19 @@ An import resolves to a file:
    until one is in the tree — else `main`, `module`, `types`, then `index`. A
    path under `dist/`, `build/` or `out/` that the tree does not hold is tried
    under `src/`.
-3. **An absolute Python import** (`from app.models import User`): under each
+3. **A TypeScript alias** (`@/lib/money`): `compilerOptions.paths` and
+   `baseUrl` from the nearest `tsconfig.json` or `jsconfig.json` above the
+   importing file (`tsconfig.json` first where a folder has both), through
+   what it `extends` (a relative path, or a workspace package's file) and,
+   for a config that maps nothing beside its `references`, what those map.
+   An exact key wins over a `*` pattern, the longest fixed start among
+   patterns, and each target is tried in order. A miss falls through to
+   `baseUrl`, then to packages, as TypeScript does.
+4. **An absolute Python import** (`from app.models import User`): under each
    project's source roots — its own folder, and the `src/` layout its
    `pyproject.toml` names (setuptools `where` or `package-dir`, Poetry `from`,
    Hatch `packages`).
-4. **The config's roots** (`impact.roots`), for a layout no manifest describes.
+5. **The config's roots** (`impact.roots`), for a layout no manifest describes.
 
 Julia, Bash and Rust files are nodes without edges: their packs name no
 module for a file. A change to one is `unmapped`, not `unreached`: the map
@@ -58,7 +66,7 @@ cannot say which tests reach it. Only a rule names tests for it.
 | `tests` | Each affected test file; per changed file it reaches, the shortest `path` of imports from the test to it; the `rules` that name it |
 | `unreached` | Changed source files the graph follows that no test reaches |
 | `unmapped` | Changed source and support files of a language whose imports the map does not follow (Julia, Bash, Rust): the map cannot say which tests reach them |
-| `unresolved` | Imports the graph could not follow (`file`, `line`, `target`): relative ones, ones naming a workspace package, ones whose first part is a local Python package. Where the map is blind |
+| `unresolved` | Imports the graph could not follow (`file`, `line`, `target`): relative ones, ones naming a workspace package, ones a TypeScript `paths` key matches, ones whose first part is a folder under a `baseUrl` or a local Python package. Where the map is blind |
 | `rules` | Each rule that matched: the changed files, its tests, its suites |
 
 ```json
@@ -151,10 +159,18 @@ suite runs is the consumer's to define. A rule needs a `name`, `when`, and
 
 - pytest's `conftest.py` fixtures, a runner's global setup, and anything a
   test reaches without importing it: write a rule.
-- TypeScript's `paths` and `baseUrl` aliases (`@/lib/money`): no manifest
-  the map reads names them, so such an import is taken for a package and is
-  not followed, nor listed as `unresolved`. For a `baseUrl` layout, name the
-  folder in `impact.roots`; an alias with a prefix is not followed yet.
+- Some TypeScript alias configurations (#66):
+  - a `tsconfig.json` that `extends` a package outside the tree
+    (`@tsconfig/node20`): the map never reads `node_modules`, so what that
+    base maps is not seen. A base in a workspace package is read;
+  - which config governs a file is the nearest one above it, not the one
+    whose `include` or `files` list it;
+  - `rootDirs`, and a bundler's own aliases (Vite's `resolve.alias`, webpack's
+    `resolve.alias`) that no tsconfig repeats.
+
+  A `paths` key matched by an import that resolves to no file is listed in
+  `unresolved`. A catch-all `"*"` key, or a key mapped into `node_modules`,
+  is not: it matches packages too.
 - An absolute Python import in a project with no `pyproject.toml` and no
   `impact.roots`: nothing says where its source root is, so it is not
   followed.
