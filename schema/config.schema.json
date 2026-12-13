@@ -2397,6 +2397,13 @@
       },
       "type": "array"
     },
+    "packages": {
+      "description": "Monorepos: package folders (`*` matches one folder name) whose own .tidemark/config.json sets checks for the files beneath it, inheriting the rest. A package config holds only `checks`, and only checks that read one file at a time.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
     "sarif": {
       "additionalProperties": {
         "additionalProperties": false,

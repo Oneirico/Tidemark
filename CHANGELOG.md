@@ -27,6 +27,13 @@ versions: [docs/releasing.md](docs/releasing.md).
   in `ignore`; or switch it off (`"dependencies": false`).
 
 ### Added
+- **A config per package, for monorepos** (#42). The root config's
+  `packages` lists package folders (`*` matches one folder name); each one's
+  own `.tidemark/config.json` sets checks for the files beneath it and
+  inherits the rest from the package above it, else the root. Only `checks`,
+  and only the checks that read one file at a time, may be set per package.
+  Keys and the baseline are unchanged, and a repository without `packages`
+  runs exactly as before. [Configuration § Monorepos](docs/configuration.md#monorepos).
 - **A gate on a file's health falling since `--base`** (#39), opt-in:
   `complexity.maxHealthFall` (a number of health points, over 0 and at most
   9). With it set, `check --base <commit>` fails on a file the change

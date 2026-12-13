@@ -61,6 +61,10 @@ tidemark init              # adopt: starter config + today's debt in .tidemark/
 tidemark check             # the gate: exit 1 on anything above the mark
 ```
 
+In a monorepo, a package can keep its own limits and layers in its own
+`.tidemark/config.json`, listed from the root's `packages`:
+[configuration § Monorepos](docs/configuration.md#monorepos).
+
 Adopting it in a repository, step by step — what to configure first, how to
 commit the first baseline, living with it: [docs/adopting.md](docs/adopting.md).
 
