@@ -114,20 +114,131 @@ fn no_file_is_no_baseline_and_an_intact_one_reads() {
 }
 
 #[test]
-fn written_sorted_two_space_with_a_trailing_newline_and_read_back() {
+fn written_sorted_one_entry_per_line_with_a_trailing_newline_and_read_back() {
     let tmp = Tmp::new("write");
     let path = tmp.0.join(".tidemark").join("baseline.json");
     let mut b = Baseline::default();
+    write_baseline(&path, &b).unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\n  \"version\": 2,\n  \"entries\": {}\n}\n");
+    assert_eq!(read_baseline(&path).unwrap(), Some(b.clone()), "an empty mark reads back");
     b.entries.insert("z|r|a|k".into(), Entry { n: 2, m: None });
     b.entries.insert("a|r|a|k".into(), Entry { n: 1, m: Some(7) });
     write_baseline(&path, &b).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
-    let want = "{\n  \"version\": 2,\n  \"entries\": {\n    \"a|r|a|k\": {\n      \"n\": 1,\n      \"m\": 7\n    },\n    \"z|r|a|k\": {\n      \"n\": 2\n    }\n  }\n}\n";
+    let want = "{\n  \"version\": 2,\n  \"entries\": {\n    \"a|r|a|k\": {\"n\": 1, \"m\": 7},\n    \"z|r|a|k\": {\"n\": 2}\n  }\n}\n";
     assert_eq!(text, want, "no floors written when there are none");
     b.floors.insert("t|f|tests".into(), 3);
+    b.floors.insert("t|e|tests".into(), 1);
     write_baseline(&path, &b).unwrap();
-    assert!(std::fs::read_to_string(&path).unwrap().contains("\"floors\": {\n    \"t|f|tests\": 3\n  }"));
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.ends_with("  },\n  \"floors\": {\n    \"t|e|tests\": 1,\n    \"t|f|tests\": 3\n  }\n}\n"), "{text}");
     assert_eq!(read_baseline(&path).unwrap(), Some(b));
+}
+
+#[test]
+fn a_key_that_needs_escaping_is_written_as_json_and_read_back() {
+    let tmp = Tmp::new("escape");
+    let path = tmp.0.join("baseline.json");
+    let mut b = Baseline::default();
+    b.entries.insert("c|r|dir/\"odd\"\\name\t.py|k".into(), Entry { n: 1, m: None });
+    b.floors.insert("t|\"q\".mjs|tests".into(), 2);
+    write_baseline(&path, &b).unwrap();
+    assert_eq!(read_baseline(&path).unwrap(), Some(b));
+}
+
+// #43: a baseline written by an earlier Tidemark, in the nested layout, still loads.
+#[test]
+fn the_nested_layout_an_earlier_tidemark_wrote_still_reads() {
+    let tmp = Tmp::new("nested");
+    let path = tmp.with(
+        "{\n  \"version\": 2,\n  \"entries\": {\n    \"size|file|a.py|file\": {\n      \"n\": 1,\n      \"m\": 500\n    },\n    \
+         \"c|r|b.ts|k\": {\n      \"n\": 2\n    }\n  },\n  \"floors\": {\n    \"t|f.mjs|tests\": 3\n  }\n}\n",
+    );
+    let b = read_baseline(&path).unwrap().unwrap();
+    assert_eq!(b.entries["size|file|a.py|file"], Entry { n: 1, m: Some(500) });
+    assert_eq!(b.entries["c|r|b.ts|k"], Entry { n: 2, m: None });
+    assert_eq!(b.floors["t|f.mjs|tests"], 3);
+    // Rewriting it moves it to one entry per line without changing what it holds.
+    write_baseline(&path, &b).unwrap();
+    assert_eq!(read_baseline(&path).unwrap(), Some(b));
+}
+
+/// `git merge-file` over three written baselines: the merged text, or None on a conflict.
+fn merged(base: &Baseline, ours: &Baseline, theirs: &Baseline) -> Option<String> {
+    let tmp = Tmp::new("merge");
+    let paths: Vec<PathBuf> = [("base", base), ("ours", ours), ("theirs", theirs)]
+        .iter()
+        .map(|(name, b)| {
+            let path = tmp.0.join(format!("{name}.json"));
+            write_baseline(&path, b).unwrap();
+            path
+        })
+        .collect();
+    let out = std::process::Command::new("git")
+        .args(["merge-file", "-p"])
+        .args([&paths[1], &paths[0], &paths[2]])
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .unwrap();
+    // merge-file exits with the number of conflicts; above 127 is an error.
+    let code = out.status.code().unwrap();
+    assert!(code < 128, "{}", String::from_utf8_lossy(&out.stderr));
+    (code == 0).then(|| String::from_utf8(out.stdout).unwrap())
+}
+
+fn with_entries(pairs: &[(&str, u32)]) -> Baseline {
+    let entries = pairs.iter().map(|(k, n)| ((*k).to_owned(), Entry { n: *n, m: None })).collect();
+    Baseline { entries, floors: BTreeMap::new() }
+}
+
+fn read_text(text: &str) -> Baseline {
+    let tmp = Tmp::new("merged");
+    read_baseline(&tmp.with(text)).unwrap().unwrap()
+}
+
+// #43: two branches that each move the mark, in entries that are not neighbours, merge without a conflict.
+#[test]
+fn two_branches_that_lower_different_entries_merge_without_a_conflict() {
+    let keys = ["a|r|a.ts|k", "b|r|b.ts|k", "c|r|c.ts|k", "d|r|d.ts|k", "e|r|e.ts|k"];
+    let base = with_entries(&keys.map(|k| (k, 3)));
+    let mut ours = base.clone();
+    ours.entries.insert(keys[0].into(), Entry { n: 1, m: None });
+    ours.entries.remove(keys[1]);
+    let mut theirs = base.clone();
+    theirs.entries.insert(keys[3].into(), Entry { n: 2, m: None });
+    theirs.entries.insert(keys[4].into(), Entry { n: 1, m: Some(9) });
+    let text = merged(&base, &ours, &theirs).expect("no conflict");
+    let mut want = with_entries(&[(keys[0], 1), (keys[2], 3), (keys[3], 2)]);
+    want.entries.insert(keys[4].into(), Entry { n: 1, m: Some(9) });
+    assert_eq!(read_text(&text), want);
+}
+
+#[test]
+fn two_branches_that_each_add_an_entry_and_raise_a_floor_merge_without_a_conflict() {
+    let mut base = with_entries(&[("a|r|a.ts|k", 1), ("c|r|c.ts|k", 1), ("e|r|e.ts|k", 1), ("g|r|g.ts|k", 1)]);
+    base.floors = floors(&[("t|a.mjs|tests", 1), ("t|c.mjs|tests", 1), ("t|e.mjs|tests", 1)]);
+    let mut ours = base.clone();
+    ours.entries.insert("b|r|b.ts|k".into(), Entry { n: 1, m: None });
+    ours.floors.insert("t|a.mjs|tests".into(), 4);
+    let mut theirs = base.clone();
+    theirs.entries.insert("f|r|f.ts|k".into(), Entry { n: 2, m: Some(5) });
+    theirs.floors.insert("t|e.mjs|tests".into(), 6);
+    let text = merged(&base, &ours, &theirs).expect("no conflict");
+    let mut want = ours.clone();
+    want.entries.insert("f|r|f.ts|k".into(), Entry { n: 2, m: Some(5) });
+    want.floors.insert("t|e.mjs|tests".into(), 6);
+    assert_eq!(read_text(&text), want);
+}
+
+// The nearest case that still conflicts: both change the same entry. The
+// resolution docs/adopting.md gives is the base branch's file, then `tidemark baseline`.
+#[test]
+fn two_branches_that_lower_the_same_entry_still_conflict() {
+    let base = with_entries(&[("a|r|a.ts|k", 1), ("b|r|b.ts|k", 5), ("c|r|c.ts|k", 1)]);
+    let ours = with_entries(&[("a|r|a.ts|k", 1), ("b|r|b.ts|k", 4), ("c|r|c.ts|k", 1)]);
+    let theirs = with_entries(&[("a|r|a.ts|k", 1), ("b|r|b.ts|k", 3), ("c|r|c.ts|k", 1)]);
+    assert_eq!(merged(&base, &ours, &theirs), None);
 }
 
 #[test]

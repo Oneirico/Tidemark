@@ -75,6 +75,15 @@ versions: [docs/releasing.md](docs/releasing.md).
   repository's tree at a tag. `.github/workflows/fuzz.yml` runs both weekly
   and on demand.
 
+### Changed
+- **The baseline is written one entry per line, sorted** (#43), so two pull
+  requests that each lower the mark no longer conflict unless they moved the
+  same entry or its neighbour. The JSON and `BASELINE_VERSION` are
+  unchanged: every Tidemark reads both layouts, and the next `tidemark
+  baseline` rewrites the file once, in a diff of layout only. On a conflict,
+  take the base branch's file and run `tidemark baseline`
+  ([adopting §5](docs/adopting.md#when-the-baseline-conflicts)).
+
 ### Fixed
 - **What an adopter reads, from outside Tidemark's repository** (#29, found
   checking #4). `init` ends with a link to the adoption guide's CI section
