@@ -5,6 +5,7 @@ use std::cmp::Reverse;
 use serde::Serialize;
 
 use crate::checks::context::SourceFile;
+use crate::engine::inventory::inventory;
 
 /// A class as the inventory lists it (#71), with its file.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -19,11 +20,22 @@ pub struct ClassRow {
     pub line: u32,
 }
 
-/// Every class the run's files hold, in the inventory's order.
-// #71 seam: the inventory's classes are not in yet, so a round lists none.
-// Once they are: `inventory(sources)` → each entry's `classes`, with its path.
-pub fn classes_of(_sources: &[SourceFile]) -> Vec<ClassRow> {
-    Vec::new()
+/// Every class the run's files hold, as the inventory lists them (#71), in
+/// its order: by path, then source order.
+pub fn classes_of(sources: &[SourceFile]) -> Vec<ClassRow> {
+    inventory(sources)
+        .into_iter()
+        .flat_map(|e| {
+            e.classes.into_iter().map(move |c| ClassRow {
+                file: e.path.to_owned(),
+                name: c.name,
+                kind: c.kind.to_owned(),
+                methods: c.methods,
+                code_lines: c.code_lines,
+                line: c.line,
+            })
+        })
+        .collect()
 }
 
 /// Every kind, always present, so a kind that appears in a later round has a

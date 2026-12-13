@@ -123,7 +123,9 @@ fn two_rounds_side_by_side_in_every_section() {
     assert_eq!(first["totals"]["methods"], 0);
     assert_eq!(last["totals"]["methods"], 2);
     assert!(last["totals"]["codeLines"].as_u64() > first["totals"]["codeLines"].as_u64());
-    assert_eq!(last["totals"]["classes"]["class"], 0, "classes come with #71");
+    assert_eq!(first["totals"]["classes"]["class"], 0);
+    assert_eq!(last["totals"]["classes"]["class"], 1);
+    assert_eq!(last["totals"]["classes"]["record"], 0);
 
     // Findings follow `busy` from one directory to the other.
     assert_eq!(first["findings"]["byRule"]["complexity/parameters"], 1);
@@ -145,7 +147,13 @@ fn two_rounds_side_by_side_in_every_section() {
     assert_eq!(last["mostComplex"][0]["file"], "lib/util.py");
     assert_eq!(last["widest"][0]["params"], 6);
     assert!(last["widest"].as_array().unwrap().iter().any(|f| f["owner"] == "Handler"));
-    assert_eq!(last["largestClasses"], serde_json::json!([]));
+    assert_eq!(first["largestClasses"], serde_json::json!([]));
+    let handler = &last["largestClasses"][0];
+    assert_eq!((handler["name"].as_str(), handler["file"].as_str()), (Some("Handler"), Some("lib/util.py")));
+    assert_eq!(
+        (handler["kind"].as_str(), handler["methods"].as_u64(), handler["line"].as_u64()),
+        (Some("class"), Some(2), Some(1))
+    );
 }
 
 #[test]
@@ -231,4 +239,7 @@ fn the_page_is_drawn_from_the_json_and_fetches_nothing() {
     assert_self_contained(&page);
     assert_eq!(strays(&page, &json), Vec::<String>::new());
     assert!(page.contains("<code>busy</code>") && page.contains("lib/util.py"), "{page}");
+    // #71's classes: the largest class's row, and the kind's count in the totals.
+    assert!(page.contains("<tr><td><code>Handler</code></td><td>class</td><td>lib/util.py</td>"), "{page}");
+    assert!(page.contains("<th scope=\"row\">Classes: class</th><td class=\"n\">0</td><td class=\"n\">1</td>"));
 }

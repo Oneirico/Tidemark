@@ -2,7 +2,9 @@
 //! the file's pack and skips the file when its language has none (#44, #45).
 //! Each capability's types live in its own module; each pack sets its own in
 //! `<pack>/<capability>.rs`.
-use super::{dispatch, functions, gates, health, literals, modules, mutation, records, seams, styles, testing, text};
+use super::{
+    classes, dispatch, functions, gates, health, literals, modules, mutation, records, seams, styles, testing, text,
+};
 
 pub struct Caps {
     /// Where functions begin and end (`size`, `complexity`, `stubs`, …).
@@ -33,4 +35,6 @@ pub struct Caps {
     pub styles: Option<&'static styles::Styles>,
     /// The strings, and objects of literals, written as values (`literals`).
     pub literals: Option<&'static literals::Literals>,
+    /// Class-like types, their kinds and methods (the JSON inventory, #71).
+    pub classes: Option<&'static classes::Classes>,
 }

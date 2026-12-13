@@ -3,6 +3,7 @@ use tree_sitter::{Language, Node};
 
 use super::{Caps, Pack};
 
+mod classes;
 mod dispatch;
 mod functions;
 mod gates;
@@ -36,6 +37,7 @@ pub static JULIA: Pack = Pack {
         seams: seams::CAP,
         styles: None,
         literals: None,
+        classes: classes::CAP,
     },
 };
 

@@ -72,7 +72,7 @@ does; adding a field does not.
 | `testCodeLines` | The test files' share of `codeLines` |
 | `functions` | Every function the [health score](health.md) measured |
 | `methods` | Those with an `owner` (#69): a class's, `impl`'s or receiver's |
-| `classes` | Classes by kind (#71), every kind present: `record` (a dataclass, record or struct-like class), `exception`, `interface` (a protocol, interface or trait), `enum`, `class` (any other) |
+| `classes` | The classes the JSON report's `inventory` lists (#71), counted by kind, every kind present: `record`, `exception`, `interface`, `enum`, `class`. Each kind is defined with the [`inventory`](adopting.md) field; a kind is read from the declaration alone, never by resolving an import |
 | `health` | The repository's line-weighted mean health, as `tidemark/health@1` gives it; `null` when no function was measured |
 
 ### Findings
@@ -118,8 +118,8 @@ it is in then; the overview does not pair functions across rounds.
 |---|---|
 | `file`, `name`, `line` | Where it is |
 | `kind` | As in `totals.classes` |
-| `methods` | How many methods it defines |
-| `codeLines` | Its code lines |
+| `methods` | How many methods it defines; for Rust and Go, across every `impl` or receiver in its file |
+| `codeLines` | Its declaration's code lines |
 
 ### Files
 
