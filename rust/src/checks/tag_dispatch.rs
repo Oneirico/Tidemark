@@ -146,6 +146,9 @@ impl Check for TagDispatch {
     fn description(&self) -> &'static str {
         "One vocabulary of tags switched on across files (`kind === \"a\"`, `switch (lang)`, per-member tables), graded by how far it has spread."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[super::Need::DISPATCH])
+    }
     fn per_file(&self) -> bool {
         false
     }

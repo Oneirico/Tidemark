@@ -8,6 +8,7 @@ use super::{
 use crate::checks::finding::Finding;
 use crate::engine::coverage::Shares;
 use crate::engine::health::{Health, lowest};
+use crate::engine::languages::unread;
 use crate::engine::run::waiver_rates;
 
 // A rule needs a few waivers before its rate says anything.
@@ -191,6 +192,19 @@ coverage/padded unmeasured in {names}: no per-test coverage (coverage.layers.<na
     )]
 }
 
+/// Once per run (#89): the checks that skipped a language the run read, so
+/// no findings there is not taken for clean.
+fn unread_text(view: &View) -> Vec<String> {
+    let skipped = unread(view.ran, view.inventory.unwrap_or_default());
+    if skipped.is_empty() {
+        return Vec::new();
+    }
+    let mut lines =
+        vec!["\nnot read (the language's pack lacks what the check needs; docs/checks.md#languages)".to_owned()];
+    lines.extend(skipped.into_iter().map(|(check, packs)| format!("  {check}: {}", packs.join(", "))));
+    lines
+}
+
 /// Findings grouped by check, worst first; `check` shows only those above the mark.
 pub fn text(view: &View) -> String {
     if let Some(changed) = &view.changed {
@@ -220,6 +234,7 @@ pub fn text(view: &View) -> String {
         lines.extend(follows_text(view.follows.unwrap_or_default(), view.mark));
         lines.extend(view.records.map(|r| records_text(r, view.mark)).unwrap_or_default());
         lines.extend(view.health.map(health_text).unwrap_or_default());
+        lines.extend(unread_text(view));
     }
     lines.extend(view.coverage.map(unmeasured_text).unwrap_or_default());
     lines.extend(footer(view, fresh.len()));

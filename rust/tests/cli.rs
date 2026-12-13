@@ -323,6 +323,35 @@ fn the_committed_schema_is_what_tidemark_schema_prints() {
     assert_eq!(schema["properties"]["checks"]["properties"]["size"]["anyOf"][0]["const"], false);
 }
 
+#[test]
+fn the_language_table_in_the_docs_is_what_tidemark_languages_prints() {
+    let r = Repo::new("languages");
+    let (code, printed, _) = r.run(&["languages"]);
+    assert_eq!(code, 0);
+    let doc = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/checks.md");
+    let doc = std::fs::read_to_string(doc).unwrap();
+    let (_, rest) = doc.split_once("<!-- tidemark languages: start -->\n").unwrap();
+    let (committed, _) = rest.split_once("<!-- tidemark languages: end -->").unwrap();
+    assert!(printed == committed, "docs/checks.md's table of languages is stale — run `npm run docs:languages`");
+    assert!(printed.contains("| `test-mocks` |") && printed.contains("**no**"), "{printed}");
+}
+
+#[test]
+fn the_report_names_once_the_languages_a_check_skipped_and_the_gate_does_not() {
+    let r = Repo::new("unread");
+    r.write("src/a.test.js", "test('a', () => { expect(1).toBe(1); });\n");
+    // JavaScript's pack has what test-mocks needs: nothing is skipped.
+    let (code, out, _) = r.run(&["report", "--only", "test-mocks"]);
+    assert!(code == 0 && !out.contains("not read"), "{out}");
+    r.write("b_test.go", "package b\n\nimport \"testing\"\n\nfunc TestB(t *testing.T) {}\n");
+    let (code, out, _) = r.run(&["report", "--only", "test-mocks"]);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(out.matches("not read").count(), 1, "{out}");
+    assert!(out.contains("  test-mocks: go\n"), "{out}");
+    let (_, out, _) = r.run(&["check", "--only", "test-mocks"]);
+    assert!(!out.contains("not read"), "{out}");
+}
+
 // --base, --changed and hotspots (#51–#53), over throwaway git repositories.
 
 const SIZE: &str = "{ \"checks\": { \"size\": { \"maxFileLines\": 5, \"maxFunctionLines\": 4 } } }\n";

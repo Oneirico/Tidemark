@@ -25,6 +25,9 @@ impl Check for TestSleeps {
     fn description(&self) -> &'static str {
         "Fixed sleeps in tests: setTimeout promises, sleep(), waitForTimeout(), time.sleep()."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[super::Need::TESTING])
+    }
     fn per_file(&self) -> bool {
         true
     }

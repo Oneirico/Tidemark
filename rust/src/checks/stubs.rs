@@ -36,6 +36,9 @@ impl Check for Stubs {
     fn description(&self) -> &'static str {
         "TODO/FIXME markers, not-implemented raises, empty Python bodies and placeholder text in runtime code."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[super::Need::HEALTH])
+    }
     fn per_file(&self) -> bool {
         true
     }

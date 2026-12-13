@@ -77,6 +77,9 @@ impl Check for Layers {
     fn description(&self) -> &'static str {
         "Imports that cross a layer boundary the repository declares in its config."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[super::Need::MODULES])
+    }
     fn per_file(&self) -> bool {
         true
     }

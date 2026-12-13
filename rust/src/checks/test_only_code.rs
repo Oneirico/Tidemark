@@ -63,6 +63,9 @@ impl Check for TestOnlyCode {
     fn description(&self) -> &'static str {
         "Runtime modules that tests import and no runtime file does."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[super::Need::TEST_IMPORTS])
+    }
     fn per_file(&self) -> bool {
         false
     }

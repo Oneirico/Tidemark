@@ -35,6 +35,9 @@ impl Check for PropertyRuns {
     fn description(&self) -> &'static str {
         "A property test's run count written below a floor: fast-check's numRuns, Hypothesis's max_examples, proptest's cases."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[super::Need::PROPERTY_RUNS])
+    }
     fn per_file(&self) -> bool {
         true
     }

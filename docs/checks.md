@@ -84,6 +84,50 @@ Two places that must agree: a policy file and the tree, a version written in sev
 | `flags` | With `defined` (JSON files whose top-level keys are the flags) and `read` (a pattern over code, comments blanked, whose first group is a flag read): a flag no code reads (`unread`) and a flag read that no file defines (`undefined`). Off until both are set | Configuration as an interface |
 | `pairs` | With `rules` set (each a `name` and two sides, `a` and `b`, each `files` globs and a `names` pattern read from paths or text, optionally `within` one block, such as a YAML mapping's or a dict literal's keys): a name on side `a` that side `b` does not have (`unpaired`), keyed by rule and name; the paired count per rule is a floor that may not fall. Off until set | What comes in pairs stays paired |
 
+## Languages
+
+A check reads a file only if its language's pack offers what the check needs; a file in any other language is skipped, so no findings there means not looked at, not clean. `tidemark report` names, once per run, each check that skipped a language the repository has. The table is generated from each check's declared needs and each pack's capabilities (`tidemark languages`; regenerate it with `npm run docs:languages`). `javascript` covers TypeScript too; `shell` is Bash.
+
+<!-- tidemark languages: start -->
+| Check | Needs | javascript | python | julia | shell | rust | go |
+|---|---|---|---|---|---|---|---|
+| `parse` | — | yes | yes | yes | yes | yes | yes |
+| `config-in-code` | `text` | yes | yes | yes | yes | yes | yes |
+| `env` | `text.env_reads` | yes | yes | yes | **no** | yes | yes |
+| `escape-hatches` | `text` | yes | yes | yes | yes | yes | yes |
+| `style-literals` | `styles` | yes | **no** | **no** | **no** | **no** | **no** |
+| `size` | `functions` | yes | yes | yes | **no** | yes | yes |
+| `complexity` | `functions`, `health` | yes | yes | yes | **no** | yes | yes |
+| `error-handling` | `text.handler` | yes | yes | yes | **no** | yes | yes |
+| `layers` | `modules` | yes | yes | yes | yes | yes | yes |
+| `calls` | `modules` | yes | yes | yes | yes | yes | yes |
+| `cycles` | `modules.module_id` | yes | yes | **no** | **no** | **no** | **no** |
+| `deferred-imports` | `modules.local` | **no** | yes | **no** | **no** | **no** | **no** |
+| `dependencies` | `modules.packages` | yes | yes | yes | **no** | yes | **no** |
+| `hidden-unicode` | — | yes | yes | yes | yes | yes | yes |
+| `test-count` | `testing` | yes | yes | yes | **no** | yes | yes |
+| `test-assertions` | `testing.asserts` | yes | yes | **no** | **no** | yes | yes |
+| `test-mocks` | `testing.mocks`, `modules`, `gates` | yes | yes | **no** | **no** | **no** | **no** |
+| `stubs` | `health` | yes | yes | yes | **no** | yes | yes |
+| `comment-narration` | — | yes | yes | yes | yes | yes | yes |
+| `source-pins` | `gates.reads` | yes | yes | yes | **no** | **no** | **no** |
+| `dark-tests` | `gates.skips` | yes | yes | yes | **no** | **no** | **no** |
+| `test-tautology` | `testing` | yes | yes | yes | **no** | yes | yes |
+| `test-mirror` | `testing` | yes | yes | yes | **no** | yes | yes |
+| `test-sleeps` | `testing` | yes | yes | yes | **no** | yes | yes |
+| `property-runs` | `testing.runs` | yes | yes | **no** | **no** | yes | yes |
+| `test-only-code` | `gates.imports` | yes | yes | **no** | **no** | **no** | **no** |
+| `tag-dispatch` | `dispatch` | yes | yes | yes | **no** | **no** | **no** |
+| `single-implementation` | `seams` | yes | yes | yes | **no** | yes | **no** |
+| `literals` | `literals` | yes | yes | **no** | **no** | yes | **no** |
+| `duplication` | `functions` | yes | yes | yes | **no** | yes | yes |
+| `shapes` | `records` | yes | yes | yes | **no** | yes | **no** |
+| `requirement-ids` | — | yes | yes | yes | yes | yes | yes |
+| `flags` | — | yes | yes | yes | yes | yes | yes |
+
+No source file through a language: `agent-config`, `decision-records`, `doc-homes`, `doc-overlap`, `spec-folding`, `decision-claims`, `doc-claims`, `doc-links`, `doc-drift`, `dead-policy`, `versions`, `pairs`.
+<!-- tidemark languages: end -->
+
 ## Severity and the ratchet
 
 Findings under tooling paths (`dev/`, `scripts/`, `infra/`, …) drop one

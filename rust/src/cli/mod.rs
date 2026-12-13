@@ -45,6 +45,8 @@ tidemark <command> [options]
              With no baseline yet, records everything (adoption).
   checks     List the checks.
   schema     Print the JSON Schema of .tidemark/config.json.
+  languages  Print which languages each check reads, from what it needs
+             and what each language's pack offers (docs/checks.md, #89).
   init       Write a starter .tidemark/config.json and the first baseline.
              `--own-domain a.com,b.com` names the organisation's domains;
              `--force` overwrites an existing config; `--agent-hooks` writes
@@ -119,6 +121,7 @@ pub fn main(argv: &[String]) -> ExitCode {
         Command::Version => print(&format!("{VERSION}\n")),
         Command::Checks => print(&list_checks()),
         Command::Schema => print(&schema::text()),
+        Command::Languages => print(&crate::engine::languages::table()),
         Command::Init => init::run(&args),
         Command::Check | Command::Report | Command::Baseline => gate(&args),
     };

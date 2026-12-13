@@ -60,6 +60,9 @@ impl Check for Complexity {
     fn description(&self) -> &'static str {
         "Per function in TS/JS, Python, Julia and Rust: cyclomatic complexity, nesting depth, bumpy roads (several nested chunks), too many parameters, and conditions with many boolean operators. A function over a limit fails again when it gets worse."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[super::Need::FUNCTIONS, super::Need::HEALTH])
+    }
     fn per_file(&self) -> bool {
         true
     }

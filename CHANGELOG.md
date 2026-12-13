@@ -39,6 +39,15 @@ versions: [docs/releasing.md](docs/releasing.md).
   reviewed decision, `tidemark baseline --accept-new`.
 
 ### Added
+- **Which languages each check reads: `tidemark languages`, and the report
+  says what it skipped** (#89). A check skips a file whose language's pack
+  lacks what it needs, so no findings there meant either clean or not looked
+  at. Each check now declares its needs (`Check::reads`); `tidemark
+  languages` prints the table of checks by language from those needs and the
+  packs' capabilities, and `docs/checks.md#languages` holds it (`npm run
+  docs:languages` regenerates it; a test fails when it is stale). `tidemark
+  report` names, once per run, each check that skipped a language the
+  repository has (`test-mocks: go`); `check` stays quiet about it.
 - **Strict mode: `baseline.strict` in config, or `check --strict`** (#87).
   Off by default. `check` then fails while a baseline entry that fell —
   fewer findings, a smaller measure, or its file deleted — is still recorded

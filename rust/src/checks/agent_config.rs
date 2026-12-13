@@ -53,6 +53,9 @@ impl Check for AgentConfig {
     fn description(&self) -> &'static str {
         "Hooks, MCP servers, skills and their scripts that pipe a download into a shell, run a missing script or an unpinned package; permissions and skill or sub-agent tools that allow every command."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::NoSource
+    }
     fn per_file(&self) -> bool {
         false
     }

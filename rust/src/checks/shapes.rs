@@ -85,6 +85,9 @@ impl Check for Shapes {
     fn description(&self) -> &'static str {
         "Two types or name lists with nearly the same fields, or names that are one name spelled twice (`Injected`, `Injection`)."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[super::Need::RECORDS])
+    }
     fn per_file(&self) -> bool {
         false
     }

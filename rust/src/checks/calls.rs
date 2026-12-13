@@ -80,6 +80,9 @@ impl Check for Calls {
     fn description(&self) -> &'static str {
         "A call pattern the repository allows only in named files, made somewhere else."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[super::Need::MODULES])
+    }
     fn per_file(&self) -> bool {
         true
     }

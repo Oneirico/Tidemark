@@ -59,6 +59,9 @@ impl Check for TestMirror {
     fn description(&self) -> &'static str {
         "Expected values computed by the code's own expression, test bodies that differ only in literals, and snapshot spam."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[super::Need::TESTING])
+    }
     fn per_file(&self) -> bool {
         // A mirror is found in the function's own file, not the test's.
         false

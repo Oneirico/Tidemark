@@ -31,6 +31,9 @@ impl Check for ConfigInCode {
     fn description(&self) -> &'static str {
         "Endpoints, credentials and environment names written into code, and env reads that silently fall back to a deploy-specific value."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[super::Need::TEXT])
+    }
     fn per_file(&self) -> bool {
         true
     }

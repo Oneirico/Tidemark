@@ -93,6 +93,9 @@ impl Check for Env {
     fn description(&self) -> &'static str {
         "Env vars read but missing from .env.example; env reads outside the configured config boundary."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[super::Need::ENV_READS])
+    }
     fn per_file(&self) -> bool {
         true
     }
