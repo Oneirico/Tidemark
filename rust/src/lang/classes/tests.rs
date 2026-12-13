@@ -131,7 +131,32 @@ trait Reader { fn read(&self) -> u8; fn twice(&self) -> u8 { self.read() } }
 struct Unit;
 fn free() { let f = |x: u8| x; }
 ";
-    assert_eq!(read("a.rs", text), ["Store record 3@0", "Mode enum 1@3", "Reader interface 2@5", "Unit record 0@6"]);
+    assert_eq!(read("a.rs", text), ["Store class 3@0", "Mode enum 1@3", "Reader interface 2@5", "Unit record 0@6"]);
+}
+
+#[test]
+fn a_rust_struct_with_an_inherent_method_is_a_class_and_trait_impls_alone_leave_a_record() {
+    let text = "\
+struct Bag { a: u8, b: u8 }
+struct Shown { a: u8 }
+impl std::fmt::Display for Shown { fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { Ok(()) } }
+impl From<u8> for Shown { fn from(a: u8) -> Self { Shown { a } } }
+struct Store<T> { items: Vec<T> }
+impl<T> Store<T> { fn len(&self) -> usize { 0 } }
+struct Empty;
+impl Empty { const N: u8 = 1; }
+union Bits { i: u32, f: f32 }
+impl Bits { fn raw(&self) -> u32 { 0 } }
+";
+    assert_eq!(
+        read("a.rs", text),
+        ["Bag record 0@0", "Shown record 2@1", "Store class 1@4", "Empty record 0@6", "Bits class 1@8"]
+    );
+}
+
+#[test]
+fn go_struct_without_a_receiver_stays_a_record() {
+    assert_eq!(read("a.go", "package a\n\ntype Point struct{ x, y int }\n"), ["Point record 0@2"]);
 }
 
 #[test]
@@ -155,7 +180,7 @@ type ID int
 func (i ID) String() string { return \"\" }
 func free() {}
 ";
-    assert_eq!(read("a.go", text), ["Store record 3@2", "Reader interface 2@8"]);
+    assert_eq!(read("a.go", text), ["Store class 3@2", "Reader interface 2@8"]);
 }
 
 #[test]

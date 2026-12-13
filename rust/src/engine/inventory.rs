@@ -2,10 +2,12 @@
 //! repository need every file, not only those holding a function or over a
 //! limit. One object per file, so what else a file holds can join it: its
 //! classes (#71).
+use std::collections::BTreeSet;
+
 use serde::Serialize;
 
 use crate::checks::context::{SourceFile, count_code};
-use crate::lang::classes::classes_of;
+use crate::lang::classes::{Class, classes_of};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -29,8 +31,9 @@ pub struct ClassEntry {
     /// `record`, `exception`, `interface`, `enum` or `class`.
     pub kind: &'static str,
     pub methods: u64,
-    /// The declaration's code lines, as `size` counts them; a Rust or Go
-    /// type's `impl` blocks and methods are not in its declaration.
+    /// The code lines, as `size` counts them, of the declaration and of its
+    /// methods written outside it (a Rust `impl`, a Go receiver; #81), each
+    /// line once. An `impl` block's own lines are not the type's.
     pub code_lines: u64,
     /// 1-based: where the declaration begins.
     pub line: u32,
@@ -58,11 +61,17 @@ fn classes(file: &SourceFile) -> Vec<ClassEntry> {
         .map(|c| ClassEntry {
             kind: c.kind.as_str(),
             methods: u64::try_from(c.methods).unwrap_or(u64::MAX),
-            code_lines: count_code(code.get(c.span.start_line..=c.span.end_line).unwrap_or_default().iter()),
+            code_lines: code_lines(code, &c),
             line: u32::try_from(c.span.start_line.saturating_add(1)).unwrap_or(u32::MAX),
             name: c.name,
         })
         .collect()
+}
+
+fn code_lines(code: &[String], class: &Class) -> u64 {
+    let rows: BTreeSet<usize> =
+        std::iter::once(&class.span).chain(&class.outside).flat_map(|s| s.start_line..=s.end_line).collect();
+    count_code(rows.into_iter().filter_map(|r| code.get(r)))
 }
 
 #[cfg(test)]
@@ -125,5 +134,54 @@ mod tests {
             got[1]["classes"],
             serde_json::json!([{ "name": "Store", "kind": "class", "methods": 1, "codeLines": 4, "line": 1 }])
         );
+    }
+
+    fn sizes(path: &str, text: &str) -> Vec<(String, &'static str, u64, u64)> {
+        let r = run(&[(path, text)], None);
+        let got = inventory(&r.sources);
+        got[0].classes.iter().map(|c| (c.name.clone(), c.kind, c.methods, c.code_lines)).collect()
+    }
+
+    #[test]
+    fn a_rust_types_size_is_its_declaration_and_its_methods_across_every_impl() {
+        let text = "\
+pub struct Store {
+    items: Vec<u8>,
+}
+
+impl Store {
+    // a comment is no code line
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+}
+
+const GAP: u8 = 0;
+
+impl Store {
+    pub fn is_empty(&self) -> bool { self.len() == 0 }
+}
+
+impl Default for Store {
+    fn default() -> Self { Store { items: Vec::new() } }
+}
+
+impl Store { fn a(&self) {} fn b(&self) {} }
+";
+        // 3 declared + 3 of `len` + 1 of `is_empty` + 1 of `default` + 1 line
+        // holding both `a` and `b`, once; no `impl` header, no comment.
+        assert_eq!(sizes("src/store.rs", text), [("Store".to_owned(), "class", 5, 9)]);
+    }
+
+    #[test]
+    fn a_python_class_is_still_its_body_counted_once() {
+        let text = "class Store:\n    items: list\n\n    def get(self):\n        return 1\n\n    def put(self, v):\n        pass\n";
+        assert_eq!(sizes("src/store.py", text), [("Store".to_owned(), "class", 2, 6)]);
+    }
+
+    #[test]
+    fn a_go_types_size_takes_in_its_receivers() {
+        let text = "package a\n\ntype Store struct {\n\tn int\n}\n\nfunc (s *Store) Get() int {\n\treturn s.n\n}\n";
+        assert_eq!(sizes("src/store.go", text), [("Store".to_owned(), "class", 1, 6)]);
     }
 }

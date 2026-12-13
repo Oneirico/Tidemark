@@ -2,8 +2,9 @@
 //! its name, its kind, and how many methods it has. The pack reads the
 //! declarations; the methods are the functions whose `owner` (#69) is the
 //! class, so a Rust or Go type counts the methods of every `impl` or receiver
-//! in the file. A kind is read from the declaration alone, never by resolving
-//! an import: a class whose base is another module's exception is a `class`.
+//! in the file. A kind is read from the declaration, never by resolving an
+//! import: a class whose base is another module's exception is a `class`. In
+//! Rust and Go, which mark no record, a struct's methods decide (#81).
 use tree_sitter::Tree;
 
 use super::functions::functions_of;
@@ -57,24 +58,29 @@ pub struct Class {
     pub kind: Kind,
     pub span: Span,
     pub methods: usize,
+    /// The methods written outside the declaration (an `impl`, a Go
+    /// receiver), so that a type's size is its declaration and its methods,
+    /// as a Python class's body is (#81).
+    pub outside: Vec<Span>,
 }
 
 /// Every class in `tree`, in source order, with its methods counted.
 pub fn classes_of(pack: &Pack, tree: &Tree, text: &str) -> Vec<Class> {
     let Some(cap) = pack.caps.classes else { return Vec::new() };
     let declared = (cap.classes)(tree, text);
-    let mut methods: Vec<usize> = declared.iter().map(|d| d.signatures).collect();
+    let mut classes: Vec<Class> = declared
+        .iter()
+        .map(|d| Class { name: d.name.clone(), kind: d.kind, span: d.span, methods: d.signatures, outside: Vec::new() })
+        .collect();
     for f in functions_of(pack, tree, text) {
         let Some(owner) = f.owner.as_deref() else { continue };
-        if let Some(at) = holder(&declared, owner, &f.span).and_then(|i| methods.get_mut(i)) {
-            *at = at.saturating_add(1);
+        let Some(class) = holder(&declared, owner, &f.span).and_then(|i| classes.get_mut(i)) else { continue };
+        class.methods = class.methods.saturating_add(1);
+        if !within(&f.span, &class.span) {
+            class.outside.push(f.span);
         }
     }
-    declared
-        .into_iter()
-        .zip(methods)
-        .map(|(d, methods)| Class { name: d.name, kind: d.kind, span: d.span, methods })
-        .collect()
+    classes
 }
 
 /// Which class named `owner` a method at `span` belongs to: the innermost one
@@ -82,12 +88,15 @@ pub fn classes_of(pack: &Pack, tree: &Tree, text: &str) -> Vec<Class> {
 /// written outside its type (`impl`, a Go receiver), the first so named.
 fn holder(declared: &[Declared], owner: &str, span: &Span) -> Option<usize> {
     let named = || declared.iter().enumerate().filter(|(_, d)| d.name == owner);
-    let inside = |d: &Declared| d.span.start_byte <= span.start_byte && span.end_byte <= d.span.end_byte;
     named()
-        .filter(|(_, d)| inside(d))
+        .filter(|(_, d)| within(span, &d.span))
         .min_by_key(|(_, d)| d.span.end_byte.saturating_sub(d.span.start_byte))
         .or_else(|| named().next())
         .map(|(i, _)| i)
+}
+
+fn within(inner: &Span, outer: &Span) -> bool {
+    outer.start_byte <= inner.start_byte && inner.end_byte <= outer.end_byte
 }
 
 #[cfg(test)]

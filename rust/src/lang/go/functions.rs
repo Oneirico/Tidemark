@@ -47,7 +47,7 @@ fn params(node: Node) -> usize {
 
 /// The receiver's type without its pointer or type arguments:
 /// `func (s *Store[K]) Get` is `Store`.
-fn receiver(node: Node, text: &str) -> Option<String> {
+pub(super) fn receiver(node: Node, text: &str) -> Option<String> {
     let list = node.child_by_field_name("receiver")?;
     let mut cursor = list.walk();
     let declared = list.named_children(&mut cursor).find(|p| p.kind() == "parameter_declaration")?;
