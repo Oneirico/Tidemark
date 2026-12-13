@@ -55,6 +55,8 @@ impl Hint<'_> {
     fn holds(&self, rel: &str) -> bool {
         match self {
             Hint::Path(p) => {
+                let p = crate::engine::uri::forward(p);
+                let p: &str = &p;
                 let p = p.strip_prefix("file://").unwrap_or(p).strip_prefix("./").unwrap_or(p);
                 p == rel || rel.ends_with(&format!("/{p}")) || p.ends_with(&format!("/{rel}"))
             }

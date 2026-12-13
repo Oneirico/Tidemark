@@ -36,7 +36,9 @@ fn tidemark_s_own_documents_read_with_their_links_and_records() {
     let mut records = 0;
     for path in &files {
         let doc = load(path);
-        let name = path.strip_prefix(repo).unwrap().display().to_string();
+        // Forward slashes on every system, as a run names a file (#45).
+        let rel = path.strip_prefix(repo).unwrap().components();
+        let name = rel.map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
         assert!(doc.headings().next().is_some(), "{name}: no heading");
         for block in &doc.blocks {
             assert!(

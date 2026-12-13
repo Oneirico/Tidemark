@@ -136,6 +136,15 @@ versions: [docs/releasing.md](docs/releasing.md).
   repository's tree at a tag. `.github/workflows/fuzz.yml` runs both weekly
   and on demand.
 
+- **Install routes outside the Action** (#45, [adopting §0](docs/adopting.md#0-install-it)):
+  `scripts/install.sh` (and `scripts/install.ps1` for Windows) installs a
+  release's binary, refused unless its SHA-256 is the one `action.yml`
+  records at that tag; `.pre-commit-hooks.yaml` gives the pre-commit
+  framework `tidemark` (`check --changed`, on commit) and `tidemark-full`
+  (`check`, on push), running the binary you installed. **Windows**:
+  `release-build` builds `tidemark-x86_64-pc-windows-msvc.exe` and the Action
+  installs it on a Windows runner — both from the next release, the first
+  whose `action.yml` records its checksum; until then `source: true`.
 ### Changed
 - **The baseline is written one entry per line, sorted** (#43), so two pull
   requests that each lower the mark no longer conflict unless they moved the
@@ -146,6 +155,9 @@ versions: [docs/releasing.md](docs/releasing.md).
   ([adopting §5](docs/adopting.md#when-the-baseline-conflicts)).
 
 ### Fixed
+- **Imported SARIF and coverage written on Windows** (#45): a
+  `file:///C:/…` URI, and a test report's `C:\…\x.py`, now name the file
+  under the root instead of none.
 - **What an adopter reads, from outside Tidemark's repository** (#29, found
   checking #4). `init` ends with a link to the adoption guide's CI section
   at the binary's own tag, not `docs/adopting.md`, a path the adopter's

@@ -109,3 +109,19 @@ fn init_installs_the_write_hook_before_write() {
     assert_eq!(pre["matcher"], "Write");
     assert_eq!(pre["hooks"][0]["command"], "tidemark hook write");
 }
+
+// Claude Code on Windows names the file with backslashes, or with both (#45):
+// the homes are matched against the forward-slash path all the same.
+#[cfg(windows)]
+#[test]
+fn on_windows_backslashes_are_separators() {
+    let r = repo(Some(HOMES), &[]);
+    let abs = r.0.join(r"salvaged\notes.md").display().to_string();
+    let v = judge(&r.0, &abs);
+    assert_eq!(v.code, 2);
+    assert!(v.err.contains("not writing salvaged/notes.md"), "{v:?}");
+    assert_eq!(code(&r.0, r"docs\arch\..\..\NOTE.md"), 2);
+    for path in [r"docs\arch\adr-3.md", r"lib/pkg\README.md", r"node_modules\p\CHANGES.md"] {
+        assert_eq!(code(&r.0, path), 0, "{path}");
+    }
+}
