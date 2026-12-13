@@ -34,6 +34,7 @@ pub static BASH: Pack = Pack {
         seams: seams::CAP,
         styles: None,
         literals: None,
+        classes: None,
     },
 };
 
