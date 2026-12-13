@@ -7,6 +7,8 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+## [0.9.0] — 2026-12-13
+
 ### Adopters must
 - **Expect `agent-config` findings in a repository that commits agent
   settings** (#36). It is on by default and new: a hook or MCP server that
@@ -25,17 +27,22 @@ versions: [docs/releasing.md](docs/releasing.md).
   in `ignore`; or switch it off (`"dependencies": false`).
 
 ### Added
-- **`tidemark impact --base <commit>`, the change map** (#54,
+- **`tidemark impact --base <commit>`, the change map** (#54, #56,
   [ADR-0006](docs/arch/adr-0006-change-map.md)). One JSON document,
   `tidemark/impact@1` ([schema](schema/impact.schema.json)): the changed
   files, every test file that reaches one through imports with the path that
-  links them, the changed source no test reaches, the imports the graph could
-  not follow, and the rules that matched. Imports resolve through workspace
-  packages' `package.json` `exports` and Python's `src/` roots from
-  `pyproject.toml`; the walk stops at a test file by name, never at a helper
-  in a test folder. `impact.rules` in `.tidemark/config.json` links paths no
-  import joins (a migration and its tests). Report only: it never exits 1,
-  and nothing else changes. [The change map](docs/impact.md).
+  links them, the changed source no test reaches (`unreached`), the changed
+  code of a language whose imports it does not follow (`unmapped`: Julia,
+  Bash and Rust today), the imports the graph could not follow, and the rules
+  that matched. Imports resolve through workspace packages' `package.json`
+  `exports` and Python's `src/` roots from `pyproject.toml`; a relative
+  import of a file no pack reads (`./data.json`) is an edge too; the graph
+  covers every tracked file, whatever `exclude` says. The walk stops at a
+  test file by name, never at a helper in a test folder. `impact.rules` in
+  `.tidemark/config.json` links paths no import joins (a migration and its
+  tests). Report only: it never exits 1, and nothing else changes.
+  `impact@1` is stable from this release: what a consumer may rely on, and
+  how to read the map to select tests, is in [the change map](docs/impact.md#stability-impact1-is-stable).
 - **`--format markdown`, and the Action's step summary** (#35). A fourth
   report format beside text, JSON and SARIF: the new findings as a short
   table (check, file, what to do), the counts, and the baseline entries that

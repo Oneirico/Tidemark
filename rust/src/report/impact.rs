@@ -43,6 +43,7 @@ pub fn impact_json(map: &Impact, version: &str, base: &ImpactBase) -> String {
         "changed": changed,
         "tests": tests,
         "unreached": map.unreached,
+        "unmapped": map.unmapped,
         "unresolved": unresolved,
         "rules": rules,
     });

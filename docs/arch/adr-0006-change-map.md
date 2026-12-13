@@ -63,7 +63,9 @@ as every command does. It never exits 1: nothing in the map is above a mark.
 
 ### 2.2 The graph
 
-One node per file a pack reads (what `exclude` leaves), test files included.
+One node per file a pack reads that git tracks, test files included, whatever
+`exclude` says (#56: `exclude` is about what Tidemark judges, and a test that
+imports an excluded file must still be found).
 A file whose pack names no module for it (Julia, Bash, Rust today) is a node
 without edges, as `cycles` does not follow it either.
 An edge for every import, whatever it binds: `import type`, a dynamic
@@ -117,9 +119,10 @@ bytes.
 
 | Field | Holds |
 |---|---|
-| `changed` | every changed file: its path, its pack's language (or none), `added`, `modified` or `deleted`, and its kind: `test`, `support` (test code that is not a test), `source`, or `other` (no pack reads it, or `exclude` drops it) |
+| `changed` | every changed file: its path, its pack's language (or none), `added`, `modified` or `deleted`, and its kind: `test`, `support` (test code that is not a test), `source`, or `other` (no pack reads it); a deleted file's kind is read from its path |
 | `tests` | each affected test file, with, per changed file it reaches, the shortest import path from the test to it, and the rules that named it |
-| `unreached` | changed `source` files no test file reaches |
+| `unreached` | changed `source` files the graph follows that no test file reaches |
+| `unmapped` | changed `source` and `support` files of a language whose imports the map does not follow (#56): no test can be said to reach them, or not to |
 | `unresolved` | §2.2's unresolved imports, everywhere in the tree: a blind spot anywhere may be the missing link |
 | `rules` | each rule that matched: the changed files it matched, the test files and suites it names |
 

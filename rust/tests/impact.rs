@@ -153,7 +153,7 @@ fn impact_writes_a_map_that_the_published_schema_accepts() -> Outcome {
             ("apps/web/src/broken.ts", "source"),
             ("db/migrations/002.sql", "other"),
             ("packages/core/src/money.ts", "source"),
-            ("packages/core/src/old.ts", "other"),
+            ("packages/core/src/old.ts", "source"),
             ("svc/src/app/models.py", "source"),
             ("svc/src/app/unused.py", "source"),
         ]
@@ -164,6 +164,7 @@ fn impact_writes_a_map_that_the_published_schema_accepts() -> Outcome {
     assert_eq!(tests, ["apps/web/test/cart.test.ts", "apps/web/test/page.test.ts", "svc/tests/test_handlers.py"]);
     assert_eq!(found(&map, "/tests/2/rules"), &json!(["migrations"]));
     assert_eq!(found(&map, "/unreached"), &json!(["apps/web/src/broken.ts", "svc/src/app/unused.py"]));
+    assert_eq!(found(&map, "/unmapped"), &json!([]));
     assert_eq!(
         found(&map, "/unresolved"),
         &json!([{ "file": "apps/web/src/broken.ts", "line": 1, "target": "@acme/core/nope" }])
@@ -187,6 +188,29 @@ fn the_same_trees_give_the_same_bytes_wherever_the_checkout_is() -> Outcome {
     let (code, stdout, _) = tidemark(&one.0, &["impact", "--base", &base, "--output", out_arg])?;
     assert_eq!((code, stdout.as_str()), (0, ""));
     assert_eq!(std::fs::read_to_string(out)?, first);
+    Ok(())
+}
+
+/// `exclude` says what Tidemark judges, not what a test can import (#56): a
+/// test importing an excluded file is reached when it changes.
+#[test]
+fn a_test_importing_an_excluded_file_is_reached_when_it_changes() -> Outcome {
+    let dir = scratch("exclude")?;
+    let root = dir.0.clone();
+    write(&root, ".tidemark/config.json", r#"{ "exclude": ["hooks/**"] }"#)?;
+    write(&root, "hooks/guard.mjs", "export const guard = 1;\n")?;
+    write(&root, "test/guard.test.mjs", "import { guard } from \"../hooks/guard.mjs\";\n")?;
+    git(&root, &["init", "-q", "-b", "main"])?;
+    git(&root, &["add", "-A"])?;
+    git(&root, &["commit", "-q", "-m", "base"])?;
+    let base = git(&root, &["rev-parse", "HEAD"])?;
+    write(&root, "hooks/guard.mjs", "export const guard = 2;\n")?;
+    let (code, out, err) = tidemark(&root, &["impact", "--base", &base])?;
+    assert_eq!(code, 0, "{err}");
+    let map: Value = serde_json::from_str(&out)?;
+    assert_eq!(found(&map, "/changed/0/kind"), "source", "{out}");
+    assert_eq!(column(found(&map, "/tests"), "file"), ["test/guard.test.mjs"], "{out}");
+    assert_eq!(found(&map, "/unresolved"), &json!([]), "{out}");
     Ok(())
 }
 
@@ -258,13 +282,14 @@ fn validate(root: &Value, schema: &Value, v: &Value, at: &str, problems: &mut Ve
                         validate(root, sub, value, &format!("{at}/{name}"), problems);
                     }
                 }
+                // The schema is open, so a consumer tolerates fields added
+                // later; what Tidemark writes is held to it closed.
+                let known = rule.as_object();
+                let extra = v.as_object().into_iter().flatten().map(|(n, _)| n);
+                extra.filter(|n| !known.is_some_and(|k| k.contains_key(*n))).for_each(|n| {
+                    problems.push(format!("{at}/{n}: written, but not in the schema"));
+                });
                 false
-            }
-            "additionalProperties" => {
-                let known = s.get("properties").and_then(Value::as_object);
-                let closed = rule == &Value::Bool(false);
-                closed
-                    && v.as_object().into_iter().flatten().any(|(name, _)| !known.is_some_and(|k| k.contains_key(name)))
             }
             "items" => {
                 for (i, item) in v.as_array().into_iter().flatten().enumerate() {

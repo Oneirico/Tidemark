@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Oneirico/tidemark/blob/main/schema/impact.schema.json",
   "title": "tidemark/impact@1",
-  "description": "A change map, written by `tidemark impact --base <commit>` (ADR-0006): the files a change touched, the test files that reach them through imports, changed source no test reaches, the imports the graph could not follow, and the per-repository rules that matched. Report only. Every list is sorted; there are no times and no absolute paths, so the same trees give the same bytes. A field may be added within impact@1; one removed or changed in meaning is impact@2.",
+  "description": "A change map, written by `tidemark impact --base <commit>` (ADR-0006): the files a change touched, the test files that reach them through imports, changed source no test reaches, changed code whose imports it cannot follow, the imports the graph could not follow, and the per-repository rules that matched. Report only. Every list is sorted; there are no times and no absolute paths, so the same trees give the same bytes. A field may be added within impact@1, so objects are open: a consumer ignores a field it does not know. One removed, renamed or changed in meaning is impact@2. See docs/impact.md, Stability.",
   "type": "object",
   "properties": {
     "schema": { "const": "tidemark/impact@1" },
@@ -14,8 +14,7 @@
         "ref": { "type": "string", "description": "As given to --base." },
         "commit": { "type": "string", "pattern": "^[0-9a-f]{40,64}$", "description": "The full commit id it names." }
       },
-      "required": ["ref", "commit"],
-      "additionalProperties": false
+      "required": ["ref", "commit"]
     },
     "changed": {
       "type": "array",
@@ -28,11 +27,10 @@
           "status": { "enum": ["added", "modified", "deleted"] },
           "kind": {
             "enum": ["test", "support", "source", "other"],
-            "description": "test: impact.tests matches it. support: test code that is not a test (the config's `tests` match it), such as a helper or a fixture. source: a pack reads it and it is neither. other: no pack reads it, or `exclude` drops it."
+            "description": "test: impact.tests matches it. support: test code that is not a test (the config's `tests` match it), such as a helper or a fixture. source: a pack reads it and it is neither. other: no pack reads it. `exclude` does not apply: the map covers every file git tracks. A deleted file's kind is read from its path."
           }
         },
-        "required": ["file", "language", "status", "kind"],
-        "additionalProperties": false
+        "required": ["file", "language", "status", "kind"]
       }
     },
     "tests": {
@@ -57,8 +55,7 @@
                   "description": "From the test file to the changed file, each file importing the next."
                 }
               },
-              "required": ["changed", "path"],
-              "additionalProperties": false
+              "required": ["changed", "path"]
             }
           },
           "rules": {
@@ -67,14 +64,18 @@
             "description": "The names of the matching rules whose `tests` name this file, sorted."
           }
         },
-        "required": ["file", "language", "reaches", "rules"],
-        "additionalProperties": false
+        "required": ["file", "language", "reaches", "rules"]
       }
     },
     "unreached": {
       "type": "array",
       "items": { "$ref": "#/$defs/path" },
-      "description": "Changed source files (kind source, not deleted) that no test file reaches, sorted. A rule's tests do not count as reaching a file."
+      "description": "Changed source files (kind source, not deleted) whose imports the map follows and that no test file reaches, sorted. A rule's tests do not count as reaching a file."
+    },
+    "unmapped": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/path" },
+      "description": "Changed source and support files (not deleted) of a language whose imports the map does not follow (Julia, Bash and Rust today), sorted. The map cannot say which tests reach them: a consumer selecting tests runs every test of that language, or what a rule names. A rule's tests do not take a file off this list."
     },
     "unresolved": {
       "type": "array",
@@ -86,8 +87,7 @@
           "line": { "type": "integer", "minimum": 1 },
           "target": { "type": "string", "description": "As written in the import." }
         },
-        "required": ["file", "line", "target"],
-        "additionalProperties": false
+        "required": ["file", "line", "target"]
       }
     },
     "rules": {
@@ -101,13 +101,11 @@
           "tests": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "The files in the tree its `tests` globs match, sorted." },
           "suites": { "type": "array", "items": { "type": "string" }, "description": "Its suite names, as written: what each runs is the consumer's to define." }
         },
-        "required": ["name", "matched", "tests", "suites"],
-        "additionalProperties": false
+        "required": ["name", "matched", "tests", "suites"]
       }
     }
   },
-  "required": ["schema", "tidemark", "base", "changed", "tests", "unreached", "unresolved", "rules"],
-  "additionalProperties": false,
+  "required": ["schema", "tidemark", "base", "changed", "tests", "unreached", "unmapped", "unresolved", "rules"],
   "$defs": {
     "path": { "type": "string", "description": "Relative to the root Tidemark ran in, forward slashes." }
   }
