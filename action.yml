@@ -15,6 +15,7 @@
 #       jscpd: true                      # duplicated code (#50)
 #       jscpd-version: "X.Y.Z"           # a v5 release of kucherenko/jscpd
 #       jscpd-sha256: "<sha256 of jscpd-linux-<x64|arm64>-gnu.tar.gz>"
+#       registries: true                 # new dependencies: on their registry? days old? (#86), needs node
 #
 # Or only install it (#68): `with: { install: true }` puts the verified
 # `tidemark` on the PATH for the job's later steps and runs nothing. The
@@ -84,6 +85,15 @@ inputs:
   jscpd-sha256:
     description: SHA-256 of jscpd-linux-<x64|arm64>-gnu.tar.gz for that release and this runner (required with jscpd).
     default: ""
+  registries:
+    description: "true: ask npm, PyPI, crates.io and the Go proxy about each new direct dependency — does it exist, how old is its first release — and ratchet the answers. Sends package names only. Needs node on the runner (docs/action.md)."
+    default: "false"
+  registries-min-age-days:
+    description: A new dependency first released fewer days ago than this is a finding (with registries).
+    default: "30"
+  registries-ignore:
+    description: Newline-separated globs over package names never asked about (with registries); private scopes, indexes, registries and GOPRIVATE are left out already.
+    default: ""
   install:
     description: "true: install tidemark on the PATH for later steps and run nothing — no gate, no wrapped tool, no SARIF upload. The binary is verified exactly as for a gate; its path is also the `path` output."
     default: "false"
@@ -121,7 +131,7 @@ runs:
       shell: sh
       env:
         TIDEMARK: ${{ steps.install.outputs.path }}
-        ASKED: ${{ inputs.sarif }} ${{ inputs.osv }} ${{ inputs.semgrep }} ${{ inputs.gitleaks }} ${{ inputs.jscpd }}
+        ASKED: ${{ inputs.sarif }} ${{ inputs.osv }} ${{ inputs.semgrep }} ${{ inputs.gitleaks }} ${{ inputs.jscpd }} ${{ inputs.registries }}
         IMPORT: ${{ inputs.import }}
       # tidemark: allow sarif:zizmor install puts on the PATH the folder of the binary the step above verified by SHA-256; that is what it is for
       run: |
@@ -129,7 +139,7 @@ runs:
         # install runs nothing: a scan asked for beside it would be silently skipped, so it is refused.
         case "$ASKED" in *true*) refused=1;; *) refused=;; esac
         if [ -n "$refused" ] || [ -n "$(printf '%s' "$IMPORT" | tr -d '[:space:]')" ]; then
-          echo "::error::install: true runs nothing — drop sarif, osv, semgrep, gitleaks, jscpd and import, or drop install"; exit 2
+          echo "::error::install: true runs nothing — drop sarif, osv, semgrep, gitleaks, jscpd, registries and import, or drop install"; exit 2
         fi
         dirname "$TIDEMARK" >> "$GITHUB_PATH"
         echo "tidemark $("$TIDEMARK" --version) is on the PATH for the next steps"
@@ -212,6 +222,23 @@ runs:
         "$RUNNER_TEMP/jscpd" "$(cd "$TIDEMARK_ROOT" && pwd)" --silent --ignore "$ignore" "${extra[@]}" \
           --reporters sarif --output "$RUNNER_TEMP/jscpd-out"
         echo "$RUNNER_TEMP/jscpd-out/jscpd-report.sarif" >> "$RUNNER_TEMP/tidemark-imports"
+    - name: Registries (new dependencies only)
+      if: ${{ inputs.registries == 'true' && inputs.install != 'true' }}
+      shell: bash
+      env:
+        TIDEMARK: ${{ steps.install.outputs.path }}
+        TIDEMARK_ROOT: ${{ inputs.root }}
+        MIN_AGE: ${{ inputs.registries-min-age-days }}
+        IGNORE: ${{ inputs.registries-ignore }}
+        SCRIPT: ${{ github.action_path }}/src/registries/main.mjs
+      run: |
+        set -euo pipefail
+        command -v node >/dev/null || { echo "::error::registries: true needs node on the runner — GitHub's hosted runners have it; add actions/setup-node on a self-hosted one"; exit 2; }
+        # The binary lists the direct dependencies above the mark; only their names leave the runner.
+        "$TIDEMARK" report --root "$TIDEMARK_ROOT" --only dependencies --format json --output "$RUNNER_TEMP/tidemark-deps.json"
+        node "$SCRIPT" --report "$RUNNER_TEMP/tidemark-deps.json" --output "$RUNNER_TEMP/registries.sarif" \
+          --root "$TIDEMARK_ROOT" --min-age-days "$MIN_AGE" --ignore "$IGNORE"
+        echo "$RUNNER_TEMP/registries.sarif" >> "$RUNNER_TEMP/tidemark-imports"
     - name: Tidemark
       if: ${{ inputs.install != 'true' }}
       shell: bash

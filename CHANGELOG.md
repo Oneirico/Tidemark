@@ -8,6 +8,11 @@ versions: [docs/releasing.md](docs/releasing.md).
 ## [Unreleased]
 
 ### Adopters must
+- **Expect `dependencies/near-miss` findings where two direct dependencies
+  are one slip apart** (#86): `reqeusts` beside `requests`, `pg` beside
+  `pq`, in any manifests of one ecosystem. Fix the typo, or list a pair both
+  meant under the check's `alike` with a `because`; or run `tidemark
+  report`, then `tidemark baseline --accept-new`, and review the diff.
 - **Expect `duplication` findings in a repository with copied functions**
   (#40). It is on by default and new: a function body of 50 tokens or more
   whose runs of tokens another function holds 80 % of is a finding on the
@@ -24,6 +29,17 @@ versions: [docs/releasing.md](docs/releasing.md).
   `exclude`.
 
 ### Added
+- **Ask the registries about new dependencies: `registries: true`** (#86).
+  An opt-in step of the Action asks npm, PyPI, crates.io and the Go proxy
+  whether each direct dependency above the mark exists and how old its
+  first release is, and ratchets the answers (`sarif:tidemark-registries`:
+  `missing`, `young` under `registries-min-age-days`, 30). Only package
+  names leave the runner; private scopes, indexes, registries and
+  `GOPRIVATE` modules are not asked about. Needs Node on the runner (ADR-0007,
+  proposed). The binary stays offline: its JSON report now lists the
+  new direct dependencies as `newDependencies`, with manifest and
+  ecosystem, and `dependencies` reads `go.mod`'s direct requirements as
+  `new-dependency`, report-only. [The Action](docs/action.md#new-dependencies-and-their-registries).
 - **Rounds side by side: `tidemark overview --rounds initial=<ref>,round1=<ref>,…`**
   (#73). A command of its own, report-only. Each ref's tree is read from
   git's objects and measured by today's config, so every round is judged by

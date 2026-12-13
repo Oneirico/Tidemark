@@ -36,3 +36,13 @@ fn requirements_and_julia_projects() {
     let got = julia_project("name = \"P\"\n[deps]\nA = \"u\"\n[compat]\njulia = \"1\"\n[extras]\nTest = \"u\"\n");
     assert_eq!(got, Declared { own: vec!["P".into()], deps: vec!["A".into(), "Test".into()] });
 }
+
+#[test]
+fn go_mod_reads_the_module_and_direct_requirements_only() {
+    let text = "module example.com/app\n\ngo 1.22\n\nrequire github.com/lib/pq v1.10.9\n\
+                require (\n\tgithub.com/spf13/cobra v1.8.0\n\tgolang.org/x/sys v0.20.0 // indirect\n\t\"rsc.io/quote\" v1.5.2 // a note\n)\n\
+                replace (\n\tgithub.com/old/x => github.com/new/x v1.0.0\n)\nexclude github.com/bad/y v0.1.0\n";
+    let got = go_mod(text);
+    assert_eq!(got.own, ["example.com/app"]);
+    assert_eq!(got.deps, ["github.com/lib/pq", "github.com/spf13/cobra", "rsc.io/quote"]);
+}

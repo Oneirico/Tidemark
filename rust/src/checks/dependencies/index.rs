@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use serde_json::Value;
 
 use crate::checks::context::Ctx;
+use crate::checks::glob::matches_any;
 use crate::checks::manifests::{self, Declared, requirement};
 use crate::lang::modules::{dirname, join};
 use crate::lang::pack_of;
@@ -16,7 +17,7 @@ pub(super) struct Manifest {
     /// The directory whose files it governs: where it is, or above a
     /// `requirements/` folder.
     dir: String,
-    registry: Registry,
+    pub registry: Registry,
     /// Everything it names, normalised (see `normal`).
     declared: BTreeSet<String>,
     /// Its direct dependencies as written, for `new-dependency`.
@@ -56,6 +57,7 @@ const KINDS: &[(Registry, &[&str], Reader)] = &[
     (Registry::Julia, &["Project.toml", "**/Project.toml", "JuliaProject.toml", "**/JuliaProject.toml"], |t| {
         (manifests::julia_project(t), Vec::new())
     }),
+    (Registry::Go, &["go.mod", "**/go.mod"], |t| (manifests::go_mod(t), Vec::new())),
 ];
 
 const TSCONFIG: &[&str] = &["tsconfig*.json", "**/tsconfig*.json", "jsconfig.json", "**/jsconfig.json"];
@@ -65,8 +67,26 @@ pub(super) fn normal(registry: Registry, name: &str) -> String {
     match registry {
         Registry::Python => requirement(name).unwrap_or_else(|| name.to_owned()),
         Registry::Cargo => name.replace('_', "-"),
-        Registry::Npm | Registry::Julia => name.to_owned(),
+        Registry::Npm | Registry::Julia | Registry::Go => name.to_owned(),
     }
+}
+
+/// The registry's name as OSV spells it, which the Action's registry step
+/// (and any other tool reading the JSON) keys on.
+pub(super) fn ecosystem(registry: Registry) -> &'static str {
+    match registry {
+        Registry::Npm => "npm",
+        Registry::Python => "PyPI",
+        Registry::Cargo => "crates.io",
+        Registry::Julia => "Julia",
+        Registry::Go => "Go",
+    }
+}
+
+/// The ecosystem of a manifest, by its path: what `KINDS` reads it as.
+pub(super) fn ecosystem_of(rel: &str) -> Option<&'static str> {
+    let reads = |places: &[&str]| matches_any(rel, &places.iter().map(|g| (*g).to_owned()).collect::<Vec<_>>());
+    KINDS.iter().find(|(_, places, _)| reads(places)).map(|(registry, _, _)| ecosystem(*registry))
 }
 
 impl Index {

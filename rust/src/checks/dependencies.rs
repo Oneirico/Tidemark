@@ -10,7 +10,12 @@
 //!                    none above it is not judged.
 //!   new-dependency   each direct dependency a manifest declares, report-only:
 //!                    the baseline holds today's, so adding one is a visible,
-//!                    reviewed step, never a silent one.
+//!                    reviewed step, never a silent one. The JSON report
+//!                    lists the new ones with their ecosystem
+//!                    (`newDependencies`), for the Action to ask the
+//!                    registries about (#86).
+//!   near-miss        two direct dependencies one typing slip apart
+//!                    (`near.rs`).
 //!
 //! The pack says which package an import names (`modules`' `packages`): the
 //! standard library, a relative path, a URL and a scheme name none. Not
@@ -25,28 +30,40 @@
 //! An `undeclared` key names the package and the manifest, never the line.
 use std::collections::BTreeSet;
 
+use serde::Serialize;
 use serde_json::{Map, Value};
 
 use super::context::{Ctx, SourceFile};
 use super::fields::{Object, Problems, list};
-use super::finding::{Finding, Severity};
+use super::finding::{BaselineState, Finding, Severity};
 use super::glob::matches_any;
 use super::{Check, Output};
 use crate::lang::packages::packages_of;
 
 mod index;
+mod near;
 
 use index::Index;
+use near::Alike;
 
 pub struct Dependencies;
 
 const ID: &str = "dependencies";
 
-fn ignored(settings: &Object) -> Result<Vec<String>, String> {
+struct Settings {
+    ignore: Vec<String>,
+    alike: Vec<Alike>,
+}
+
+fn read(settings: &Object) -> Result<Settings, String> {
     let mut p = Problems::default();
-    p.unknown(settings, &["ignore"], "");
+    p.unknown(settings, &["ignore", "alike"], "");
     let ignore = p.strings(settings, "ignore", "").unwrap_or_default();
-    p.into_result(ignore)
+    let mut alike = Vec::new();
+    for (at, object) in p.objects(settings, "alike") {
+        alike.extend(near::alike(&mut p, object, &at));
+    }
+    p.into_result(Settings { ignore, alike })
 }
 
 impl Check for Dependencies {
@@ -57,26 +74,40 @@ impl Check for Dependencies {
         "Imports are declared"
     }
     fn description(&self) -> &'static str {
-        "An import of a package no manifest above the file declares, and each direct dependency, so a new one is seen."
+        "An import of a package no manifest above the file declares, two dependencies one typing slip apart, and each direct dependency, so a new one is seen."
     }
     fn per_file(&self) -> bool {
         false
     }
     fn validate(&self, settings: &Map<String, Value>) -> Result<(), String> {
-        ignored(settings).map(|_| ())
+        read(settings).map(|_| ())
     }
     fn settings(&self) -> Value {
         serde_json::json!({
             "ignore": list("Globs over package names never judged: what a bundler or a host provides (`virtual:*` needs none; `$app/*`, `vscode`)."),
+            "alike": {
+                "type": "array",
+                "description": "Pairs of dependencies one slip apart that are both meant (`pg` and `pq`), each with the reason.",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "names": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 2, "description": "The two names, as the manifests write them." },
+                        "because": { "type": "string", "minLength": 1, "description": "Why both are meant." },
+                    },
+                    "required": ["names", "because"],
+                    "additionalProperties": false,
+                },
+            },
         })
     }
     fn run(&self, ctx: &Ctx, settings: &Map<String, Value>) -> Vec<Output> {
-        let ignore = ignored(settings).unwrap_or_default();
+        let Settings { ignore, alike } = read(settings).unwrap_or(Settings { ignore: Vec::new(), alike: Vec::new() });
         let index = Index::read(ctx);
         let files: Vec<&SourceFile> = ctx.files.iter().collect();
         let mut out: Vec<Output> =
             ctx.each(&files, |f| undeclared(f, &index, &ignore)).into_iter().flatten().map(Output::Finding).collect();
         out.extend(new_dependencies(ctx, &index).into_iter().map(Output::Finding));
+        out.extend(near::near_misses(ctx, &index, &alike).into_iter().map(Output::Finding));
         out
     }
 }
@@ -137,5 +168,29 @@ fn new_dependencies(ctx: &Ctx, index: &Index) -> Vec<Finding> {
     out
 }
 
+/// A direct dependency above the mark, as the JSON report lists it.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct NewDependency<'a> {
+    pub name: &'a str,
+    pub manifest: &'a str,
+    /// As OSV names it: `npm`, `PyPI`, `crates.io`, `Go`, `Julia`.
+    pub ecosystem: &'static str,
+}
+
+/// The `new-dependency` findings the baseline does not hold: what the
+/// Action's registry step asks about, and nothing else.
+pub fn new_dependencies_of(findings: &[Finding]) -> Vec<NewDependency<'_>> {
+    findings
+        .iter()
+        .filter(|f| f.check == ID && f.rule == "new-dependency" && f.baseline == Some(BaselineState::New))
+        .filter_map(|f| {
+            let ecosystem = index::ecosystem_of(&f.file)?;
+            Some(NewDependency { name: &f.key, manifest: &f.file, ecosystem })
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_near;

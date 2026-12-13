@@ -24,7 +24,10 @@ fn sample(schema: &Value) -> Value {
         Some("integer") => json!(schema.get("minimum").and_then(Value::as_u64).unwrap_or(1)),
         Some("number") => json!(1),
         Some("boolean") => json!(true),
-        Some("array") => Value::Array(schema.get("items").map(sample).into_iter().collect()),
+        Some("array") => {
+            let n = schema.get("minItems").and_then(Value::as_u64).unwrap_or(1).max(1);
+            Value::Array(schema.get("items").map(sample).into_iter().cycle().take(n as usize).collect())
+        }
         _ => match schema.get("properties").and_then(Value::as_object) {
             Some(props) => {
                 let mut out: Map<String, Value> = props.iter().map(|(k, s)| (k.clone(), sample(s))).collect();

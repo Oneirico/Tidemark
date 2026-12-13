@@ -21,6 +21,9 @@ pub enum Registry {
     Cargo,
     /// Julia's `Project.toml`.
     Julia,
+    /// `go.mod`. No pack names it yet: read for `new-dependency` and
+    /// `near-miss`, which need no import.
+    Go,
 }
 
 pub struct Packages {

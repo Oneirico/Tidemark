@@ -36,10 +36,11 @@ fn is(re: Option<&Regex>, s: &str) -> bool {
     re.is_some_and(|r| r.is_match(s))
 }
 
-// Hosts that name no deploy: standards bodies, documentation, reserved names.
+// Hosts that name no deploy: standards bodies, documentation, reserved names,
+// and the public package registries (a dependency's home, not a service's).
 pattern!(
     not_a_deploy_host,
-    r"(?i)(?:^|\.)(?:example\.(?:com|org|net)|[\w-]+\.(?:test|invalid|example|localhost)|w3\.org|json-schema\.org|schema\.org|openapis\.org|ietf\.org|rfc-editor\.org|github\.com|githubusercontent\.com|npmjs\.(?:com|org)|pypi\.org|julialang\.org|mozilla\.org|spdx\.org|opensource\.org|creativecommons\.org|wikipedia\.org|purl\.org|apache\.org|12factor\.net)$"
+    r"(?i)(?:^|\.)(?:example\.(?:com|org|net)|[\w-]+\.(?:test|invalid|example|localhost)|w3\.org|json-schema\.org|schema\.org|openapis\.org|ietf\.org|rfc-editor\.org|github\.com|githubusercontent\.com|npmjs\.(?:com|org)|pypi\.org|julialang\.org|crates\.io|golang\.org|mozilla\.org|spdx\.org|opensource\.org|creativecommons\.org|wikipedia\.org|purl\.org|apache\.org|12factor\.net)$"
 );
 // XML namespaces and schema ids: identifiers shaped like URLs, never connected to.
 pattern!(
