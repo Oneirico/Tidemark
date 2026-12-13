@@ -24,6 +24,13 @@ versions: [docs/releasing.md](docs/releasing.md).
   `exclude`.
 
 ### Added
+- **Every file's code lines in the JSON report** (#70). `report --format
+  json` (and `check`) gains `inventory`: each file the run read, with its
+  `path`, `language`, whether it is a `test`, and its `codeLines` — the
+  count `size` limits and hotspots report, now one function so the three
+  cannot drift. A file holding no function is listed too; a skipped or
+  excluded one is not. Absent with `--changed`. The text and Markdown
+  reports are unchanged.
 - **A health entry names its function's `owner`** (#69): the class, Rust
   `impl` type or Go receiver a method belongs to, so two same-named methods
   in one file read apart in `report --format json`. Beside the key, not in

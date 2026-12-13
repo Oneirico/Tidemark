@@ -32,7 +32,7 @@ pub(super) fn rank(counts: &BTreeMap<String, u32>, sources: &[SourceFile], findi
         .map(|(rel, commits, file)| Hotspot {
             file: rel.clone(),
             commits,
-            lines: file.code().iter().filter(|l| !l.trim().is_empty()).count(),
+            lines: file.code_lines(),
             test: file.is_test,
             findings: findings
                 .iter()

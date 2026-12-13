@@ -10,7 +10,7 @@
 //! already too big fails again when it grows.
 use serde_json::{Map, Value};
 
-use super::context::{Ctx, SourceFile};
+use super::context::{Ctx, SourceFile, count_code};
 use super::fields::integer;
 use super::finding::{Finding, Severity};
 use super::{Check, Output};
@@ -51,8 +51,7 @@ impl Check for Size {
         let max_function = limit(settings, FUNCTION_LINES);
         let mut out = Vec::new();
         for file in ctx.files.iter().filter(|f| !f.is_test) {
-            let code = file.code();
-            let n = count_code(code.iter());
+            let n = file.code_lines();
             if n > max_file {
                 let message = format!("{n} code lines (limit {max_file})");
                 out.push(measured(Finding::new("size", "file", Severity::Medium, &file.rel, 1, "file", &message), n));
@@ -78,11 +77,6 @@ fn functions(file: &SourceFile, max: u64) -> Vec<Finding> {
         out.push(measured(Finding::new("size", "function", Severity::Medium, &file.rel, line, &f.name, &message), n));
     }
     out
-}
-
-/// Non-blank lines of code, comments already blanked.
-pub(super) fn count_code<'a>(lines: impl Iterator<Item = &'a String>) -> u64 {
-    lines.filter(|l| !l.trim().is_empty()).fold(0, |n, _| n.saturating_add(1))
 }
 
 fn measured(mut finding: Finding, measure: u64) -> Finding {

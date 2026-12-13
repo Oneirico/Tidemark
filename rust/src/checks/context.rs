@@ -52,6 +52,17 @@ impl SourceFile {
     pub fn code(&self) -> &[String] {
         self.code.get_or_init(|| lang::blank_comments(&self.raw, &self.parsed().comments))
     }
+
+    /// The file's code lines: `size` limits them, and hotspots and the JSON
+    /// inventory report them (#70) — one count, so the three cannot drift.
+    pub fn code_lines(&self) -> u64 {
+        count_code(self.code().iter())
+    }
+}
+
+/// Non-blank lines of code, comments already blanked.
+pub fn count_code<'a>(lines: impl Iterator<Item = &'a String>) -> u64 {
+    lines.filter(|l| !l.trim().is_empty()).fold(0, |n, _| n.saturating_add(1))
 }
 
 /// A Markdown file, read whatever `exclude` says (ADR-0003 §7.2), and
