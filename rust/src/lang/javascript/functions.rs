@@ -29,7 +29,8 @@ fn describe(node: Node, text: &str) -> Option<Function> {
         .child_by_field_name("name")
         .or_else(|| bound_to(node))
         .map_or_else(|| ANONYMOUS.to_owned(), |n| text_of(&n, text).to_owned());
-    Some(Function { name, span: Span::of(&node), body: Span::of(&body), params })
+    let owner = owner(node).map(|n| text_of(&n, text).to_owned());
+    Some(Function { name, owner, span: Span::of(&node), body: Span::of(&body), params })
 }
 
 /// The name a function expression is bound to: `const load = () => …`,
@@ -45,4 +46,32 @@ fn bound_to(node: Node) -> Option<Node> {
         _ => return None,
     };
     parent.child_by_field_name(field).filter(|n| n.id() != node.id())
+}
+
+/// What `node` is a method of: the class whose body defines it (a method or a
+/// field), or the name an object literal holding it is bound to. A function
+/// assigned from outside (`Store.load = …`, `this.load = …`) or nested in a
+/// method's body is not defined by the class, and has none.
+fn owner(node: Node) -> Option<Node> {
+    let holder = match node.kind() {
+        "method_definition" => node.parent()?,
+        _ => node
+            .parent()
+            .filter(|p| matches!(p.kind(), "pair" | "public_field_definition" | "field_definition"))?
+            .parent()?,
+    };
+    match holder.kind() {
+        "class_body" => {
+            let class = holder.parent()?;
+            class.child_by_field_name("name").or_else(|| named_by(class))
+        }
+        "object" => named_by(holder),
+        _ => None,
+    }
+}
+
+/// The name `const Store = …` binds a value to.
+fn named_by(value: Node) -> Option<Node> {
+    let parent = value.parent().filter(|p| p.kind() == "variable_declarator")?;
+    parent.child_by_field_name("name").filter(|n| n.kind() == "identifier")
 }
