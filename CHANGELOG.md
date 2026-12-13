@@ -7,8 +7,6 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
-## [0.9.0] — 2026-12-13
-
 ### Adopters must
 - **Expect `duplication` findings in a repository with copied functions**
   (#40). It is on by default and new: a function body of 50 tokens or more
@@ -24,21 +22,6 @@ versions: [docs/releasing.md](docs/releasing.md).
   findings on its first run with this version. Run `tidemark report`, then
   `tidemark baseline --accept-new`, and review the diff; or add `**/*.go` to
   `exclude`.
-- **Expect `agent-config` findings in a repository that commits agent
-  settings** (#36). It is on by default and new: a hook or MCP server that
-  pipes a download into a shell, runs a script the tree does not have, or
-  launches an unpinned package, and a permission that allows every shell
-  command, are findings on the first run. Fix the file, or run `tidemark
-  report`, then `tidemark baseline --accept-new`, and review the diff; or
-  switch it off (`"agent-config": false`).
-- **Declare, or baseline, the packages the code imports undeclared.**
-  `dependencies` (#33) is on by default and new: an import of a package no
-  manifest above the file declares (often a transitive dependency that
-  happens to be installed) is a finding on the first run, and each direct
-  dependency is reported, never gating, as `new-dependency`. Declare what
-  the code imports, or run `tidemark report`, then `tidemark baseline
-  --accept-new`, and review the diff; list what a bundler or host provides
-  in `ignore`; or switch it off (`"dependencies": false`).
 
 ### Added
 - **Hooks for Gemini CLI, Codex and GitHub Copilot, and `tidemark mcp`**
@@ -81,6 +64,50 @@ versions: [docs/releasing.md](docs/releasing.md).
   commit — rule `complexity/health-fell`. Untouched and new files never
   fall; off unless set, and the score's formula
   ([docs/health.md](docs/health.md)) is unchanged.
+- **Install routes outside the Action** (#45, [adopting §0](docs/adopting.md#0-install-it)):
+  `scripts/install.sh` (and `scripts/install.ps1` for Windows) installs a
+  release's binary, refused unless its SHA-256 is the one `action.yml`
+  records at that tag; `.pre-commit-hooks.yaml` gives the pre-commit
+  framework `tidemark` (`check --changed`, on commit) and `tidemark-full`
+  (`check`, on push), running the binary you installed. **Windows**:
+  `release-build` builds `tidemark-x86_64-pc-windows-msvc.exe` and the Action
+  installs it on a Windows runner — both from the next release, the first
+  whose `action.yml` records its checksum; until then `source: true`.
+
+### Changed
+- **The baseline is written one entry per line, sorted** (#43), so two pull
+  requests that each lower the mark no longer conflict unless they moved the
+  same entry or its neighbour. The JSON and `BASELINE_VERSION` are
+  unchanged: every Tidemark reads both layouts, and the next `tidemark
+  baseline` rewrites the file once, in a diff of layout only. On a conflict,
+  take the base branch's file and run `tidemark baseline`
+  ([adopting §5](docs/adopting.md#when-the-baseline-conflicts)).
+
+### Fixed
+- **Imported SARIF and coverage written on Windows** (#45): a
+  `file:///C:/…` URI, and a test report's `C:\…\x.py`, now name the file
+  under the root instead of none.
+
+## [0.9.0] — 2026-12-13
+
+### Adopters must
+- **Expect `agent-config` findings in a repository that commits agent
+  settings** (#36). It is on by default and new: a hook or MCP server that
+  pipes a download into a shell, runs a script the tree does not have, or
+  launches an unpinned package, and a permission that allows every shell
+  command, are findings on the first run. Fix the file, or run `tidemark
+  report`, then `tidemark baseline --accept-new`, and review the diff; or
+  switch it off (`"agent-config": false`).
+- **Declare, or baseline, the packages the code imports undeclared.**
+  `dependencies` (#33) is on by default and new: an import of a package no
+  manifest above the file declares (often a transitive dependency that
+  happens to be installed) is a finding on the first run, and each direct
+  dependency is reported, never gating, as `new-dependency`. Declare what
+  the code imports, or run `tidemark report`, then `tidemark baseline
+  --accept-new`, and review the diff; list what a bundler or host provides
+  in `ignore`; or switch it off (`"dependencies": false`).
+
+### Added
 - **`tidemark impact --base <commit>`, the change map** (#54, #56,
   [ADR-0006](docs/arch/adr-0006-change-map.md)). One JSON document,
   `tidemark/impact@1` ([schema](schema/impact.schema.json)): the changed
@@ -136,28 +163,7 @@ versions: [docs/releasing.md](docs/releasing.md).
   repository's tree at a tag. `.github/workflows/fuzz.yml` runs both weekly
   and on demand.
 
-- **Install routes outside the Action** (#45, [adopting §0](docs/adopting.md#0-install-it)):
-  `scripts/install.sh` (and `scripts/install.ps1` for Windows) installs a
-  release's binary, refused unless its SHA-256 is the one `action.yml`
-  records at that tag; `.pre-commit-hooks.yaml` gives the pre-commit
-  framework `tidemark` (`check --changed`, on commit) and `tidemark-full`
-  (`check`, on push), running the binary you installed. **Windows**:
-  `release-build` builds `tidemark-x86_64-pc-windows-msvc.exe` and the Action
-  installs it on a Windows runner — both from the next release, the first
-  whose `action.yml` records its checksum; until then `source: true`.
-### Changed
-- **The baseline is written one entry per line, sorted** (#43), so two pull
-  requests that each lower the mark no longer conflict unless they moved the
-  same entry or its neighbour. The JSON and `BASELINE_VERSION` are
-  unchanged: every Tidemark reads both layouts, and the next `tidemark
-  baseline` rewrites the file once, in a diff of layout only. On a conflict,
-  take the base branch's file and run `tidemark baseline`
-  ([adopting §5](docs/adopting.md#when-the-baseline-conflicts)).
-
 ### Fixed
-- **Imported SARIF and coverage written on Windows** (#45): a
-  `file:///C:/…` URI, and a test report's `C:\…\x.py`, now name the file
-  under the root instead of none.
 - **What an adopter reads, from outside Tidemark's repository** (#29, found
   checking #4). `init` ends with a link to the adoption guide's CI section
   at the binary's own tag, not `docs/adopting.md`, a path the adopter's
