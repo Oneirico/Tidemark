@@ -24,6 +24,12 @@ versions: [docs/releasing.md](docs/releasing.md).
   `exclude`.
 
 ### Added
+- **A health entry names its function's `owner`** (#69): the class, Rust
+  `impl` type or Go receiver a method belongs to, so two same-named methods
+  in one file read apart in `report --format json`. Beside the key, not in
+  it: no finding's key changes, the baseline stays at version 2, and
+  `tidemark/health@1` scores as before. A free function carries no `owner`.
+  [docs/health.md](docs/health.md).
 - **Hooks for Gemini CLI, Codex and GitHub Copilot, and `tidemark mcp`**
   (#44). `tidemark init --agent-hooks --agent gemini,codex,copilot` writes
   the edit and stop hooks to `.gemini/settings.json`, `.codex/hooks.json` and

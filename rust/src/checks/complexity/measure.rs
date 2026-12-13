@@ -15,6 +15,8 @@ use crate::lang::{Captures, captures};
 #[derive(Debug, Default)]
 pub(super) struct Tally {
     pub name: String,
+    /// The class, `impl` or receiver it is a method of; carried, never keyed by.
+    pub owner: Option<String>,
     /// 1-based.
     pub line: u32,
     /// 1 + decision points.
@@ -110,7 +112,15 @@ impl Walk<'_> {
             let line = line_of(f.span.start_line);
             let code = self.file.code().get(f.span.start_line..=f.span.end_line).unwrap_or_default();
             let lines = count_code(code.iter());
-            self.out.push(Tally { name: f.name, line, complexity: 1, params, lines, ..Tally::default() });
+            self.out.push(Tally {
+                name: f.name,
+                owner: f.owner,
+                line,
+                complexity: 1,
+                params,
+                lines,
+                ..Tally::default()
+            });
             return Frame { owner: Some(self.out.len().saturating_sub(1)), ..Frame::default() };
         }
         let mut frame = parent;

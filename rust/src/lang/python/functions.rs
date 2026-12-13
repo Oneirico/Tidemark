@@ -23,5 +23,15 @@ fn describe(node: Node, text: &str) -> Option<Function> {
     };
     let list = node.child_by_field_name("parameters");
     let params = count_named(list).saturating_sub(list.map_or(0, markers));
-    Some(Function { name, span: Span::of(&node), body: Span::of(&body), params })
+    let owner = owner(node, text);
+    Some(Function { name, owner, span: Span::of(&node), body: Span::of(&body), params })
+}
+
+/// The class whose body defines `node`, through its decorators. A `def` nested
+/// in a method is the method's, not the class's; a function defined elsewhere
+/// and assigned to a class attribute is defined where it is written.
+fn owner(node: Node, text: &str) -> Option<String> {
+    let at = node.parent().filter(|p| p.kind() == "decorated_definition").unwrap_or(node);
+    let class = at.parent().filter(|b| b.kind() == "block")?.parent().filter(|c| c.kind() == "class_definition")?;
+    Some(text_of(&class.child_by_field_name("name")?, text).to_owned())
 }

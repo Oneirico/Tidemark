@@ -9,21 +9,24 @@ use crate::lang::{Span, text_of};
 pub(in crate::lang) static CAP: Option<&Functions> = Some(&Functions { describe });
 
 fn describe(node: Node, text: &str) -> Option<Function> {
-    let name = match node.kind() {
-        "function_declaration" => text_of(&node.child_by_field_name("name")?, text).to_owned(),
+    let (name, owner) = match node.kind() {
+        "function_declaration" => (text_of(&node.child_by_field_name("name")?, text).to_owned(), None),
         "method_declaration" => {
             let name = text_of(&node.child_by_field_name("name")?, text);
-            match receiver(node, text) {
+            let owner = receiver(node, text);
+            let name = match &owner {
                 Some(owner) => format!("{owner}.{name}"),
                 None => name.to_owned(),
-            }
+            };
+            (name, owner)
         }
-        "func_literal" => ANONYMOUS.to_owned(),
+        // Even one assigned to a field: the literal is not the type's method.
+        "func_literal" => (ANONYMOUS.to_owned(), None),
         _ => return None,
     };
     // A declaration without a body is implemented elsewhere (assembly): not a function.
     let body = node.child_by_field_name("body")?;
-    Some(Function { name, span: Span::of(&node), body: Span::of(&body), params: params(node) })
+    Some(Function { name, owner, span: Span::of(&node), body: Span::of(&body), params: params(node) })
 }
 
 /// What the caller passes: `a, b int` is two; an unnamed `int` is one. The

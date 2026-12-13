@@ -73,6 +73,18 @@ Functions are keyed by name, like the findings, never by line: moving a
 function leaves its key and score unchanged. `line` is there for navigation
 only.
 
+`owner` names what a method belongs to: its Python or JavaScript/TypeScript
+`class`, the name an object literal holding it is bound to (`const store =
+{ get() {} }`), its Rust `impl` type (`impl Trait for Type` is `Type`; a
+trait's default method, the trait) or its Go receiver (`func (s *Store[K])`
+is `Store`). It sits beside the key, never in it, so `Handler.setup` and
+`Client.setup` in one file are told apart without changing any key — Rust
+and Go keep writing the type into the name, as they always have. A free
+function, a function nested in a method, one assigned to a class from
+outside it (`Store.load = function () {}`), and every Julia and Bash
+function have none, and the field is left out. It is not scored:
+`tidemark/health@1` is unchanged.
+
 ## Where it appears
 
 `tidemark report --format json` carries a `health` object when `complexity`
