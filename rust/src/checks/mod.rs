@@ -27,6 +27,7 @@ pub mod finding;
 pub mod flags;
 pub mod glob;
 pub mod hidden_unicode;
+pub mod instructions;
 pub mod layers;
 pub mod literals;
 pub mod manifests;

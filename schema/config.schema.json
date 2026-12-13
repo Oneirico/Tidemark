@@ -36,6 +36,13 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "instructionFiles": {
+                  "description": "Globs of the files agents load as instructions, whose front matter, shell blocks and bundled scripts are read. Replaces the default list, the one doc-claims and hidden-unicode read (AGENTS.md, CLAUDE.md, .claude/skills/**, .claude/agents, .claude/commands, …).",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
                 }
               },
               "type": "object"
@@ -1000,7 +1007,7 @@
                   "type": "array"
                 },
                 "instructionFiles": {
-                  "description": "Globs of non-source files agents load as instructions. Replaces the default list.",
+                  "description": "Globs of non-source files agents load as instructions or settings. Replaces the default list: the instruction files every agent check reads (AGENTS.md, CLAUDE.md, .claude/skills/**, .claude/agents, .claude/commands, …) and the agent settings files.",
                   "items": {
                     "type": "string"
                   },
