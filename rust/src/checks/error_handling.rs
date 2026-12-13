@@ -40,6 +40,9 @@ impl Check for ErrorHandling {
     fn description(&self) -> &'static str {
         "Broad exception handlers, and handlers that swallow, mask, or only log and rethrow the error."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[super::Need::HANDLERS])
+    }
     fn per_file(&self) -> bool {
         true
     }

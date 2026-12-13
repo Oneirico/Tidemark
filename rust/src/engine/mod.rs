@@ -6,6 +6,7 @@ pub mod files;
 pub mod health;
 pub mod impact;
 pub mod inventory;
+pub mod languages;
 pub mod overview;
 pub mod run;
 pub mod sarif;

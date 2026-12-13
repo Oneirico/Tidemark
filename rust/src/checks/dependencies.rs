@@ -76,6 +76,9 @@ impl Check for Dependencies {
     fn description(&self) -> &'static str {
         "An import of a package no manifest above the file declares, two dependencies one typing slip apart, and each direct dependency, so a new one is seen."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[super::Need::PACKAGES])
+    }
     fn per_file(&self) -> bool {
         false
     }

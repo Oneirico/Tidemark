@@ -16,6 +16,7 @@ roadmap file to keep in step with them.
 | `sh rust/fuzz/run.sh [seconds] [target…]` | The fuzz targets (nightly and `cargo-fuzz`; CONTRIBUTING.md) |
 | `npm run precommit:check` | All three — run before every push |
 | `cargo run --manifest-path rust/Cargo.toml -q -- schema > schema/config.schema.json` | Regenerate the schema after changing a check's `settings` (a test fails when stale) |
+| `npm run docs:languages` | Regenerate `docs/checks.md`'s table of languages after changing a check's `reads` or a pack's capabilities (a test fails when stale) |
 
 ## Layout
 

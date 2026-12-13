@@ -41,6 +41,9 @@ impl Check for Flags {
     fn description(&self) -> &'static str {
         "A feature flag a flag file defines and no code reads, or that code reads and no flag file defines."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[])
+    }
     fn per_file(&self) -> bool {
         false
     }

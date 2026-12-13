@@ -48,6 +48,9 @@ impl Check for Cycles {
     fn description(&self) -> &'static str {
         "Modules that import each other, directly or round a loop — one finding per cycle."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::Code(&[super::Need::MODULE_IDS])
+    }
     fn per_file(&self) -> bool {
         false
     }

@@ -53,6 +53,9 @@ impl Check for DecisionRecords {
     fn description(&self) -> &'static str {
         "Decision records whose body says they are superseded while the status says otherwise, supersede links that point one way, duplicate numbers, and records over a size or amendment budget."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::NoSource
+    }
     fn per_file(&self) -> bool {
         false
     }

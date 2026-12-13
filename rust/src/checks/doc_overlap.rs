@@ -51,6 +51,9 @@ impl Check for DocOverlap {
     fn description(&self) -> &'static str {
         "Documents that restate each other, fenced code copied from a source file, and documents nothing links to."
     }
+    fn reads(&self) -> super::Reads {
+        super::Reads::NoSource
+    }
     fn per_file(&self) -> bool {
         false
     }
