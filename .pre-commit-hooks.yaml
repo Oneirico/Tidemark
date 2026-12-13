@@ -1,0 +1,22 @@
+# Hooks for the pre-commit framework (https://pre-commit.com), #45. Both run
+# the `tidemark` already on the PATH (language: system): pre-commit builds
+# nothing, so the binary is the one you installed and verified
+# (docs/adopting.md §0). Pin `rev` to the same release.
+- id: tidemark
+  name: tidemark (changed files)
+  description: Fails the commit when the changed files add findings above the recorded mark.
+  # --changed: the files that differ from HEAD; pre-commit has stashed what is
+  # not staged, so that is the commit. Fast enough to run on every one.
+  entry: tidemark check --changed
+  language: system
+  pass_filenames: false
+  always_run: true
+  stages: [pre-commit]
+- id: tidemark-full
+  name: tidemark (whole repository)
+  description: The full gate, as CI runs it; slower, so for pre-push.
+  entry: tidemark check
+  language: system
+  pass_filenames: false
+  always_run: true
+  stages: [pre-push]

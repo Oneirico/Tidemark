@@ -79,3 +79,71 @@ jobs:
         working-directory: .
       - run: ./rust/target/release/tidemark check --import "$RUNNER_TEMP/zizmor.sarif"
         working-directory: .
+
+  # Windows (#45): the tests, the release build's own script (path remapping, no home folder in the binary), that binary
+  # gating this repository, and scripts/install.ps1 against stubbed downloads. A release's Windows binary is built the
+  # same way by release-build.yml; this tries it on every pull request first. GitHub's runner: there is no Windows one
+  # of ours.
+  windows:
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: bash -e {0}
+    env:
+      TARGET: x86_64-pc-windows-msvc
+    steps:
+      # Windows' git turns LF into CRLF on checkout by default; Tidemark would read other bytes than Linux does.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Install rustup
+        run: |
+          curl -fsSLo rustup-init.exe "https://static.rust-lang.org/rustup/archive/1.28.2/$TARGET/rustup-init.exe"
+          echo "88d8258dcf6ae4f7a80c7d1088e1f36fa7025a1cfd1343731b4ee6f385121fc0  rustup-init.exe" | sha256sum --check
+          ./rustup-init.exe -y --no-modify-path --profile minimal --default-toolchain none && rm rustup-init.exe
+          echo "$USERPROFILE/.cargo/bin" >> "$GITHUB_PATH"
+      - run: rustup show active-toolchain || rustup toolchain install
+        working-directory: rust
+      - run: cargo test --locked
+        working-directory: rust
+      - run: sh .github/scripts/build-release.sh
+      - run: ./rust/target/x86_64-pc-windows-msvc/release/tidemark.exe check
+      - run: ./test/install-ps1.ps1 -Exe rust/target/x86_64-pc-windows-msvc/release/tidemark.exe
+        shell: pwsh
+
+  # The install routes outside the Action (#45), as an adopter takes them, from a folder outside this checkout:
+  # scripts/install.sh against a real release (its checksum read from action.yml at that tag), then pre-commit running
+  # .pre-commit-hooks.yaml with that binary, failing a planted finding and passing the clean commit.
+  install:
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: scripts/install.sh, a released binary
+        working-directory: ${{ runner.temp }}
+        run: |
+          sh "$GITHUB_WORKSPACE/scripts/install.sh" --version 0.8.0 --dir "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: pre-commit, pinned
+        working-directory: ${{ runner.temp }}
+        run: |
+          python3 -m venv pre-commit-env
+          pre-commit-env/bin/pip install --quiet pre-commit==4.3.0
+          echo "$RUNNER_TEMP/pre-commit-env/bin" >> "$GITHUB_PATH"
+      - name: .pre-commit-hooks.yaml in an adopter's repository
+        working-directory: ${{ runner.temp }}
+        run: |
+          git init -q adopter && cd adopter
+          git config user.email ci@example.invalid && git config user.name ci
+          printf 'export function a(x) {\n  return x + 1;\n}\n' > a.js
+          tidemark baseline > /dev/null
+          git add -A && git commit -qm base
+          printf 'export function b(x) {\n  try { return JSON.parse(x); } catch (e) {}\n}\n' > b.js && git add b.js
+          if pre-commit try-repo "$GITHUB_WORKSPACE" tidemark; then echo "::error::the hook passed a planted empty catch"; exit 1; fi
+          printf 'export function b(x) {\n  return JSON.parse(x);\n}\n' > b.js && git add b.js
+          pre-commit try-repo "$GITHUB_WORKSPACE" tidemark

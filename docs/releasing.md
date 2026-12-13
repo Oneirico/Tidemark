@@ -67,14 +67,18 @@ refuses any asset whose SHA-256 is not the one committed at the tag.
 
 `release-build` builds each target natively on a GitHub-hosted runner, free
 for a public repository (#3): `aarch64-unknown-linux-gnu` on
-`ubuntu-24.04-arm`, `x86_64-unknown-linux-gnu` on `ubuntu-24.04`, and
-`aarch64-apple-darwin` on `macos-15`. Every binary says its `--version` and
+`ubuntu-24.04-arm`, `x86_64-unknown-linux-gnu` on `ubuntu-24.04`,
+`aarch64-apple-darwin` on `macos-15`, and `x86_64-pc-windows-msvc` on
+`windows-2025` (#45), whose asset alone is named `….exe`. Every binary says its `--version` and
 gates this repository on the runner that built it, and the run's summary gives
 each Linux binary's glibc floor. Nothing is built on the person's machine.
 
 Each build remaps its source paths (`--remap-path-prefix`, and
-`-ffile-prefix-map` for the grammars' C), and a binary that still names a home
-folder (`/home/…`, `/Users/…`) is refused (#7). Each one gets a
+`-ffile-prefix-map` for the grammars' C; on Windows `/d1trimfile:` and
+`/PDBALTPATH`), and a binary that still names a home folder (`/home/…`,
+`/Users/…`, `C:\Users\…`) is refused (#7). It is all in
+`.github/scripts/build-release.sh`, which `ci` also runs on Windows for every
+pull request, so the Windows build is tried before a release depends on it. Each one gets a
 build-provenance attestation; `gh attestation verify <file> --repo
 Oneirico/Tidemark` checks which commit and workflow made it.
 

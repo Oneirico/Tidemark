@@ -224,7 +224,7 @@ fn roots_of(root: &Path) -> Vec<std::path::PathBuf> {
 /// A path a collector wrote (`SF`, a report's key, a script's URL) relative
 /// to the root, forward slashes; `None` outside it.
 fn rel_of(roots: &[std::path::PathBuf], sf: &str) -> Option<String> {
-    let sf = sf.strip_prefix("file://").unwrap_or(sf);
+    let sf = crate::engine::uri::local(sf.strip_prefix("file://").unwrap_or(sf));
     let path = Path::new(sf);
     let rel = if path.is_absolute() {
         roots.iter().find_map(|r| path.strip_prefix(r).ok())?.to_path_buf()

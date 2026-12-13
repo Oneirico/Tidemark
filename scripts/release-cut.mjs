@@ -29,7 +29,9 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 // What release-build.yml attaches to the draft (#125, #3), in its order.
-export const TARGETS = ["aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu", "aarch64-apple-darwin"];
+export const TARGETS = ["aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "x86_64-pc-windows-msvc"];
+/** The release asset of `target`: Windows runs only a file named .exe (#45). */
+export const assetOf = (target) => `tidemark-${target}${target.includes("-windows-") ? ".exe" : ""}`;
 const VERSION_LINE = /^(\s*)TIDEMARK_VERSION: ""$/m;
 const SHA_LINE = /^(\s*)TIDEMARK_SHA256: ""$/m;
 
@@ -172,7 +174,7 @@ export function draftSha(body, asset) {
 function fromDraft(repo, version, base, runId, assets) {
   const releases = JSON.parse(gh("api", "--paginate", "--slurp", `repos/${repo}/releases?per_page=100`)).flat();
   const draft = draftOf(releases, `v${version}`, runId, base);
-  for (const asset of TARGETS.map((t) => `tidemark-${t}`)) {
+  for (const asset of TARGETS.map(assetOf)) {
     const meta = draft.assets.find((a) => a.name === asset) ?? fail(`the draft has no ${asset}`);
     const bytes = spawnSync("gh", ["api", "-H", "Accept: application/octet-stream", `repos/${repo}/releases/assets/${meta.id}`], { maxBuffer: 1 << 28 });
     if (bytes.status !== 0) fail(`downloading ${asset} failed:\n${bytes.stderr}`);
@@ -187,7 +189,7 @@ function fromDraft(repo, version, base, runId, assets) {
 
 /** Whether the binary for `target` runs on this `platform` and `arch` (node's names). */
 export function runsHere(target, platform, arch) {
-  const os = { darwin: "apple-darwin", linux: "unknown-linux-gnu" }[platform];
+  const os = { darwin: "apple-darwin", linux: "unknown-linux-gnu", win32: "pc-windows-msvc" }[platform];
   const cpu = { arm64: "aarch64", x64: "x86_64" }[arch];
   return Boolean(os && cpu) && target === `${cpu}-${os}`;
 }
@@ -195,7 +197,7 @@ export function runsHere(target, platform, arch) {
 /** Every asset that can run here runs and says it is `version`. */
 function checkAssets(assets, version) {
   for (const f of readdirSync(assets)) {
-    if (!runsHere(f.replace(/^tidemark-/, ""), process.platform, process.arch)) continue;
+    if (!runsHere(f.replace(/^tidemark-/, "").replace(/\.exe$/, ""), process.platform, process.arch)) continue;
     const said = run(path.join(assets, f), ["--version"]);
     if (said !== version) fail(`${f} says ${said}, not ${version}`);
   }
@@ -230,7 +232,7 @@ async function publish({ repo, version, commit, notesFile, assets, draftId }) {
   const pushed = git("ls-remote", "origin", `refs/tags/${tag}^{}`).split(/\s+/)[0];
   if (pushed !== commit) fail(`origin's ${tag} is ${pushed}, not ${commit}; the draft is left unpublished`);
   // The draft holds the binaries already; SHA256SUMS is added.
-  for (const f of readdirSync(assets).filter((f) => !TARGETS.some((t) => f === `tidemark-${t}`))) {
+  for (const f of readdirSync(assets).filter((f) => !TARGETS.some((t) => f === assetOf(t)))) {
     const url = `https://uploads.github.com/repos/${repo}/releases/${draftId}/assets?name=${f}`;
     gh("api", "-X", "POST", "-H", "Content-Type: application/octet-stream", url, "--input", path.join(assets, f));
   }

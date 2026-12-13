@@ -45,13 +45,20 @@ case "$url" in
 esac
 `;
 
-function install({ token, sums, releaseJson = release(["SHA256SUMS", "tidemark-aarch64-apple-darwin", ASSET]), asset = BINARY }) {
+function install({
+  token,
+  sums,
+  releaseJson = release(["SHA256SUMS", "tidemark-aarch64-apple-darwin", ASSET]),
+  asset = BINARY,
+  uname = ["Linux", "aarch64"],
+  exe = "",
+}) {
   const dir = mkdtempSync(path.join(tmpdir(), "install-"));
   const stub = path.join(dir, "stub");
   mkdirSync(stub);
   mkdirSync(path.join(dir, "runner"));
   writeFileSync(path.join(stub, "curl"), CURL);
-  writeFileSync(path.join(stub, "uname"), '#!/bin/sh\n[ "$1" = -s ] && echo Linux || echo aarch64\n');
+  writeFileSync(path.join(stub, "uname"), `#!/bin/sh\n[ "$1" = -s ] && echo ${uname[0]} || echo ${uname[1]}\n`);
   for (const f of ["curl", "uname"]) chmodSync(path.join(stub, f), 0o755);
   if (releaseJson !== null) writeFileSync(path.join(stub, "release.json"), releaseJson);
   writeFileSync(path.join(stub, "asset"), asset);
@@ -69,7 +76,7 @@ function install({ token, sums, releaseJson = release(["SHA256SUMS", "tidemark-a
   };
   const run = spawnSync("sh", [SCRIPT], { env, encoding: "utf8" });
   const log = readFileSync(path.join(stub, "log"), "utf8");
-  const bin = path.join(dir, "runner", "tidemark-bin", "tidemark");
+  const bin = path.join(dir, "runner", "tidemark-bin", `tidemark${exe}`);
   return { ...run, log, bin, output: existsSync(env.GITHUB_OUTPUT) ? readFileSync(env.GITHUB_OUTPUT, "utf8") : "" };
 }
 
@@ -99,6 +106,22 @@ test("an asset whose SHA-256 is not the one action.yml names is refused and remo
     assert.match(r.stdout, /checksum mismatch .* refusing to run it/);
     assert.ok(!existsSync(r.bin), "a refused binary was left on disk");
   }
+});
+
+test("a Windows runner (Git Bash's sh) gets the .exe, checked the same way, and keeps its name (#45)", () => {
+  const win = "tidemark-x86_64-pc-windows-msvc.exe";
+  const r = install({
+    token: "",
+    uname: ["MINGW64_NT-10.0-26100", "x86_64"],
+    exe: ".exe",
+    sums: `${sha(BINARY)}  ${win}\n`,
+  });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.log, new RegExp(`/releases/download/v0\\.5\\.1/${win.replaceAll(".", "\\.")}\\n`));
+  assert.equal(r.output, `path=${r.bin}\n`);
+  const linuxOnly = install({ token: "", uname: ["MINGW64_NT-10.0-26100", "x86_64"], exe: ".exe" });
+  assert.equal(linuxOnly.status, 2);
+  assert.match(linuxOnly.stdout, /names no released binary for x86_64-pc-windows-msvc/);
 });
 
 test("a release without the runner's asset, or one the token cannot read, says so", () => {
