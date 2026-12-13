@@ -1,5 +1,5 @@
 //! The files a feature keeps changing (#53): changed in most commits since
-//! the base, with their size and complexity findings. Report only: a hotspot
+//! the base, or in a window of time (#72), with their size and complexity findings. Report only: a hotspot
 //! never gates.
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -12,13 +12,24 @@ use crate::report::{HotFinding, Hotspot};
 const HOTSPOT_CHECKS: &[&str] = &["size", "complexity"];
 const TOP: usize = 10;
 
+/// What the commits are counted from: a commit (`--base`), or a time (`--since`, #72).
+#[derive(Clone, Copy)]
+pub(super) enum Since<'a> {
+    Commit(&'a str),
+    Time(i64),
+}
+
 pub(super) fn hotspots(
     root: &Path,
-    commit: &str,
+    since: Since,
     sources: &[SourceFile],
     findings: &[Finding],
 ) -> Result<Vec<Hotspot>, GitError> {
-    Ok(rank(&git::commits_per_file(root, commit)?, sources, findings))
+    let counts = match since {
+        Since::Commit(commit) => git::commits_per_file(root, commit)?,
+        Since::Time(from) => git::commits_per_file_since(root, from)?,
+    };
+    Ok(rank(&counts, sources, findings))
 }
 
 /// The `TOP` files the run read, most commits first, then by path.

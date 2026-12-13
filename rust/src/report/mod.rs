@@ -41,6 +41,8 @@ pub struct View<'a> {
     pub changed: Option<Changed<'a>>,
     /// `--base`: the files changed in most commits since then (#53).
     pub hotspots: Option<&'a [Hotspot]>,
+    /// `--since` (#72): the hotspots were counted over this window, not since `--base`.
+    pub hotspots_window: Option<HotWindow<'a>>,
     /// `--base`: the tests rewritten with their subject's every change (#94).
     pub follows: Option<&'a [Follows]>,
     /// `--base`: decision records git says have drifted (#87).
@@ -79,6 +81,15 @@ pub struct Changed<'a> {
     pub files: usize,
     /// The enabled checks that need every file, left to the full run.
     pub skipped: &'a [String],
+}
+
+/// The window `--since` counted the hotspots over (#72).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct HotWindow<'a> {
+    /// As the person wrote it: `30d`, `12w`, a date.
+    pub since: &'a str,
+    /// Its first second, `YYYY-MM-DDThh:mm:ssZ`; it ends at HEAD's commit.
+    pub from: &'a str,
 }
 
 /// A file a feature keeps changing, with what the size and complexity checks found in it.
@@ -230,6 +241,7 @@ pub(crate) mod fixture {
             mark: Mark::Baseline,
             changed: None,
             hotspots: None,
+            hotspots_window: None,
             follows: None,
             records: None,
             health: None,

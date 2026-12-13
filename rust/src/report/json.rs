@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use super::{Changed, Counts, Follows, Hotspot, Mark, Records, View, counts, sorted, summary, total_waived};
+use super::{Changed, Counts, Follows, HotWindow, Hotspot, Mark, Records, View, counts, sorted, summary, total_waived};
 use crate::checks::finding::Finding;
 use crate::engine::baseline::Fell;
 use crate::engine::config::{BASELINE_FILE, CONFIG_DIR};
@@ -76,6 +76,8 @@ struct Scorecard<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     hotspots: Option<&'a [Hotspot]>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    hotspots_window: Option<HotWindow<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     test_follows_code: Option<&'a [Follows]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     decision_records: Option<&'a Records>,
@@ -143,6 +145,7 @@ pub fn json(view: &View) -> String {
         summary: summary(view),
         changed: view.changed,
         hotspots: view.hotspots,
+        hotspots_window: view.hotspots_window,
         test_follows_code: view.follows,
         decision_records: view.records,
         checks: InRunOrder(checks),
@@ -223,7 +226,10 @@ mod tests {
             serde_json::json!([{ "file": "a.js", "commits": 2, "lines": 5, "test": false, "findings": [] }])
         );
         assert!(got["summary"].as_str().unwrap().contains("above the mark at abc (main)"));
-        assert!(got.get("testFollowsCode").is_none());
+        assert!(got.get("testFollowsCode").is_none() && got.get("hotspotsWindow").is_none());
+        v.hotspots_window = Some(HotWindow { since: "30d", from: "2026-11-13T09:00:00Z" });
+        let got: serde_json::Value = serde_json::from_str(&json(&v)).unwrap();
+        assert_eq!(got["hotspotsWindow"], serde_json::json!({ "since": "30d", "from": "2026-11-13T09:00:00Z" }));
         let follows = [Follows { test: "a.test.js".to_owned(), subject: "a.js".to_owned(), commits: 3, followed: 3 }];
         v.follows = Some(&follows);
         let got: serde_json::Value = serde_json::from_str(&json(&v)).unwrap();

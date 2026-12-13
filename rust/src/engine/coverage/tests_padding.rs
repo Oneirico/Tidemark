@@ -73,6 +73,7 @@ fn a_layer_without_per_test_data_is_reported_unmeasured() {
         mark: Mark::Baseline,
         changed: None,
         hotspots: None,
+        hotspots_window: None,
         follows: None,
         records: None,
         health: None,

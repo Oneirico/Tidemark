@@ -247,5 +247,48 @@ pub fn commits_per_file(root: &Path, commit: &str) -> Result<BTreeMap<String, u3
     Ok(parse_log(&text(git(root, &args, None)?)?))
 }
 
+/// How many commits whose committer time is `from` or later touched each file
+/// under root: a window of time rather than a range (#72). Exact to the second:
+/// the commits are picked here from each commit's time, not by `log --since`,
+/// which stops walking at the first older commit it meets and so misses one
+/// committed out of order. Only the window's commits are diffed.
+pub fn commits_per_file_since(root: &Path, from: i64) -> Result<BTreeMap<String, u32>, GitError> {
+    let listing = text(git(root, &["log", "--format=%H %ct", "HEAD", "--"], None)?)?;
+    let inside: String = parse_times_listing(&listing)
+        .into_iter()
+        .filter(|(_, time)| *time >= from)
+        .map(|(id, _)| format!("{id}\n"))
+        .collect();
+    if inside.is_empty() {
+        // `log --stdin` given nothing would walk HEAD.
+        return Ok(BTreeMap::new());
+    }
+    let args = [
+        "log",
+        "--stdin",
+        "--no-walk",
+        "-z",
+        "--no-renames",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--relative",
+        "--format=%x01",
+        "--name-only",
+        "--",
+        ".",
+    ];
+    Ok(parse_log(&text(git(root, &args, Some(inside.into_bytes()))?)?))
+}
+
+/// `log --format=%H %ct`: each commit id with its committer time.
+fn parse_times_listing(listing: &str) -> Vec<(&str, i64)> {
+    listing
+        .lines()
+        .filter_map(|l| l.split_once(' '))
+        .filter_map(|(id, t)| Some((id, t.trim().parse().ok()?)))
+        .filter(|(id, _)| !id.is_empty() && id.bytes().all(|b| b.is_ascii_hexdigit()))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests;
