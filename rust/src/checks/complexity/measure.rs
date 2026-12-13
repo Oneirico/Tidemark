@@ -4,8 +4,8 @@ use std::collections::HashSet;
 
 use tree_sitter::{Node, Tree};
 
-use crate::checks::context::SourceFile;
-use crate::checks::size::{count_code, line_of};
+use crate::checks::context::{SourceFile, count_code};
+use crate::checks::size::line_of;
 use crate::lang::functions::Functions;
 use crate::lang::health::Health;
 use crate::lang::{Captures, captures};

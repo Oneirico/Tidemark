@@ -24,6 +24,13 @@ versions: [docs/releasing.md](docs/releasing.md).
   `exclude`.
 
 ### Added
+- **Every file's code lines in the JSON report** (#70). `report --format
+  json` (and `check`) gains `inventory`: each file the run read, with its
+  `path`, `language`, whether it is a `test`, and its `codeLines` — the
+  count `size` limits and hotspots report, now one function so the three
+  cannot drift. A file holding no function is listed too; a skipped or
+  excluded one is not. Absent with `--changed`. The text and Markdown
+  reports are unchanged.
 - **Hooks for Gemini CLI, Codex and GitHub Copilot, and `tidemark mcp`**
   (#44). `tidemark init --agent-hooks --agent gemini,codex,copilot` writes
   the edit and stop hooks to `.gemini/settings.json`, `.codex/hooks.json` and

@@ -5,6 +5,7 @@ pub mod coverage;
 pub mod files;
 pub mod health;
 pub mod impact;
+pub mod inventory;
 pub mod run;
 pub mod sarif;
 pub mod schema;

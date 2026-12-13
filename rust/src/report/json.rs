@@ -10,6 +10,7 @@ use crate::engine::baseline::Fell;
 use crate::engine::config::{BASELINE_FILE, CONFIG_DIR};
 use crate::engine::coverage::Shares;
 use crate::engine::health::Health;
+use crate::engine::inventory::{FileEntry, inventory};
 use crate::engine::run::waiver_rates;
 
 #[derive(Serialize)]
@@ -93,6 +94,9 @@ struct Scorecard<'a> {
     /// `--coverage` (#92): per module, the share of lines each test layer ran.
     #[serde(skip_serializing_if = "Option::is_none")]
     coverage: Option<&'a Shares>,
+    /// Every file the run read, with its code lines (#70).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    inventory: Option<Vec<FileEntry<'a>>>,
 }
 
 #[derive(Serialize)]
@@ -154,6 +158,7 @@ pub fn json(view: &View) -> String {
         findings: sorted(view.findings),
         health: view.health,
         coverage: view.coverage,
+        inventory: view.inventory.map(inventory),
     };
     // Serialising plain structs of strings and numbers cannot fail; an empty
     // object would still be valid JSON if it somehow did.
@@ -230,6 +235,25 @@ mod tests {
         assert_eq!(
             got["testFollowsCode"],
             serde_json::json!([{ "test": "a.test.js", "subject": "a.js", "commits": 3, "followed": 3 }])
+        );
+    }
+
+    #[test]
+    fn the_inventory_lists_each_file_read_only_when_given() {
+        use crate::checks::context::SourceFile;
+        use crate::checks::finding::Scope;
+        let (ran, waived) = (vec!["size".to_owned()], BTreeMap::new());
+        let pack = crate::lang::pack_of("a.py").unwrap();
+        let text = "# c\nA = 1\n\nB = 2\n".to_owned();
+        let files = [SourceFile::new("a.py".into(), "a.py".to_owned(), pack, false, Scope::Runtime, text)];
+        let mut v = view(&[], &ran, &waived, false);
+        let plain: serde_json::Value = serde_json::from_str(&json(&v)).unwrap();
+        assert!(plain.get("inventory").is_none());
+        v.inventory = Some(&files);
+        let got: serde_json::Value = serde_json::from_str(&json(&v)).unwrap();
+        assert_eq!(
+            got["inventory"],
+            serde_json::json!([{ "path": "a.py", "language": pack.id, "test": false, "codeLines": 2 }])
         );
     }
 

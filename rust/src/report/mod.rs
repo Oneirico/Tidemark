@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
+use crate::checks::context::SourceFile;
 use crate::checks::finding::{Finding, Severity};
 use crate::engine::baseline::Fell;
 use crate::engine::coverage::Shares;
@@ -49,6 +50,9 @@ pub struct View<'a> {
     pub health: Option<&'a Health>,
     /// `--coverage` (#92): per module, the share of lines each test layer ran.
     pub coverage: Option<&'a Shares>,
+    /// The files the run read (#70), listed with their code lines in the JSON;
+    /// `None` where the run reads a few (`--changed`, MCP).
+    pub inventory: Option<&'a [SourceFile]>,
 }
 
 impl View<'_> {
@@ -86,8 +90,8 @@ pub struct Changed<'a> {
 pub struct Hotspot {
     pub file: String,
     pub commits: u32,
-    /// Lines that hold code, comments blanked.
-    pub lines: usize,
+    /// Lines that hold code, comments blanked: what `size` counts.
+    pub lines: u64,
     pub test: bool,
     pub findings: Vec<HotFinding>,
 }
@@ -234,6 +238,7 @@ pub(crate) mod fixture {
             records: None,
             health: None,
             coverage: None,
+            inventory: None,
         }
     }
 }
