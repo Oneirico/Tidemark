@@ -33,6 +33,45 @@ path, never a silent default. What each check reads and finds:
 Which settings to start with — the ones only you know — is in
 [adopting §2](adopting.md#2-tell-it-what-only-you-know).
 
+## Monorepos
+
+A package can keep its own settings beside its code (#42). The root config
+lists the package folders in `packages` (`*` matches one folder name); each
+listed folder that holds a `.tidemark/config.json` sets checks for the files
+beneath it, and inherits everything else from the package above it, else
+from the root:
+
+```json
+// .tidemark/config.json
+{ "packages": ["packages/*"], "checks": { "size": { "maxFileLines": 300 } } }
+
+// packages/api/.tidemark/config.json
+{ "checks": { "size": { "maxFunctionLines": 40 }, "error-handling": false } }
+```
+
+Files under `packages/api/` get `maxFileLines` 300 from the root and
+`maxFunctionLines` 40 from the package; `packages/api-gateway/` is not under
+it. A package's check object replaces the inherited settings by name and its
+`exclude` adds to the inherited list; `true` takes the inherited settings,
+`false` switches the check off for the package. A package nested in another
+inherits from it; list both.
+
+A package config holds only `checks` (and `$schema`), and only for the checks
+that read one file at a time: `size`, `complexity`, `layers`, `calls`,
+`parse`, `escape-hatches`, `error-handling`, `stubs`, `config-in-code`,
+`style-literals`, `comment-narration`, `deferred-imports`, and the test
+checks `test-count`, `test-mocks`, `test-tautology`, `test-sleeps` and
+`property-runs`. A check that reads across files (`cycles`, `duplication`,
+the document checks) and every other setting — `exclude`, `tests`,
+`tooling`, `sarif`, … — stay the root's; naming one in a package is an error.
+Paths in a package config, `exclude` and a check's own globs alike, are
+relative to the repository's root, as in the root config.
+
+There is still one baseline, at the root, and a finding's key is what it was:
+moving a setting into a package changes which findings there are, never how
+they are recorded. Without `packages`, a folder's own `.tidemark/config.json`
+is not read. The health score is judged by the root's limits everywhere.
+
 ## Documents
 
 `documents` says which Markdown files are decision records, specs and spec

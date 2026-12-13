@@ -272,6 +272,7 @@ pub fn config_schema() -> Value {
             "coverage": coverage(),
             "documents": documents(),
             "impact": impact(),
+            "packages": globs("Monorepos: package folders (`*` matches one folder name) whose own .tidemark/config.json sets checks for the files beneath it, inheriting the rest. A package config holds only `checks`, and only checks that read one file at a time."),
         },
         "additionalProperties": false,
     })
