@@ -27,6 +27,21 @@ versions: [docs/releasing.md](docs/releasing.md).
   findings on its first run with this version. Run `tidemark report`, then
   `tidemark baseline --accept-new`, and review the diff; or add `**/*.go` to
   `exclude`.
+- **Expect `agent-config` and `hidden-unicode` findings in skills,
+  sub-agents and commands** (#83). The files agents load as instructions
+  are now one list, read alike by `doc-claims`, `hidden-unicode` and
+  `agent-config`: `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.claude/skills/**`,
+  `.claude/agents/**/*.md`, `.claude/commands/**/*.md`, Copilot's and
+  Cursor's. `agent-config` now flags a skill's, sub-agent's or command's
+  `allowed-tools`/`tools` front matter that allows every shell command
+  (`allow-all`), a download piped into a shell in a `SKILL.md` shell block
+  or in a script a skill bundles (`pipe-to-shell`), and a script a
+  `SKILL.md` runs that is neither in its folder nor at the root
+  (`missing-script`). `hidden-unicode` reads Markdown instruction files
+  whatever `exclude` says, as the document checks do, and no longer reads
+  `.claude/**` beyond the list and the agent settings files. Narrow the tool
+  list (`Bash(git status:*)`), pin and check the download, or, for a
+  reviewed decision, `tidemark baseline --accept-new`.
 
 ### Added
 - **Ask the registries about new dependencies: `registries: true`** (#86).
@@ -35,11 +50,19 @@ versions: [docs/releasing.md](docs/releasing.md).
   first release is, and ratchets the answers (`sarif:tidemark-registries`:
   `missing`, `young` under `registries-min-age-days`, 30). Only package
   names leave the runner; private scopes, indexes, registries and
-  `GOPRIVATE` modules are not asked about. Needs Node on the runner (ADR-0007,
-  proposed). The binary stays offline: its JSON report now lists the
+  `GOPRIVATE` modules are not asked about. Needs Node on the runner (ADR-0007).
+  The binary stays offline: its JSON report now lists the
   new direct dependencies as `newDependencies`, with manifest and
   ecosystem, and `dependencies` reads `go.mod`'s direct requirements as
   `new-dependency`, report-only. [The Action](docs/action.md#new-dependencies-and-their-registries).
+- **Strict mode: `baseline.strict` in config, or `check --strict`** (#87).
+  Off by default. `check` then fails while a baseline entry that fell —
+  fewer findings, a smaller measure, or its file deleted — is still recorded
+  at its old value, names each one, and prints the fix, `tidemark baseline`
+  (shrink-only). Without it, the slack a cleanup left stays open until
+  someone lowers the mark. Not applied to `--base` or `--changed`;
+  [adopting §5](docs/adopting.md#5-living-with-it) recommends it once a
+  repository is past adoption.
 - **Rounds side by side: `tidemark overview --rounds initial=<ref>,round1=<ref>,…`**
   (#73). A command of its own, report-only. Each ref's tree is read from
   git's objects and measured by today's config, so every round is judged by

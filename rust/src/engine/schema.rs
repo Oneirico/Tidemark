@@ -272,6 +272,18 @@ pub fn config_schema() -> Value {
             "coverage": coverage(),
             "documents": documents(),
             "impact": impact(),
+            "baseline": {
+                "type": "object",
+                "description": "How `check` treats the committed mark (.tidemark/baseline.json).",
+                "properties": {
+                    "strict": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Fail `check` while an entry that fell (debt paid, a file deleted) is still recorded at its old value, so the slack a fix left cannot be spent again; `tidemark baseline` lowers it (#87). Same as `check --strict`.",
+                    },
+                },
+                "additionalProperties": false,
+            },
             "packages": globs("Monorepos: package folders (`*` matches one folder name) whose own .tidemark/config.json sets checks for the files beneath it, inheriting the rest. A package config holds only `checks`, and only checks that read one file at a time."),
         },
         "additionalProperties": false,

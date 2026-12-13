@@ -52,6 +52,7 @@ fn config(sarif: BTreeMap<String, SarifSettings>) -> Config {
         coverage: crate::engine::config::CoverageSettings::default(),
         impact: crate::engine::config::ImpactSettings::default(),
         packages: Vec::new(),
+        strict: false,
     }
 }
 

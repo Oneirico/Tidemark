@@ -62,14 +62,16 @@ fn fell(view: &View) -> Vec<String> {
         return Vec::new();
     }
     let n = view.shrunk.len();
-    let mut lines = vec![
-        String::new(),
+    let entries = if n == 1 { "entry" } else { "entries" };
+    let head = if view.stale() {
         format!(
-            "**{n} baseline entr{} fell** — run `tidemark baseline` to lower the mark:",
-            if n == 1 { "y" } else { "ies" }
-        ),
-        String::new(),
-    ];
+            "**FAIL (strict): {n} baseline {entries} fell but the mark was not lowered** — run `tidemark baseline` \
+             and commit `.tidemark/baseline.json`:"
+        )
+    } else {
+        format!("**{n} baseline {entries} fell** — run `tidemark baseline` to lower the mark:")
+    };
+    let mut lines = vec![String::new(), head, String::new()];
     lines.extend(view.shrunk.iter().take(MAX_ROWS).map(|f| format!("- {}", escape(&f.key))));
     if n > MAX_ROWS {
         lines.push(format!("- …and {} more", n - MAX_ROWS));
@@ -81,7 +83,11 @@ pub fn markdown(view: &View) -> String {
     let fresh = sorted(view.fresh());
     let mark = escape(&against(view.mark));
     let mut lines = Vec::new();
-    if fresh.is_empty() {
+    if fresh.is_empty() && view.stale() {
+        lines.push(format!("### Tidemark: FAIL — nothing above {mark}, but the mark was not lowered"));
+        lines.push(String::new());
+        lines.push(tally(view, 0));
+    } else if fresh.is_empty() {
         lines.push(format!("**Tidemark:** clean — nothing above {mark}. {}", tally(view, 0)));
     } else {
         let n = fresh.len();
