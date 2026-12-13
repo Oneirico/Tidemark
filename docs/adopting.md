@@ -15,7 +15,8 @@ install no longer applies.
 ## 0. Install it
 
 Each release carries `tidemark-aarch64-apple-darwin` (Apple silicon),
-`tidemark-aarch64-unknown-linux-gnu` and `tidemark-x86_64-unknown-linux-gnu`.
+`tidemark-aarch64-unknown-linux-gnu` and `tidemark-x86_64-unknown-linux-gnu`,
+and, from the first release after v0.8.0, `tidemark-x86_64-pc-windows-msvc.exe`.
 v0.6.0 and earlier have no x86_64 Linux binary, and v0.5.0 to v0.7.0 here
 carry no macOS one: on a Mac, pin v0.8.0 or later. There is none for an Intel
 Mac; build it there (below).
@@ -34,6 +35,52 @@ tidemark --version
 
 `shasum -c` prints `tidemark-…: OK`; anything else, and the binary is not the
 one the release names: delete it. `~/.local/bin` must be on your `PATH`.
+
+**The install script** does the same in one command, from the first release
+after v0.8.0 (it can install v0.8.0's binaries too). Download it from a tag,
+read it, then run it — never pipe it into a shell:
+
+```bash
+curl -fsSLO "https://raw.githubusercontent.com/Oneirico/Tidemark/vX.Y.Z/scripts/install.sh"
+sh install.sh --version X.Y.Z          # --dir DIR (default ~/.local/bin), --target TARGET
+```
+
+It reads the SHA-256 from `action.yml` at the tag, refuses a binary whose sum
+or `--version` differs, and installs nothing then. It needs `curl` and
+`sha256sum` or `shasum`.
+
+**Windows.** `tidemark-x86_64-pc-windows-msvc.exe` is built from the first
+release after v0.8.0; v0.8.0 and earlier have none. In PowerShell:
+
+```powershell
+Invoke-WebRequest -UseBasicParsing -OutFile install.ps1 "https://raw.githubusercontent.com/Oneirico/Tidemark/vX.Y.Z/scripts/install.ps1"
+powershell -ExecutionPolicy Bypass -File install.ps1 -Version X.Y.Z   # -Dir DIR
+```
+
+It checks the binary as `install.sh` does and puts `tidemark.exe` in
+`%LOCALAPPDATA%\Programs\tidemark`, which you add to `PATH` yourself; in Git
+Bash, `install.sh` fetches the `.exe`. Paths are reported with forward slashes
+on Windows too, so a baseline is the same on every system. Check out with
+`core.autocrlf false` (or a `.gitattributes` with `eol=lf`): CRLF line
+endings are other bytes, and Tidemark reads bytes.
+
+**The pre-commit framework.** With `tidemark` on the `PATH` (any route
+above), add to `.pre-commit-config.yaml`:
+
+```yaml
+repos:
+  - repo: https://github.com/Oneirico/Tidemark
+    rev: vX.Y.Z                 # the release whose binary you installed
+    hooks:
+      - id: tidemark            # tidemark check --changed, on each commit
+      - id: tidemark-full       # tidemark check, the whole gate, on push
+```
+
+`pre-commit install` (and `pre-commit install --hook-type pre-push` for
+`tidemark-full`). The hooks build nothing: they run the binary you installed
+and verified, so keep `rev` and that binary at the same release. A commit
+that adds findings above the mark fails with them listed; the baseline is
+recorded as in step 4, never by the hook.
 
 Or build it from a checkout of the tag: `cargo build --locked --release` in
 `rust/` (the toolchain is pinned in `rust/rust-toolchain.toml`; a C compiler
@@ -216,7 +263,31 @@ jobs:
 | The finding is wrong | A Tidemark bug: open an issue. Waive with a reason that says "false positive, Oneirico/tidemark#N". |
 | You cleaned something up | `tidemark baseline` lowers the mark — commit it with the cleanup. `check` reminds you when entries fell. |
 | A deliberate, reviewed decision to take on new debt | `tidemark baseline --accept-new`. It shows in the baseline's diff; the reviewer decides. Never to get past red. |
+| `.tidemark/baseline.json` conflicts when you merge the base branch | Take the base branch's file, then run `tidemark baseline`: [below](#when-the-baseline-conflicts). |
 | A rule's waiver rate passes 10 % | The text report warns. That rule is probably wrong for you — tell us, and switch it off until it is fixed. |
+
+### When the baseline conflicts
+
+The baseline is written one entry per line, sorted, so two pull requests that
+each lower the mark usually touch different lines and merge cleanly. They
+conflict when both moved the same entry, or two neighbouring ones. Never
+resolve that by hand: the baseline is derived from the code, so derive it
+again from the merged code.
+
+```bash
+git merge origin/main                        # or whatever your base branch is
+git checkout --theirs .tidemark/baseline.json   # the base branch's mark
+tidemark baseline                            # lowers it to what the merged code has left
+git add .tidemark/baseline.json && git commit
+```
+
+Starting from the base branch's file is never weaker than what is already
+merged, and `tidemark baseline` keeps every entry your branch lowered, because
+the merged code has those fixes. What it does not keep is debt your branch
+accepted with `--accept-new`: `tidemark check` then fails on it, and you run
+`tidemark baseline --accept-new` again, in the same reviewed diff as before.
+(In a rebase, `--ours` and `--theirs` swap: take the side that is the base
+branch.)
 
 ## 6. Reading the numbers
 
@@ -284,6 +355,55 @@ Without it each hook fails with the shell's "command not found", a
 non-blocking error in Claude Code: you see it, the agent gets no feedback.
 Commit `.claude/settings.json` so every session in the repository gets the
 hooks.
+
+### In other agents: Gemini CLI, Codex, Copilot
+
+```bash
+tidemark init --agent-hooks --agent gemini,codex,copilot
+```
+
+writes the same loop where each of those agents reads its hooks. As with
+Claude Code, other hooks and settings are kept, and running it again changes
+nothing. Each command carries `--agent <name>`, so the hook answers in that
+agent's terms:
+
+| Agent | File | After an edit | Before it stops | How it hears the findings |
+|---|---|---|---|---|
+| Gemini CLI | `.gemini/settings.json` | `AfterTool` on `write_file\|replace` | `AfterAgent` | Exit 2 with the findings on stderr. After an edit they stand in for the tool's result, so they begin "The edit was made". At the stop they become the next turn's prompt. `BeforeTool` on `write_file` runs `hook write` |
+| Codex | `.codex/hooks.json` | `PostToolUse` on `apply_patch` | `Stop` | Exit 2 with the findings on stderr; a stop continues with them as the prompt. No `hook write`: a patch names no single file |
+| GitHub Copilot | `.github/hooks/tidemark.json` | `postToolUse` on `edit\|create` | `agentStop` | JSON on stdout, because Copilot treats exit 2 as only a warning: `additionalContext` after an edit, `{"decision": "block", "reason": …}` at the stop. No `hook write`: Copilot does not document where a tool's arguments name the file |
+
+Timeouts are written in each agent's unit: seconds for Codex and Copilot,
+milliseconds for Gemini CLI. The rules from Claude Code still hold. A second
+stop is let through. A Tidemark that cannot run exits 1, which every one of
+these agents shows to you, not to the agent. The binary must be on the PATH.
+Codex and Gemini CLI ask you to trust a project's hooks before running them,
+and again after one changes. Copilot's cloud agent reads `.github/hooks/`
+only from the default branch.
+
+Cursor is not covered yet: its hook documentation could not be checked when
+this was written.
+
+### Any agent: the MCP server
+
+`tidemark mcp` is a Model Context Protocol server over stdin and stdout. It
+opens no port and reaches no network. An agent that speaks MCP starts it as
+a local command, from the repository's root or with `--root <dir>`:
+
+```json
+{ "mcpServers": { "tidemark": { "command": "tidemark", "args": ["mcp"] } } }
+```
+
+| Tool | Arguments | Answers |
+|---|---|---|
+| `check` | `files` (paths from the root), or `base` (a commit), or neither; `format`: `text` or `json` | With `files`: those files and the checks that read one file at a time, against the baseline, like `check --changed`. Without: the full `check`, or `check --base` |
+| `explain` | `check` (`size`, or a finding's `complexity/cyclomatic`), optionally `file` | What the check looks for, and with `file`, what it finds there now |
+
+Findings above the mark come back as an ordinary result, and the report says
+what to fix. A broken config is a result with `isError` set. A malformed
+request gets a JSON-RPC error, and the server goes on reading. The server
+only ever reads. MCP gives the agent a tool it may call. A hook runs whether
+or not the agent calls anything, so use the hooks where an agent has them.
 
 ### In CI: the story and the feature
 

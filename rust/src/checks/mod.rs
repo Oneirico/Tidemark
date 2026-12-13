@@ -18,6 +18,7 @@ pub mod doc_homes;
 pub mod doc_links;
 pub mod doc_overlap;
 pub mod documents;
+pub mod duplication;
 pub mod env;
 pub mod error_handling;
 pub mod escape_hatches;
@@ -50,6 +51,8 @@ pub mod test_mocks;
 pub mod test_only_code;
 pub mod test_sleeps;
 pub mod test_tautology;
+#[cfg(test)]
+mod tests_go;
 #[cfg(test)]
 mod tests_schema;
 pub mod versions;
@@ -152,6 +155,7 @@ pub fn all() -> &'static [&'static dyn Check] {
         &tag_dispatch::TagDispatch,
         &single_implementation::SingleImplementation,
         &literals::Literals,
+        &duplication::Duplication,
         &shapes::Shapes,
         &decision_records::DecisionRecords,
         &doc_homes::DocHomes,

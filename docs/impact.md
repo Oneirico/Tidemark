@@ -46,7 +46,7 @@ An import resolves to a file:
    Hatch `packages`).
 4. **The config's roots** (`impact.roots`), for a layout no manifest describes.
 
-Julia, Bash and Rust files are nodes without edges: their packs name no
+Julia, Bash, Rust and Go files are nodes without edges: their packs name no
 module for a file. A change to one is `unmapped`, not `unreached`: the map
 cannot say which tests reach it. Only a rule names tests for it.
 

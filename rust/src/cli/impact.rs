@@ -2,7 +2,6 @@
 //! exits 1. The changed files come from the read-only git reader, as for
 //! `--base`; the map is drawn by the engine from the working tree.
 use std::collections::BTreeMap;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -108,10 +107,7 @@ fn run(args: &Args) -> Result<(), Error> {
         workers,
     };
     let body = impact_json(&map(&input), super::VERSION, &ImpactBase { reference, commit: &commit });
-    match &args.output {
-        Some(path) => std::fs::write(path, body).map_err(|e| Error::Io(format!("{}: {e}", path.display()))),
-        None => std::io::stdout().write_all(body.as_bytes()).map_err(|e| Error::Io(format!("stdout: {e}"))),
-    }
+    super::write_out(args.output.as_deref(), &body)
 }
 
 /// The files that differ from `commit`: added or modified in the working

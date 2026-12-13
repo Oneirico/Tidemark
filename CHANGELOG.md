@@ -7,6 +7,87 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+### Adopters must
+- **Expect `duplication` findings in a repository with copied functions**
+  (#40). It is on by default and new: a function body of 50 tokens or more
+  whose runs of tokens another function holds 80 % of is a finding on the
+  first run, one per pair. Name the shared code once, or run `tidemark
+  report`, then `tidemark baseline --accept-new`, and review the diff; tune
+  `minTokens` and `minShare`; or switch it off (`"duplication": false`). A
+  repository that also runs the Action's `jscpd: true` sees a copied
+  function twice; [wrapped tools](docs/wrapped-tools.md) says which to keep.
+- **Expect findings in Go files** (#41). Tidemark now reads `.go`, and
+  `*_test.go` joins the default `tests`: a Go repository sees `size`,
+  `complexity`, `error-handling`, `escape-hatches` and the test checks'
+  findings on its first run with this version. Run `tidemark report`, then
+  `tidemark baseline --accept-new`, and review the diff; or add `**/*.go` to
+  `exclude`.
+
+### Added
+- **Hooks for Gemini CLI, Codex and GitHub Copilot, and `tidemark mcp`**
+  (#44). `tidemark init --agent-hooks --agent gemini,codex,copilot` writes
+  the edit and stop hooks to `.gemini/settings.json`, `.codex/hooks.json` and
+  `.github/hooks/tidemark.json`. `tidemark hook <kind> --agent <name>` hands
+  findings back the way each agent reads them. `tidemark mcp` is a stdio-only
+  Model Context Protocol server with two tools, `check` and `explain`. With
+  no `--agent`, Claude Code's hooks are unchanged.
+- **`duplication`** (#40): copied code found natively, on every runner and
+  with nothing downloaded. A function's body as its tokens (comments left
+  out, names and literals kept), compared by 10-token shingles; one finding
+  per pair on the later copy, keyed by the other copy's path, both names and
+  a hash of both bodies' tokens, never a line. Every language with the
+  `functions` capability; imports, top-level tables, test files and test
+  functions, and files marked generated are not compared. It sits beside the
+  Action's `jscpd`, which stays for languages without a pack and copies that
+  are not a whole function. Six copies it found in Tidemark itself are now
+  one function each.
+- **Go** (#41): a language pack for `.go` files, with the `functions`,
+  `health`, `modules`, `text` and `testing` capabilities, so `size`,
+  `complexity`, `stubs`, `layers`, `calls`, `escape-hatches`, `env`,
+  `config-in-code`, `hidden-unicode`, `error-handling`, `test-count`,
+  `test-assertions`, `test-sleeps`, `test-tautology` and `property-runs`
+  read Go. `*_test.go` joins the default `tests`. Not yet: `go.mod` (so `dependencies`,
+  `cycles` and the change map's edges skip Go), mocks and self-writing golden
+  files. The grammar, `tree-sitter-go` (MIT), is a new dependency
+  ([ADR-0003](docs/arch/adr-0003-rust.md) §8).
+- **A config per package, for monorepos** (#42). The root config's
+  `packages` lists package folders (`*` matches one folder name); each one's
+  own `.tidemark/config.json` sets checks for the files beneath it and
+  inherits the rest from the package above it, else the root. Only `checks`,
+  and only the checks that read one file at a time, may be set per package.
+  Keys and the baseline are unchanged, and a repository without `packages`
+  runs exactly as before. [Configuration § Monorepos](docs/configuration.md#monorepos).
+- **A gate on a file's health falling since `--base`** (#39), opt-in:
+  `complexity.maxHealthFall` (a number of health points, over 0 and at most
+  9). With it set, `check --base <commit>` fails on a file the change
+  touches whose line-weighted health mean fell by more than that since the
+  commit — rule `complexity/health-fell`. Untouched and new files never
+  fall; off unless set, and the score's formula
+  ([docs/health.md](docs/health.md)) is unchanged.
+- **Install routes outside the Action** (#45, [adopting §0](docs/adopting.md#0-install-it)):
+  `scripts/install.sh` (and `scripts/install.ps1` for Windows) installs a
+  release's binary, refused unless its SHA-256 is the one `action.yml`
+  records at that tag; `.pre-commit-hooks.yaml` gives the pre-commit
+  framework `tidemark` (`check --changed`, on commit) and `tidemark-full`
+  (`check`, on push), running the binary you installed. **Windows**:
+  `release-build` builds `tidemark-x86_64-pc-windows-msvc.exe` and the Action
+  installs it on a Windows runner — both from the next release, the first
+  whose `action.yml` records its checksum; until then `source: true`.
+
+### Changed
+- **The baseline is written one entry per line, sorted** (#43), so two pull
+  requests that each lower the mark no longer conflict unless they moved the
+  same entry or its neighbour. The JSON and `BASELINE_VERSION` are
+  unchanged: every Tidemark reads both layouts, and the next `tidemark
+  baseline` rewrites the file once, in a diff of layout only. On a conflict,
+  take the base branch's file and run `tidemark baseline`
+  ([adopting §5](docs/adopting.md#when-the-baseline-conflicts)).
+
+### Fixed
+- **Imported SARIF and coverage written on Windows** (#45): a
+  `file:///C:/…` URI, and a test report's `C:\…\x.py`, now name the file
+  under the root instead of none.
+
 ## [0.9.0] — 2026-12-13
 
 ### Adopters must

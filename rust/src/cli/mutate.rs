@@ -16,7 +16,6 @@
 //!
 //! Exit: 0 no new survivor · 1 a new survivor · 2 usage, config, or a file that would not restore.
 use std::collections::BTreeSet;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -127,10 +126,7 @@ fn fail(message: &str) -> ExitCode {
 }
 
 fn emit(args: &Args, body: &str) -> Result<(), Error> {
-    match &args.output {
-        Some(path) => std::fs::write(path, body).map_err(|e| Error::Io(format!("{}: {e}", path.display()))),
-        None => std::io::stdout().write_all(body.as_bytes()).map_err(|e| Error::Io(format!("stdout: {e}"))),
-    }
+    super::write_out(args.output.as_deref(), body)
 }
 
 /// The run; an error is the line to print.

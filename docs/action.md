@@ -27,7 +27,9 @@ lockfiles or the tree.
 
 **Runners.** Linux on x86_64 or arm64 (the x86_64 binary from v0.7.0), with
 glibc 2.39 or newer (Ubuntu 24.04 and later). Apple-silicon macOS from
-v0.8.0, the first release that carries its binary. Elsewhere — an
+v0.8.0, the first release that carries its binary. Windows on x86_64 from
+the first release after v0.8.0 (#45): the install and the gate run in Git
+Bash, and `osv`, `gitleaks` and `jscpd` are Linux-only. Elsewhere — an
 older Ubuntu, an Intel Mac, a ref with no release yet — set `source: true`
 and the Action builds the binary from its own checkout, `--locked`, in a few
 minutes, fetching rustup by checksum and the locked crates.

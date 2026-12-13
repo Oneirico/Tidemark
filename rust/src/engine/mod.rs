@@ -8,6 +8,7 @@ pub mod impact;
 pub mod run;
 pub mod sarif;
 pub mod schema;
+pub mod uri;
 pub mod waivers;
 
 use std::fmt;

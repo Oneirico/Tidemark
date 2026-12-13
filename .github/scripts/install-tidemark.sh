@@ -23,6 +23,8 @@ case "$(uname -s)/$(uname -m)" in
   Linux/aarch64 | Linux/arm64) target=aarch64-unknown-linux-gnu; rustup_sha=e3853c5a252fca15252d07cb23a1bdd9377a8c6f3efa01531109281ae47f841c ;;
   Darwin/arm64) target=aarch64-apple-darwin; rustup_sha=20ef5516c31b1ac2290084199ba77dbbcaa1406c45c1d978ca68558ef5964ef5 ;;
   Darwin/x86_64) target=x86_64-apple-darwin; rustup_sha=9c331076f62b4d0edeae63d9d1c9442d5fe39b37b05025ec8d41c5ed35486496 ;;
+  # A Windows runner's `sh` is Git Bash's (#45); the binary is a .exe.
+  MINGW*/x86_64 | MSYS*/x86_64) target=x86_64-pc-windows-msvc; rustup_sha=88d8258dcf6ae4f7a80c7d1088e1f36fa7025a1cfd1343731b4ee6f385121fc0 ;;
   *) fail "tidemark has no build for $(uname -s) $(uname -m)" ;;
 esac
 
@@ -45,27 +47,29 @@ sha256_of() {
   if command -v sha256sum > /dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1
 }
 
+case "$target" in *-windows-*) exe=.exe ;; *) exe= ;; esac
 bin="$RUNNER_TEMP/tidemark-bin"
 mkdir -p "$bin"
 
 if [ "${SOURCE:-false}" = true ]; then
   if ! command -v cargo > /dev/null; then
     export RUSTUP_HOME="$RUNNER_TEMP/rustup" CARGO_HOME="$RUNNER_TEMP/cargo"
+    init="$RUNNER_TEMP/rustup-init$exe"
     # tidemark: allow config-in-code the URL is the pin: rustup by version, refused below unless its checksum matches
-    curl -fsSL --proto '=https' -o "$RUNNER_TEMP/rustup-init" "https://static.rust-lang.org/rustup/archive/1.28.2/$target/rustup-init"
-    [ "$(sha256_of "$RUNNER_TEMP/rustup-init")" = "$rustup_sha" ] || fail "rustup-init checksum mismatch — refusing to run it"
-    chmod +x "$RUNNER_TEMP/rustup-init"
-    "$RUNNER_TEMP/rustup-init" -y --no-modify-path --profile minimal --default-toolchain none
-    rm "$RUNNER_TEMP/rustup-init"
+    curl -fsSL --proto '=https' -o "$init" "https://static.rust-lang.org/rustup/archive/1.28.2/$target/rustup-init$exe"
+    [ "$(sha256_of "$init")" = "$rustup_sha" ] || fail "rustup-init checksum mismatch — refusing to run it"
+    chmod +x "$init"
+    "$init" -y --no-modify-path --profile minimal --default-toolchain none
+    rm "$init"
     PATH="$CARGO_HOME/bin:$PATH"
   fi
   cd "$GITHUB_ACTION_PATH/rust"
   rustup show active-toolchain > /dev/null 2>&1 || rustup toolchain install
   cargo build --locked --release --quiet --target-dir "$RUNNER_TEMP/tidemark-target"
-  cp "$RUNNER_TEMP/tidemark-target/release/tidemark" "$bin/tidemark"
+  cp "$RUNNER_TEMP/tidemark-target/release/tidemark$exe" "$bin/tidemark$exe"
 else
   version=${TIDEMARK_VERSION:-}
-  asset="tidemark-$target"
+  asset="tidemark-$target$exe"
   want=$(printf '%s\n' "${TIDEMARK_SHA256:-}" | awk -v a="$asset" '$2 == a { print $1 }')
   if [ -z "$version" ] || ! printf '%s\n' "$want" | grep -Eqx '[0-9a-f]{64}'; then
     fail "this ref of the action names no released binary for $target: pin a release tag (vX.Y.Z), or set source: true"
@@ -100,11 +104,11 @@ else
     rm -f "$bin/$asset"
     fail "tidemark checksum mismatch for $asset v$version (got $got, the action names $want) — refusing to run it"
   fi
-  mv "$bin/$asset" "$bin/tidemark"
-  chmod +x "$bin/tidemark"
-  ran=$("$bin/tidemark" --version) || fail "tidemark --version failed"
+  mv "$bin/$asset" "$bin/tidemark$exe"
+  chmod +x "$bin/tidemark$exe"
+  ran=$("$bin/tidemark$exe" --version) || fail "tidemark --version failed"
   [ "$ran" = "$version" ] || fail "the binary says it is $ran, the action names $version"
 fi
 
-echo "tidemark $("$bin/tidemark" --version) at $bin/tidemark"
-echo "path=$bin/tidemark" >> "$GITHUB_OUTPUT"
+echo "tidemark $("$bin/tidemark$exe" --version) at $bin/tidemark$exe"
+echo "path=$bin/tidemark$exe" >> "$GITHUB_OUTPUT"

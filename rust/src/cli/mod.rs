@@ -23,6 +23,7 @@ mod drift;
 mod hook;
 mod impact;
 mod init;
+mod mcp;
 mod mutate;
 mod schema;
 
@@ -44,7 +45,8 @@ tidemark <command> [options]
   init       Write a starter .tidemark/config.json and the first baseline.
              `--own-domain a.com,b.com` names the organisation's domains;
              `--force` overwrites an existing config; `--agent-hooks` writes
-             Claude Code's hooks into .claude/settings.json.
+             Claude Code's hooks into .claude/settings.json, or with
+             `--agent gemini,codex,copilot` those agents' (#44).
   mutate     Plant a bug under each test that pins source text, run that
              test file alone, ratchet the survivors (#42): `tidemark mutate
              --help`. Runs the repository's own test commands.
@@ -56,7 +58,11 @@ tidemark <command> [options]
              (#54, #88) — the changed files after an edit, the full check
              before stopping, and a new Markdown file outside
              documents.homes refused before it is written; exit 2 hands
-             the findings to the agent.
+             the findings to the agent. `--agent <name>` answers Gemini
+             CLI, Codex or Copilot in their own terms (#44).
+  mcp        An MCP server on stdin/stdout for any agent (#44): tools
+             `check` (these files, or the whole tree) and `explain`.
+             `--root <dir>`; no network.
 
 Options: --root <dir> (default: cwd) · --format text|json|sarif|markdown ·
          --output <file> · --only <id,id> · --accept-new ·
@@ -83,6 +89,7 @@ pub fn main(argv: &[String]) -> ExitCode {
         Some("mutate") => return mutate::main(argv.get(1..).unwrap_or_default(), &cwd),
         Some("hook") => return hook::main(argv.get(1..).unwrap_or_default(), &cwd),
         Some("impact") => return impact::main(argv.get(1..).unwrap_or_default(), &cwd),
+        Some("mcp") => return mcp::main(argv.get(1..).unwrap_or_default(), &cwd),
         _ => {}
     }
     let args = match parse_args(argv, &cwd) {
@@ -137,7 +144,12 @@ pub(crate) fn baseline_path(root: &Path) -> PathBuf {
 }
 
 fn emit(args: &Args, body: &str) -> Result<(), Error> {
-    match &args.output {
+    write_out(args.output.as_deref(), body)
+}
+
+/// `body` to the file `--output` names, else to stdout.
+fn write_out(output: Option<&Path>, body: &str) -> Result<(), Error> {
+    match output {
         Some(path) => std::fs::write(path, body).map_err(|e| Error::Io(format!("{}: {e}", path.display()))),
         None => print(body).map(|_| ()),
     }

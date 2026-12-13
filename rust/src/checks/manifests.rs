@@ -168,18 +168,7 @@ pub fn julia_project(text: &str) -> Declared {
 }
 
 /// The strings between quotes on a line.
-pub fn quoted(line: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut rest = line;
-    while let Some(start) = rest.find(['"', '\'']) {
-        let quote = rest.get(start..=start).unwrap_or("\"");
-        let after = rest.get(start + 1..).unwrap_or_default();
-        let Some(end) = after.find(quote) else { break };
-        out.push(after.get(..end).unwrap_or_default().to_owned());
-        rest = after.get(end + 1..).unwrap_or_default();
-    }
-    out
-}
+pub use crate::lang::text::quoted;
 
 /// A requirement's name, normalised as PyPI compares them (PEP 503):
 /// `Foo_Bar[x]>=1` is `foo-bar`.

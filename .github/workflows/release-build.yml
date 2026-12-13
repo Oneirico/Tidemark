@@ -1,7 +1,7 @@
 name: release-build
 
 # The release binaries (#72), built from a commit on main on GitHub's hosted
-# runners, each on its own platform, so every one runs and gates this
+# runners, each on its own platform (Windows from #45), so every one runs and gates this
 # repository before it ships (#3). A person starts it, or scripts/release-cut.mjs
 # does for them; it publishes nothing. The cut downloads the binaries, checks
 # each SHA-256 again and commits them into action.yml at the tag.
@@ -27,45 +27,49 @@ jobs:
           - { target: aarch64-unknown-linux-gnu, runner: ubuntu-24.04-arm, rustup: e3853c5a252fca15252d07cb23a1bdd9377a8c6f3efa01531109281ae47f841c }
           - { target: x86_64-unknown-linux-gnu, runner: ubuntu-24.04, rustup: 20a06e644b0d9bd2fbdbfd52d42540bdde820ea7df86e92e533c073da0cdd43c }
           - { target: aarch64-apple-darwin, runner: macos-15, rustup: 20ef5516c31b1ac2290084199ba77dbbcaa1406c45c1d978ca68558ef5964ef5 }
+          - { target: x86_64-pc-windows-msvc, runner: windows-2025, rustup: 88d8258dcf6ae4f7a80c7d1088e1f36fa7025a1cfd1343731b4ee6f385121fc0, exe: .exe }
     runs-on: ${{ matrix.runner }}
     env:
       TARGET: ${{ matrix.target }}
+      EXE: ${{ matrix.exe }}
+    defaults:
+      run:
+        # Git Bash on Windows (#45), so every platform runs the same steps; `bash -e`
+        # is what Linux and macOS ran before, without pipefail.
+        shell: bash -e {0}
     steps:
+      # Windows' git turns LF into CRLF on checkout by default: the binary would gate other bytes than main's.
+      - if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
       # As in ci.yml: rustup by version, refused unless its checksum matches.
       - name: Install rustup
         run: |
-          curl -fsSLo rustup-init "https://static.rust-lang.org/rustup/archive/1.28.2/$TARGET/rustup-init"
-          echo "${{ matrix.rustup }}  rustup-init" | shasum -a 256 -c
-          chmod +x rustup-init && ./rustup-init -y --no-modify-path --profile minimal --default-toolchain none && rm rustup-init
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          curl -fsSLo "rustup-init$EXE" "https://static.rust-lang.org/rustup/archive/1.28.2/$TARGET/rustup-init$EXE"
+          if command -v sha256sum > /dev/null; then sum="sha256sum"; else sum="shasum -a 256"; fi
+          echo "${{ matrix.rustup }}  rustup-init$EXE" | $sum -c
+          chmod +x "rustup-init$EXE" && "./rustup-init$EXE" -y --no-modify-path --profile minimal --default-toolchain none && rm "rustup-init$EXE"
+          echo "${USERPROFILE:-$HOME}/.cargo/bin" >> "$GITHUB_PATH"
       - run: rustup show active-toolchain || rustup toolchain install
         working-directory: rust
+      # Path remapping and the home-folder check (#7) are in the script, which ci.yml also runs on Windows.
       - name: Build, with no build machine's path in it
-        working-directory: rust
-        run: |
-          cargo_home=${CARGO_HOME:-$HOME/.cargo}
-          export RUSTFLAGS="--remap-path-prefix=$cargo_home=/cargo --remap-path-prefix=$GITHUB_WORKSPACE=/tidemark"
-          # The grammars' C goes through the cc crate, which reads CFLAGS.
-          export CFLAGS="-ffile-prefix-map=$cargo_home=/cargo -ffile-prefix-map=$GITHUB_WORKSPACE=/tidemark"
-          cargo build --locked --release --target "$TARGET"
+        run: sh .github/scripts/build-release.sh
       - name: Name it, check it, sum it
         run: |
           mkdir out
-          bin="out/tidemark-$TARGET"
-          cp "rust/target/$TARGET/release/tidemark" "$bin"
+          bin="out/tidemark-$TARGET$EXE"
+          cp "rust/target/$TARGET/release/tidemark$EXE" "$bin"
           want=$(sed -n 's/^version = "\(.*\)"$/\1/p' rust/Cargo.toml | head -n 1)
           got=$("$bin" --version)
           [ "$got" = "$want" ] || { echo "::error::the binary says $got, rust/Cargo.toml says $want"; exit 1; }
-          # No home folder of any machine: /home/runner, /Users/runner, or a person's.
-          leaks=$(strings -a "$bin" | grep -E '/(home|Users)/[^/]+/' | head -n 5 || true)
-          [ -z "$leaks" ] || { printf '%s\n' "$leaks"; echo "::error::tidemark-$TARGET names a home folder"; exit 1; }
           # The binary gates this repository, as ci.yml's does: one that cannot is not shipped.
           "$bin" check
           {
-            echo "    $(cd out && shasum -a 256 "tidemark-$TARGET")"
+            if command -v sha256sum > /dev/null; then sum="sha256sum"; else sum="shasum -a 256"; fi
+            echo "    $(cd out && $sum "tidemark-$TARGET$EXE")"
             echo
             if [ "$RUNNER_OS" = Linux ]; then
               glibc=$(objdump -T "$bin" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1)
@@ -76,7 +80,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tidemark-${{ matrix.target }}
-          path: out/tidemark-${{ matrix.target }}
+          path: out/tidemark-${{ matrix.target }}${{ matrix.exe }}
           if-no-files-found: error
           retention-days: 7
 
@@ -106,8 +110,9 @@ jobs:
         run: |
           chmod +x out/tidemark-*
           set --
-          for t in aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu aarch64-apple-darwin; do
-            set -- "$@" "out/tidemark-$t" "tidemark-$t"
+          for t in aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu aarch64-apple-darwin x86_64-pc-windows-msvc; do
+            case "$t" in *-windows-*) e=.exe ;; *) e= ;; esac
+            set -- "$@" "out/tidemark-$t$e" "tidemark-$t$e"
           done
           VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' rust/Cargo.toml | head -n 1) \
             sh .github/scripts/release-draft.sh "$@"

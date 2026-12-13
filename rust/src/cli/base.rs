@@ -11,6 +11,7 @@ use crate::checks::finding::Finding;
 use crate::engine::Error;
 use crate::engine::baseline::{Baseline, compare, compare_floors, next_entries, read_baseline};
 use crate::engine::config::{BASELINE_FILE, CONFIG_DIR, Config, load_config};
+use crate::engine::health::{Health, delta};
 use crate::engine::run::{RunOptions, Tree, run_with};
 use crate::git::{self, GitError};
 use crate::report::{Changed, Mark, View};
@@ -50,7 +51,7 @@ fn scope_of(root: &Path, base: Option<&str>, changed: bool) -> Result<Scope, Git
 
 /// Entries of other files are not this run's business: keys are
 /// `check|rule|file|key`, floors `check|file|key`.
-fn in_files(mut mark: Baseline, changed: Option<&BTreeSet<String>>) -> Baseline {
+pub(super) fn in_files(mut mark: Baseline, changed: Option<&BTreeSet<String>>) -> Baseline {
     let Some(changed) = changed else { return mark };
     mark.entries.retain(|k, _| k.split('|').nth(2).is_some_and(|f| changed.contains(f)));
     mark.floors.retain(|k, _| k.split('|').nth(1).is_some_and(|f| changed.contains(f)));
@@ -64,7 +65,12 @@ const FROM_OLD_BASELINE: [&str; 2] = ["sarif:", "coverage|"];
 /// The mark as it stood at `commit`: Tidemark's findings on that tree, judged
 /// by today's config, over the same files as today's run (`changed` names
 /// paths, which are the same in both trees).
-fn mark_at(args: &Args, commit: &str, config: &Config, changed: Option<&BTreeSet<String>>) -> Result<Baseline, Error> {
+fn mark_at(
+    args: &Args,
+    commit: &str,
+    config: &Config,
+    changed: Option<&BTreeSet<String>>,
+) -> Result<(Baseline, Option<Health>), Error> {
     let blobs = git::read_tree(&args.root, commit).map_err(git_error)?;
     let scratch = Scratch::new()?;
     scratch.write_others(&blobs)?;
@@ -81,7 +87,24 @@ fn mark_at(args: &Args, commit: &str, config: &Config, changed: Option<&BTreeSet
             entries.extend(was.entries.into_iter().filter(|(k, _)| FROM_OLD_BASELINE.iter().any(|p| k.starts_with(p))));
         }
     }
-    Ok(Baseline { entries, floors: run.floors })
+    Ok((Baseline { entries, floors: run.floors }, run.health))
+}
+
+/// The touched files whose health fell past `complexity.maxHealthFall` (#39);
+/// none when the setting is not there or either tree has no health.
+fn health_fell(
+    root: &Path,
+    scope: &Scope,
+    now: Option<&Health>,
+    was: Option<&Health>,
+    config: &Config,
+) -> Result<Vec<Finding>, Error> {
+    let (Some(max), Some(now), Some(was)) = (delta::max_fall(config), now, was) else { return Ok(Vec::new()) };
+    let touched = match &scope.changed {
+        Some(c) => c.clone(),
+        None => git::changed_since(root, &scope.commit, &scope.within).map_err(git_error)?,
+    };
+    Ok(delta::fallen(now, was, &touched, max, scope.commit.get(..10).unwrap_or(&scope.commit)))
 }
 
 /// An error about a file in the scratch tree, without the scratch path.
@@ -116,12 +139,12 @@ pub(super) fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         ..RunOptions::default()
     };
     let mut run = run_with(&args.root, config, Tree::Disk, &options)?;
-    let (was, mark) = match &args.base {
-        Some(name) => (
-            Some(mark_at(args, &scope.commit, &run.config, scope.changed.as_ref())?),
-            Mark::Commit { commit: &scope.commit, reference: name },
-        ),
-        None => (read_baseline(&baseline_path(&args.root))?, Mark::Baseline),
+    let (was, old_health, mark) = match &args.base {
+        Some(name) => {
+            let (was, health) = mark_at(args, &scope.commit, &run.config, scope.changed.as_ref())?;
+            (Some(was), health, Mark::Commit { commit: &scope.commit, reference: name })
+        }
+        None => (read_baseline(&baseline_path(&args.root))?, None, Mark::Baseline),
     };
     let was = was.map(|b| in_files(b, scope.changed.as_ref()));
     let shrunk = compare(&mut run.findings, was.as_ref(), Some(&run.ran));
@@ -138,6 +161,7 @@ pub(super) fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
     // A count that fell is not a finding in a file; it is shown, and gates, like one.
     let mut findings: Vec<Finding> = std::mem::take(&mut run.findings);
     findings.extend(fell);
+    findings.extend(health_fell(&args.root, &scope, run.health.as_ref(), old_health.as_ref(), &run.config)?);
     let changed = scope.changed.as_ref().map(|c| Changed {
         against: &scope.commit,
         files: run.sources.iter().filter(|f| c.contains(&f.rel)).count(),

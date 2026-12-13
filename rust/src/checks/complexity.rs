@@ -38,6 +38,8 @@ const PARAMETERS: (&str, u64) = ("maxParameters", 5);
 const OPERATORS: (&str, u64) = ("maxConditionOperators", 2);
 /// Measure test files too: for a repository that is mostly tests.
 const TESTS: &str = "tests";
+/// Read by the engine, not here: a fall needs the old tree (`--base`, #39).
+pub const HEALTH_FALL: &str = "maxHealthFall";
 
 struct Limits {
     complexity: u64,
@@ -68,6 +70,7 @@ impl Check for Complexity {
         let limits = [COMPLEXITY, NESTING, BUMPS, BUMP_DEPTH, PARAMETERS, OPERATORS];
         let mut known: Vec<(&str, Setting)> = limits.iter().map(|(name, _)| (*name, Setting::Limit)).collect();
         known.push((TESTS, Setting::Flag));
+        known.push((HEALTH_FALL, Setting::Points));
         validate_settings(settings, &known)
     }
     fn settings(&self) -> serde_json::Value {
@@ -86,6 +89,11 @@ impl Check for Complexity {
         .collect();
         let tests = "Measure test files too (default false): for a repository that is mostly tests.";
         out.insert(TESTS.to_owned(), serde_json::json!({ "type": "boolean", "description": tests }));
+        let fall = "With --base: the most a file the change touches may lose of its health (the line-weighted mean, docs/health.md) since that commit; a larger fall is a finding. Off unless set.";
+        out.insert(
+            HEALTH_FALL.to_owned(),
+            serde_json::json!({ "type": "number", "exclusiveMinimum": 0, "maximum": 9, "description": fall }),
+        );
         Value::Object(out)
     }
     fn run(&self, ctx: &Ctx, settings: &Map<String, Value>) -> Vec<Output> {

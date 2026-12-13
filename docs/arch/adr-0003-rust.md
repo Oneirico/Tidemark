@@ -1,6 +1,6 @@
 # ADR-0003 — Tidemark is written in Rust
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-11-26
 **Deciders:** Lead Architect (Oneirico)
 **Amends:** [ADR-0001](adr-0001-tidemark.md) §2.4 (how the tool is built: "no
@@ -120,7 +120,7 @@ an ADR change. The binary still reaches no network, and runs no program but
 | `serde`, `serde_json` | config, baseline and reports, into types |
 | `regex` | patterns in settings; linear time whatever the pattern, so a setting cannot hang a gate |
 | `tree-sitter` | the parser runtime (§2.2) |
-| `tree-sitter-javascript`, `-typescript`, `-python`, `-julia`, `-bash`, `-rust` | one grammar per pack |
+| `tree-sitter-javascript`, `-typescript`, `-python`, `-julia`, `-bash`, `-rust`, `-go` | one grammar per pack; `-go` by §8 |
 
 The runtime and the grammars are C, compiled at build time by `cc`. The crate's
 ban on `unsafe` holds; the C is reached only through `tree-sitter`. A grammar
@@ -182,10 +182,10 @@ checks. Nobody runs it, so there is nothing to keep in step.
 | B. JavaScript with `// @ts-check` and `tsc` in CI | The fallback if this is rejected. Catches most of §1 with no dependency; the types are erased at run time, so what is read from `.tidemark/` is still unchecked |
 | C. TypeScript | Rejected: B with a build step |
 | D. Go | Rejected: one binary and quick to build, but a missing field reads as zero, which is a valid count; no closed set of cases; and a second compiled language next to the sibling tools' Rust |
-| **E. Rust** | **Proposed, as E3.** Stricter to write and slower to build; reviewing it takes Rust. Sibling tools already need it |
+| **E. Rust** | **Accepted, as E3.** Stricter to write and slower to build; reviewing it takes Rust. Sibling tools already need it |
 | E1. Rust, line scanner first, trees later | Rejected: every rule written twice, and the first version ported only to be replaced |
 | E2. Rust, each language's own parser | Rejected (§2.2): a tree shape per language and no Julia |
-| **E3. Rust, tree-sitter from the start** | **Proposed** (§2.2) |
+| **E3. Rust, tree-sitter from the start** | **Accepted** (§2.2) |
 
 ## 4. Consequences
 
@@ -321,7 +321,7 @@ Nothing in `rust/src/` names one.
 |---|---|
 | A. `tree-sitter-md` (the tree-sitter-grammars Markdown grammar, MIT) | Rejected. Two grammars, block and inline, each with an external C scanner; the inline one is run again on every inline range. A third and fourth grammar to keep on the runtime's ABI (§2.4), for a language with no syntax errors to recover from, which is most of what §2.2 chose tree-sitter for. It reads front matter as an opaque block, so a reader of it would be written anyway. |
 | B. `pulldown-cmark` or `comrak` (MIT, BSD-2) | Rejected. Full CommonMark, and a dependency that renders HTML, for checks that read lines. Positions are byte ranges of events, not lines, and front matter is an extension each handles differently. |
-| **C. A hand-written reader** | **Proposed.** About 760 lines of code (and 400 of tests), no dependency, linear, and only what the checks ask for. Not CommonMark-complete, by design (§7.2). |
+| **C. A hand-written reader** | **Accepted.** About 760 lines of code (and 400 of tests), no dependency, linear, and only what the checks ask for. Not CommonMark-complete, by design (§7.2). |
 
 ### 7.4 When to stop
 
@@ -329,3 +329,52 @@ If a document check needs what a line reader cannot give it (nested lists as
 a tree, emphasis, link reference rules to the letter), or the reader's code
 passes 1,000 lines, this amendment is reopened and option A or B is weighed
 again against that need.
+
+## 8. Amendment 2 — a pack for Go (#41)
+
+**Status:** Proposed
+**Date:** 2026-12-13
+
+### 8.1 Context
+
+A Go repository gets only the checks that read no language. Go is the most
+common language Tidemark lacks. §2.4 says a new language is a new grammar
+and so a change to this record.
+
+### 8.2 Decision
+
+- **`tree-sitter-go` 0.25.0** joins §2.4's list: the official grammar of the
+  tree-sitter organisation, MIT, C with no external scanner, built by `cc`
+  as the others are, and on the runtime's ABI (the pack's tests load it).
+  Pinned in `Cargo.lock` and listed in `rust/licences.sh`. Used as
+  published: nothing in it needed patching, so it is not vendored.
+- **The pack starts with five capabilities**, one file each under
+  `rust/src/lang/go/`: `functions`, `health`, `modules`, `text` and
+  `testing`. Each is tested through the checks that use it, with a planted
+  violation and the nearest code that must pass.
+- **Go's own conventions, not another language's.** A test is what `go test`
+  runs (`TestX(t *testing.T)`, `FuzzX(f *testing.F)`), in a `*_test.go` file,
+  which joins the default `tests`. An error is a value: `error-handling`
+  reads an empty `if err != nil {}`, `_ = f()`, a dropped `recover()` and a
+  log-and-return, not a `catch`. A hatch is a linter directive in a comment
+  (`//nolint`, `//lint:ignore`, `#nosec`), `//go:linkname` or `import
+  "unsafe"`.
+- **Not yet:** `go.mod`. Without it no import resolves to a file, so
+  `dependencies`, `cycles` and the change map's edges skip Go; Go's compiler
+  refuses an import cycle anyway. Mocks (Go replaces nothing by call, as
+  Rust does not), and a golden file written when missing (`golden` matches
+  nothing yet). The other capabilities (`dispatch`, `gates`, `mutation`,
+  `records`, `seams`, `literals`) are unset: their checks skip Go files.
+
+### 8.3 Options considered
+
+| Option | Outcome |
+|---|---|
+| A. Go's own parser (`go/ast`), run as a program | Rejected. A second toolchain on every adopter's runner and a process per run, against §2.2 and §2.4. |
+| **B. `tree-sitter-go`** | **Proposed.** One more grammar, the same runtime, the same queries as every other pack. |
+
+### 8.4 When to stop
+
+If the grammar falls behind a Go release that changes the syntax adopters
+write (as generics did), and no fix lands upstream, it is vendored and
+patched as the Bash and Julia grammars are, or this amendment is reopened.

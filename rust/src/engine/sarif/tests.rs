@@ -26,6 +26,12 @@ impl Tmp {
     fn findings(&self, doc: &Value) -> Vec<Finding> {
         self.import(doc, &config(BTreeMap::new())).unwrap().findings
     }
+    /// The root's path as a `file:` URI's path, as a tool on this system writes
+    /// it: `/tmp/x` here, `/C:/Users/x` on Windows (#45).
+    fn uri_path(&self) -> String {
+        let path = self.0.display().to_string().replace('\\', "/");
+        if path.starts_with('/') { path } else { format!("/{path}") }
+    }
 }
 impl Drop for Tmp {
     fn drop(&mut self) {
@@ -45,6 +51,7 @@ fn config(sarif: BTreeMap<String, SarifSettings>) -> Config {
         documents: crate::checks::documents::Documents::default(),
         coverage: crate::engine::config::CoverageSettings::default(),
         impact: crate::engine::config::ImpactSettings::default(),
+        packages: Vec::new(),
     }
 }
 
@@ -202,7 +209,7 @@ fn a_scorecard_log_imports_one_finding_per_failing_check() {
 fn jscpds_clones_are_relative_to_its_srcroot_and_keyed_by_content_hash() {
     let tmp = Tmp::new(&[("src/a.ts", "export function a() {}\n")]);
     let doc = json!({ "version": "2.1.0", "runs": [{ "tool": { "driver": { "name": "jscpd" } },
-        "originalUriBaseIds": { "%SRCROOT%": { "uri": format!("file://{}/", tmp.0.display()) } },
+        "originalUriBaseIds": { "%SRCROOT%": { "uri": format!("file://{}/", tmp.uri_path()) } },
         "results": [{ "ruleId": "jscpd/duplicate-code", "message": { "text": "dup" }, "partialFingerprints": { "jscpdCloneHash/v1": "9f2c" },
             "locations": [{ "physicalLocation": { "artifactLocation": { "uri": "src/a.ts", "uriBaseId": "%SRCROOT%" }, "region": { "startLine": 4 } } }] }] }] });
     let f = &tmp.findings(&doc)[0];
@@ -215,12 +222,12 @@ fn jscpds_clones_are_relative_to_its_srcroot_and_keyed_by_content_hash() {
 #[test]
 fn paths_are_decoded_and_made_relative_to_the_root() {
     let tmp = Tmp::new(&[]);
-    let root = tmp.0.display().to_string();
+    let (root, uri_root) = (tmp.0.display().to_string(), tmp.uri_path());
     let file = |uri: &str| tmp.findings(&log("t", vec![result("r", uri, 1)], json!([])))[0].file.clone();
     assert_eq!(file("src/a%20b.ts"), "src/a b.ts");
     assert_eq!(file("./src/../src/c.ts"), "src/c.ts");
-    assert_eq!(file(&format!("file://{root}/src/d.ts")), "src/d.ts");
-    assert_eq!(file(&format!("file://localhost{root}/e%C3%A9.ts")), "eé.ts");
+    assert_eq!(file(&format!("file://{uri_root}/src/d.ts")), "src/d.ts");
+    assert_eq!(file(&format!("file://localhost{uri_root}/e%C3%A9.ts")), "eé.ts");
     assert_eq!(file(&format!("{root}/f.ts")), "f.ts");
     assert_eq!(file("../outside.ts"), "../outside.ts");
     let mut undefined_base = result("r", "g.ts", 1);

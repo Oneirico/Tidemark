@@ -268,7 +268,7 @@ mod paths {
             }
             None => rest,
         };
-        decode(path).map(PathBuf::from)
+        decode(path).map(|p| PathBuf::from(crate::engine::uri::local(&p)))
     }
 
     fn decode(s: &str) -> Result<String, String> {

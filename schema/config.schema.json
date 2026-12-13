@@ -89,7 +89,8 @@
                             "python",
                             "julia",
                             "shell",
-                            "rust"
+                            "rust",
+                            "go"
                           ]
                         },
                         "type": "array"
@@ -193,6 +194,12 @@
                   "description": "Boolean operators one if/while condition may have (default 2).",
                   "minimum": 1,
                   "type": "integer"
+                },
+                "maxHealthFall": {
+                  "description": "With --base: the most a file the change touches may lose of its health (the line-weighted mean, docs/health.md) since that commit; a larger fall is a finding. Off unless set.",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9,
+                  "type": "number"
                 },
                 "maxNesting": {
                   "description": "Control blocks a function may nest (default 4).",
@@ -773,6 +780,45 @@
             }
           ]
         },
+        "duplication": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch duplication off."
+            },
+            {
+              "const": true,
+              "description": "Run duplication with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Code is written once",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "minShare": {
+                  "default": 80,
+                  "description": "The share, in percent, of the smaller body's runs of tokens the other holds.",
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "minTokens": {
+                  "default": 50,
+                  "description": "The fewest tokens the smaller body of a copy has to be reported.",
+                  "minimum": 10,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "env": {
           "anyOf": [
             {
@@ -862,12 +908,18 @@
                       "eslint-disable",
                       "eslint-disable-file",
                       "getattr-forward",
+                      "linkname",
                       "lint-allow",
                       "lint-allow-module",
                       "lint-expect",
+                      "lint-ignore",
+                      "lint-ignore-file",
                       "no-cover",
+                      "nolint",
+                      "nolint-bare",
                       "noqa",
                       "noqa-bare",
+                      "nosec",
                       "pyright-ignore",
                       "shellcheck-disable",
                       "test-broken",
@@ -2386,6 +2438,13 @@
     },
     "ownDomains": {
       "description": "The organisation's own domains: a literal one in code is a deploy's address baked in.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "packages": {
+      "description": "Monorepos: package folders (`*` matches one folder name) whose own .tidemark/config.json sets checks for the files beneath it, inheriting the rest. A package config holds only `checks`, and only checks that read one file at a time.",
       "items": {
         "type": "string"
       },

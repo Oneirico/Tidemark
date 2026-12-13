@@ -14,6 +14,7 @@ mod coverage;
 mod documents;
 mod impact;
 mod mutate;
+mod packages;
 use coverage::read_coverage;
 pub use coverage::{CoverageSettings, Layer, PerTest};
 use documents::read_documents;
@@ -21,6 +22,7 @@ use impact::read_impact;
 pub use impact::{DEFAULT_IMPACT_TESTS, ImpactRule, ImpactSettings};
 use mutate::read_mutate;
 pub use mutate::{MutateCommand, MutateSettings, mutate_settings};
+pub use packages::{Package, Part, inside, parts};
 
 pub const CONFIG_DIR: &str = ".tidemark";
 pub const CONFIG_FILE: &str = "config.json";
@@ -39,6 +41,7 @@ const DEFAULT_TESTS: &[&str] = &[
     "test_*.py",
     "*_test.py",
     "conftest.py",
+    "*_test.go",
     "*.stories.*",
 ];
 const DEFAULT_TOOLING: &[&str] = &["dev/**", "scripts/**", "**/scripts/**", "infra/**", "bin/**", "tools/**"];
@@ -81,6 +84,8 @@ pub struct Config {
     pub coverage: CoverageSettings,
     /// What `tidemark impact` treats as a test, and its rules (#54).
     pub impact: ImpactSettings,
+    /// The packages' own configs (#42), sorted by folder; empty without `packages`.
+    pub packages: Vec<Package>,
 }
 
 impl Config {
@@ -105,8 +110,11 @@ pub fn load_config(root: &Path) -> Result<Config, Error> {
     // Every key, at every depth: a misspelt setting must not fall back silently
     // to its default — the very habit Tidemark flags in other people's code (#13).
     let mut errors = Vec::new();
-    let config = read_config(&file, &mut errors);
+    let mut config = read_config(&file, &mut errors);
     if errors.is_empty() {
+        if let Some(globs) = file.get("packages") {
+            config.packages = packages::load_packages(root, &config, globs)?;
+        }
         return Ok(config);
     }
     let lines: Vec<String> = errors.iter().map(|e| format!("  {e}")).collect();
@@ -125,6 +133,7 @@ fn read_config(file: &Value, errors: &mut Vec<String>) -> Config {
         documents: Documents::default(),
         coverage: CoverageSettings::default(),
         impact: ImpactSettings::default(),
+        packages: Vec::new(),
     };
     let Some(top) = file.as_object() else {
         errors.push("(root): must be an object".to_owned());
@@ -155,6 +164,8 @@ fn read_command_section(config: &mut Config, key: &str, value: &Value, errors: &
     match key {
         "coverage" => config.coverage = read_coverage(value, errors),
         "impact" => config.impact = read_impact(value, errors),
+        // Read once the rest is known to be right: a package inherits it (#42).
+        "packages" => {}
         "mutate" => {
             read_mutate(value, errors);
             config.mutate = value.clone();

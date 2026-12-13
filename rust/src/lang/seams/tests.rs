@@ -34,8 +34,9 @@ fn a_blanket_impl_is_open_and_a_concrete_one_is_not() {
 }
 
 #[test]
-fn every_pack_but_the_shell_has_seams() {
+fn every_pack_but_the_shell_and_go_has_seams() {
+    // Go's interfaces are satisfied implicitly: not read yet (#41).
     let with: Vec<&str> = packs().iter().filter(|p| p.caps.seams.is_some()).map(|p| p.id).collect();
-    assert_eq!(with.len(), packs().len() - 1, "{with:?}");
-    assert!(!with.contains(&"shell"));
+    assert_eq!(with.len(), packs().len() - 2, "{with:?}");
+    assert!(!with.contains(&"shell") && !with.contains(&"go"));
 }

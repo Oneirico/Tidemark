@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use super::args::Args;
-use super::hook::{RUNNER, write_agent_hooks};
+use super::hook::{Agent, NAMES, RUNNER, write_agent_hooks};
 use super::{VERSION, baseline_path, print};
 use crate::engine::Error;
 use crate::engine::baseline::{Baseline, next_entries, next_floors, write_baseline};
@@ -31,17 +31,41 @@ pub fn starter_config(own_domains: &[String]) -> String {
     serde_json::to_string_pretty(&starter).unwrap_or_else(|_| "{}".to_owned()) + "\n"
 }
 
-/// `init --agent-hooks` (#54): Claude Code's hooks only, no config or
-/// baseline — a repository already gated adds them in a change of their own.
+/// `init --agent-hooks [--agent claude,gemini,…]` (#54, #44): the agents'
+/// hooks only, no config or baseline — a repository already gated adds them
+/// in a change of their own. Claude Code's when no agent is named; an unknown
+/// name writes nothing.
 fn agent_hooks(args: &Args) -> Result<u8, Error> {
-    let r = write_agent_hooks(&args.root, RUNNER, args.force)?;
-    if !r.out.is_empty() {
-        print(&format!("{}\n", r.out))?;
+    let agents = match agents_of(&args.agents) {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("{e}");
+            return Ok(2);
+        }
+    };
+    let mut code = 0;
+    for agent in agents {
+        let r = write_agent_hooks(&args.root, agent, RUNNER, args.force)?;
+        if !r.out.is_empty() {
+            print(&format!("{}\n", r.out))?;
+        }
+        if !r.err.is_empty() {
+            eprintln!("{}", r.err);
+        }
+        code = code.max(r.code);
     }
-    if !r.err.is_empty() {
-        eprintln!("{}", r.err);
+    Ok(code)
+}
+
+/// The agents `--agent` names, Claude Code when none; an unknown name refuses all.
+fn agents_of(names: &[String]) -> Result<Vec<Agent>, String> {
+    if names.is_empty() {
+        return Ok(vec![Agent::Claude]);
     }
-    Ok(r.code)
+    names
+        .iter()
+        .map(|n| Agent::named(n).ok_or_else(|| format!("tidemark: unknown agent \"{n}\" (say {NAMES})")))
+        .collect()
 }
 
 /// Writes nothing when it refuses.
@@ -104,5 +128,16 @@ mod tests {
         for c in crate::checks::all() {
             assert_eq!(v["checks"][c.id()], serde_json::json!({}));
         }
+    }
+
+    #[test]
+    fn agent_hooks_are_claude_codes_unless_named_and_an_unknown_name_writes_none() {
+        let names = |w: &[&str]| w.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        assert_eq!(agents_of(&[]), Ok(vec![Agent::Claude]));
+        assert_eq!(agents_of(&names(&["gemini", "copilot"])), Ok(vec![Agent::Gemini, Agent::Copilot]));
+        assert_eq!(
+            agents_of(&names(&["codex", "cursor"])).unwrap_err(),
+            format!("tidemark: unknown agent \"cursor\" (say {NAMES})")
+        );
     }
 }

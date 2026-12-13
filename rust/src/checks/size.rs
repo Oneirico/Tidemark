@@ -101,6 +101,8 @@ pub(super) enum Setting {
     /// An integer of at least 1.
     Limit,
     Flag,
+    /// Health points: a number over 0 and at most 9, the score's whole range.
+    Points,
 }
 
 /// Refuses an unknown setting and a value of the wrong type: a misspelt or
@@ -115,6 +117,9 @@ pub(super) fn validate_settings(settings: &Map<String, Value>, known: &[(&str, S
                 return Err(format!("{key}: must be an integer of at least 1"));
             }
             Setting::Flag if !value.is_boolean() => return Err(format!("{key}: must be true or false")),
+            Setting::Points if !value.as_f64().is_some_and(|n| n > 0.0 && n <= 9.0) => {
+                return Err(format!("{key}: must be a number over 0 and at most 9"));
+            }
             _ => {}
         }
     }

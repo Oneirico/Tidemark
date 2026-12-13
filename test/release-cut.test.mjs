@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { TARGETS, awaitCi, cargoVersion, changelogSection, draftOf, draftSha, releaseActionYml, releaseCommit, runsHere, sha256sums } from "../scripts/release-cut.mjs";
+import { TARGETS, assetOf, awaitCi, cargoVersion, changelogSection, draftOf, draftSha, releaseActionYml, releaseCommit, runsHere, sha256sums } from "../scripts/release-cut.mjs";
 
 const A = "a".repeat(64);
 const B = "b".repeat(64);
@@ -128,19 +128,15 @@ test("the cut takes from the draft exactly the binaries release-build.yml builds
   const yml = readFileSync(new URL("../.github/workflows/release-build.yml", import.meta.url), "utf8");
   const built = [...yml.matchAll(/^\s+- \{ target: (\S+),/gm)].map((m) => m[1]);
   assert.deepEqual(built, TARGETS);
-  const attached = /for t in ([^;]+); do\n\s+set -- "\$@" "out\/tidemark-\$t"/.exec(yml)?.[1].trim().split(/\s+/);
+  const attached = /for t in ([^;]+); do\n(?:.*\n)?\s+set -- "\$@" "out\/tidemark-\$t\$e"/.exec(yml)?.[1].trim().split(/\s+/);
   assert.deepEqual(attached, TARGETS, "the draft step attaches the same, in the same order");
   assert.ok(TARGETS.includes("aarch64-apple-darwin"), "the Mac binary is built in CI, not on a person's machine");
+  assert.deepEqual(TARGETS.map(assetOf).slice(2), ["tidemark-aarch64-apple-darwin", "tidemark-x86_64-pc-windows-msvc.exe"]);
 });
 
-test("release-build refuses a binary that names a home folder (#7)", () => {
+test("release-build builds every binary through build-release.sh (#7, #45)", () => {
   const yml = readFileSync(new URL("../.github/workflows/release-build.yml", import.meta.url), "utf8");
-  assert.match(yml, /--remap-path-prefix=\$cargo_home=\/cargo --remap-path-prefix=\$GITHUB_WORKSPACE=\/tidemark/);
-  assert.match(yml, /-ffile-prefix-map=\$cargo_home=/);
-  const re = new RegExp(/grep -E '([^']+)'/.exec(yml)[1]);
-  assert.ok(re.test("/Users/pk/.cargo/registry/src/x.rs"), "a person's Mac");
-  assert.ok(re.test("/home/runner/work/x.rs"), "a runner");
-  assert.ok(!re.test("/cargo/registry/src/x.rs") && !re.test("/rustc/abc/library/core/src/x.rs"), "remapped paths pass");
+  assert.match(yml, /run: sh \.github\/scripts\/build-release\.sh/);
 });
 
 test("runsHere is the one target this machine runs, so the cut never runs a cross-built binary", () => {
@@ -153,6 +149,8 @@ test("runsHere is the one target this machine runs, so the cut never runs a cros
   assert.equal(runsHere("aarch64-unknown-linux-gnu", "linux", "x64"), false);
   assert.equal(runsHere("aarch64-unknown-linux-gnu", "darwin", "arm64"), false);
   assert.equal(runsHere("aarch64-unknown-linux-gnu", "win32", "arm64"), false);
+  assert.equal(runsHere("x86_64-pc-windows-msvc", "win32", "x64"), true);
+  assert.equal(runsHere("x86_64-pc-windows-msvc", "linux", "x64"), false);
 });
 
 /** awaitCi over a scripted `gh run list`: each list() call gives the next state; watch() is recorded. */

@@ -67,6 +67,19 @@ pub struct Handler {
 /// A pair of nodes: an assignment's target and value, or a comparison's sides.
 pub type Pair<'t> = (Node<'t>, Node<'t>);
 
+/// The two sides of a `binary_expression` whose operator is one of `ops`:
+/// the shape an equality test has in the grammars that name the node so.
+pub(in crate::lang) fn binary_sides<'t>(node: &Node<'t>, ops: &[&str]) -> Option<Pair<'t>> {
+    if node.kind() != "binary_expression" {
+        return None;
+    }
+    let op = node.child_by_field_name("operator")?;
+    if !ops.contains(&op.kind()) {
+        return None;
+    }
+    Some((node.child_by_field_name("left")?, node.child_by_field_name("right")?))
+}
+
 pub struct Text {
     /// Comments only, as `@comment` (a Python docstring is prose, not a directive).
     pub comments: &'static str,
@@ -129,6 +142,20 @@ pub fn key_of(source: &str) -> String {
 /// (`logger.warning`, `console.error`, `log::debug!`).
 pub const LOG_LEVELS: &[&str] =
     &["log", "trace", "debug", "info", "notice", "warn", "warning", "error", "exception", "critical", "fatal"];
+
+/// The strings between quotes in `text`, single or double, in order.
+pub fn quoted(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find(['"', '\'']) {
+        let quote = rest.get(start..=start).unwrap_or("\"");
+        let after = rest.get(start + 1..).unwrap_or_default();
+        let Some(end) = after.find(quote) else { break };
+        out.push(after.get(..end).unwrap_or_default().to_owned());
+        rest = after.get(end + 1..).unwrap_or_default();
+    }
+    out
+}
 
 /// Whether `callee`, as written, is a call that only reports: a level on a
 /// logger (`logger.error`, `self._log.info`, `console.warn`, `log::error`), or

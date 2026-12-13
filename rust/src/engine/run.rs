@@ -11,7 +11,7 @@ use crate::checks::glob::matches_any;
 use crate::checks::parallel;
 use crate::checks::{self, Check, Output};
 use crate::engine::Error;
-use crate::engine::config::{CheckSetting, Config, load_config};
+use crate::engine::config::{CheckSetting, Config, Part, load_config, parts};
 use crate::engine::coverage::{self, Shares, import_coverage};
 use crate::engine::files::{self, Collected};
 use crate::engine::health::{Health, Measured, health_of};
@@ -187,13 +187,21 @@ fn run_each(ctx: &Ctx, config: &Config, options: &RunOptions, acc: &mut Acc) {
     let named = |id: &str| options.only.as_ref().is_none_or(|only| only.iter().any(|o| o == id));
     let mut enabled = Vec::new();
     for check in checks::all().iter().copied().filter(|c| named(c.id())) {
-        let CheckSetting::On { exclude, settings } = config.check(check.id()) else { continue };
+        if !config.on_anywhere(check.id()) {
+            continue;
+        }
         if changed.is_some() && !check.per_file() {
             acc.skipped.push(check.id().to_owned());
             continue;
         }
         acc.ran.push(check.id().to_owned());
-        enabled.push(Enabled { check, exclude, settings });
+        // A check a package sets runs part by part, each with its own settings (#42).
+        let parts = parts(config, check.id(), ctx.files);
+        let (exclude, settings) = match config.check(check.id()) {
+            CheckSetting::On { exclude, settings } if parts.is_none() => (exclude, settings),
+            _ => (Vec::new(), serde_json::Map::new()),
+        };
+        enabled.push(Enabled { check, exclude, settings, parts });
     }
     let outs = run_all(ctx, &enabled);
     for (on, out) in enabled.iter().zip(outs) {
@@ -205,6 +213,8 @@ struct Enabled {
     check: &'static dyn Check,
     exclude: Vec<String>,
     settings: serde_json::Map<String, serde_json::Value>,
+    /// With packages that set the check: the files it runs on, by setting.
+    parts: Option<Vec<Part>>,
 }
 
 /// Files to a job when a check runs on chunks of them.
@@ -217,30 +227,49 @@ const CHECK_CHUNK: usize = 64;
 /// equivalence test compares the chunked run with.
 fn run_all(ctx: &Ctx, enabled: &[Enabled]) -> Vec<Vec<Output>> {
     let workers = ctx.workers;
-    let n = ctx.files.len();
-    let chunked = |on: &Enabled| workers > 1 && n > 0 && on.check.by_chunk();
-    // (check, files): the checks that run whole first, as the longest jobs
-    // should start before the short ones that can fill in around them.
-    let mut jobs: Vec<(usize, Range<usize>)> = Vec::new();
-    jobs.extend(enabled.iter().enumerate().filter(|(_, on)| !chunked(on)).map(|(i, _)| (i, 0..n)));
-    for (i, _) in enabled.iter().enumerate().filter(|(_, on)| chunked(on)) {
-        jobs.extend((0..n).step_by(CHECK_CHUNK).map(|start| (i, start..n.min(start + CHECK_CHUNK))));
-    }
+    let jobs = jobs_of(enabled, workers, ctx.files.len());
     let done = parallel::ordered(jobs.len(), workers, |job| {
-        let Some((on, files)) = jobs.get(job).and_then(|(i, r)| Some((enabled.get(*i)?, ctx.files.get(r.clone())?)))
-        else {
-            return Vec::new();
-        };
-        on.check.run(&Ctx { files, ..*ctx }, &on.settings)
+        let Some((i, files, part)) = jobs.get(job) else { return Vec::new() };
+        let (Some(on), Some(files)) = (enabled.get(*i), ctx.files.get(files.clone())) else { return Vec::new() };
+        let ctx = Ctx { files, ..*ctx };
+        match part.and_then(|p| on.parts.as_ref()?.get(p)) {
+            Some(part) => on.check.run(&ctx, &part.settings).into_iter().filter(|o| !part.excludes(o)).collect(),
+            None => on.check.run(&ctx, &on.settings),
+        }
     });
     let mut outs: Vec<Vec<Output>> = enabled.iter().map(|_| Vec::new()).collect();
     // A check's chunks are in `jobs` in file order, and `done` in job order.
-    for ((i, _), out) in jobs.iter().zip(done) {
+    for ((i, _, _), out) in jobs.iter().zip(done) {
         if let Some(o) = outs.get_mut(*i) {
             o.extend(out);
         }
     }
     outs
+}
+
+/// (check, files, part): the checks that run whole first, as the longest
+/// jobs should start before the short ones that can fill in around them.
+fn jobs_of(enabled: &[Enabled], workers: usize, n: usize) -> Vec<(usize, Range<usize>, Option<usize>)> {
+    let chunked = |on: &Enabled| workers > 1 && n > 0 && on.check.by_chunk();
+    let split = |r: Range<usize>| -> Vec<Range<usize>> {
+        if workers == 1 {
+            return vec![r];
+        }
+        r.clone().step_by(CHECK_CHUNK).map(|start| start..r.end.min(start + CHECK_CHUNK)).collect()
+    };
+    let mut jobs: Vec<(usize, Range<usize>, Option<usize>)> = Vec::new();
+    let whole = enabled.iter().enumerate().filter(|(_, on)| !chunked(on) && on.parts.is_none());
+    jobs.extend(whole.map(|(i, _)| (i, 0..n, None)));
+    for (i, on) in enabled.iter().enumerate() {
+        // Only a `by_chunk` check has parts (#42): running it a part at a
+        // time is running it whole, with each part's own settings.
+        let parts = on.parts.iter().flatten().enumerate();
+        jobs.extend(parts.flat_map(|(p, part)| split(part.files.clone()).into_iter().map(move |r| (i, r, Some(p)))));
+        if on.parts.is_none() && chunked(on) {
+            jobs.extend(split(0..n).into_iter().map(|r| (i, r, None)));
+        }
+    }
+    jobs
 }
 
 /// What the checks hand back, gathered.
@@ -406,6 +435,7 @@ mod tests {
             documents: crate::checks::documents::Documents::default(),
             coverage: crate::engine::config::CoverageSettings::default(),
             impact: crate::engine::config::ImpactSettings::default(),
+            packages: Vec::new(),
         };
         let mut secret = Finding::new("sarif:x", "s", Severity::High, "scripts/a.sh", 1, "k", "m");
         secret.no_accept = true;

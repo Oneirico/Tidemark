@@ -99,10 +99,29 @@ fn reads_the_path_claude_code_is_about_to_write() {
 #[test]
 fn init_installs_the_write_hook_before_write() {
     let r = repo(None, &[]);
-    assert_eq!(super::super::write_agent_hooks(&r.0, super::super::RUNNER, false).unwrap().code, 0);
+    assert_eq!(
+        super::super::write_agent_hooks(&r.0, super::super::Agent::Claude, super::super::RUNNER, false).unwrap().code,
+        0
+    );
     let text = std::fs::read_to_string(r.0.join(".claude/settings.json")).unwrap();
     let s: serde_json::Value = serde_json::from_str(&text).unwrap();
     let pre = &s["hooks"]["PreToolUse"][0];
     assert_eq!(pre["matcher"], "Write");
     assert_eq!(pre["hooks"][0]["command"], "tidemark hook write");
+}
+
+// Claude Code on Windows names the file with backslashes, or with both (#45):
+// the homes are matched against the forward-slash path all the same.
+#[cfg(windows)]
+#[test]
+fn on_windows_backslashes_are_separators() {
+    let r = repo(Some(HOMES), &[]);
+    let abs = r.0.join(r"salvaged\notes.md").display().to_string();
+    let v = judge(&r.0, &abs);
+    assert_eq!(v.code, 2);
+    assert!(v.err.contains("not writing salvaged/notes.md"), "{v:?}");
+    assert_eq!(code(&r.0, r"docs\arch\..\..\NOTE.md"), 2);
+    for path in [r"docs\arch\adr-3.md", r"lib/pkg\README.md", r"node_modules\p\CHANGES.md"] {
+        assert_eq!(code(&r.0, path), 0, "{path}");
+    }
 }

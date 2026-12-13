@@ -1,6 +1,6 @@
 # ADR-0002 — Hollow tests: scan for the shape, plant a bug for the proof
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-10-23
 **Deciders:** Lead Architect (Oneirico)
 **Issues:** #41 (the static checks), #42 (`tidemark mutate`), #30 (coverage and

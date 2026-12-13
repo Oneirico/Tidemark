@@ -14,7 +14,7 @@ above it. The mark may only fall.
 It checks what most linters do not: configuration written into code, escape
 hatches counted, layers kept apart, errors that fail loudly, tests that cannot
 fail, documents that no longer tell the truth. It reads TypeScript/JavaScript,
-Python, Julia, Bash and Rust, and is one binary with no runtime to install.
+Python, Julia, Bash, Rust and Go, and is one binary with no runtime to install.
 
 Why it exists: [ADR-0001](docs/arch/adr-0001-tidemark.md). What changed:
 [CHANGELOG.md](CHANGELOG.md). What comes next: the
@@ -61,6 +61,10 @@ tidemark init              # adopt: starter config + today's debt in .tidemark/
 tidemark check             # the gate: exit 1 on anything above the mark
 ```
 
+In a monorepo, a package can keep its own limits and layers in its own
+`.tidemark/config.json`, listed from the root's `packages`:
+[configuration § Monorepos](docs/configuration.md#monorepos).
+
 Adopting it in a repository, step by step — what to configure first, how to
 commit the first baseline, living with it: [docs/adopting.md](docs/adopting.md).
 
@@ -74,6 +78,28 @@ commit the first baseline, living with it: [docs/adopting.md](docs/adopting.md).
 The Action verifies the binary against the checksum committed at its tag and
 needs no Node and no Rust. It can upload SARIF to code scanning and wrap
 osv-scanner, gitleaks, jscpd and Semgrep: [docs/action.md](docs/action.md).
+
+## In the agent
+
+The same gate while a coding agent edits: after each edit, and before it
+says it is done. `init --agent-hooks` writes the hooks where each agent
+reads them, keeping every other hook and setting:
+
+| Agent | Command | Writes |
+|---|---|---|
+| Claude Code | `tidemark init --agent-hooks` | `.claude/settings.json` |
+| Gemini CLI | `tidemark init --agent-hooks --agent gemini` | `.gemini/settings.json` |
+| Codex | `tidemark init --agent-hooks --agent codex` | `.codex/hooks.json` |
+| GitHub Copilot (cloud agent, CLI, VS Code) | `tidemark init --agent-hooks --agent copilot` | `tidemark.json` in Copilot's repository hooks folder |
+
+Any other agent that speaks MCP can start `tidemark mcp`, a local stdio
+server with the tools `check` and `explain`:
+
+```json
+{ "mcpServers": { "tidemark": { "command": "tidemark", "args": ["mcp"] } } }
+```
+
+What each hook does and how each agent hears it: [docs/adopting.md §7](docs/adopting.md#7-the-code-health-loop-an-agent-a-story-a-feature).
 
 ## What it checks
 

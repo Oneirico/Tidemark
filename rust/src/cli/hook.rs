@@ -15,19 +15,25 @@
 //! was already sent back once (`stop_hook_active`) is let through, with the
 //! findings left for the person, so an agent that cannot fix one does not spin.
 //!
-//! `tidemark init --agent-hooks` writes these into `.claude/settings.json`.
+//! `--agent gemini|codex|copilot` answers that agent instead (#44, `agent.rs`):
+//! its root, and its way of handing findings back.
+//!
+//! `tidemark init --agent-hooks [--agent …]` writes these where each agent reads them.
 use std::io::{IsTerminal, Read};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use super::{error_text, judged, parse_args};
 
+mod agent;
 mod settings;
 mod write;
 
+pub(super) use agent::{Agent, NAMES};
 pub(super) use settings::{RUNNER, write_agent_hooks};
 
-/// What Claude Code says on stdin that the hook reads.
+/// What the agent says on stdin that the hook reads: every agent here names
+/// these two fields alike.
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Input {
     stop_hook_active: bool,
@@ -73,27 +79,59 @@ fn plan(kind: &str, base: Option<&str>) -> Vec<Vec<String>> {
     }
 }
 
-/// One run, its report on stderr (what Claude Code hands the agent); the hook's code.
-fn run_one(mut argv: Vec<String>, root: &Path, cwd: &Path) -> u8 {
+/// One run: the hook's code, in Claude Code's terms, and its report.
+fn run_one(mut argv: Vec<String>, root: &Path, cwd: &Path) -> (u8, String) {
     argv.push("--root".to_owned());
     argv.push(root.display().to_string());
     let args = match parse_args(&argv, cwd) {
         Ok(a) => a,
-        Err(e) => {
-            eprintln!("tidemark: {e}");
-            return 1;
-        }
+        Err(e) => return (1, format!("tidemark: {e}\n")),
     };
     match judged(&args) {
-        Ok((code, body)) => {
-            eprint!("{}", body.unwrap_or_default());
-            to_hook(code)
-        }
-        Err(e) => {
-            eprintln!("{}", error_text(&e));
-            1
-        }
+        Ok((code, body)) => (to_hook(code), body.unwrap_or_default()),
+        Err(e) => (1, format!("{}\n", error_text(&e))),
     }
+}
+
+/// `hook <kind> [--agent <name>]`: the kind and the agent, or why not.
+fn parse_hook_args(argv: &[String]) -> Result<(&str, Agent), String> {
+    let usage = || format!("tidemark hook: say edit, stop or write, then optionally --agent <{NAMES}>");
+    let kind = match argv.first().map(String::as_str) {
+        Some(kind @ ("edit" | "stop" | "write")) => kind,
+        _ => return Err(usage()),
+    };
+    match argv.get(1..).unwrap_or_default() {
+        [] => Ok((kind, Agent::Claude)),
+        [flag, name] if flag == "--agent" => Agent::named(name)
+            .map(|a| (kind, a))
+            .ok_or_else(|| format!("tidemark hook: unknown agent \"{name}\" (say {NAMES})")),
+        _ => Err(usage()),
+    }
+}
+
+/// The repository's root: the agent's own variable, else the directory it
+/// ran in, or the nearest above it with a `.tidemark/` (an agent may start
+/// in a subdirectory), else ours.
+fn root_of(agent: Agent, input_cwd: Option<String>, cwd: &Path) -> PathBuf {
+    if let Some(dir) = agent.root_var().and_then(var) {
+        return PathBuf::from(dir);
+    }
+    let start = input_cwd.map_or_else(|| cwd.to_path_buf(), PathBuf::from);
+    start
+        .ancestors()
+        .find(|d| d.join(crate::engine::config::CONFIG_DIR).is_dir())
+        .map_or(start.clone(), Path::to_path_buf)
+}
+
+/// The runs' worst code and their reports, with the second stop let through.
+fn verdict(kind: &str, runs: Vec<(u8, String)>, stop_hook_active: bool) -> (u8, String) {
+    let worst = runs.iter().map(|r| r.0).max().unwrap_or(0);
+    let mut report: String = runs.into_iter().map(|r| r.1).collect();
+    if worst == 2 && kind == "stop" && stop_hook_active {
+        report.push_str("tidemark: still above the mark after one more try — left for the person to decide\n");
+        return (0, report);
+    }
+    (worst, report)
 }
 
 fn var(name: &str) -> Option<String> {
@@ -101,14 +139,16 @@ fn var(name: &str) -> Option<String> {
 }
 
 pub(super) fn main(argv: &[String], cwd: &Path) -> ExitCode {
-    let kind = argv.first().map(String::as_str);
-    let Some(kind @ ("edit" | "stop" | "write")) = kind else {
-        eprintln!("tidemark hook: say edit, stop or write");
-        return ExitCode::from(1);
+    let (kind, agent) = match parse_hook_args(argv) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::from(1);
+        }
     };
     let text = stdin_text();
     let input = parse_input(&text);
-    let root = var("CLAUDE_PROJECT_DIR").or(input.cwd).map_or_else(|| cwd.to_path_buf(), PathBuf::from);
+    let root = root_of(agent, input.cwd, cwd);
     if kind == "write" {
         let value = serde_json::from_str(&text).unwrap_or_default();
         let Some(path) = write::file_path(&value) else { return ExitCode::from(0) };
@@ -117,12 +157,12 @@ pub(super) fn main(argv: &[String], cwd: &Path) -> ExitCode {
         return ExitCode::from(verdict.code);
     }
     let base = var("TIDEMARK_BASE");
-    let worst = plan(kind, base.as_deref()).into_iter().map(|run| run_one(run, &root, cwd)).max().unwrap_or(0);
-    if worst == 2 && kind == "stop" && input.stop_hook_active {
-        eprintln!("tidemark: still above the mark after one more try — left for the person to decide");
-        return ExitCode::from(0);
-    }
-    ExitCode::from(worst)
+    let runs = plan(kind, base.as_deref()).into_iter().map(|run| run_one(run, &root, cwd)).collect();
+    let (code, report) = verdict(kind, runs, input.stop_hook_active);
+    let reply = agent.answer(kind, code, &report);
+    print!("{}", reply.out);
+    eprint!("{}", reply.err);
+    ExitCode::from(reply.code)
 }
 
 #[cfg(test)]
