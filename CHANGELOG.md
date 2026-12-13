@@ -36,6 +36,14 @@ versions: [docs/releasing.md](docs/releasing.md).
   defined field by field in [the overview](docs/overview.md); text is a short
   summary. A ref that does not resolve, a round name given twice and fewer
   than two rounds are refused.
+- **The overview as one page: `tidemark overview --rounds … --format html
+  --output overview.html`** (#74). A self-contained page to keep as a CI
+  artifact, drawn from the same `tidemark/overview@1` value, never
+  recomputed: every number on it is one the JSON holds. Inline CSS and SVG
+  charts; no script, font, image or fetch, and a Content-Security-Policy
+  that allows only its inline style, so it opens from disk and from an
+  artifact alike. Every path, name, rule and ref from the scanned
+  repository is escaped. `overview@1` is settled for the release.
 - **Hotspots over a window of time: `report --since <window>`** (#72).
   `30d`, `12w` or a date ranks the hotspots by the commits in that window,
   counted back from HEAD's commit, with no base commit to name. With

@@ -12,13 +12,13 @@ use crate::engine::config::{Config, load_config};
 use crate::engine::overview::{RoundRun, overview};
 use crate::engine::run::{RunOptions, RunResult, Tree, run_with};
 use crate::git;
-use crate::report::{overview_json, overview_text};
+use crate::report::{overview_html, overview_json, overview_text};
 
 #[cfg(test)]
 mod tests;
 
 const USAGE: &str = "\
-tidemark overview --rounds <name>=<ref>,<name>=<ref>[,…] [--format text|json]
+tidemark overview --rounds <name>=<ref>,<name>=<ref>[,…] [--format text|json|html]
                   [--top N] [--root <dir>] [--output <file>]
 
   Measures each round's tree — read from git's objects, run by today's
@@ -27,19 +27,28 @@ tidemark overview --rounds <name>=<ref>,<name>=<ref>[,…] [--format text|json]
   parameter band, the N most complex and widest functions and the classes
   with the most methods (--top, default 10), and the files whose code lines
   or health moved most from the first round to the last. `--format json`
-  writes tidemark/overview@1 (docs/overview.md). Report only.
+  writes tidemark/overview@1 (docs/overview.md); `--format html` one
+  self-contained page drawn from it, for a CI artifact. Report only.
 
 Exit: 0 the overview was written · 2 usage, config or git error. Never 1.
 ";
 
 const DEFAULT_TOP: usize = 10;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Format {
+    Text,
+    Json,
+    /// One self-contained page (#74), drawn from the JSON's value.
+    Html,
+}
+
 #[derive(Debug, PartialEq)]
 pub(super) struct Args {
     root: PathBuf,
     /// (name, ref), in the order given.
     rounds: Vec<(String, String)>,
-    json: bool,
+    format: Format,
     top: usize,
     output: Option<PathBuf>,
     help: bool,
@@ -68,8 +77,14 @@ pub(super) fn parse_rounds(v: &str) -> Result<Vec<(String, String)>, String> {
 }
 
 pub(super) fn parse(argv: &[String], cwd: &Path) -> Result<Args, String> {
-    let mut a =
-        Args { root: cwd.to_path_buf(), rounds: Vec::new(), json: false, top: DEFAULT_TOP, output: None, help: false };
+    let mut a = Args {
+        root: cwd.to_path_buf(),
+        rounds: Vec::new(),
+        format: Format::Text,
+        top: DEFAULT_TOP,
+        output: None,
+        help: false,
+    };
     let mut rest = argv.iter();
     while let Some(flag) = rest.next() {
         let mut value = || match rest.next() {
@@ -81,10 +96,11 @@ pub(super) fn parse(argv: &[String], cwd: &Path) -> Result<Args, String> {
             "--rounds" => a.rounds = parse_rounds(&value()?)?,
             "--output" => a.output = Some(cwd.join(value()?)),
             "--format" => {
-                a.json = match value()?.as_str() {
-                    "json" => true,
-                    "text" => false,
-                    _ => return Err("overview: --format must be text or json".to_owned()),
+                a.format = match value()?.as_str() {
+                    "json" => Format::Json,
+                    "text" => Format::Text,
+                    "html" => Format::Html,
+                    _ => return Err("overview: --format must be text, json or html".to_owned()),
                 }
             }
             "--top" => {
@@ -142,5 +158,9 @@ pub(super) fn run(args: &Args) -> Result<String, Error> {
         .map(|(((name, reference), commit), run)| RoundRun { name, reference, commit, run })
         .collect();
     let o = overview(&rounds, super::VERSION, args.top);
-    Ok(if args.json { overview_json(&o) } else { overview_text(&o) })
+    Ok(match args.format {
+        Format::Text => overview_text(&o),
+        Format::Json => overview_json(&o),
+        Format::Html => overview_html(&o),
+    })
 }

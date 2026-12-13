@@ -127,7 +127,7 @@ Every check, and the ratchet's exceptions: [docs/checks.md](docs/checks.md).
 | [Wrapped tools](docs/wrapped-tools.md) | osv-scanner, gitleaks, jscpd, Semgrep, and any tool's SARIF |
 | [Health score](docs/health.md) | The per-function score, 1–10, and its deductions |
 | [The change map](docs/impact.md) | `tidemark impact`: the tests a change affects, and changed code no test reaches |
-| [The overview](docs/overview.md) | `tidemark overview`: rounds of a repository side by side, as `tidemark/overview@1` |
+| [The overview](docs/overview.md) | `tidemark overview`: rounds of a repository side by side, as `tidemark/overview@1` or one self-contained page |
 | [Mutation](docs/mutate.md) | `tidemark mutate`: bugs planted under pinned tests |
 | [The fleet sweep](docs/sweep.md) | One report per repository a GitHub App can see |
 | [Releasing](docs/releasing.md) | What a version promises, and how one is cut |

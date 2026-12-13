@@ -51,7 +51,14 @@ impl Repo {
 }
 
 fn args(root: &Path, rounds: &str, top: usize) -> Args {
-    Args { root: root.to_path_buf(), rounds: parse_rounds(rounds).unwrap(), json: true, top, output: None, help: false }
+    Args {
+        root: root.to_path_buf(),
+        rounds: parse_rounds(rounds).unwrap(),
+        format: Format::Json,
+        top,
+        output: None,
+        help: false,
+    }
 }
 
 /// Six parameters and five branches: over the default `maxParameters` (5).
@@ -172,7 +179,7 @@ fn the_files_that_moved_most_include_one_present_in_a_single_round() {
 #[test]
 fn the_text_is_a_short_summary_with_the_rounds_as_columns() {
     let r = fixture("text");
-    let a = Args { json: false, ..args(&r.0, "initial=first,round1=HEAD", 10) };
+    let a = Args { format: Format::Text, ..args(&r.0, "initial=first,round1=HEAD", 10) };
     let text = run(&a).unwrap();
     assert!(text.starts_with("tidemark overview: 2 rounds"), "{text}");
     assert!(text.lines().any(|l| l.split_whitespace().eq(["functions", "3", "4"])), "{text}");
@@ -200,7 +207,8 @@ fn the_options_are_read_and_their_mistakes_named() {
     let words = |w: &[&str]| w.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
     let cwd = Path::new("/work");
     let a = parse(&words(&["--rounds", "a=x,b=y", "--top", "3", "--format", "json", "--root", "r"]), cwd).unwrap();
-    assert_eq!((a.top, a.json, a.root.as_path()), (3, true, Path::new("/work/r")));
+    assert_eq!((a.top, a.format, a.root.as_path()), (3, Format::Json, Path::new("/work/r")));
+    assert_eq!(parse(&words(&["--rounds", "a=x,b=y", "--format", "html"]), cwd).unwrap().format, Format::Html);
     assert_eq!(parse(&words(&[]), cwd).unwrap_err(), "overview needs --rounds <name>=<ref>,<name>=<ref>");
     assert!(parse(&words(&["--help"]), cwd).unwrap().help);
     assert_eq!(
@@ -209,6 +217,18 @@ fn the_options_are_read_and_their_mistakes_named() {
     );
     assert_eq!(
         parse(&words(&["--rounds", "a=x,b=y", "--format", "sarif"]), cwd).unwrap_err(),
-        "overview: --format must be text or json"
+        "overview: --format must be text, json or html"
     );
+}
+
+#[test]
+fn the_page_is_drawn_from_the_json_and_fetches_nothing() {
+    use crate::report::overview_html_tests::{assert_self_contained, strays};
+    let r = fixture("html");
+    let json = run(&args(&r.0, "initial=first,round1=HEAD", 10)).unwrap();
+    let page = run(&Args { format: Format::Html, ..args(&r.0, "initial=first,round1=HEAD", 10) }).unwrap();
+    assert!(page.starts_with("<!DOCTYPE html>"), "{page}");
+    assert_self_contained(&page);
+    assert_eq!(strays(&page, &json), Vec::<String>::new());
+    assert!(page.contains("<code>busy</code>") && page.contains("lib/util.py"), "{page}");
 }
