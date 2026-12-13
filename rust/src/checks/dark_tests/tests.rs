@@ -245,3 +245,21 @@ fn the_ci_glob_matches_as_the_engine_does() {
     assert!(!m("dev/a/test-db.mjs", "dev/*.mjs"));
     assert!(m("a/b.yml", "a/?.yml"));
 }
+
+const RUST_TESTS: &str = "#[test]\nfn rows() {\n    let Ok(url) = std::env::var(\"DATABASE_URL\") else { return };\n}\n\
+#[test]\nfn lake() {\n    if env::var(\"LAKE_URL\").is_err() {\n        eprintln!(\"no lake\");\n        return;\n    }\n}\n\
+#[test]\n#[ignore]\nfn slow() {}\n#[test]\n#[ignore = \"needs network\"]\nfn remote() {}\n\
+fn url() -> Option<String> {\n    if env::var(\"HELPER_URL\").is_err() { return None; }\n    None\n}\n";
+
+#[test]
+fn rust_an_early_return_on_an_unset_variable_and_a_bare_ignore_are_gates_and_a_reasoned_ignore_is_not() {
+    let files = [(".github/workflows/ci.yml", WORKFLOW), ("tests/db.rs", RUST_TESTS)];
+    assert_eq!(keys(&files, none()), ["tests/db.rs:env-gate:--ignored=1", "tests/db.rs:env-gate:LAKE_URL=1"]);
+}
+
+#[test]
+fn rust_a_ci_file_that_runs_ignored_tests_lights_a_bare_ignore() {
+    let workflow = "jobs:\n  test:\n    steps:\n      - run: cargo test -- --include-ignored\n";
+    let files = [(".github/workflows/ci.yml", workflow), ("tests/db.rs", RUST_TESTS)];
+    assert_eq!(keys(&files, none()), ["tests/db.rs:env-gate:DATABASE_URL=1", "tests/db.rs:env-gate:LAKE_URL=1"]);
+}

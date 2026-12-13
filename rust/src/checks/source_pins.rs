@@ -95,7 +95,8 @@ pub(crate) struct Pin {
     pub line: u32,
 }
 
-const CODE_EXTENSIONS: &[&str] = &[".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".py", ".jl", ".sh"];
+const CODE_EXTENSIONS: &[&str] =
+    &[".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".py", ".jl", ".sh", ".rs"];
 
 // Text handed to one of these is read for its structure: an AST walk is a
 // guardrail (ADR-0002 §2.1), not a pin on spelling.

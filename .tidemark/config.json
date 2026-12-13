@@ -33,6 +33,18 @@
     }
   },
   "checks": {
+    "tag-dispatch": {
+      "allow": [
+        {
+          "tags": ["identifier", "call_expression"],
+          "because": "tree-sitter node kinds: each language pack matches its own grammar's, and a kind added to one grammar is an edit to that pack alone (#45); the names coincide across grammars, the unions do not"
+        },
+        {
+          "tags": ["Value::Array", "Value::Object", "Value::String"],
+          "because": "serde_json's Value: JSON's six types, a closed set no member will join"
+        }
+      ]
+    },
     "versions": {
       "sources": [
         { "file": "rust/Cargo.toml" },

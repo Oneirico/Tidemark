@@ -3,7 +3,7 @@
 use tree_sitter::Node;
 
 use crate::lang::functions::last_named;
-use crate::lang::gates::{Callee, Gates, Reads, Skips, Value, descendants, first_named};
+use crate::lang::gates::{Callee, Gates, Reads, Skips, Value, descendants, first_named, sole_part};
 use crate::lang::text_of;
 
 pub(in crate::lang) static CAP: Option<&Gates> = Some(&Gates {
@@ -99,8 +99,7 @@ fn env_name<'s>(node: &Node, text: &'s str) -> Option<&'s str> {
 }
 
 fn content<'s>(node: &Node, text: &'s str) -> Option<&'s str> {
-    let only = (node.kind() == "string_literal" && node.named_child_count() == 1).then(|| node.named_child(0))??;
-    (only.kind() == "content").then(|| text_of(&only, text))
+    sole_part(node, text, "string_literal", "content")
 }
 
 fn string(node: Node, text: &str) -> Option<String> {

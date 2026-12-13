@@ -74,7 +74,9 @@ impl Check for DarkTests {
         let mut globs: Vec<String> = ci::DEFAULT.iter().map(|g| (*g).to_owned()).collect();
         globs.extend(settings.get("ci").and_then(ci::strings).unwrap_or_default());
         let ci = ci::text(ctx, &globs);
-        let named = |v: &str| platform(v) || ci::names(&ci, v);
+        // A flag (`--ignored`) is named by any CI text naming its word:
+        // `--include-ignored` runs the same tests.
+        let named = |v: &str| platform(v) || ci::names(&ci, v.trim_start_matches('-'));
         let tests: Vec<(&SourceFile, &Gates, &Tree)> = ctx.files.iter().filter_map(gated).collect();
         let exported = parallel::map(&tests, 16, ctx.workers, |(f, g, t)| (stem(&f.rel), exported(f, g, t)));
         let exports: Exports = exported.into_iter().filter(|(_, names)| !names.is_empty()).collect();
@@ -271,6 +273,10 @@ pub(super) fn gates_in(file: &SourceFile, gates: &Gates, tree: &Tree, exports: &
         }
         let line = u32::try_from(cond.start_position().row.saturating_add(1)).unwrap_or(u32::MAX);
         let tests = u64::try_from((skips.held)(cond, &file.text)).unwrap_or(u64::MAX);
+        // A gate in a helper that skips no test leaves every test running.
+        if tests == 0 {
+            continue;
+        }
         out.extend(vars.into_iter().map(|variable| Gate { variable, line, tests }));
     }
     out
