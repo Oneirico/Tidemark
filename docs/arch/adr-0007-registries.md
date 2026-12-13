@@ -1,6 +1,6 @@
 # ADR-0007 — The Action asks the registries about new dependencies, in Node, when asked
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-13
 **Deciders:** Lead Architect (Oneirico)
 **Amends:** [ADR-0003](adr-0003-rust.md) §2.5 (the Action needs no Node): one
@@ -40,7 +40,7 @@ Action needs no Node.
 |---|---|
 | A. An HTTP client in the binary | Rejected. ADR-0003 §2.4: a TLS stack compiled into what every adopter runs, and a gate whose answer depends on the network. |
 | B. The step in shell, `curl` and `jq` | Rejected. `jq` is not on every runner (Git Bash on Windows), four JSON shapes parsed in shell are untestable against recorded answers, and private sources (`.npmrc` scopes, `GOPRIVATE`) are worse read in shell. |
-| **C. An opt-in Node step, built-ins only** | **Proposed.** Tested against recorded registry answers with no network; Node only for those who ask for it. |
+| **C. An opt-in Node step, built-ins only** | **Chosen.** Tested against recorded registry answers with no network; Node only for those who ask for it. |
 
 ## 4. When to stop
 
