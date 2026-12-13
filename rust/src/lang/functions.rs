@@ -11,6 +11,11 @@ pub const ANONYMOUS: &str = "<anonymous>";
 pub struct Function {
     /// As written: `load`, `Base.show`, `Store.get`; `<anonymous>` when unnamed.
     pub name: String,
+    /// The class, `impl` type or receiver this function is a method of
+    /// (`impl Trait for Type` is `Type`); `None` for a free function, a nested
+    /// one, or a language without methods. Beside the name, never in it: the
+    /// name is what findings are keyed by (#69).
+    pub owner: Option<String>,
     /// The whole definition.
     pub span: Span,
     /// What runs: the block, or the expression of an expression body.
@@ -71,3 +76,5 @@ pub fn last_named<'t>(node: &Node<'t>) -> Option<Node<'t>> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_owner;
