@@ -105,7 +105,8 @@ jobs:
           echo "$USERPROFILE/.cargo/bin" >> "$GITHUB_PATH"
       - run: rustup show active-toolchain || rustup toolchain install
         working-directory: rust
-      - run: cargo test --locked
+      # --no-fail-fast: every test binary runs, so one run shows every Windows failure.
+      - run: cargo test --locked --no-fail-fast
         working-directory: rust
       - run: sh .github/scripts/build-release.sh
       - run: ./rust/target/x86_64-pc-windows-msvc/release/tidemark.exe check
