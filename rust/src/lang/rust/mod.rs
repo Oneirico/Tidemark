@@ -3,6 +3,7 @@ use tree_sitter::{Language, Node};
 
 use super::{Caps, Pack};
 
+mod classes;
 mod dispatch;
 mod functions;
 mod gates;
@@ -35,6 +36,7 @@ pub static RUST: Pack = Pack {
         seams: seams::CAP,
         styles: None,
         literals: literals::CAP,
+        classes: classes::CAP,
     },
 };
 

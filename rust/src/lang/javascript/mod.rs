@@ -5,6 +5,7 @@ use tree_sitter::{Language, Node};
 
 use super::{Caps, Pack};
 
+mod classes;
 mod dispatch;
 mod functions;
 mod gates;
@@ -40,6 +41,7 @@ pub static JAVASCRIPT: Pack = Pack {
         seams: seams::CAP,
         styles: styles::CAP,
         literals: literals::CAP,
+        classes: classes::CAP,
     },
 };
 
