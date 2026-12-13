@@ -25,6 +25,7 @@ pub mod testing;
 pub mod text;
 
 mod bash;
+mod go;
 mod javascript;
 mod julia;
 mod python;
@@ -97,12 +98,13 @@ pub struct Parsed {
 }
 
 pub use bash::BASH;
+pub use go::GO;
 pub use javascript::JAVASCRIPT;
 pub use julia::JULIA;
 pub use python::PYTHON;
 pub use rust::RUST;
 
-static PACKS: [&Pack; 5] = [&JAVASCRIPT, &PYTHON, &JULIA, &BASH, &RUST];
+static PACKS: [&Pack; 6] = [&JAVASCRIPT, &PYTHON, &JULIA, &BASH, &RUST, &GO];
 
 /// Every pack.
 pub fn packs() -> &'static [&'static Pack] {

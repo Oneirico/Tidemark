@@ -8,6 +8,12 @@ versions: [docs/releasing.md](docs/releasing.md).
 ## [Unreleased]
 
 ### Adopters must
+- **Expect findings in Go files** (#41). Tidemark now reads `.go`, and
+  `*_test.go` joins the default `tests`: a Go repository sees `size`,
+  `complexity`, `error-handling`, `escape-hatches` and the test checks'
+  findings on its first run with this version. Run `tidemark report`, then
+  `tidemark baseline --accept-new`, and review the diff; or add `**/*.go` to
+  `exclude`.
 - **Expect `agent-config` findings in a repository that commits agent
   settings** (#36). It is on by default and new: a hook or MCP server that
   pipes a download into a shell, runs a script the tree does not have, or
@@ -25,6 +31,15 @@ versions: [docs/releasing.md](docs/releasing.md).
   in `ignore`; or switch it off (`"dependencies": false`).
 
 ### Added
+- **Go** (#41): a language pack for `.go` files, with the `functions`,
+  `health`, `modules`, `text` and `testing` capabilities, so `size`,
+  `complexity`, `stubs`, `layers`, `calls`, `escape-hatches`, `env`,
+  `config-in-code`, `hidden-unicode`, `error-handling`, `test-count`,
+  `test-assertions`, `test-sleeps`, `test-tautology` and `property-runs`
+  read Go. `*_test.go` joins the default `tests`. Not yet: `go.mod` (so `dependencies`,
+  `cycles` and the change map's edges skip Go), mocks and self-writing golden
+  files. The grammar, `tree-sitter-go` (MIT), is a new dependency
+  ([ADR-0003](docs/arch/adr-0003-rust.md) §8).
 - **`tidemark impact --base <commit>`, the change map** (#54,
   [ADR-0006](docs/arch/adr-0006-change-map.md)). One JSON document,
   `tidemark/impact@1` ([schema](schema/impact.schema.json)): the changed
