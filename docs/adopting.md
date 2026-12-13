@@ -285,6 +285,55 @@ non-blocking error in Claude Code: you see it, the agent gets no feedback.
 Commit `.claude/settings.json` so every session in the repository gets the
 hooks.
 
+### In other agents: Gemini CLI, Codex, Copilot
+
+```bash
+tidemark init --agent-hooks --agent gemini,codex,copilot
+```
+
+writes the same loop where each of those agents reads its hooks. As with
+Claude Code, other hooks and settings are kept, and running it again changes
+nothing. Each command carries `--agent <name>`, so the hook answers in that
+agent's terms:
+
+| Agent | File | After an edit | Before it stops | How it hears the findings |
+|---|---|---|---|---|
+| Gemini CLI | `.gemini/settings.json` | `AfterTool` on `write_file\|replace` | `AfterAgent` | Exit 2 with the findings on stderr. After an edit they stand in for the tool's result, so they begin "The edit was made". At the stop they become the next turn's prompt. `BeforeTool` on `write_file` runs `hook write` |
+| Codex | `.codex/hooks.json` | `PostToolUse` on `apply_patch` | `Stop` | Exit 2 with the findings on stderr; a stop continues with them as the prompt. No `hook write`: a patch names no single file |
+| GitHub Copilot | `.github/hooks/tidemark.json` | `postToolUse` on `edit\|create` | `agentStop` | JSON on stdout, because Copilot treats exit 2 as only a warning: `additionalContext` after an edit, `{"decision": "block", "reason": …}` at the stop. No `hook write`: Copilot does not document where a tool's arguments name the file |
+
+Timeouts are written in each agent's unit: seconds for Codex and Copilot,
+milliseconds for Gemini CLI. The rules from Claude Code still hold. A second
+stop is let through. A Tidemark that cannot run exits 1, which every one of
+these agents shows to you, not to the agent. The binary must be on the PATH.
+Codex and Gemini CLI ask you to trust a project's hooks before running them,
+and again after one changes. Copilot's cloud agent reads `.github/hooks/`
+only from the default branch.
+
+Cursor is not covered yet: its hook documentation could not be checked when
+this was written.
+
+### Any agent: the MCP server
+
+`tidemark mcp` is a Model Context Protocol server over stdin and stdout. It
+opens no port and reaches no network. An agent that speaks MCP starts it as
+a local command, from the repository's root or with `--root <dir>`:
+
+```json
+{ "mcpServers": { "tidemark": { "command": "tidemark", "args": ["mcp"] } } }
+```
+
+| Tool | Arguments | Answers |
+|---|---|---|
+| `check` | `files` (paths from the root), or `base` (a commit), or neither; `format`: `text` or `json` | With `files`: those files and the checks that read one file at a time, against the baseline, like `check --changed`. Without: the full `check`, or `check --base` |
+| `explain` | `check` (`size`, or a finding's `complexity/cyclomatic`), optionally `file` | What the check looks for, and with `file`, what it finds there now |
+
+Findings above the mark come back as an ordinary result, and the report says
+what to fix. A broken config is a result with `isError` set. A malformed
+request gets a JSON-RPC error, and the server goes on reading. The server
+only ever reads. MCP gives the agent a tool it may call. A hook runs whether
+or not the agent calls anything, so use the hooks where an agent has them.
+
 ### In CI: the story and the feature
 
 A pull request that is one story of a larger feature can be judged twice with

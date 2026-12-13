@@ -50,7 +50,7 @@ fn scope_of(root: &Path, base: Option<&str>, changed: bool) -> Result<Scope, Git
 
 /// Entries of other files are not this run's business: keys are
 /// `check|rule|file|key`, floors `check|file|key`.
-fn in_files(mut mark: Baseline, changed: Option<&BTreeSet<String>>) -> Baseline {
+pub(super) fn in_files(mut mark: Baseline, changed: Option<&BTreeSet<String>>) -> Baseline {
     let Some(changed) = changed else { return mark };
     mark.entries.retain(|k, _| k.split('|').nth(2).is_some_and(|f| changed.contains(f)));
     mark.floors.retain(|k, _| k.split('|').nth(1).is_some_and(|f| changed.contains(f)));

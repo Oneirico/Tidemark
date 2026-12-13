@@ -75,6 +75,28 @@ The Action verifies the binary against the checksum committed at its tag and
 needs no Node and no Rust. It can upload SARIF to code scanning and wrap
 osv-scanner, gitleaks, jscpd and Semgrep: [docs/action.md](docs/action.md).
 
+## In the agent
+
+The same gate while a coding agent edits: after each edit, and before it
+says it is done. `init --agent-hooks` writes the hooks where each agent
+reads them, keeping every other hook and setting:
+
+| Agent | Command | Writes |
+|---|---|---|
+| Claude Code | `tidemark init --agent-hooks` | `.claude/settings.json` |
+| Gemini CLI | `tidemark init --agent-hooks --agent gemini` | `.gemini/settings.json` |
+| Codex | `tidemark init --agent-hooks --agent codex` | `.codex/hooks.json` |
+| GitHub Copilot (cloud agent, CLI, VS Code) | `tidemark init --agent-hooks --agent copilot` | `tidemark.json` in Copilot's repository hooks folder |
+
+Any other agent that speaks MCP can start `tidemark mcp`, a local stdio
+server with the tools `check` and `explain`:
+
+```json
+{ "mcpServers": { "tidemark": { "command": "tidemark", "args": ["mcp"] } } }
+```
+
+What each hook does and how each agent hears it: [docs/adopting.md §7](docs/adopting.md#7-the-code-health-loop-an-agent-a-story-a-feature).
+
 ## What it checks
 
 43 checks, in five groups. Each finding names the practice it breaks.

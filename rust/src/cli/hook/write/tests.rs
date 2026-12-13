@@ -99,7 +99,10 @@ fn reads_the_path_claude_code_is_about_to_write() {
 #[test]
 fn init_installs_the_write_hook_before_write() {
     let r = repo(None, &[]);
-    assert_eq!(super::super::write_agent_hooks(&r.0, super::super::RUNNER, false).unwrap().code, 0);
+    assert_eq!(
+        super::super::write_agent_hooks(&r.0, super::super::Agent::Claude, super::super::RUNNER, false).unwrap().code,
+        0
+    );
     let text = std::fs::read_to_string(r.0.join(".claude/settings.json")).unwrap();
     let s: serde_json::Value = serde_json::from_str(&text).unwrap();
     let pre = &s["hooks"]["PreToolUse"][0];
