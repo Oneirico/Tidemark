@@ -26,6 +26,7 @@ mod init;
 mod mcp;
 mod mutate;
 mod schema;
+mod since;
 
 pub use args::{Args, Command, Format, parse_args};
 
@@ -74,7 +75,9 @@ Options: --root <dir> (default: cwd) · --format text|json|sarif|markdown ·
            at that commit — its tree's findings, by today's config — not the
            baseline file; with it, `report` and JSON also list hotspots ·
          --changed (check, report): only the files that differ from HEAD (or
-           from --base); short text, for an agent's edit hook
+           from --base); short text, for an agent's edit hook ·
+         --since 30d|12w|<YYYY-MM-DD> (report): rank the hotspots by commits
+           in that window, up to HEAD's commit, instead of since --base
 
 The sweep, which reads every repository a GitHub App can see, is a script
 around this binary, not part of it (ADR-0003 §2.3).
@@ -182,7 +185,7 @@ fn render(format: Format, view: &View) -> String {
 /// The exit code and the report — none for `baseline`, which says itself what
 /// it wrote. Apart from `gate` so the agent hooks can send it elsewhere.
 fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
-    if args.base.is_some() || args.changed {
+    if args.base.is_some() || args.changed || args.since.is_some() {
         return base::judged(args);
     }
     let config = load_config(&args.root)?;
@@ -221,6 +224,7 @@ fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         mark: Mark::Baseline,
         changed: None,
         hotspots: None,
+        hotspots_window: None,
         follows: None,
         records: None,
         health: run.health.as_ref(),

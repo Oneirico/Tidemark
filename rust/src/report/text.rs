@@ -1,7 +1,9 @@
 //! The text report, and the one-sentence summary the JSON carries.
 use std::collections::BTreeMap;
 
-use super::{Changed, Follows, Hotspot, Mark, Records, View, against, counts, plural, short, sorted, total_waived};
+use super::{
+    Changed, Follows, HotWindow, Hotspot, Mark, Records, View, against, counts, plural, short, sorted, total_waived,
+};
 use crate::checks::finding::Finding;
 use crate::engine::coverage::Shares;
 use crate::engine::health::{Health, lowest};
@@ -94,15 +96,16 @@ fn changed_text(view: &View, changed: &Changed) -> String {
     lines.join("\n") + "\n"
 }
 
-fn hotspot_text(hotspots: &[Hotspot], mark: Mark) -> Vec<String> {
-    let Mark::Commit { commit, reference } = mark else { return Vec::new() };
+fn hotspot_text(hotspots: &[Hotspot], mark: Mark, window: Option<HotWindow>) -> Vec<String> {
+    let since = match (window, mark) {
+        (Some(w), _) => format!("in {} (since {})", w.since, w.from),
+        (None, Mark::Commit { commit, reference }) => format!("since {} ({reference})", short(commit)),
+        (None, Mark::Baseline) => return Vec::new(),
+    };
     if hotspots.is_empty() {
         return Vec::new();
     }
-    let mut lines = vec![format!(
-        "\nhotspots since {} ({reference}) — the files changed in most commits; report only",
-        short(commit)
-    )];
+    let mut lines = vec![format!("\nhotspots {since} — the files changed in most commits; report only")];
     for h in hotspots {
         let smells: Vec<String> = h
             .findings
@@ -210,7 +213,7 @@ pub fn text(view: &View) -> String {
         }
     }
     if !view.gating {
-        lines.extend(hotspot_text(view.hotspots.unwrap_or_default(), view.mark));
+        lines.extend(hotspot_text(view.hotspots.unwrap_or_default(), view.mark, view.hotspots_window));
         lines.extend(follows_text(view.follows.unwrap_or_default(), view.mark));
         lines.extend(view.records.map(|r| records_text(r, view.mark)).unwrap_or_default());
         lines.extend(view.health.map(health_text).unwrap_or_default());
@@ -356,6 +359,16 @@ mod tests {
         assert!(out.contains("  judged against the mark at 0123456789 (main), not the baseline file\n"), "{out}");
         assert!(out.contains("  1 entries of that mark are gone or smaller"), "{out}");
         assert!(summary(&v).starts_with("1 finding above the mark at 0123456789 (main): "));
+        // `--since` (#72) names its window, with or without a commit to judge by.
+        v.hotspots_window = Some(HotWindow { since: "30d", from: "2026-11-13T09:00:00Z" });
+        for mark in [v.mark, Mark::Baseline] {
+            v.mark = mark;
+            let out = text(&v);
+            assert!(
+                out.contains("\nhotspots in 30d (since 2026-11-13T09:00:00Z) — the files changed in most"),
+                "{out}"
+            );
+        }
         v.gating = true;
         assert!(!text(&v).contains("hotspots"), "the gate shows only what fails it");
     }

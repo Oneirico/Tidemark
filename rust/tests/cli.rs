@@ -378,7 +378,7 @@ fn base_debt_already_there_is_not_new_and_a_bad_ref_or_baseline_with_either_flag
         args.extend(flag);
         let (code, _, err) = r.run(&args);
         assert_eq!(code, 2, "{args:?}");
-        assert!(err.contains("baseline takes neither --base nor --changed"), "{err}");
+        assert!(err.contains("baseline takes neither --base, --changed nor --since"), "{err}");
     }
     assert!(!r.dir.join(BASELINE).exists());
 }
@@ -497,6 +497,79 @@ fn hotspots_list_the_files_changed_most_since_the_base_with_their_size_findings(
     assert!(out.contains(&format!("hotspots since {} ({start})", &start[..10])), "{out}");
     assert!(out.contains("    3 commits      8 lines  src/hot.ts  — size/file file 8\n"), "{out}");
     assert_eq!(r.code(&["check", "--base", &start]), 1, "the gate is unchanged");
+}
+
+/// A commit dated `time` (seconds since the epoch), author and committer both.
+fn commit_at(r: &Repo, time: i64, files: &[(&str, &str)]) {
+    for (rel, body) in files {
+        r.write(rel, body);
+    }
+    r.git(&["add", "-A"]);
+    let date = format!("@{time} +0000");
+    let out = Command::new("git")
+        .args(["commit", "-q", "--allow-empty", "-m", "c"])
+        .current_dir(&r.dir)
+        .envs(GIT_ENV.iter().copied())
+        .envs([("GIT_AUTHOR_DATE", date.as_str()), ("GIT_COMMITTER_DATE", date.as_str())])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+}
+
+fn hot_files(r: &Repo, args: &[&str]) -> Vec<(String, u64)> {
+    let (code, json, err) = r.run(&[args, &["--format", "json"]].concat());
+    assert_eq!(code, 0, "{err}");
+    let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let row = |h: &serde_json::Value| (h["file"].as_str().unwrap().to_owned(), h["commits"].as_u64().unwrap());
+    v["hotspots"].as_array().unwrap().iter().map(row).collect()
+}
+
+#[test]
+fn since_ranks_hotspots_by_the_commits_inside_the_window_and_one_a_second_outside_is_not() {
+    // HEAD on 2025-11-08 at midnight: 30d starts 2025-10-09 at midnight.
+    let head = 1_762_560_000;
+    let from = head - 30 * 86_400;
+    let r = Repo::new("since");
+    r.write(".tidemark/config.json", SIZE);
+    r.git(&["init", "-q", "-b", "main"]);
+    let files = [("src/hot.ts", &lines(1, "h")), ("src/edge.ts", &lines(1, "e")), ("src/old.ts", &lines(1, "o"))];
+    commit_at(&r, from - 86_400, &files.map(|(f, b)| (f, b.as_str())));
+    let start = r.git(&["rev-parse", "HEAD"]);
+    commit_at(&r, from - 1, &[("src/old.ts", &lines(2, "o"))]);
+    commit_at(&r, from, &[("src/edge.ts", &lines(2, "e")), ("src/hot.ts", &lines(2, "h"))]);
+    commit_at(&r, head, &[("src/hot.ts", &lines(3, "h"))]);
+    let want = [("src/hot.ts".to_owned(), 2), ("src/edge.ts".to_owned(), 1)];
+    for window in ["30d", "2025-10-09"] {
+        assert_eq!(hot_files(&r, &["report", "--since", window]), want, "{window}");
+    }
+    assert_eq!(hot_files(&r, &["report", "--since", "2025-10-08"]).len(), 3, "a day earlier takes old.ts in");
+    // With --base too, the base judges and the window ranks.
+    let (_, json, _) = r.run(&["report", "--base", &start, "--since", "30d", "--format", "json"]);
+    let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(v["mark"]["commit"], start.as_str());
+    assert_eq!(v["hotspots"].as_array().unwrap().len(), 2, "{json}");
+    assert_eq!(v["hotspotsWindow"], serde_json::json!({ "since": "30d", "from": "2025-10-09T00:00:00Z" }));
+    let (_, out, _) = r.run(&["report", "--since", "30d"]);
+    assert!(out.contains("hotspots in 30d (since 2025-10-09T00:00:00Z) — "), "{out}");
+}
+
+#[test]
+fn since_is_refused_by_check_and_baseline_and_when_malformed_or_after_head() {
+    let (r, _) = git_repo("since-refused", &[("src/a.ts", &lines(1, "a"))]);
+    let refused = [
+        (&["check", "--since", "30d"][..], "check takes no --since"),
+        (&["baseline", "--since", "30d"], "baseline takes neither --base, --changed nor --since"),
+        (&["report", "--since", "30"], "\"30\" is none of these"),
+        (&["report", "--since", "30x"], "\"30x\" is none of these"),
+        (&["report", "--since", "9999-01-01"], "is after HEAD's commit"),
+    ];
+    for (args, says) in refused {
+        let (code, out, err) = r.run(args);
+        assert_eq!(code, 2, "{args:?}: {out}{err}");
+        assert!(err.contains(says), "{args:?}: {err}");
+        assert!(args[0] == "check" || args[0] == "baseline" || err.contains("30d, 12w"), "{err}");
+    }
+    assert!(!r.dir.join(BASELINE).exists());
 }
 
 #[test]

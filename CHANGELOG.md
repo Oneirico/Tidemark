@@ -24,6 +24,13 @@ versions: [docs/releasing.md](docs/releasing.md).
   `exclude`.
 
 ### Added
+- **Hotspots over a window of time: `report --since <window>`** (#72).
+  `30d`, `12w` or a date ranks the hotspots by the commits in that window,
+  counted back from HEAD's commit, with no base commit to name. With
+  `--base` too, the base judges the findings and the window ranks the
+  hotspots; the JSON adds `hotspotsWindow`. `check --since` is refused: a
+  window judges nothing. A malformed window (`30`, `30x`) or a date after
+  HEAD's commit is refused with a message saying what is accepted.
 - **Every file's code lines in the JSON report** (#70). `report --format
   json` (and `check`) gains `inventory`: each file the run read, with its
   `path`, `language`, whether it is a `test`, and its `codeLines` — the

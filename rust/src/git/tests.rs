@@ -42,6 +42,26 @@ impl Repo {
         std::fs::write(path, body).unwrap();
     }
 
+    /// A commit whose author and committer time is `time`, seconds since the epoch.
+    fn commit_at(&self, time: i64, files: &[(&str, &str)]) {
+        for (rel, body) in files {
+            self.write(rel, body);
+        }
+        self.git(&["add", "-A"]);
+        let date = format!("@{time} +0000");
+        let out = Command::new("git")
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgSign=false"])
+            .args(["commit", "-q", "--allow-empty", "-m", "c"])
+            .current_dir(&self.0)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_AUTHOR_DATE", &date)
+            .env("GIT_COMMITTER_DATE", &date)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    }
+
     fn commit(&self, files: &[(&str, &str)]) -> String {
         for (rel, body) in files {
             self.write(rel, body);
@@ -200,6 +220,22 @@ fn counts_commits_per_file_since_a_commit() {
 }
 
 #[test]
+fn counts_only_the_commits_inside_a_window_to_the_second_though_one_is_out_of_order() {
+    let r = Repo::new();
+    let from = 1_760_000_000;
+    r.commit_at(from - 86_400, &[("a.js", "1\n"), ("old.js", "1\n")]);
+    r.commit_at(from - 1, &[("old.js", "2\n")]);
+    r.commit_at(from, &[("edge.js", "1\n"), ("a.js", "2\n")]);
+    // Dated before the window though made after a commit inside it: a clock
+    // that was wrong. It is outside; the commit after it is not.
+    r.commit_at(from - 5, &[("skew.js", "1\n")]);
+    r.commit_at(from + 60, &[("a.js", "3\n")]);
+    let counts = commits_per_file_since(&r.0, from).unwrap();
+    assert_eq!(counts.into_iter().collect::<Vec<_>>(), [("a.js".to_owned(), 2), ("edge.js".to_owned(), 1)]);
+    assert!(commits_per_file_since(&r.0, from + 61).unwrap().is_empty(), "an empty window walks nothing");
+}
+
+#[test]
 fn a_repository_fsmonitor_or_external_diff_is_never_run() {
     let r = Repo::new();
     let start = r.commit(&[("a.js", "1\n")]);
@@ -221,6 +257,7 @@ fn a_repository_fsmonitor_or_external_diff_is_never_run() {
     work_files(&r.0).unwrap();
     changed_since(&r.0, &start, &set(&["a.js"])).unwrap();
     commits_per_file(&r.0, &start).unwrap();
+    commits_per_file_since(&r.0, 0).unwrap();
     read_tree(&r.0, &start).unwrap();
     assert!(!marker.exists(), "a program the repository names was run");
 }

@@ -6,15 +6,16 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use super::since::{self, Window};
 use super::{Args, Command, baseline_path, render};
 use crate::checks::finding::Finding;
 use crate::engine::Error;
 use crate::engine::baseline::{Baseline, compare, compare_floors, next_entries, read_baseline};
 use crate::engine::config::{BASELINE_FILE, CONFIG_DIR, Config, load_config};
 use crate::engine::health::{Health, delta};
-use crate::engine::run::{RunOptions, Tree, run_with};
+use crate::engine::run::{RunOptions, RunResult, Tree, run_with};
 use crate::git::{self, GitError};
-use crate::report::{Changed, Mark, View};
+use crate::report::{Changed, HotWindow, Hotspot, Mark, View};
 
 mod follows;
 mod hotspots;
@@ -22,7 +23,7 @@ mod records;
 mod scratch;
 
 use follows::follows;
-use hotspots::hotspots;
+use hotspots::{Since, hotspots};
 use records::records;
 use scratch::Scratch;
 
@@ -107,6 +108,25 @@ fn health_fell(
     Ok(delta::fallen(now, was, &touched, max, scope.commit.get(..10).unwrap_or(&scope.commit)))
 }
 
+/// `--since` (#72): the window and its first second, counted back from HEAD's commit.
+fn window_of(root: &Path, window: &Window) -> Result<i64, Error> {
+    let now =
+        super::ages::now(root).ok_or_else(|| Error::Config("--since needs a commit to count back from".to_owned()))?;
+    window.from(now).map_err(Error::Config)
+}
+
+/// The hotspots: over `--since`'s window when there is one, else since
+/// `--base`; none with neither. With the window's first second, to show.
+fn hot(args: &Args, commit: &str, run: &RunResult) -> Result<(Option<Vec<Hotspot>>, Option<String>), Error> {
+    let since = match (&args.since, &args.base) {
+        (Some(w), _) => Since::Time(window_of(&args.root, w)?),
+        (None, Some(_)) => Since::Commit(commit),
+        (None, None) => return Ok((None, None)),
+    };
+    let from = if let Since::Time(t) = since { Some(since::instant_of(t)) } else { None };
+    Ok((Some(hotspots(&args.root, since, &run.sources, &run.findings).map_err(git_error)?), from))
+}
+
 /// An error about a file in the scratch tree, without the scratch path.
 fn relative(e: &Error, path: &Path) -> String {
     let text = e.to_string();
@@ -119,7 +139,13 @@ pub(super) fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
     // A commit or an edit is a way to judge, never a way to write the mark.
     if args.command == Command::Baseline {
         return Err(Error::Config(
-            "baseline takes neither --base nor --changed: it writes the mark from the whole tree".to_owned(),
+            "baseline takes neither --base, --changed nor --since: it writes the mark from the whole tree".to_owned(),
+        ));
+    }
+    // A window judges nothing: there is no old tree in it to judge against.
+    if args.command == Command::Check && args.since.is_some() {
+        return Err(Error::Config(
+            "check takes no --since: a window ranks hotspots and judges nothing; use `report --since`, or `check --base <commit>` to judge a feature".to_owned(),
         ));
     }
     let scope = scope_of(&args.root, args.base.as_deref(), args.changed).map_err(git_error)?;
@@ -149,14 +175,14 @@ pub(super) fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
     let was = was.map(|b| in_files(b, scope.changed.as_ref()));
     let shrunk = compare(&mut run.findings, was.as_ref(), Some(&run.ran));
     let fell = compare_floors(&run.floors, was.as_ref(), Some(&run.ran));
-    let (hot, follow, records) = match args.base {
+    let (follow, records) = match args.base {
         Some(_) => (
-            Some(hotspots(&args.root, &scope.commit, &run.sources, &run.findings).map_err(git_error)?),
             Some(follows(&args.root, &scope.commit, &run.sources).map_err(git_error)?),
             records(&args.root, &scope.commit, &run, options.ages.as_ref()).map_err(git_error)?,
         ),
-        _ => (None, None, None),
+        _ => (None, None),
     };
+    let (hot, from) = hot(args, &scope.commit, &run)?;
     let gating = args.command == Command::Check;
     // A count that fell is not a finding in a file; it is shown, and gates, like one.
     let mut findings: Vec<Finding> = std::mem::take(&mut run.findings);
@@ -180,6 +206,7 @@ pub(super) fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         mark,
         changed,
         hotspots: hot.as_deref(),
+        hotspots_window: args.since.as_ref().zip(from.as_deref()).map(|(w, from)| HotWindow { since: &w.text, from }),
         follows: follow.as_deref(),
         records: records.as_ref(),
         health: run.health.as_ref(),

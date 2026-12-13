@@ -76,7 +76,7 @@ fn until_of(reason: &str) -> (Until, &str) {
 }
 
 /// `YYYY-MM-DD` as days since 1970-01-01, if it is a day of the calendar.
-fn day_of(date: &str) -> Option<i64> {
+pub(crate) fn day_of(date: &str) -> Option<i64> {
     let mut parts = date.split('-').map(str::parse::<i64>);
     let (Some(Ok(y)), Some(Ok(m)), Some(Ok(d)), None) = (parts.next(), parts.next(), parts.next(), parts.next()) else {
         return None;

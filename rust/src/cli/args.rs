@@ -1,6 +1,8 @@
 //! The command line, parsed by hand: no parser crate is compiled in (ADR-0003 §2.4).
 use std::path::{Path, PathBuf};
 
+use super::since::{Window, parse_window};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
     Check,
@@ -36,6 +38,8 @@ pub struct Args {
     pub coverage: bool,
     /// `--base <commit>`: judge against the mark as it stood at that commit.
     pub base: Option<String>,
+    /// `--since <window>` (report): rank the hotspots by commits in that window (#72).
+    pub since: Option<Window>,
     /// `--changed`: only the files that differ from HEAD, or from `--base`.
     pub changed: bool,
     /// `init --agent-hooks`: write Claude Code's hooks too.
@@ -104,6 +108,7 @@ pub fn parse_args(argv: &[String], cwd: &Path) -> Result<Args, String> {
         imports: Vec::new(),
         coverage: false,
         base: None,
+        since: None,
         changed: false,
         agent_hooks: false,
         agents: Vec::new(),
@@ -129,6 +134,7 @@ pub fn parse_args(argv: &[String], cwd: &Path) -> Result<Args, String> {
             "--own-domain" => a.own_domains = list(value()?),
             "--import" => a.imports.push(PathBuf::from(value()?)),
             "--base" => a.base = Some(value()?.to_owned()),
+            "--since" => a.since = Some(parse_window(value()?)?),
             "--agent" => a.agents.extend(list(value()?)),
             f => return Err(format!("unknown option \"{f}\"")),
         }
@@ -219,5 +225,7 @@ mod tests {
         assert_eq!(parse(&["schema"]).unwrap().command, Command::Schema);
         assert!(parse(&["sweep", "--org", "x"]).unwrap_err().contains("ADR-0003 §2.3"));
         assert_eq!(parse(&["check", "--base"]).unwrap_err(), "--base needs a value");
+        assert_eq!(parse(&["report", "--since", "12w"]).unwrap().since.unwrap().text, "12w");
+        assert!(parse(&["report", "--since", "30"]).unwrap_err().contains("30d, 12w"));
     }
 }
