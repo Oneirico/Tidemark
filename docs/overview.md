@@ -25,7 +25,7 @@ names the round), a round name given twice, an item that is not
 | Option | |
 |---|---|
 | `--rounds <name>=<ref>,…` | Two or more, in the order to show them. The first is *before* and the last *after* for `files` |
-| `--format text\|json` | `text` (default) is a short summary; `json` is the format below |
+| `--format text\|json\|html` | `text` (default) is a short summary; `json` is the format below; `html` is [one page](#the-page) drawn from it |
 | `--top N` | How many rows each ranked list holds at most; default 10 |
 | `--root <dir>`, `--output <file>` | As for `report` |
 
@@ -143,6 +143,42 @@ Each entry:
 
 A renamed file is two entries: one with `after: null`, one with
 `before: null`.
+
+## The page
+
+```
+tidemark overview --rounds initial=v1.0.0,round1=v1.1.0,round2=HEAD --format html --output overview.html
+```
+
+One self-contained HTML file, for a person and for CI to keep as an
+artifact (`actions/upload-artifact`, say): Tidemark hosts nothing. It is drawn
+from the same `tidemark/overview@1` value the JSON writes, never recomputed:
+**every number on the page is one the JSON holds**, written as the JSON
+writes it, and a JSON `null` is a dash, never 0. Nothing on it is worked out
+for the page — no share, no axis tick, no sum of kinds. A test pins this.
+
+It shows the rounds and their commits; the totals, as small bar charts (code
+lines, functions, findings, mean health) and a table; findings per rule and
+per top-level directory; functions per band, as one stacked bar per round
+and a table; each round's ranked functions and classes, folded; and the
+files that moved most, first round to last. Every chart's numbers are also
+in a table beside it.
+
+What it promises, so it opens from disk and from an artifact alike:
+
+- **Nothing to fetch or run.** Inline CSS and inline SVG; no script, font,
+  image, stylesheet or link to load, and nothing needs JavaScript (the folded
+  sections are `<details>`). A `Content-Security-Policy` of
+  `default-src 'none'; style-src 'unsafe-inline'` stops anything else even
+  if it got in.
+- **Every string from the scanned repository is escaped** — a path, a
+  function or class name, a rule, a directory, a round's name and ref — in
+  text and attribute contexts alike (`&`, `<`, `>`, `"`, `'`). An artifact
+  page must not run what a file name holds.
+- **The same overview gives the same bytes**: no time, no absolute path.
+- Light and dark follow the reader's system setting.
+
+The page's layout is not a format: a program reads the JSON.
 
 ## The text summary
 

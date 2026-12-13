@@ -16,6 +16,7 @@ mod impact;
 mod json;
 mod markdown;
 mod overview;
+mod overview_html;
 mod sarif;
 mod text;
 
@@ -23,6 +24,9 @@ pub use impact::{ImpactBase, impact_json};
 pub use json::json;
 pub use markdown::markdown;
 pub use overview::{overview_json, overview_text};
+pub use overview_html::overview_html;
+#[cfg(test)]
+pub(crate) use overview_html::tests as overview_html_tests;
 pub use sarif::sarif;
 pub use text::{summary, text};
 
