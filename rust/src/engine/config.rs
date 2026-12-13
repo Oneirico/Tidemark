@@ -15,6 +15,7 @@ mod documents;
 mod impact;
 mod mutate;
 mod packages;
+mod strict;
 use coverage::read_coverage;
 pub use coverage::{CoverageSettings, Layer, PerTest};
 use documents::read_documents;
@@ -23,6 +24,7 @@ pub use impact::{DEFAULT_IMPACT_TESTS, ImpactRule, ImpactSettings};
 use mutate::read_mutate;
 pub use mutate::{MutateCommand, MutateSettings, mutate_settings};
 pub use packages::{Package, Part, inside, parts};
+use strict::read_strict;
 
 pub const CONFIG_DIR: &str = ".tidemark";
 pub const CONFIG_FILE: &str = "config.json";
@@ -86,6 +88,9 @@ pub struct Config {
     pub impact: ImpactSettings,
     /// The packages' own configs (#42), sorted by folder; empty without `packages`.
     pub packages: Vec<Package>,
+    /// `baseline.strict` (#87): `check` fails while an entry that fell is
+    /// still recorded at its old, higher value.
+    pub strict: bool,
 }
 
 impl Config {
@@ -134,6 +139,7 @@ fn read_config(file: &Value, errors: &mut Vec<String>) -> Config {
         coverage: CoverageSettings::default(),
         impact: ImpactSettings::default(),
         packages: Vec::new(),
+        strict: false,
     };
     let Some(top) = file.as_object() else {
         errors.push("(root): must be an object".to_owned());
@@ -158,12 +164,14 @@ fn read_config(file: &Value, errors: &mut Vec<String>) -> Config {
     config
 }
 
-/// The sections only one command reads (`--coverage`, `mutate`, `impact`);
+/// The sections only one command reads (`--coverage`, `mutate`, `impact`,
+/// `baseline` for `check`);
 /// false when `key` is none of them.
 fn read_command_section(config: &mut Config, key: &str, value: &Value, errors: &mut Vec<String>) -> bool {
     match key {
         "coverage" => config.coverage = read_coverage(value, errors),
         "impact" => config.impact = read_impact(value, errors),
+        "baseline" => config.strict = read_strict(value, errors),
         // Read once the rest is known to be right: a package inherits it (#42).
         "packages" => {}
         "mutate" => {
