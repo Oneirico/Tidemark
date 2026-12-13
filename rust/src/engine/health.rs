@@ -1,6 +1,7 @@
 //! The health score (#59): one open, explained number per function, 1 to 10,
 //! from the measures `complexity` and `size` already take. Report-only — it
-//! adds no finding and gates nothing; the ratchet stays on the findings. The
+//! adds no finding and gates nothing, except the opt-in fall since `--base`
+//! (`delta`, #39); the ratchet stays on the findings. The
 //! formula is the model `tidemark/health@1`, written down in docs/health.md;
 //! changing it bumps the version and goes in the changelog like a key change.
 //!
@@ -19,6 +20,8 @@ use serde_json::Value;
 
 use crate::checks::Measures;
 use crate::engine::config::{CheckSetting, Config};
+
+pub mod delta;
 
 pub const MODEL: &str = "tidemark/health@1";
 
