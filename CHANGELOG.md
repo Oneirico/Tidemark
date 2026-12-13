@@ -22,6 +22,21 @@ versions: [docs/releasing.md](docs/releasing.md).
   findings on its first run with this version. Run `tidemark report`, then
   `tidemark baseline --accept-new`, and review the diff; or add `**/*.go` to
   `exclude`.
+- **Expect `agent-config` and `hidden-unicode` findings in skills,
+  sub-agents and commands** (#83). The files agents load as instructions
+  are now one list, read alike by `doc-claims`, `hidden-unicode` and
+  `agent-config`: `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.claude/skills/**`,
+  `.claude/agents/**/*.md`, `.claude/commands/**/*.md`, Copilot's and
+  Cursor's. `agent-config` now flags a skill's, sub-agent's or command's
+  `allowed-tools`/`tools` front matter that allows every shell command
+  (`allow-all`), a download piped into a shell in a `SKILL.md` shell block
+  or in a script a skill bundles (`pipe-to-shell`), and a script a
+  `SKILL.md` runs that is neither in its folder nor at the root
+  (`missing-script`). `hidden-unicode` reads Markdown instruction files
+  whatever `exclude` says, as the document checks do, and no longer reads
+  `.claude/**` beyond the list and the agent settings files. Narrow the tool
+  list (`Bash(git status:*)`), pin and check the download, or, for a
+  reviewed decision, `tidemark baseline --accept-new`.
 
 ### Added
 - **Rounds side by side: `tidemark overview --rounds initial=<ref>,round1=<ref>,…`**
