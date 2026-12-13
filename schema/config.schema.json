@@ -89,7 +89,8 @@
                             "python",
                             "julia",
                             "shell",
-                            "rust"
+                            "rust",
+                            "go"
                           ]
                         },
                         "type": "array"
@@ -868,12 +869,18 @@
                       "eslint-disable",
                       "eslint-disable-file",
                       "getattr-forward",
+                      "linkname",
                       "lint-allow",
                       "lint-allow-module",
                       "lint-expect",
+                      "lint-ignore",
+                      "lint-ignore-file",
                       "no-cover",
+                      "nolint",
+                      "nolint-bare",
                       "noqa",
                       "noqa-bare",
+                      "nosec",
                       "pyright-ignore",
                       "shellcheck-disable",
                       "test-broken",

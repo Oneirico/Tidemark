@@ -120,7 +120,7 @@ an ADR change. The binary still reaches no network, and runs no program but
 | `serde`, `serde_json` | config, baseline and reports, into types |
 | `regex` | patterns in settings; linear time whatever the pattern, so a setting cannot hang a gate |
 | `tree-sitter` | the parser runtime (§2.2) |
-| `tree-sitter-javascript`, `-typescript`, `-python`, `-julia`, `-bash`, `-rust` | one grammar per pack |
+| `tree-sitter-javascript`, `-typescript`, `-python`, `-julia`, `-bash`, `-rust`, `-go` | one grammar per pack; `-go` by §8 |
 
 The runtime and the grammars are C, compiled at build time by `cc`. The crate's
 ban on `unsafe` holds; the C is reached only through `tree-sitter`. A grammar
@@ -329,3 +329,52 @@ If a document check needs what a line reader cannot give it (nested lists as
 a tree, emphasis, link reference rules to the letter), or the reader's code
 passes 1,000 lines, this amendment is reopened and option A or B is weighed
 again against that need.
+
+## 8. Amendment 2 — a pack for Go (#41)
+
+**Status:** Proposed
+**Date:** 2026-12-13
+
+### 8.1 Context
+
+A Go repository gets only the checks that read no language. Go is the most
+common language Tidemark lacks. §2.4 says a new language is a new grammar
+and so a change to this record.
+
+### 8.2 Decision
+
+- **`tree-sitter-go` 0.25.0** joins §2.4's list: the official grammar of the
+  tree-sitter organisation, MIT, C with no external scanner, built by `cc`
+  as the others are, and on the runtime's ABI (the pack's tests load it).
+  Pinned in `Cargo.lock` and listed in `rust/licences.sh`. Used as
+  published: nothing in it needed patching, so it is not vendored.
+- **The pack starts with five capabilities**, one file each under
+  `rust/src/lang/go/`: `functions`, `health`, `modules`, `text` and
+  `testing`. Each is tested through the checks that use it, with a planted
+  violation and the nearest code that must pass.
+- **Go's own conventions, not another language's.** A test is what `go test`
+  runs (`TestX(t *testing.T)`, `FuzzX(f *testing.F)`), in a `*_test.go` file,
+  which joins the default `tests`. An error is a value: `error-handling`
+  reads an empty `if err != nil {}`, `_ = f()`, a dropped `recover()` and a
+  log-and-return, not a `catch`. A hatch is a linter directive in a comment
+  (`//nolint`, `//lint:ignore`, `#nosec`), `//go:linkname` or `import
+  "unsafe"`.
+- **Not yet:** `go.mod`. Without it no import resolves to a file, so
+  `dependencies`, `cycles` and the change map's edges skip Go; Go's compiler
+  refuses an import cycle anyway. Mocks (Go replaces nothing by call, as
+  Rust does not), and a golden file written when missing (`golden` matches
+  nothing yet). The other capabilities (`dispatch`, `gates`, `mutation`,
+  `records`, `seams`, `literals`) are unset: their checks skip Go files.
+
+### 8.3 Options considered
+
+| Option | Outcome |
+|---|---|
+| A. Go's own parser (`go/ast`), run as a program | Rejected. A second toolchain on every adopter's runner and a process per run, against §2.2 and §2.4. |
+| **B. `tree-sitter-go`** | **Proposed.** One more grammar, the same runtime, the same queries as every other pack. |
+
+### 8.4 When to stop
+
+If the grammar falls behind a Go release that changes the syntax adopters
+write (as generics did), and no fix lands upstream, it is vendored and
+patched as the Bash and Julia grammars are, or this amendment is reopened.
