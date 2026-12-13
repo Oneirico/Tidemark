@@ -47,7 +47,7 @@ curl -fsSL "https://raw.githubusercontent.com/Oneirico/Tidemark/v$V/action.yml" 
 chmod +x "tidemark-$T" && mkdir -p ~/.local/bin && mv "tidemark-$T" ~/.local/bin/tidemark
 ```
 
-Apple-silicon macOS binaries arrive in v0.8.0. Until then on a Mac, or anywhere
+Apple-silicon macOS binaries ship from v0.8.0. On an Intel Mac, or anywhere
 without a release binary, build it from a checkout of
 the tag: `cargo build --locked --release` in `rust/` (the toolchain is pinned
 in `rust/rust-toolchain.toml`; a C compiler is needed for the grammars).
