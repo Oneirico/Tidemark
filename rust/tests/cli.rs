@@ -525,6 +525,35 @@ fn base_changed_and_full_runs_judge_only_what_git_tracks_or_would() {
     assert_eq!(r.code(&["check"]), 0, "the full run skips it too (#123)");
 }
 
+fn branches(n: usize) -> String {
+    let ifs: String = (0..n).map(|i| format!("  if (x === {i}) return {i};\n")).collect();
+    format!("export function f(x) {{\n{ifs}  return -1;\n}}\n")
+}
+
+/// The files `report --base` names as having fallen in health (#39).
+fn health_fell(r: &Repo, start: &str) -> Vec<String> {
+    let (_, json, _) = r.run(&["report", "--base", start, "--format", "json"]);
+    let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let fell = v["findings"].as_array().unwrap().iter().filter(|f| f["rule"] == "health-fell");
+    fell.map(|f| f["file"].as_str().unwrap().to_owned()).collect()
+}
+
+#[test]
+fn base_a_touched_file_whose_health_fell_past_the_setting_fails_and_untouched_or_new_ones_do_not() {
+    let config = |fall: &str| format!("{{ \"checks\": {{ \"complexity\": {{ \"maxComplexity\": 2{fall} }} }} }}\n");
+    let (r, start) = git_repo("health-fell", &[("src/a.js", &branches(1)), ("src/old.js", &branches(6))]);
+    r.commit(&[(".tidemark/config.json", &config(", \"maxHealthFall\": 1")), ("src/new.js", &branches(6))]);
+    r.write("src/a.js", &branches(5)); // 10 to 4.8: touched, and past the setting
+    assert_eq!(health_fell(&r, &start), ["src/a.js"], "old.js is low but untouched, new.js has nothing to fall from");
+    let (code, out, _) = r.run(&["check", "--base", &start]);
+    assert_eq!(code, 1);
+    assert!(out.contains("health fell from 10 to 4.8 since"), "{out}");
+    r.write(".tidemark/config.json", &config(", \"maxHealthFall\": 6"));
+    assert_eq!(health_fell(&r, &start), Vec::<String>::new(), "a fall within the setting");
+    r.write(".tidemark/config.json", &config(""));
+    assert_eq!(health_fell(&r, &start), Vec::<String>::new(), "off unless set");
+}
+
 fn sarif(rules: &[&str]) -> String {
     let results: Vec<serde_json::Value> = rules
         .iter()

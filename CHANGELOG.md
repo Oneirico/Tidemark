@@ -27,6 +27,13 @@ versions: [docs/releasing.md](docs/releasing.md).
   in `ignore`; or switch it off (`"dependencies": false`).
 
 ### Added
+- **A gate on a file's health falling since `--base`** (#39), opt-in:
+  `complexity.maxHealthFall` (a number of health points, over 0 and at most
+  9). With it set, `check --base <commit>` fails on a file the change
+  touches whose line-weighted health mean fell by more than that since the
+  commit — rule `complexity/health-fell`. Untouched and new files never
+  fall; off unless set, and the score's formula
+  ([docs/health.md](docs/health.md)) is unchanged.
 - **`tidemark impact --base <commit>`, the change map** (#54, #56,
   [ADR-0006](docs/arch/adr-0006-change-map.md)). One JSON document,
   `tidemark/impact@1` ([schema](schema/impact.schema.json)): the changed

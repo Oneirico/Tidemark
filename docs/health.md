@@ -4,8 +4,9 @@ One number per function, from 1.0 (worst) to 10.0, that says how healthy the
 function is overall and why (#59). It is **open and deterministic**: the
 formula is on this page, it reads only what `complexity` and `size` already
 measure, and the same code always scores the same. It is **report-only**: it
-adds no finding, no baseline entry and no gate. The ratchet stays on the
-findings; a function over a limit is already a `complexity` or `size` finding.
+adds no finding, no baseline entry and no gate — except the opt-in gate on
+a file's fall since `--base`, below. The ratchet stays on the findings; a
+function over a limit is already a `complexity` or `size` finding.
 
 Who reads it: an agent or a reviewer deciding what to refactor first, a tool
 that bands its results by health, and the scorecard (#29) that
@@ -101,6 +102,35 @@ ran (test files are scored only with `complexity.tests`):
 The text of `tidemark report` ends with the repository mean and the five
 lowest functions with their deductions. `check` and the agent hooks do not
 show it.
+
+## The fall since `--base` (opt-in)
+
+A change can take a file from 9 to 6 without crossing a limit it had not
+crossed already, and no finding says so. To gate on that, set how far a
+touched file's health may fall:
+
+```json
+{ "checks": { "complexity": { "maxHealthFall": 1 } } }
+```
+
+Then `tidemark check --base <commit>` scores both trees by today's config
+and reports a file as `complexity/health-fell` when:
+
+- the change **touches** it (it differs from the commit, as `--changed`
+  means it);
+- it had a health at the commit (a **new** file has nothing to fall from);
+- its per-file `mean` fell by **more than** the setting (a fall of exactly
+  the setting passes).
+
+The mean, not the `min`: one short new helper over a limit should not read
+as the whole file falling, while a long function that got worse moves the
+mean most. The message names the file's lowest function, where to start.
+
+The finding is above the mark like any new one and gates `check`; it is not
+written to the baseline (the mark is the old tree, not the file), so
+`--accept-new` cannot take it — fix the file, or raise the setting in a
+reviewed change. Without `--base`, or without the setting, nothing changes.
+The setting is a number over 0 and at most 9, the score's whole range.
 
 ## Versions
 

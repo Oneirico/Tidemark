@@ -194,6 +194,12 @@
                   "minimum": 1,
                   "type": "integer"
                 },
+                "maxHealthFall": {
+                  "description": "With --base: the most a file the change touches may lose of its health (the line-weighted mean, docs/health.md) since that commit; a larger fall is a finding. Off unless set.",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9,
+                  "type": "number"
+                },
                 "maxNesting": {
                   "description": "Control blocks a function may nest (default 4).",
                   "minimum": 1,
