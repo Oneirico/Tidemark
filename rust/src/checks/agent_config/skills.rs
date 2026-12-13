@@ -1,0 +1,92 @@
+//! What an instruction file allows and runs (#83): a skill's, sub-agent's or
+//! command's front matter names the tools it may use unasked, `SKILL.md`'s
+//! shell blocks are commands an agent is told to run, and the scripts a skill
+//! bundles run on the developer's machine.
+use std::collections::BTreeSet;
+
+use super::read::Item;
+use crate::checks::decision_claims::commands::is_shell;
+use crate::lang::markdown::{self, Kind};
+
+/// The front-matter keys that list the tools an agent may use: `allowed-tools`
+/// in a skill or a command, `tools` in a sub-agent.
+const TOOL_KEYS: [&str; 2] = ["allowed-tools", "tools"];
+
+const SKILL: &str = "SKILL.md";
+
+/// What one instruction file asks to allow and to run. `skills` are the
+/// folders of the run's `SKILL.md` files: a file under one that is not
+/// Markdown is a script the skill bundles.
+pub fn items(rel: &str, text: &str, skills: &BTreeSet<String>) -> Vec<Item> {
+    if is_document(rel) {
+        return document(rel, text);
+    }
+    let bundled = skills.iter().any(|dir| rel.strip_prefix(dir.as_str()).is_some_and(|r| r.starts_with('/')));
+    if !bundled {
+        return Vec::new();
+    }
+    // A script is read line by line: a command a script runs is one line.
+    text.lines().map(|line| Item::Bundled(line.to_owned())).collect()
+}
+
+/// The folders holding a `SKILL.md` among `rels`.
+pub fn skill_dirs<'a>(rels: impl Iterator<Item = &'a str>) -> BTreeSet<String> {
+    rels.filter_map(skill_dir).filter(|d| !d.is_empty()).map(str::to_owned).collect()
+}
+
+/// The folder of `rel` when it is a `SKILL.md`; empty at the root.
+fn skill_dir(rel: &str) -> Option<&str> {
+    if rel == SKILL {
+        return Some("");
+    }
+    rel.strip_suffix(SKILL)?.strip_suffix('/')
+}
+
+fn is_document(rel: &str) -> bool {
+    rel.ends_with(".md") || rel.ends_with(".mdc")
+}
+
+fn document(rel: &str, text: &str) -> Vec<Item> {
+    let doc = markdown::read(text);
+    let fields = doc.front_matter.iter().flat_map(|f| f.fields.iter());
+    let tools = fields.filter(|f| TOOL_KEYS.iter().any(|k| f.key.eq_ignore_ascii_case(k)));
+    let mut out: Vec<Item> = tools.flat_map(|f| entries(&f.value)).map(Item::Allow).collect();
+    let Some(dir) = skill_dir(rel) else { return out };
+    // A skill's commands name its scripts from its own folder, or from the
+    // repository's root: a script is missing only when it is at neither.
+    for block in doc.blocks.iter().filter(|b| matches!(b.kind, Kind::Code { .. }) && is_shell(b)) {
+        out.extend(block.text.lines().map(|line| Item::Skill { text: line.to_owned(), dir: dir.to_owned() }));
+    }
+    out
+}
+
+/// The entries of a tool list: `A, B(x, y)`, a YAML flow list `[A, B]`, or a
+/// block list read as one `- A` per line. A comma inside parentheses is the
+/// entry's own.
+fn entries(value: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for line in value.lines() {
+        let line = line.trim().trim_start_matches('-').trim();
+        let line = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')).unwrap_or(line);
+        let mut depth = 0usize;
+        let mut start = 0usize;
+        for (i, c) in line.char_indices() {
+            match c {
+                '(' => depth += 1,
+                ')' => depth = depth.saturating_sub(1),
+                ',' if depth == 0 => {
+                    out.extend(entry(line.get(start..i).unwrap_or_default()));
+                    start = i + 1;
+                }
+                _ => {}
+            }
+        }
+        out.extend(entry(line.get(start..).unwrap_or_default()));
+    }
+    out
+}
+
+fn entry(text: &str) -> Option<String> {
+    let text = text.trim().trim_matches(['"', '\'']).trim();
+    (!text.is_empty()).then(|| text.to_owned())
+}

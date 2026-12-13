@@ -1,5 +1,6 @@
 //! The shell: arguments, commands, exit codes.
-//! Exit: 0 clean · 1 findings above the mark · 2 usage or config error.
+//! Exit: 0 clean · 1 findings above the mark (or, strict, a mark not
+//! lowered) · 2 usage or config error.
 use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -76,6 +77,8 @@ tidemark <command> [options]
 
 Options: --root <dir> (default: cwd) · --format text|json|sarif|markdown ·
          --output <file> · --only <id,id> · --accept-new ·
+         --strict (check): fail while an entry that fell is still recorded
+           at its old value — `tidemark baseline` lowers it (#87) ·
          --own-domain <a.com,b.com> · --force (init) · --agent-hooks (init) ·
          --import <tool.sarif> (repeatable): another tool's findings, ratcheted ·
          --coverage: read the test layers' LCOV files (config `coverage`) and
@@ -91,7 +94,8 @@ Options: --root <dir> (default: cwd) · --format text|json|sarif|markdown ·
 The sweep, which reads every repository a GitHub App can see, is a script
 around this binary, not part of it (ADR-0003 §2.3).
 
-Exit: 0 clean · 1 findings above the mark · 2 usage or config error.
+Exit: 0 clean · 1 findings above the mark (or, strict, a mark not
+lowered) · 2 usage or config error.
 ";
 
 pub fn main(argv: &[String]) -> ExitCode {
@@ -260,6 +264,7 @@ fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         waived: &run.waived,
         shrunk: &shrunk,
         gating,
+        strict: args.strict || run.config.strict,
         mark: Mark::Baseline,
         changed: None,
         hotspots: None,
@@ -271,7 +276,7 @@ fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         inventory: Some(&run.sources),
     };
     let body = render(args.format, &view);
-    Ok((u8::from(gating && findings.iter().any(Finding::is_new)), Some(body)))
+    Ok((u8::from(view.failed()), Some(body)))
 }
 
 /// What a full run reads in a git repository (#123): the files git tracks or

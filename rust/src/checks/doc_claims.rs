@@ -5,8 +5,8 @@
 //! run a script, and every session runs the one that is gone.
 //!
 //! What is read: the Markdown `files` names (by default the agent
-//! instruction files and the README) and the specs `documents.specs` names,
-//! the whole document. Not read: decision records, whose standing decides
+//! instruction files `instructions` lists, and the README) and the specs
+//! `documents.specs` names, the whole document. Not read: decision records, whose standing decides
 //! what they claim (`decision-claims`); spec changes, which propose names that
 //! do not exist yet; generated documents (`documents.homes.generated`); and a
 //! changelog, which is history. Of fenced code, only a shell block is read,
@@ -22,6 +22,7 @@ use super::decision_claims::{Voice, missing};
 use super::documents::Documents;
 use super::fields::{Problems, list};
 use super::glob::matches_any;
+use super::instructions;
 use super::{Check, Output};
 use crate::lang::markdown::{Block, Document, Kind};
 
@@ -33,21 +34,6 @@ pub struct DocClaims;
 const ID: &str = "doc-claims";
 const FILES: &str = "files";
 const KEYS: &str = "keys";
-/// The files agents are told to obey, by the names their tools read, at any
-/// depth (a glob with no slash matches a basename anywhere).
-pub(super) const DEFAULT_FILES: [&str; 11] = [
-    "AGENTS.md",
-    "**/AGENTS.md",
-    "CLAUDE.md",
-    "**/CLAUDE.md",
-    "GEMINI.md",
-    ".claude/skills/**/*.md",
-    ".claude/agents/*.md",
-    ".claude/commands/**/*.md",
-    ".github/copilot-instructions.md",
-    ".github/instructions/*.md",
-    ".cursor/rules/**/*.md",
-];
 /// And the README every reader starts from: the root's alone. A README deeper
 /// down is often a folder of evidence or a vendored package's.
 pub(super) const ROOT_README: &str = "README.md";
@@ -89,7 +75,7 @@ impl Check for DocClaims {
             settings.get(key)?.as_array()?.iter().map(|v| v.as_str().map(str::to_owned)).collect()
         };
         let given = strings(FILES);
-        let files = given.clone().unwrap_or_else(|| DEFAULT_FILES.map(str::to_owned).to_vec());
+        let files = given.clone().unwrap_or_else(instructions::files);
         let named = |rel: &str| {
             matches_any(rel, &files) || ctx.documents.is_spec(rel) || (given.is_none() && rel == ROOT_README)
         };

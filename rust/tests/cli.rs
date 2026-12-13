@@ -881,3 +881,53 @@ fn a_waiver_expires_by_the_date_of_head_not_the_clock() {
     assert_eq!(code, 1, "{out}");
     assert!(out.contains("the waiver expired: it ran until 2027-02-28"), "{out}");
 }
+
+// Strict mode (#87): debt paid but the mark not lowered fails `check`.
+
+#[test]
+fn strict_fails_while_an_entry_that_fell_is_still_recorded_and_plain_check_passes() {
+    let r = Repo::new("strict");
+    r.write(".tidemark/config.json", SIZE).write("src/big.js", &lines(30, "b"));
+    assert_eq!(r.code(&["baseline"]), 0);
+    r.write("src/big.js", &lines(20, "b"));
+    let (code, out, _) = r.run(&["check"]);
+    assert_eq!(code, 0, "off by default, as before: {out}");
+    assert!(out.contains("1 baseline entries fell"), "{out}");
+    let (code, out, _) = r.run(&["check", "--strict"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("FAIL (strict)") && out.contains("size|file|src/big.js|file"), "the entry is named: {out}");
+    assert!(out.contains("(30 -> 20)") && out.contains("Run `tidemark baseline`"), "{out}");
+    let (code, out, _) = r.run(&["check", "--strict", "--format", "markdown"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.starts_with("### Tidemark: FAIL") && out.contains(r"- size\|file\|src/big.js\|file"), "{out}");
+    // `report` never fails, strict or not.
+    assert_eq!(r.code(&["report", "--strict"]), 0);
+    // The config says the same as the flag.
+    r.write(
+        ".tidemark/config.json",
+        "{ \"checks\": { \"size\": { \"maxFileLines\": 5 } }, \"baseline\": { \"strict\": true } }\n",
+    );
+    assert_eq!(r.code(&["check"]), 1);
+    // The fix is the one command, shrink-only: then strict passes, and new debt still fails.
+    assert_eq!(r.code(&["baseline"]), 0);
+    assert_eq!(r.code(&["check"]), 0);
+    r.write("src/big.js", &lines(21, "b"));
+    assert_eq!(r.code(&["check"]), 1);
+}
+
+#[test]
+fn strict_fails_the_same_way_when_the_file_of_an_entry_was_deleted() {
+    let r = broken("strict-deleted");
+    assert_eq!(r.code(&["baseline"]), 0);
+    std::fs::remove_file(r.dir.join("src/bad.js")).unwrap();
+    assert_eq!(r.code(&["check"]), 0);
+    let (code, out, _) = r.run(&["check", "--strict"]);
+    assert_eq!(code, 1, "a deleted file's entry is not skipped: {out}");
+    assert!(out.contains("parse|syntax|src/bad.js") && out.contains("(gone)"), "{out}");
+    let (code, out, _) = r.run(&["check", "--strict", "--format", "json"]);
+    assert_eq!(code, 1);
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["baselineFell"], 1, "{out}");
+    assert_eq!(r.code(&["baseline"]), 0);
+    assert_eq!(r.code(&["check", "--strict"]), 0);
+}

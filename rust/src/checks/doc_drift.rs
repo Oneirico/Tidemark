@@ -25,11 +25,12 @@ use serde_json::{Map, Value};
 use super::context::{Ctx, History};
 use super::decision_claims::claims::{self, Claim, What};
 use super::decision_claims::{disowned, removes};
-use super::doc_claims::{DEFAULT_FILES, ROOT_README, is_read, prose};
+use super::doc_claims::{ROOT_README, is_read, prose};
 use super::documents::{Documents, is_markdown};
 use super::fields::{Problems, ceiling, integer, list};
 use super::finding::{Finding, Severity};
 use super::glob::matches_any;
+use super::instructions;
 use super::{Check, Output};
 use crate::lang::markdown::{Block, Document};
 
@@ -119,7 +120,7 @@ fn strings(settings: &Map<String, Value>, key: &str) -> Option<Vec<String>> {
 /// documents, or the ones `files` names.
 pub fn reads(documents: &Documents, settings: &Map<String, Value>, rel: &str) -> bool {
     let given = strings(settings, FILES);
-    let files = given.clone().unwrap_or_else(|| DEFAULT_FILES.map(str::to_owned).to_vec());
+    let files = given.clone().unwrap_or_else(instructions::files);
     let named = matches_any(rel, &files) || documents.is_spec(rel) || (given.is_none() && rel == ROOT_README);
     named && is_read(documents, rel)
 }
