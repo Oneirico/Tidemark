@@ -41,6 +41,13 @@ versions: [docs/releasing.md](docs/releasing.md).
   in `ignore`; or switch it off (`"dependencies": false`).
 
 ### Added
+- **Hooks for Gemini CLI, Codex and GitHub Copilot, and `tidemark mcp`**
+  (#44). `tidemark init --agent-hooks --agent gemini,codex,copilot` writes
+  the edit and stop hooks to `.gemini/settings.json`, `.codex/hooks.json` and
+  `.github/hooks/tidemark.json`. `tidemark hook <kind> --agent <name>` hands
+  findings back the way each agent reads them. `tidemark mcp` is a stdio-only
+  Model Context Protocol server with two tools, `check` and `explain`. With
+  no `--agent`, Claude Code's hooks are unchanged.
 - **`duplication`** (#40): copied code found natively, on every runner and
   with nothing downloaded. A function's body as its tokens (comments left
   out, names and literals kept), compared by 10-token shingles; one finding

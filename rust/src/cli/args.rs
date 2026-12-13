@@ -40,6 +40,8 @@ pub struct Args {
     pub changed: bool,
     /// `init --agent-hooks`: write Claude Code's hooks too.
     pub agent_hooks: bool,
+    /// `--agent <names>` (init): whose hooks `--agent-hooks` writes (#44).
+    pub agents: Vec<String>,
 }
 
 /// `sweep` is not the binary's: it holds a credential and reaches the
@@ -104,6 +106,7 @@ pub fn parse_args(argv: &[String], cwd: &Path) -> Result<Args, String> {
         base: None,
         changed: false,
         agent_hooks: false,
+        agents: Vec::new(),
     };
     let mut rest = argv.iter().peekable();
     if let Some(first) = rest.next_if(|w| !w.starts_with('-')) {
@@ -126,6 +129,7 @@ pub fn parse_args(argv: &[String], cwd: &Path) -> Result<Args, String> {
             "--own-domain" => a.own_domains = list(value()?),
             "--import" => a.imports.push(PathBuf::from(value()?)),
             "--base" => a.base = Some(value()?.to_owned()),
+            "--agent" => a.agents.extend(list(value()?)),
             f => return Err(format!("unknown option \"{f}\"")),
         }
     }
@@ -207,6 +211,10 @@ mod tests {
         let a = parse(&["check", "--base", "main", "--changed"]).unwrap();
         assert_eq!((a.base.as_deref(), a.changed), (Some("main"), true));
         assert!(parse(&["init", "--agent-hooks"]).unwrap().agent_hooks);
+        assert_eq!(
+            parse(&["init", "--agent", "gemini,codex", "--agent", "copilot"]).unwrap().agents,
+            ["gemini", "codex", "copilot"]
+        );
         assert_eq!(parse(&["report", "--format", "markdown"]).unwrap().format, Format::Markdown);
         assert_eq!(parse(&["schema"]).unwrap().command, Command::Schema);
         assert!(parse(&["sweep", "--org", "x"]).unwrap_err().contains("ADR-0003 §2.3"));
