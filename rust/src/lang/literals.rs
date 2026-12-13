@@ -87,5 +87,21 @@ pub fn all<'t>(node: &Node<'t>, text: &str, value: impl Fn(Node<'t>, &str) -> Op
     items(node).into_iter().map(|n| value(n, text)).collect()
 }
 
+/// A map of literals: each entry of `node` a pair whose key `key` names and
+/// whose value `value` reads; none if one is not.
+pub fn map_of(
+    node: Node,
+    text: &str,
+    key: fn(Node, &str) -> Option<String>,
+    value: fn(Node, &str) -> Option<Value>,
+) -> Option<Value> {
+    let mut entries = Vec::new();
+    for pair in items(&node) {
+        let k = pair.child_by_field_name("key").filter(|_| pair.kind() == "pair")?;
+        entries.push((key(k, text)?, value(pair.child_by_field_name("value")?, text)?));
+    }
+    Some(Value::Map(entries))
+}
+
 #[cfg(test)]
 mod tests;

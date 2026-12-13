@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use tree_sitter::{Node, Tree};
 
 use crate::lang::styles::{Literal, StyleValue, Styles, camel};
-use crate::lang::text::{each_node, inside};
+use crate::lang::text::each_node;
 use crate::lang::text_of;
 
 pub(in crate::lang) static CAP: Option<&Styles> = Some(&Styles { values });
@@ -197,11 +197,7 @@ fn key_name(key: Node, text: &str) -> String {
 
 /// A string's contents when it has no interpolation.
 fn plain(node: Node, text: &str) -> Option<String> {
-    if children(node).iter().any(|c| c.kind() == "template_substitution") {
-        return None;
-    }
-    let (from, to) = inside(&node, 1, 1)?;
-    text.get(from..to).map(str::to_owned)
+    super::literals::contents(node, text)
 }
 
 fn is_negative_number(node: Node, text: &str) -> bool {

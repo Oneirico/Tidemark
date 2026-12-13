@@ -1,7 +1,7 @@
 //! The `literals` capability for Python (see ../literals.rs).
 use tree_sitter::{Node, Tree};
 
-use crate::lang::literals::{Found, Literals, Seen, Value, all, call_of, holder, items, walk};
+use crate::lang::literals::{Found, Literals, Seen, Value, all, call_of, holder, items, map_of, walk};
 use crate::lang::text::is_log;
 use crate::lang::text_of;
 
@@ -86,15 +86,14 @@ fn value(node: Node, text: &str) -> Option<Value> {
 
 /// A dictionary whose keys are strings or numbers and whose values are literals.
 fn map(node: Node, text: &str) -> Option<Value> {
-    let mut entries = Vec::new();
-    for pair in items(&node) {
-        let k = pair.child_by_field_name("key").filter(|_| pair.kind() == "pair")?;
-        let name = match k.kind() {
-            "string" => contents(k, text)?,
-            "integer" | "float" => text_of(&k, text).to_owned(),
-            _ => return None,
-        };
-        entries.push((name, value(pair.child_by_field_name("value")?, text)?));
+    map_of(node, text, key_name, value)
+}
+
+/// A key as the map names it: a string or a number; none for any other.
+fn key_name(k: Node, text: &str) -> Option<String> {
+    match k.kind() {
+        "string" => contents(k, text),
+        "integer" | "float" => Some(text_of(&k, text).to_owned()),
+        _ => None,
     }
-    Some(Value::Map(entries))
 }

@@ -46,6 +46,12 @@ pub fn containment(shared: usize, a: usize, b: usize) -> f64 {
     if smaller == 0 { 0.0 } else { shared as f64 / smaller as f64 }
 }
 
+/// 64 bits of FNV-1a over `bytes`: stable across builds and platforms, as
+/// std's hasher is not, so it may stand in a key a baseline keeps.
+pub fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3))
+}
+
 /// Which texts hold each shingle.
 #[derive(Default)]
 pub struct Index {

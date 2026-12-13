@@ -8,6 +8,14 @@ versions: [docs/releasing.md](docs/releasing.md).
 ## [Unreleased]
 
 ### Adopters must
+- **Expect `duplication` findings in a repository with copied functions**
+  (#40). It is on by default and new: a function body of 50 tokens or more
+  whose runs of tokens another function holds 80 % of is a finding on the
+  first run, one per pair. Name the shared code once, or run `tidemark
+  report`, then `tidemark baseline --accept-new`, and review the diff; tune
+  `minTokens` and `minShare`; or switch it off (`"duplication": false`). A
+  repository that also runs the Action's `jscpd: true` sees a copied
+  function twice; [wrapped tools](docs/wrapped-tools.md) says which to keep.
 - **Expect `agent-config` findings in a repository that commits agent
   settings** (#36). It is on by default and new: a hook or MCP server that
   pipes a download into a shell, runs a script the tree does not have, or
@@ -25,6 +33,16 @@ versions: [docs/releasing.md](docs/releasing.md).
   in `ignore`; or switch it off (`"dependencies": false`).
 
 ### Added
+- **`duplication`** (#40): copied code found natively, on every runner and
+  with nothing downloaded. A function's body as its tokens (comments left
+  out, names and literals kept), compared by 10-token shingles; one finding
+  per pair on the later copy, keyed by the other copy's path, both names and
+  a hash of both bodies' tokens, never a line. Every language with the
+  `functions` capability; imports, top-level tables, test files and test
+  functions, and files marked generated are not compared. It sits beside the
+  Action's `jscpd`, which stays for languages without a pack and copies that
+  are not a whole function. Six copies it found in Tidemark itself are now
+  one function each.
 - **`tidemark impact --base <commit>`, the change map** (#54,
   [ADR-0006](docs/arch/adr-0006-change-map.md)). One JSON document,
   `tidemark/impact@1` ([schema](schema/impact.schema.json)): the changed

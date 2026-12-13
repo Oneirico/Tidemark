@@ -137,7 +137,12 @@ pub(crate) fn baseline_path(root: &Path) -> PathBuf {
 }
 
 fn emit(args: &Args, body: &str) -> Result<(), Error> {
-    match &args.output {
+    write_out(args.output.as_deref(), body)
+}
+
+/// `body` to the file `--output` names, else to stdout.
+fn write_out(output: Option<&Path>, body: &str) -> Result<(), Error> {
+    match output {
         Some(path) => std::fs::write(path, body).map_err(|e| Error::Io(format!("{}: {e}", path.display()))),
         None => print(body).map(|_| ()),
     }

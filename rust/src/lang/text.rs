@@ -130,6 +130,20 @@ pub fn key_of(source: &str) -> String {
 pub const LOG_LEVELS: &[&str] =
     &["log", "trace", "debug", "info", "notice", "warn", "warning", "error", "exception", "critical", "fatal"];
 
+/// The strings between quotes in `text`, single or double, in order.
+pub fn quoted(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find(['"', '\'']) {
+        let quote = rest.get(start..=start).unwrap_or("\"");
+        let after = rest.get(start + 1..).unwrap_or_default();
+        let Some(end) = after.find(quote) else { break };
+        out.push(after.get(..end).unwrap_or_default().to_owned());
+        rest = after.get(end + 1..).unwrap_or_default();
+    }
+    out
+}
+
 /// Whether `callee`, as written, is a call that only reports: a level on a
 /// logger (`logger.error`, `self._log.info`, `console.warn`, `log::error`), or
 /// `log`, `print` and their kin alone. A bare `error` is not one: Julia's

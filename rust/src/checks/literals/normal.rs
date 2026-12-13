@@ -2,6 +2,7 @@
 //! written: quotes, escaped quotes and runs of whitespace do not count, nor
 //! does the order of an object's keys, nor Python's `True`/`None` against
 //! JavaScript's `true`/`null`.
+use crate::checks::shingles::fnv1a;
 use crate::lang::literals::Value;
 
 /// Past this many characters a key is shortened (see `key`).
@@ -108,9 +109,5 @@ fn key(rendered: &str) -> String {
         return rendered.to_owned();
     }
     let prefix: String = rendered.chars().take(PREFIX_CHARS).collect();
-    format!("{prefix}… #{:016x}", fnv1a(rendered))
-}
-
-fn fnv1a(s: &str) -> u64 {
-    s.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
+    format!("{prefix}… #{:016x}", fnv1a(rendered.as_bytes()))
 }

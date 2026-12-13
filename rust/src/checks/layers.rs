@@ -112,7 +112,7 @@ impl Check for Layers {
         if rules.is_empty() {
             return Vec::new();
         }
-        ctx.files.iter().filter(|f| !f.is_test).flat_map(|f| crossings(f, &rules)).map(Output::Finding).collect()
+        ctx.runtime_findings(|f| crossings(f, &rules))
     }
 }
 

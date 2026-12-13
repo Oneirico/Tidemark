@@ -4,6 +4,7 @@
 //! build backends' keys it uses. Read line by line: only these keys matter.
 use crate::lang::modules::{dirname, join};
 use crate::lang::mounts::{Manifest, Mount};
+use crate::lang::text::quoted;
 
 pub(in crate::lang) static MANIFEST: Manifest = Manifest { file: "pyproject.toml", read, bare };
 
@@ -70,20 +71,6 @@ fn poetry_from(line: &str) -> Vec<String> {
             out.extend(quoted(value).into_iter().next());
         }
         rest = rest.get(at + 4..).unwrap_or_default();
-    }
-    out
-}
-
-/// The strings between quotes in `text`, in order.
-fn quoted(text: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut rest = text;
-    while let Some(start) = rest.find(['"', '\'']) {
-        let quote = rest.get(start..=start).unwrap_or("\"");
-        let after = rest.get(start + 1..).unwrap_or_default();
-        let Some(end) = after.find(quote) else { break };
-        out.push(after.get(..end).unwrap_or_default().to_owned());
-        rest = after.get(end + 1..).unwrap_or_default();
     }
     out
 }
