@@ -5,7 +5,8 @@ use serde_json::Value;
 use crate::lang::modules::{dirname, join};
 use crate::lang::mounts::{Manifest, Mount};
 
-pub(in crate::lang) static MANIFEST: Manifest = Manifest { file: "package.json", read, bare };
+pub(in crate::lang) static MANIFEST: Manifest =
+    Manifest { file: "package.json", read, bare, aliases: Some(&super::tsconfig::ALIASES) };
 
 /// A bare specifier is matched as written; a relative one is not bare.
 fn bare(target: &str) -> Option<String> {

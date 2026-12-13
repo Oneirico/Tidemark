@@ -110,7 +110,9 @@ impl Index {
     }
 
     fn aliases(&mut self, ctx: &Ctx, rel: &str, text: &str) {
-        let Some(options) = jsonc(text).and_then(|v| v.get("compilerOptions").cloned()) else { return };
+        let Some(options) = crate::lang::jsonc::value(text).and_then(|v| v.get("compilerOptions").cloned()) else {
+            return;
+        };
         if let Some(Value::Object(paths)) = options.get("paths") {
             self.aliases.extend(paths.keys().map(|k| k.trim_end_matches('*').to_owned()).filter(|k| !k.is_empty()));
         }
@@ -164,60 +166,4 @@ impl Index {
                 target == bare || target.starts_with(&format!("{bare}/"))
             })
     }
-}
-
-/// A `tsconfig.json`, which may hold comments and trailing commas.
-fn jsonc(text: &str) -> Option<Value> {
-    let mut out = String::with_capacity(text.len());
-    let mut chars = text.chars().peekable();
-    let mut in_string = false;
-    while let Some(c) = chars.next() {
-        if in_string {
-            out.push(c);
-            if c == '\\' {
-                out.extend(chars.next());
-            } else if c == '"' {
-                in_string = false;
-            }
-            continue;
-        }
-        match (c, chars.peek()) {
-            ('/', Some('/')) => while chars.next_if(|n| *n != '\n').is_some() {},
-            ('/', Some('*')) => {
-                chars.next();
-                while let Some(n) = chars.next() {
-                    if n == '*' && chars.next_if_eq(&'/').is_some() {
-                        break;
-                    }
-                }
-            }
-            _ => {
-                in_string = c == '"';
-                out.push(c);
-            }
-        }
-    }
-    serde_json::from_str(&out).ok().or_else(|| serde_json::from_str(&without_trailing_commas(&out)).ok())
-}
-
-/// `[1, 2,]` as `[1, 2]`: a comma before a closing bracket, outside strings.
-fn without_trailing_commas(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut in_string = false;
-    let mut escaped = false;
-    for c in text.chars() {
-        if in_string {
-            in_string = escaped || c != '"';
-            escaped = !escaped && c == '\\';
-        } else if c == '"' {
-            in_string = true;
-        } else if matches!(c, '}' | ']') {
-            let kept = out.trim_end().len();
-            if out.trim_end().ends_with(',') {
-                out.truncate(kept.saturating_sub(1));
-            }
-        }
-        out.push(c);
-    }
-    out
 }

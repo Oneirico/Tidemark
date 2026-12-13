@@ -18,6 +18,7 @@ mod seams;
 mod styles;
 mod testing;
 mod text;
+mod tsconfig;
 mod workspace;
 
 pub static JAVASCRIPT: Pack = Pack {

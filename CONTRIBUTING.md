@@ -44,8 +44,10 @@ sh rust/fuzz/run.sh 300                 # every target, 5 minutes each
 sh rust/fuzz/run.sh 60 markdown packs   # only these
 ```
 
-The targets are `markdown`, `config`, `baseline`, `sarif`, `waivers` and
-`packs` (each language pack, through every check). Seeds are kept in
+The targets are `markdown`, `config`, `baseline`, `sarif`, `waivers`,
+`packs` (each language pack, through every check) and `manifests` (the
+`package.json`, `pyproject.toml` and `tsconfig.json` readers the change map
+resolves imports through). Seeds are kept in
 `rust/fuzz/seeds/<target>/`; what a run adds goes to `rust/fuzz/corpus/`,
 which is not committed. A crash is written to `rust/fuzz/artifacts/<target>/`;
 reproduce it with `cd rust/fuzz && cargo +nightly fuzz run <target> <file>`,

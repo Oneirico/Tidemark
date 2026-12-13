@@ -5,11 +5,13 @@ use std::time::{Duration, Instant};
 
 use tree_sitter::{Language, Node, ParseOptions, ParseState, Parser, Tree};
 
+pub mod aliases;
 pub mod caps;
 pub mod dispatch;
 pub mod functions;
 pub mod gates;
 pub mod health;
+pub mod jsonc;
 pub mod literals;
 pub mod markdown;
 pub mod modules;

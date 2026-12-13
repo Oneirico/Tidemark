@@ -1,12 +1,13 @@
 //! The import graph of the whole tree, for the change map (ADR-0006 §2.2):
 //! every file a pack names a module for, tests included, and every import
 //! whatever it binds. Unlike `cycles`, a bare import is resolved through the
-//! manifests' mounts and the config's roots.
+//! nearest config's aliases, the manifests' mounts and the config's roots.
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use super::Unresolved;
 use crate::checks::context::SourceFile;
 use crate::checks::parallel;
+use crate::lang::aliases::{Alias, Texts, aliased, nearest};
 use crate::lang::modules::{Modules, dirname, imports_of};
 use crate::lang::mounts::{Mount, mounted};
 use crate::lang::packs;
@@ -22,9 +23,17 @@ pub(super) struct Index<'a> {
     dirs: HashSet<String>,
     /// Manifest file name → its mounts, then the config's roots.
     mounts: HashMap<&'static str, Vec<Mount>>,
+    /// Manifest file name → each governing alias config's aliases, by path.
+    aliases: HashMap<&'static str, HashMap<String, Scoped>>,
     /// Every file of the tree: what a relative import of a file no pack
     /// reads (`./data.json`, `./page.css`) lands on.
     tree: HashSet<&'a str>,
+}
+
+/// What one governing config maps (`paths`), and its source root (`baseUrl`).
+struct Scoped {
+    aliases: Vec<Alias>,
+    root: Option<Mount>,
 }
 
 /// Whether the map can follow `f`'s imports: its pack names a module for it.
@@ -55,8 +64,9 @@ impl<'a> Index<'a> {
             by_id.entry(id).or_default().push(f);
         }
         let mounts = mounts(manifests, roots);
+        let aliases = aliases(manifests);
         let tree = tree.iter().map(String::as_str).collect();
-        Index { by_id, dirs, mounts, tree }
+        Index { by_id, dirs, mounts, aliases, tree }
     }
 
     /// The files of module `id` that `from`'s language can import.
@@ -70,17 +80,27 @@ impl<'a> Index<'a> {
 
     /// The files `target`, imported from `from`, names: None where it names
     /// no file of the repository (a third-party package), empty where it
-    /// should and none is found.
-    fn resolve(&self, from: &SourceFile, cap: &Modules, target: &str) -> Option<BTreeSet<String>> {
+    /// should and none is found. `scoped` is `from`'s governing alias config.
+    fn resolve(
+        &self,
+        from: &SourceFile,
+        cap: &Modules,
+        scoped: Option<&Scoped>,
+        target: &str,
+    ) -> Option<BTreeSet<String>> {
         let id = cap.module_id?;
         if let Some(path) = (cap.relative)(target, &from.rel) {
             return Some(self.relative(from, path));
         }
         let manifest = cap.manifest?;
         let spec = (manifest.bare)(target)?;
+        let mut ours = match self.through_alias(from, id, scoped, &spec) {
+            Ok(found) => return Some(found),
+            Err(evidence) => evidence,
+        };
         let mut out = BTreeSet::new();
-        let mut ours = false;
-        for mount in self.mounts.get(manifest.file).into_iter().flatten() {
+        let root = scoped.and_then(|s| s.root.as_ref());
+        for mount in self.mounts.get(manifest.file).into_iter().flatten().chain(root) {
             let Some(paths) = mounted(mount, &spec) else { continue };
             ours = ours || !mount.name.is_empty() || self.under(mount, &spec, id);
             if let Some(found) = paths.iter().map(|p| self.files(from, &id(p))).find(|v| !v.is_empty()) {
@@ -90,15 +110,39 @@ impl<'a> Index<'a> {
         (ours || !out.is_empty()).then_some(out)
     }
 
-    /// The files a relative import's `path` names. A path whose extension no
-    /// pack strips is a file's own path: a test importing `./data.json`
-    /// breaks when it changes.
+    /// What `spec` names through `from`'s aliases: the first alias with a
+    /// matching pattern decides, as TypeScript tries `paths` first. On a miss,
+    /// whether the repository should hold it; it falls through to `baseUrl`
+    /// and packages, as it does in TypeScript.
+    fn through_alias(
+        &self,
+        from: &SourceFile,
+        id: fn(&str) -> String,
+        scoped: Option<&Scoped>,
+        spec: &str,
+    ) -> Result<BTreeSet<String>, bool> {
+        let aliases = scoped.map(|s| s.aliases.as_slice()).unwrap_or_default();
+        let Some((paths, evidence)) = aliases.iter().find_map(|a| aliased(a, spec)) else { return Err(false) };
+        paths.iter().map(|p| self.relative(from, id(p))).find(|v| !v.is_empty()).ok_or(evidence)
+    }
+
+    /// The files a relative import's or an alias's `path` names. A path whose
+    /// extension no pack strips is a file's own path: a test importing
+    /// `./data.json` breaks when it changes.
     fn relative(&self, from: &SourceFile, path: String) -> BTreeSet<String> {
         let mut found: BTreeSet<String> = self.files(from, &path).into_iter().collect();
         if found.is_empty() && self.tree.contains(path.as_str()) {
             found.insert(path);
         }
         found
+    }
+
+    /// The governing alias config of `from`, for its language.
+    fn governing(&self, from: &SourceFile, cap: &Modules) -> Option<&Scoped> {
+        let manifest = cap.manifest?;
+        let (aliases, configs) = (manifest.aliases?, self.aliases.get(manifest.file)?);
+        let path = nearest(&from.rel, aliases.governing, &|p| configs.get_key_value(p).map(|(k, _)| k.as_str()))?;
+        configs.get(path)
     }
 
     /// Whether the first part of `spec` is a package under the root `mount`:
@@ -123,18 +167,40 @@ fn mounts(manifests: &[(String, String)], roots: &[String]) -> HashMap<&'static 
     out
 }
 
+/// Per manifest whose pack reads alias configs: each governing config in the
+/// tree, read once with what it extends.
+fn aliases(manifests: &[(String, String)]) -> HashMap<&'static str, HashMap<String, Scoped>> {
+    let texts: Texts = manifests.iter().cloned().collect();
+    let mut out = HashMap::new();
+    for manifest in packs().iter().filter_map(|p| p.caps.modules?.manifest) {
+        let Some(kind) = manifest.aliases else { continue };
+        let governing: Vec<&str> = texts
+            .keys()
+            .filter(|p| p.rsplit('/').next().is_some_and(|n| kind.governing.contains(&n)))
+            .map(String::as_str)
+            .collect();
+        let read = (kind.read)(&governing, &texts).into_iter().map(|(path, aliases)| {
+            let root = aliases.iter().find_map(Alias::root);
+            (path, Scoped { aliases, root })
+        });
+        out.entry(manifest.file).or_insert_with(|| read.collect());
+    }
+    out
+}
+
 /// Each file's imports resolved: its edges, and what it could not follow.
 fn edges_of(index: &Index, f: &SourceFile) -> (BTreeSet<String>, Vec<Unresolved>) {
     let mut out = BTreeSet::new();
     let mut blind = Vec::new();
     let (Some(cap), Some(tree)) = (module_cap(f), f.parsed().tree.as_ref()) else { return (out, blind) };
+    let scoped = index.governing(f, cap);
     for import in imports_of(f.pack, &f.rel, tree, &f.text) {
         // `from . import data` imports the module `data` where there is one,
         // as `cycles` reads it (#120); a name no module is comes from the package.
         let subs: Vec<BTreeSet<String>> = import
             .submodules
             .iter()
-            .filter_map(|s| index.resolve(f, cap, s))
+            .filter_map(|s| index.resolve(f, cap, scoped, s))
             .filter(|found| !found.is_empty())
             .collect();
         let whole = subs.len() < import.submodules.len() || subs.is_empty();
@@ -142,7 +208,7 @@ fn edges_of(index: &Index, f: &SourceFile) -> (BTreeSet<String>, Vec<Unresolved>
         if !whole {
             continue;
         }
-        match index.resolve(f, cap, &import.target) {
+        match index.resolve(f, cap, scoped, &import.target) {
             Some(found) if found.is_empty() => {
                 blind.push(Unresolved { file: f.rel.clone(), line: import.line + 1, target: import.target });
             }

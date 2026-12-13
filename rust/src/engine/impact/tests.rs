@@ -17,11 +17,7 @@ pub(super) struct Tree {
 pub(super) fn tree(entries: &[(&str, &str)]) -> Tree {
     let run_tests: Vec<String> = RUN_TESTS.iter().map(|s| (*s).to_owned()).collect();
     let mut files = Vec::new();
-    let mut manifests = Vec::new();
     for (rel, text) in entries {
-        if rel.ends_with("package.json") || rel.ends_with("pyproject.toml") {
-            manifests.push(((*rel).to_owned(), (*text).to_owned()));
-        }
         if let Some(pack) = pack_of(rel) {
             let is_test = matches_any(rel, &run_tests);
             let f = SourceFile::new(
@@ -38,6 +34,9 @@ pub(super) fn tree(entries: &[(&str, &str)]) -> Tree {
     files.sort_by(|a, b| a.rel.cmp(&b.rel));
     let mut tree: Vec<String> = entries.iter().map(|(r, _)| (*r).to_owned()).collect();
     tree.sort();
+    // As the CLI reads them: by name, then what an alias config extends.
+    let text = |rel: &str| entries.iter().find(|(r, _)| *r == rel).map(|(_, t)| (*t).to_owned());
+    let manifests = crate::lang::aliases::configs(&tree, &mut |rel| text(rel));
     Tree { files, tree, manifests }
 }
 

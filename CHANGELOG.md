@@ -116,7 +116,10 @@ versions: [docs/releasing.md](docs/releasing.md).
   code of a language whose imports it does not follow (`unmapped`: Julia,
   Bash and Rust today), the imports the graph could not follow, and the rules
   that matched. Imports resolve through workspace packages' `package.json`
-  `exports` and Python's `src/` roots from `pyproject.toml`; a relative
+  `exports`, TypeScript's `paths` and `baseUrl` from the nearest
+  `tsconfig.json` or `jsconfig.json` and what it `extends` (#66; a miss
+  through a `paths` key is `unresolved`, not silent), and Python's `src/`
+  roots from `pyproject.toml`; a relative
   import of a file no pack reads (`./data.json`) is an edge too; the graph
   covers every tracked file, whatever `exclude` says. The walk stops at a
   test file by name, never at a helper in a test folder. `impact.rules` in
@@ -158,8 +161,8 @@ versions: [docs/releasing.md](docs/releasing.md).
 - **Fuzz targets and a benchmark** (#38), for Tidemark's own development;
   nothing an adopter runs changes. `rust/fuzz/` is a crate of its own, never
   compiled into the binary, with a target for the Markdown reader, the config,
-  the baseline, imported SARIF, in-line waivers and each language pack run
-  through every check; `npm run bench` times a full run over this
+  the baseline, imported SARIF, in-line waivers, each language pack run
+  through every check, and the manifest and `tsconfig.json` readers (#66); `npm run bench` times a full run over this
   repository's tree at a tag. `.github/workflows/fuzz.yml` runs both weekly
   and on demand.
 

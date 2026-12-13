@@ -1,0 +1,7 @@
+{
+  // web
+  "extends": ["./tsconfig.base", "@acme/x/base"],
+  "name": "@acme/x",
+  "references": [{ "path": "./config.json" }],
+  "compilerOptions": { "baseUrl": ".", "paths": { "@/*": ["./src/*", "../node_modules/*"], "*": ["./t/*"], }, },
+}

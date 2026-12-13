@@ -86,7 +86,17 @@ importer's pack; nothing outside `lang/` knows a language.
    Python reads `pyproject.toml` for its source roots: setuptools' `where`
    and `package-dir`, Poetry's `from` and Hatch's `packages`; a project's own
    directory is always a root.
-3. **Against roots the config names** (`impact.roots`), for a layout no
+3. **Through the nearest alias config** (#66). A pack may name configs that
+   map bare imports only for the files under their folder. JavaScript and
+   TypeScript read `compilerOptions.paths` and `baseUrl` from the nearest
+   `tsconfig.json` or `jsconfig.json` above the importing file, through
+   `extends` (a relative path, or a file of a workspace package) and a
+   solution config's `references`. A `paths` match is tried before anything
+   else, as TypeScript tries it. A miss there falls through to `baseUrl`,
+   which acts as a source root, and to the manifests. A manifest's mounts
+   apply to the whole tree; an alias config's apply only below it, because
+   two modules of a monorepo map `@/*` to different folders.
+4. **Against roots the config names** (`impact.roots`), for a layout no
    manifest describes.
 
 A Python name that is not a module (`from pkg import name`) falls back to the
@@ -96,7 +106,16 @@ that names too few misses a break.
 
 An import that should be in the repository and is not found is **unresolved**,
 and listed with its file and line: a relative one, a bare one that names a
-workspace package, or a Python one whose first part is a package under a root.
+workspace package or that a `paths` key with a fixed start matches, or one
+whose first part is a folder under a root (a Python package, or a folder under
+a `baseUrl`). A catch-all `"*"` key, or a key mapped into `node_modules`,
+matches packages too, so a miss through one is not unresolved.
+
+`cycles` does not resolve aliases, for the reason it does not resolve
+workspace packages (§1): its graph answers "what loads at import time" from
+the files it is given, with no config read. Giving it aliases would add edges,
+and so new findings, to every adopter's baseline. The change map is report
+only, so it may follow aliases without that cost.
 Anything else names a third-party package and is not the map's business.
 
 ### 2.3 A test file is a file, not a folder
