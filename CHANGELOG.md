@@ -63,6 +63,15 @@ versions: [docs/releasing.md](docs/releasing.md).
   (`"agent-instructions": false`).
 
 ### Added
+- **Report-only mode for any check, with an end date** (#91):
+  `"checks": { "<id>": { "mode": "report-only", "until": "YYYY-MM-DD" } }`.
+  Its findings are shown and marked `advisory`, but never fail `check`; after
+  `until` (read by `HEAD`'s commit time, as a waiver's expiry is) the check
+  enforces. The text report counts the report-only checks and the days left
+  on each, and names those whose date has passed. A check that reports only
+  by design is unaffected when the mode ends; its `ceiling` still applies.
+  The way to take a new check in without a hurried `--accept-new`
+  ([releasing](docs/releasing.md)).
 - **Ask the registries about new dependencies: `registries: true`** (#86).
   An opt-in step of the Action asks npm, PyPI, crates.io and the Go proxy
   whether each direct dependency above the mark exists and how old its

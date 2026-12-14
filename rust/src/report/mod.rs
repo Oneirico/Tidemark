@@ -9,6 +9,7 @@ use serde::Serialize;
 use crate::checks::context::SourceFile;
 use crate::checks::finding::{Finding, Severity};
 use crate::engine::baseline::Fell;
+use crate::engine::config::ReportOnlyCheck;
 use crate::engine::coverage::Shares;
 use crate::engine::health::Health;
 
@@ -17,6 +18,7 @@ mod json;
 mod markdown;
 mod overview;
 mod overview_html;
+mod report_only;
 mod sarif;
 mod strict;
 mod text;
@@ -65,6 +67,8 @@ pub struct View<'a> {
     /// The files the run read (#70), listed with their code lines in the JSON;
     /// `None` where the run reads a few (`--changed`, MCP).
     pub inventory: Option<&'a [SourceFile]>,
+    /// The checks in report-only mode, and those whose end date passed (#91).
+    pub report_only: &'a [ReportOnlyCheck],
 }
 
 impl View<'_> {
@@ -274,6 +278,7 @@ pub(crate) mod fixture {
             health: None,
             coverage: None,
             inventory: None,
+            report_only: &[],
         }
     }
 }

@@ -15,6 +15,7 @@ mod documents;
 mod impact;
 mod mutate;
 mod packages;
+mod report_only;
 mod strict;
 use coverage::read_coverage;
 pub use coverage::{CoverageSettings, Layer, PerTest};
@@ -24,6 +25,8 @@ pub use impact::{DEFAULT_IMPACT_TESTS, ImpactRule, ImpactSettings};
 use mutate::read_mutate;
 pub use mutate::{MutateCommand, MutateSettings, mutate_settings};
 pub use packages::{Package, Part, inside, parts};
+use report_only::take_report_only;
+pub use report_only::{ReportOnly, ReportOnlyCheck, apply_report_only, report_only_schema};
 use strict::read_strict;
 
 pub const CONFIG_DIR: &str = ".tidemark";
@@ -91,6 +94,8 @@ pub struct Config {
     /// `baseline.strict` (#87): `check` fails while an entry that fell is
     /// still recorded at its old, higher value.
     pub strict: bool,
+    /// The checks in report-only mode (#91), by id: set only at the root.
+    pub report_only: BTreeMap<String, ReportOnly>,
 }
 
 impl Config {
@@ -140,6 +145,7 @@ fn read_config(file: &Value, errors: &mut Vec<String>) -> Config {
         impact: ImpactSettings::default(),
         packages: Vec::new(),
         strict: false,
+        report_only: BTreeMap::new(),
     };
     let Some(top) = file.as_object() else {
         errors.push("(root): must be an object".to_owned());
@@ -154,7 +160,7 @@ fn read_config(file: &Value, errors: &mut Vec<String>) -> Config {
             "exclude" => config.exclude = merge_list(DEFAULT_EXCLUDE, strings(value, key, errors)),
             "tests" => config.tests = merge_list(DEFAULT_TESTS, strings(value, key, errors)),
             "tooling" => config.tooling = merge_list(DEFAULT_TOOLING, strings(value, key, errors)),
-            "checks" => config.checks = checks(value, errors),
+            "checks" => (config.checks, config.report_only) = checks(value, errors),
             "sarif" => config.sarif = sarif(value, errors),
             "documents" => config.documents = read_documents(value, errors),
             _ if read_command_section(&mut config, key, value, errors) => {}
@@ -213,11 +219,13 @@ fn strings(value: &Value, at: &str, errors: &mut Vec<String>) -> Vec<String> {
     out
 }
 
-fn checks(value: &Value, errors: &mut Vec<String>) -> BTreeMap<String, CheckSetting> {
+/// Each check's setting, and the checks in report-only mode.
+fn checks(value: &Value, errors: &mut Vec<String>) -> (BTreeMap<String, CheckSetting>, BTreeMap<String, ReportOnly>) {
     let mut out = BTreeMap::new();
+    let mut report_only = BTreeMap::new();
     let Some(entries) = value.as_object() else {
         errors.push("checks: must be an object".to_owned());
-        return out;
+        return (out, report_only);
     };
     for (id, setting) in entries {
         let at = format!("checks.{id}");
@@ -234,6 +242,9 @@ fn checks(value: &Value, errors: &mut Vec<String>) -> BTreeMap<String, CheckSett
             Value::Object(fields) => {
                 let mut settings = fields.clone();
                 let exclude = settings.remove("exclude").map(|v| strings(&v, &format!("{at}.exclude"), errors));
+                if let Some(r) = take_report_only(&mut settings, &at, errors) {
+                    report_only.insert(id.clone(), r);
+                }
                 (exclude.unwrap_or_default(), settings)
             }
             _ => {
@@ -250,7 +261,7 @@ fn checks(value: &Value, errors: &mut Vec<String>) -> BTreeMap<String, CheckSett
             Err(e) => errors.extend(e.lines().map(|line| format!("{at}.{line}"))),
         }
     }
-    out
+    (out, report_only)
 }
 
 fn sarif(value: &Value, errors: &mut Vec<String>) -> BTreeMap<String, SarifSettings> {

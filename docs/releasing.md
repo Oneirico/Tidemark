@@ -14,6 +14,13 @@ reports its own version, and the changelog says what moving to it costs.
 Anything that makes an adopter act goes under **Adopters must** in its
 changelog entry.
 
+A new check needs no hurried re-baseline. Its **Adopters must** entry offers
+the way in: put the check in report-only mode with an end date
+(`"mode": "report-only", "until": "YYYY-MM-DD"`,
+[configuration](configuration.md#report-only-checks)), read what it finds,
+fix or waive it, and let the date turn it on — rather than `baseline
+--accept-new` in a hurry, or not upgrading.
+
 ## Steps
 
 A person releases; an agent never does (`.claude/hooks/no-releases.mjs`).
