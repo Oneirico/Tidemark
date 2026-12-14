@@ -248,3 +248,38 @@ fn a_document_under_an_excluded_folder_is_read_but_never_as_code() {
     assert!(got.files.is_empty());
     assert_eq!(got.tree.len(), 4, "the tree holds every path, excluded or not");
 }
+
+#[test]
+fn a_folder_named_in_enter_is_walked_though_its_name_is_skipped_by_default() {
+    let files: [(&str, &[u8]); 4] = [
+        ("src/coverage/x.rs", b"fn f() {}"),
+        ("src/coverage/node_modules/n.js", b"1"),
+        ("lib/coverage/y.rs", b"fn g() {}"),
+        (".tidemark/config.json", br#"{"enter": ["src/coverage/**"]}"#),
+    ];
+    let r = repo(&files);
+    assert_eq!(rels(&r.0), ["src/coverage/x.rs"], "only the path named; `**` does not keep node_modules");
+    let config = load_config(&r.0).unwrap();
+    let walked = collect_on(&r.0, &config, 1, None).unwrap();
+    assert_eq!(walked.skipped, ["lib/coverage", "src/coverage/node_modules"]);
+    let blobs: BTreeMap<String, Vec<u8>> = files.iter().map(|(k, v)| ((*k).to_owned(), v.to_vec())).collect();
+    assert_eq!(collect_blobs(&r.0, &blobs, &config).skipped, walked.skipped, "a commit's tree says the same");
+}
+
+#[test]
+fn with_nothing_in_enter_coverage_is_skipped_at_any_depth() {
+    let r = repo(&[("coverage/a.rs", b"fn f() {}"), ("src/coverage/x.rs", b"fn f() {}"), ("src/k.rs", b"fn k() {}")]);
+    assert_eq!(rels(&r.0), ["src/k.rs"]);
+}
+
+#[test]
+fn enter_reaches_a_skipped_folder_through_another_and_a_bare_name_anywhere() {
+    let e = |globs: &[&str]| globs.iter().map(|g| (*g).to_owned()).collect::<Vec<_>>();
+    assert!(entered("build", &e(&["build/src/**"])), "on the way to the path named");
+    assert!(entered("build/src/out", &e(&["build/*/out"])));
+    assert!(entered("a/b/coverage", &e(&["coverage"])), "no slash: a folder of that name anywhere");
+    assert!(entered("a/b/coverage", &e(&["**/coverage/**"])));
+    assert!(!entered("a/coverage/vendor", &e(&["a/coverage/**"])), "`**` never names the skipped folder");
+    assert!(!entered("a/coveragex", &e(&["a/coverage"])));
+    assert!(!entered("b/coverage", &e(&["a/coverage/**"])));
+}

@@ -436,6 +436,7 @@ mod tests {
             exclude: Vec::new(),
             tests: Vec::new(),
             tooling: vec!["scripts/**".to_owned()],
+            enter: Vec::new(),
             checks: BTreeMap::new(),
             sarif: BTreeMap::new(),
             mutate: serde_json::Value::Null,

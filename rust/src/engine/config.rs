@@ -74,6 +74,8 @@ pub struct Config {
     pub exclude: Vec<String>,
     pub tests: Vec<String>,
     pub tooling: Vec<String>,
+    /// Folders the walk enters though it skips their name by default (#113).
+    pub enter: Vec<String>,
     /// Only the checks the file names; an unnamed check is on with its defaults.
     pub checks: BTreeMap<String, CheckSetting>,
     pub sarif: BTreeMap<String, SarifSettings>,
@@ -132,6 +134,7 @@ fn read_config(file: &Value, errors: &mut Vec<String>) -> Config {
         exclude: owned(DEFAULT_EXCLUDE),
         tests: owned(DEFAULT_TESTS),
         tooling: owned(DEFAULT_TOOLING),
+        enter: Vec::new(),
         checks: BTreeMap::new(),
         sarif: BTreeMap::new(),
         mutate: Value::Object(Map::new()),
@@ -151,9 +154,7 @@ fn read_config(file: &Value, errors: &mut Vec<String>) -> Config {
             "$schema" if !value.is_string() => errors.push("$schema: must be a string".to_owned()),
             "$schema" => {}
             "ownDomains" => config.own_domains = strings(value, key, errors),
-            "exclude" => config.exclude = merge_list(DEFAULT_EXCLUDE, strings(value, key, errors)),
-            "tests" => config.tests = merge_list(DEFAULT_TESTS, strings(value, key, errors)),
-            "tooling" => config.tooling = merge_list(DEFAULT_TOOLING, strings(value, key, errors)),
+            _ if read_paths(&mut config, key, value, errors) => {}
             "checks" => config.checks = checks(value, errors),
             "sarif" => config.sarif = sarif(value, errors),
             "documents" => config.documents = read_documents(value, errors),
@@ -162,6 +163,20 @@ fn read_config(file: &Value, errors: &mut Vec<String>) -> Config {
         }
     }
     config
+}
+
+/// The lists of paths that say which files a run reads, and as what; false
+/// when `key` is none of them.
+fn read_paths(config: &mut Config, key: &str, value: &Value, errors: &mut Vec<String>) -> bool {
+    match key {
+        "exclude" => config.exclude = merge_list(DEFAULT_EXCLUDE, strings(value, key, errors)),
+        "tests" => config.tests = merge_list(DEFAULT_TESTS, strings(value, key, errors)),
+        "tooling" => config.tooling = merge_list(DEFAULT_TOOLING, strings(value, key, errors)),
+        // No defaults to extend: the defaults are the folders it overrides.
+        "enter" => config.enter = strings(value, key, errors),
+        _ => return false,
+    }
+    true
 }
 
 /// The sections only one command reads (`--coverage`, `mutate`, `impact`,

@@ -33,6 +33,27 @@ path, never a silent default. What each check reads and finds:
 Which settings to start with — the ones only you know — is in
 [adopting §2](adopting.md#2-tell-it-what-only-you-know).
 
+## Folders skipped by name
+
+The walk never enters a folder named for dependencies, build output or a
+cache, at any depth: `node_modules`, `.git`, `dist`, `build`, `out`,
+`coverage`, `.turbo`, `.venv`, `venv`, `__pycache__`, `.pytest_cache`,
+`.mypy_cache`, `.ruff_cache`, `vendor`, `site-packages`, `target` and
+`.next*`. No check reads what is under one, and the change map cannot
+follow an import into it. When one of them is your own source, such as a
+module called `coverage/`, name it in `enter` (#113):
+
+```json
+"enter": ["src/engine/coverage/**"]
+```
+
+The defaults are unchanged; `enter` only adds. A glob names the folder
+itself, as `exclude` does; with no slash it names a folder of that name
+anywhere. `**` never stands for a skipped folder, so a `node_modules` or
+`target` beneath an entered path is still skipped unless you name it too.
+A nested repository is never entered. `exclude` still applies to the files
+inside.
+
 ## Monorepos
 
 A package can keep its own settings beside its code (#42). The root config

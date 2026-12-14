@@ -2390,6 +2390,13 @@
       },
       "type": "object"
     },
+    "enter": {
+      "description": "Folders the walk enters though their name is skipped by default (`coverage`, `build`, `vendor`, …): a source module of that name. A folder skipped by default beneath one is still skipped unless named too.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
     "exclude": {
       "description": "Paths never read. Extends the defaults; start with \"!defaults\" to replace them.",
       "items": {

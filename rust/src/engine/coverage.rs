@@ -155,7 +155,8 @@ pub fn import_coverage(
         }
         let named = named_functions(file);
         findings.extend(judge(file, &named, &lines, e2e, settings));
-        findings.extend(padding::judge(file, &named, &lines, by_test.get(rel), unmeasured, &index));
+        let runs = by_test.get(rel).map(|by_test| padding::Runs { lines: &lines, by_test, unmeasured });
+        findings.extend(runs.iter().flat_map(|runs| padding::judge(file, &named, runs, &index)));
     }
     let shares = Shares {
         layers: settings

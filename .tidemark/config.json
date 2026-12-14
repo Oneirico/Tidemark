@@ -6,6 +6,9 @@
     "schema/**",
     ".claude/**"
   ],
+  "enter": [
+    "rust/src/engine/coverage/**"
+  ],
   "tests": [
     "**/tests.rs",
     "**/tests_*.rs",

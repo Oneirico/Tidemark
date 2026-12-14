@@ -87,6 +87,13 @@ versions: [docs/releasing.md](docs/releasing.md).
   (`"agent-instructions": false`).
 
 ### Added
+- **`enter`: walk into a folder skipped by name** (#113). A folder named
+  `coverage`, `build`, `vendor`, `target` and the like is still skipped at
+  any depth by default; a path listed in `.tidemark/config.json` → `enter`
+  is walked anyway, so a source module of that name is read by every check
+  and the change map. A skipped folder beneath an entered one stays skipped
+  unless it is named too.
+  [docs/configuration.md](docs/configuration.md#folders-skipped-by-name).
 - **Ask the registries about new dependencies: `registries: true`** (#86).
   An opt-in step of the Action asks npm, PyPI, crates.io and the Go proxy
   whether each direct dependency above the mark exists and how old its

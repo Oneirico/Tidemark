@@ -266,6 +266,7 @@ pub fn config_schema() -> Value {
             "exclude": globs("Paths never read. Extends the defaults; start with \"!defaults\" to replace them."),
             "tests": globs("Paths that are tests. Extends the defaults; start with \"!defaults\" to replace them."),
             "tooling": globs("Paths that run on an operator's box, not in the product: findings there drop one severity."),
+            "enter": globs("Folders the walk enters though their name is skipped by default (`coverage`, `build`, `vendor`, …): a source module of that name. A folder skipped by default beneath one is still skipped unless named too."),
             "checks": { "type": "object", "properties": checks, "additionalProperties": false },
             "sarif": sarif(),
             "mutate": mutate(),
