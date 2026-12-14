@@ -3,7 +3,8 @@
 //! Each capability's types live in its own module; each pack sets its own in
 //! `<pack>/<capability>.rs`.
 use super::{
-    classes, dispatch, functions, gates, health, literals, modules, mutation, records, seams, styles, testing, text,
+    classes, dispatch, functions, gates, health, literals, mcp, modules, mutation, records, seams, styles, testing,
+    text,
 };
 
 pub struct Caps {
@@ -37,6 +38,8 @@ pub struct Caps {
     pub literals: Option<&'static literals::Literals>,
     /// Class-like types, their kinds and methods (the JSON inventory, #71).
     pub classes: Option<&'static classes::Classes>,
+    /// The descriptions an MCP server registers for its tools and prompts (`mcp-tools`).
+    pub mcp: Option<&'static mcp::Mcp>,
 }
 
 /// What a check needs of a pack to read a file in its language: a capability,
@@ -84,4 +87,5 @@ impl Need {
     pub const SEAMS: Need = Need { name: "seams", has: |c| c.seams.is_some() };
     pub const STYLES: Need = Need { name: "styles", has: |c| c.styles.is_some() };
     pub const LITERALS: Need = Need { name: "literals", has: |c| c.literals.is_some() };
+    pub const MCP: Need = Need { name: "mcp", has: |c| c.mcp.is_some() };
 }

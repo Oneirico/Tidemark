@@ -8,6 +8,14 @@ versions: [docs/releasing.md](docs/releasing.md).
 ## [Unreleased]
 
 ### Adopters must
+- **Expect `mcp-tools` findings in a repository that ships an MCP server**
+  (#85). A new check, on by default, reads the descriptions a server
+  registers with the TypeScript or Python SDK (`@modelcontextprotocol/sdk`,
+  `mcp`, `fastmcp`): one that addresses the model (`imperative`: ignore your
+  instructions, do not tell the user, before using any other tool, read
+  `~/.ssh`, `<IMPORTANT>`) is high and `--accept-new` does not record it —
+  reword it, or waive it on its line saying why. A URL in a description is
+  `exfil`: list the tool's documented endpoint under `urls`, or accept it.
 - **Expect `dependencies/near-miss` findings where two direct dependencies
   are one slip apart** (#86): `reqeusts` beside `requests`, `pg` beside
   `pq`, in any manifests of one ecosystem. Fix the typo, or list a pair both
@@ -63,6 +71,10 @@ versions: [docs/releasing.md](docs/releasing.md).
   (`"agent-instructions": false`).
 
 ### Added
+- **`mcp-tools`: MCP tool descriptions that instruct the model** (#85).
+  Tool poisoning caught where the server is written; see
+  [docs/checks.md](docs/checks.md) for the SDKs read and the patterns. The
+  language packs gain an `mcp` capability (JavaScript/TypeScript, Python).
 - **Ask the registries about new dependencies: `registries: true`** (#86).
   An opt-in step of the Action asks npm, PyPI, crates.io and the Go proxy
   whether each direct dependency above the mark exists and how old its

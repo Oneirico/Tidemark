@@ -35,6 +35,7 @@ pub static BASH: Pack = Pack {
         styles: None,
         literals: None,
         classes: None,
+        mcp: None,
     },
 };
 

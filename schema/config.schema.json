@@ -1255,6 +1255,39 @@
             }
           ]
         },
+        "mcp-tools": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch mcp-tools off."
+            },
+            {
+              "const": true,
+              "description": "Run mcp-tools with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "MCP tool descriptions describe the tool",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "urls": {
+                  "description": "URL prefixes a description may name: a tool's documented endpoint (`https://api.example.com/`). Any other URL is `exfil`.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "pairs": {
           "anyOf": [
             {
