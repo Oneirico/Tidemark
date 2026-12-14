@@ -51,6 +51,11 @@ pub struct Pack {
     grammar: fn(&str) -> Option<Language>,
     /// Whether a node is not code (a comment, a docstring): blanked from `code()`.
     comment: fn(&Node) -> bool,
+    /// The text the grammar reads in place of the file at a path, when the
+    /// language is a dialect the grammar does not know (bats' `@test`). Byte
+    /// for byte as long, line for line as the file, so every position in the
+    /// tree is still the file's and every node's text is read from the file.
+    prepare: fn(&str, &str) -> Option<String>,
     /// What the checks may ask of this language; a check skips a file whose
     /// pack lacks the capability it needs.
     pub caps: Caps,
@@ -109,6 +114,11 @@ pub use python::PYTHON;
 pub use rust::RUST;
 
 static PACKS: [&Pack; 6] = [&JAVASCRIPT, &PYTHON, &JULIA, &BASH, &RUST, &GO];
+
+/// For a pack whose grammar reads every file as written.
+fn as_written(_path: &str, _text: &str) -> Option<String> {
+    None
+}
 
 /// Every pack.
 pub fn packs() -> &'static [&'static Pack] {
@@ -175,6 +185,8 @@ fn parse_tree(pack: &Pack, path: &str, text: &str, budget: Duration) -> Outcome 
     // tree-sitter's lexer reads a NUL byte as the end of input, but NUL is a
     // valid character inside a string or template; read as a space, which is
     // one byte too, so every position in the tree still matches the file.
+    let prepared = (pack.prepare)(path, text).filter(|p| p.len() == text.len());
+    let text = prepared.as_deref().unwrap_or(text);
     let spaced;
     let bytes = if text.contains('\0') {
         spaced = text.replace('\0', " ");

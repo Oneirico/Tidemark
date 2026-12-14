@@ -53,6 +53,7 @@ fn config(sarif: BTreeMap<String, SarifSettings>) -> Config {
         impact: crate::engine::config::ImpactSettings::default(),
         packages: Vec::new(),
         strict: false,
+        report_only: BTreeMap::new(),
     }
 }
 

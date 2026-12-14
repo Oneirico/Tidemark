@@ -125,12 +125,12 @@ pub fn tests_of<'t>(pack: &Pack, tree: &'t Tree, text: &str) -> Vec<Test<'t>> {
 
 /// The whole chain a call or member access is the head of: from `expect(x)`
 /// to `expect(x).not.toBe(y)`. Every grammar here names a call's callee
-/// `function` and a member access's receiver `object`.
+/// `function`, and a member access's receiver `object`, or `operand` (Go).
 pub fn chain_of(node: Node) -> Node {
     let mut at = node;
     while let Some(parent) = at.parent() {
         let holds = |field| parent.child_by_field_name(field).is_some_and(|c| c.id() == at.id());
-        if !(holds("function") || holds("object")) {
+        if !(holds("function") || holds("object") || holds("operand")) {
             break;
         }
         at = parent;
@@ -144,13 +144,16 @@ pub fn within(inner: &Node, outer: &Node) -> bool {
 }
 
 /// The `if` whose condition holds `check`, and whose branch (not its `else`)
-/// holds `write`. Every grammar here names these `condition` and `alternative`.
+/// holds `write`. Every grammar here names these `condition` and `alternative`;
+/// Go's `if` may check in its `initializer` (`if _, err := os.Stat(p); …`).
 pub fn guarded_write(check: &Node, write: &Node) -> bool {
     let mut at = *check;
     while let Some(parent) = at.parent() {
-        if let Some(cond) = parent.child_by_field_name("condition").filter(|c| within(check, c)) {
+        let guard: Vec<Node> =
+            ["condition", "initializer"].into_iter().filter_map(|f| parent.child_by_field_name(f)).collect();
+        if guard.iter().any(|g| within(check, g)) {
             let in_else = parent.child_by_field_name("alternative").is_some_and(|e| within(write, &e));
-            return within(write, &parent) && !within(write, &cond) && !in_else;
+            return within(write, &parent) && !guard.iter().any(|g| within(write, g)) && !in_else;
         }
         at = parent;
     }

@@ -25,6 +25,7 @@ pub static PYTHON: Pack = Pack {
     fences: &["py", "python", "python3", "py3", "pycon", "pyi"],
     grammar,
     comment,
+    prepare: super::as_written,
     caps: Caps {
         functions: functions::CAP,
         health: health::CAP,

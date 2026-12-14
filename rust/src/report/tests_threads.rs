@@ -31,6 +31,7 @@ fn shown(root: &Path, run: &RunResult) -> (String, String, String, String) {
         health: run.health.as_ref(),
         coverage: run.coverage.as_ref(),
         inventory: None,
+        report_only: &[],
     };
     (json(&view), sarif(&view), text(&view), format!("{:?}", run.floors))
 }

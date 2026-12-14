@@ -114,6 +114,26 @@ pub enum Value<'t, 's> {
     Other,
 }
 
+/// `a && b`, `a || b`, `a + b`, and `x == <falsy>` / `x != <falsy>` either
+/// way round, where each side reads as `value` reads it: the operators every
+/// grammar names alike, with fields `left`, `operator` and `right`.
+pub fn binary<'t, 's>(node: Node<'t>, text: &'s str, value: fn(Node<'t>, &'s str) -> Value<'t, 's>) -> Value<'t, 's> {
+    let field = |name: &str| node.child_by_field_name(name);
+    let (Some(left), Some(op), Some(right)) = (field("left"), field("operator"), field("right")) else {
+        return Value::Other;
+    };
+    let falsy = |n: Node<'t>| matches!(value(n, text), Value::Falsy);
+    let other = if falsy(right) { Some(left) } else { falsy(left).then_some(right) };
+    match op.kind() {
+        "&&" => Value::And(left, right),
+        "||" => Value::Or(left, right),
+        "+" => Value::Join(left, right),
+        "==" => other.map_or(Value::Other, Value::Missing),
+        "!=" => other.map_or(Value::Other, Value::Same),
+        _ => Value::Other,
+    }
+}
+
 /// Every node under `node`, itself included, in source order.
 pub fn descendants(node: Node) -> Vec<Node> {
     let mut out = Vec::new();

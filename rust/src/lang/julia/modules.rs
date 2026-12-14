@@ -7,12 +7,16 @@ pub(in crate::lang) static CAP: Option<&Modules> = Some(&Modules {
     read,
     relative,
     rooted: |_| None,
-    // `using` names a module, not a file, so there is no file graph to follow.
-    module_id: None,
+    // A file is its path: `include` names a file, and `using` a package
+    // lands on its `src/Pkg.jl` through `Project.toml` (`project.rs`).
+    module_id: Some(module_id),
+    cycles: true,
+    items: false,
+    declares: None,
     local: None,
     strings: r"[(content) (escape_sequence)] @text",
     packages: Some(&super::packages::PACKAGES),
-    manifest: None,
+    manifest: Some(&super::project::MANIFEST),
 });
 
 // Every module a `using` or `import` names (`using A, B.C`, `import D: f`,
@@ -31,6 +35,10 @@ fn read(m: &Captures, text: &str) -> Option<Import> {
 }
 
 /// An included file is read relative to the including one.
+fn module_id(path: &str) -> String {
+    path.strip_suffix(".jl").unwrap_or(path).to_owned()
+}
+
 fn relative(target: &str, from: &str) -> Option<String> {
     let file = target.strip_suffix(".jl").filter(|_| !target.starts_with('/'))?;
     Some(join(dirname(from), file))

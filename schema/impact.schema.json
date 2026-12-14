@@ -75,7 +75,7 @@
     "unmapped": {
       "type": "array",
       "items": { "$ref": "#/$defs/path" },
-      "description": "Changed source and support files (not deleted) of a language whose imports the map does not follow (Julia, Bash and Rust today), sorted. The map cannot say which tests reach them: a consumer selecting tests runs every test of that language, or what a rule names. A rule's tests do not take a file off this list."
+      "description": "Changed source and support files (not deleted) of a language whose imports the map does not follow (none now: every pack names a module for a file), or that an import the map could not follow, a path built when the code runs (`source \"$DIR/x.sh\"`), may name; sorted. The map cannot say which tests reach them: a consumer selecting tests runs every test of that language, or what a rule names. A rule's tests do not take a file off this list."
     },
     "unresolved": {
       "type": "array",

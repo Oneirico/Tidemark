@@ -134,7 +134,7 @@ fn a_package_may_not_set_what_only_the_root_does() {
         (".tidemark/config.json", r#"{"packages": ["p"]}"#),
         (
             "p/.tidemark/config.json",
-            r#"{"exclude": ["x/**"], "packages": [], "chekcs": {}, "checks": {"cycles": false, "size": {"maxFileLines": 0}, "nope": true}}"#,
+            r#"{"exclude": ["x/**"], "packages": [], "chekcs": {}, "checks": {"cycles": false, "size": {"maxFileLines": 0}, "complexity": {"mode": "report-only"}, "nope": true}}"#,
         ),
     ]);
     let m = refused(&r.0);
@@ -145,6 +145,8 @@ fn a_package_may_not_set_what_only_the_root_does() {
         "  chekcs: unknown setting",
         "  checks.cycles: reads across files, so only the root config sets it",
         "  checks.size.maxFileLines",
+        // Report-only is the repository's decision about a check (#91), not a package's.
+        "  checks.complexity.mode: only the root config sets it",
         "  checks.nope: unknown check",
     ] {
         assert!(m.contains(want), "{want}: {m}");

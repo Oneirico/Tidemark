@@ -23,6 +23,7 @@ pub static RUST: Pack = Pack {
     fences: &["rs", "rust"],
     grammar,
     comment,
+    prepare: super::as_written,
     caps: Caps {
         functions: functions::CAP,
         health: health::CAP,
