@@ -16,7 +16,7 @@ install no longer applies.
 
 Each release carries `tidemark-aarch64-apple-darwin` (Apple silicon),
 `tidemark-aarch64-unknown-linux-gnu` and `tidemark-x86_64-unknown-linux-gnu`,
-and, from the first release after v0.8.0, `tidemark-x86_64-pc-windows-msvc.exe`.
+and, from v0.9.0, `tidemark-x86_64-pc-windows-msvc.exe`.
 v0.6.0 and earlier have no x86_64 Linux binary, and v0.5.0 to v0.7.0 here
 carry no macOS one: on a Mac, pin v0.8.0 or later. There is none for an Intel
 Mac; build it there (below).
@@ -36,8 +36,8 @@ tidemark --version
 `shasum -c` prints `tidemark-…: OK`; anything else, and the binary is not the
 one the release names: delete it. `~/.local/bin` must be on your `PATH`.
 
-**The install script** does the same in one command, from the first release
-after v0.8.0 (it can install v0.8.0's binaries too). Download it from a tag,
+**The install script** does the same in one command, from v0.9.0 (it can
+install v0.8.0's binaries too). Download it from a tag,
 read it, then run it — never pipe it into a shell:
 
 ```bash
@@ -49,8 +49,8 @@ It reads the SHA-256 from `action.yml` at the tag, refuses a binary whose sum
 or `--version` differs, and installs nothing then. It needs `curl` and
 `sha256sum` or `shasum`.
 
-**Windows.** `tidemark-x86_64-pc-windows-msvc.exe` is built from the first
-release after v0.8.0; v0.8.0 and earlier have none. In PowerShell:
+**Windows.** `tidemark-x86_64-pc-windows-msvc.exe` ships from v0.9.0;
+v0.8.0 and earlier have none. In PowerShell:
 
 ```powershell
 Invoke-WebRequest -UseBasicParsing -OutFile install.ps1 "https://raw.githubusercontent.com/Oneirico/Tidemark/vX.Y.Z/scripts/install.ps1"

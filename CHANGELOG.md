@@ -7,6 +7,11 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+## [0.9.0] — 2026-12-14
+
+Everything since v0.8.0. An earlier release PR dated this version 2026-12-13,
+but it was never tagged, so this tag carries that work and all merged since.
+
 ### Adopters must
 - **Expect `mcp-tools` findings in a repository that ships an MCP server**
   (#85). A new check, on by default, reads the descriptions a server
@@ -106,6 +111,21 @@ versions: [docs/releasing.md](docs/releasing.md).
   `maxBytes`, or run `tidemark report`, then `tidemark baseline
   --accept-new`, and review the diff; or switch it off
   (`"agent-instructions": false`).
+- **Expect `agent-config` findings in a repository that commits agent
+  settings** (#36). It is on by default and new: a hook or MCP server that
+  pipes a download into a shell, runs a script the tree does not have, or
+  launches an unpinned package, and a permission that allows every shell
+  command, are findings on the first run. Fix the file, or run `tidemark
+  report`, then `tidemark baseline --accept-new`, and review the diff; or
+  switch it off (`"agent-config": false`).
+- **Declare, or baseline, the packages the code imports undeclared.**
+  `dependencies` (#33) is on by default and new: an import of a package no
+  manifest above the file declares (often a transitive dependency that
+  happens to be installed) is a finding on the first run, and each direct
+  dependency is reported, never gating, as `new-dependency`. Declare what
+  the code imports, or run `tidemark report`, then `tidemark baseline
+  --accept-new`, and review the diff; list what a bundler or host provides
+  in `ignore`; or switch it off (`"dependencies": false`).
 
 ### Added
 - **`enter`: walk into a folder skipped by name** (#113). A folder named
@@ -305,65 +325,6 @@ versions: [docs/releasing.md](docs/releasing.md).
   `release-build` builds `tidemark-x86_64-pc-windows-msvc.exe` and the Action
   installs it on a Windows runner — both from the next release, the first
   whose `action.yml` records its checksum; until then `source: true`.
-
-### Changed
-- **Where each vendored grammar patch stands upstream is tracked** (#96).
-  `rust/vendor/README.md` lists every patch with its upstream pull request
-  or issue, and `rust/vendor/upstream/` holds the text for the ones still
-  to open. No grammar has released since the copies were taken, so none is
-  dropped; parsing is unchanged.
-- **Rust and Go class counts and sizes change in the overview** (#81). A
-  Rust struct or union with a method in an inherent `impl` (`impl Foo { fn
-  … }`) is now a `class`, not a `record`; trait impls alone (`Display`,
-  `From`) leave it a `record`. A Go struct with a receiver method is a
-  `class` too: Go satisfies interfaces implicitly, so any method counts. A
-  Rust or Go type's `codeLines` is now its declaration plus its methods
-  across every `impl` or receiver in the file, each line once, so it ranks
-  beside a Python class, which counts its body. `totals.classes`,
-  `largestClasses` and the JSON `inventory`'s `classes` move with it;
-  Python, JavaScript/TypeScript and Julia are unchanged, and no finding's
-  key changes.
-- **The baseline is written one entry per line, sorted** (#43), so two pull
-  requests that each lower the mark no longer conflict unless they moved the
-  same entry or its neighbour. The JSON and `BASELINE_VERSION` are
-  unchanged: every Tidemark reads both layouts, and the next `tidemark
-  baseline` rewrites the file once, in a diff of layout only. On a conflict,
-  take the base branch's file and run `tidemark baseline`
-  ([adopting §5](docs/adopting.md#when-the-baseline-conflicts)).
-
-### Fixed
-- **Two Bash misreads no longer pass as clean** (#96). `echo 16#` with
-  `$cmd` on the next line was read as one number, and `cat >f <<<` (or
-  `cat <<<`) took its word from the next line; each is now a `parse`
-  finding, as `bash -n` says. Over about 5,000 shell scripts, no other file
-  gained or lost an error.
-- **`dark-tests` no longer reports a gate that holds back no test** (#88):
-  a Julia `if haskey(ENV, …)` with no `@test` inside it, or a helper's early
-  return, was a finding of 0 tests; every test it could skip still runs.
-- **Imported SARIF and coverage written on Windows** (#45): a
-  `file:///C:/…` URI, and a test report's `C:\…\x.py`, now name the file
-  under the root instead of none.
-
-## [0.9.0] — 2026-12-13
-
-### Adopters must
-- **Expect `agent-config` findings in a repository that commits agent
-  settings** (#36). It is on by default and new: a hook or MCP server that
-  pipes a download into a shell, runs a script the tree does not have, or
-  launches an unpinned package, and a permission that allows every shell
-  command, are findings on the first run. Fix the file, or run `tidemark
-  report`, then `tidemark baseline --accept-new`, and review the diff; or
-  switch it off (`"agent-config": false`).
-- **Declare, or baseline, the packages the code imports undeclared.**
-  `dependencies` (#33) is on by default and new: an import of a package no
-  manifest above the file declares (often a transitive dependency that
-  happens to be installed) is a finding on the first run, and each direct
-  dependency is reported, never gating, as `new-dependency`. Declare what
-  the code imports, or run `tidemark report`, then `tidemark baseline
-  --accept-new`, and review the diff; list what a bundler or host provides
-  in `ignore`; or switch it off (`"dependencies": false`).
-
-### Added
 - **`tidemark impact --base <commit>`, the change map** (#54, #56,
   [ADR-0006](docs/arch/adr-0006-change-map.md)). One JSON document,
   `tidemark/impact@1` ([schema](schema/impact.schema.json)): the changed
@@ -422,7 +383,43 @@ versions: [docs/releasing.md](docs/releasing.md).
   repository's tree at a tag. `.github/workflows/fuzz.yml` runs both weekly
   and on demand.
 
+### Changed
+- **Where each vendored grammar patch stands upstream is tracked** (#96).
+  `rust/vendor/README.md` lists every patch with its upstream pull request
+  or issue, and `rust/vendor/upstream/` holds the text for the ones still
+  to open. No grammar has released since the copies were taken, so none is
+  dropped; parsing is unchanged.
+- **Rust and Go class counts and sizes change in the overview** (#81). A
+  Rust struct or union with a method in an inherent `impl` (`impl Foo { fn
+  … }`) is now a `class`, not a `record`; trait impls alone (`Display`,
+  `From`) leave it a `record`. A Go struct with a receiver method is a
+  `class` too: Go satisfies interfaces implicitly, so any method counts. A
+  Rust or Go type's `codeLines` is now its declaration plus its methods
+  across every `impl` or receiver in the file, each line once, so it ranks
+  beside a Python class, which counts its body. `totals.classes`,
+  `largestClasses` and the JSON `inventory`'s `classes` move with it;
+  Python, JavaScript/TypeScript and Julia are unchanged, and no finding's
+  key changes.
+- **The baseline is written one entry per line, sorted** (#43), so two pull
+  requests that each lower the mark no longer conflict unless they moved the
+  same entry or its neighbour. The JSON and `BASELINE_VERSION` are
+  unchanged: every Tidemark reads both layouts, and the next `tidemark
+  baseline` rewrites the file once, in a diff of layout only. On a conflict,
+  take the base branch's file and run `tidemark baseline`
+  ([adopting §5](docs/adopting.md#when-the-baseline-conflicts)).
+
 ### Fixed
+- **Two Bash misreads no longer pass as clean** (#96). `echo 16#` with
+  `$cmd` on the next line was read as one number, and `cat >f <<<` (or
+  `cat <<<`) took its word from the next line; each is now a `parse`
+  finding, as `bash -n` says. Over about 5,000 shell scripts, no other file
+  gained or lost an error.
+- **`dark-tests` no longer reports a gate that holds back no test** (#88):
+  a Julia `if haskey(ENV, …)` with no `@test` inside it, or a helper's early
+  return, was a finding of 0 tests; every test it could skip still runs.
+- **Imported SARIF and coverage written on Windows** (#45): a
+  `file:///C:/…` URI, and a test report's `C:\…\x.py`, now name the file
+  under the root instead of none.
 - **What an adopter reads, from outside Tidemark's repository** (#29, found
   checking #4). `init` ends with a link to the adoption guide's CI section
   at the binary's own tag, not `docs/adopting.md`, a path the adopter's
