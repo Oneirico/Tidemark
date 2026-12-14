@@ -73,7 +73,7 @@ impl Check for AgentConfig {
         })
     }
     fn run(&self, ctx: &Ctx, settings: &Map<String, Value>) -> Vec<Output> {
-        let exists = |rel: &str| present(ctx, rel);
+        let exists = |rel: &str| ctx.present(rel);
         // Read whatever `exclude` says: a repository excludes `.claude/**` from
         // the code checks, not from what its agents are allowed to run.
         let configs = ctx.read_tree(&instructions::globs(settings, FILES, &instructions::SETTINGS));
@@ -91,16 +91,6 @@ impl Check for AgentConfig {
         }
         out.into_iter().map(Output::Finding).collect()
     }
-}
-
-/// Whether `rel` is a file or a folder in the tree, or under a folder the
-/// walk did not enter.
-fn present(ctx: &Ctx, rel: &str) -> bool {
-    let folder = format!("{rel}/");
-    let file = ctx.tree.binary_search_by(|t| t.as_str().cmp(rel)).is_ok();
-    let at = ctx.tree.partition_point(|t| *t < folder);
-    let under = ctx.tree.get(at).is_some_and(|t| t.starts_with(&folder));
-    file || under || ctx.skipped.iter().any(|s| rel.starts_with(&format!("{s}/")))
 }
 
 /// One thing found: its kind, what it is (the key's body), the text to find

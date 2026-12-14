@@ -207,6 +207,16 @@ impl<'a> Ctx<'a> {
         self.read_matching(self.tree, globs)
     }
 
+    /// Whether `rel` is a file or a folder in the tree, or under a folder the
+    /// walk did not enter.
+    pub fn present(&self, rel: &str) -> bool {
+        let folder = format!("{rel}/");
+        let file = self.tree.binary_search_by(|t| t.as_str().cmp(rel)).is_ok();
+        let at = self.tree.partition_point(|t| *t < folder);
+        let under = self.tree.get(at).is_some_and(|t| t.starts_with(&folder));
+        file || under || self.skipped.iter().any(|s| rel.starts_with(&format!("{s}/")))
+    }
+
     /// The Markdown file at `rel`, if the run read one there.
     pub fn markdown_at(&self, rel: &str) -> Option<&'a DocFile> {
         let markdown = self.markdown;
