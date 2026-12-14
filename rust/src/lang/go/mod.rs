@@ -6,13 +6,17 @@ use tree_sitter::{Language, Node};
 use super::{Caps, Pack};
 
 mod classes;
+mod dispatch;
 mod functions;
+mod gates;
 mod gomod;
 mod health;
 mod modules;
 mod testing;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_gates;
 #[cfg(test)]
 mod tests_gomod;
 mod text;
@@ -29,8 +33,8 @@ pub static GO: Pack = Pack {
         modules: modules::CAP,
         text: text::CAP,
         testing: testing::CAP,
-        dispatch: None,
-        gates: None,
+        dispatch: dispatch::CAP,
+        gates: gates::CAP,
         mutation: None,
         records: None,
         seams: None,

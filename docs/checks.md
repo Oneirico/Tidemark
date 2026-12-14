@@ -111,14 +111,14 @@ A check reads a file only if its language's pack offers what the check needs; a 
 | `test-mocks` | `testing.mocks`, `modules`, `gates` | yes | yes | **no** | **no** | **no** | **no** |
 | `stubs` | `health` | yes | yes | yes | **no** | yes | yes |
 | `comment-narration` | — | yes | yes | yes | yes | yes | yes |
-| `source-pins` | `gates.reads` | yes | yes | yes | **no** | yes | **no** |
-| `dark-tests` | `gates.skips` | yes | yes | yes | **no** | yes | **no** |
+| `source-pins` | `gates.reads` | yes | yes | yes | **no** | yes | yes |
+| `dark-tests` | `gates.skips` | yes | yes | yes | **no** | yes | yes |
 | `test-tautology` | `testing` | yes | yes | yes | **no** | yes | yes |
 | `test-mirror` | `testing` | yes | yes | yes | **no** | yes | yes |
 | `test-sleeps` | `testing` | yes | yes | yes | **no** | yes | yes |
 | `property-runs` | `testing.runs` | yes | yes | **no** | **no** | yes | yes |
 | `test-only-code` | `gates.imports` | yes | yes | **no** | **no** | **no** | **no** |
-| `tag-dispatch` | `dispatch` | yes | yes | yes | **no** | yes | **no** |
+| `tag-dispatch` | `dispatch` | yes | yes | yes | **no** | yes | yes |
 | `single-implementation` | `seams` | yes | yes | yes | **no** | yes | **no** |
 | `literals` | `literals` | yes | yes | **no** | **no** | yes | **no** |
 | `duplication` | `functions` | yes | yes | yes | **no** | yes | yes |
