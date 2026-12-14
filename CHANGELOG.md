@@ -63,6 +63,18 @@ versions: [docs/releasing.md](docs/releasing.md).
   (`"agent-instructions": false`).
 
 ### Added
+- **The change map follows Rust, Go, Julia and Bash** (#94). A change to
+  one of their files used to be `unmapped`; now `tidemark impact` lists the
+  tests that reach it. Rust: `mod x;`, `#[path]` and `crate::`/`super::`
+  paths; Go: imports under `go.mod`'s module, and the files of one package;
+  Julia: `include` and `using` of the package `Project.toml` names; Bash:
+  `source` of a path written out or from the script's own folder. A path
+  built from a variable (`source "$DIR/x.sh"`) is never guessed: it is
+  `unresolved`, and a changed file it may name stays `unmapped`. The
+  default `impact.tests` gain `*_test.go`, `tests.rs`, `tests_*.rs`,
+  `*_tests.rs`, `runtests.jl`, `test_*.sh`, `*_test.sh` and `*.bats`.
+  `cycles` now reads Julia (two files that include each other), and still
+  leaves Rust and Bash out ([ADR-0006](docs/arch/adr-0006-change-map.md) §5).
 - **Ask the registries about new dependencies: `registries: true`** (#86).
   An opt-in step of the Action asks npm, PyPI, crates.io and the Go proxy
   whether each direct dependency above the mark exists and how old its

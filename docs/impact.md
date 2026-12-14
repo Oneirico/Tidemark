@@ -25,7 +25,9 @@ an import inside a function or under `if TYPE_CHECKING:` all count, though
 that import it, to any depth, and stops at a **test file**.
 
 A test file is named by its own name, not its folder: `impact.tests`, by
-default `*.test.*`, `*.spec.*`, `test_*.py` and `*_test.py`. A helper in
+default `*.test.*`, `*.spec.*`, `test_*.py`, `*_test.py`, `*_test.go`,
+`tests.rs`, `tests_*.rs`, `*_tests.rs`, `runtests.jl`, `test_*.sh`,
+`*_test.sh` and `*.bats`. A helper in
 `test/` or a fixture is walked through, so a changed helper lists every test
 that imports it. A test that imports another test is not reached through it.
 
@@ -52,11 +54,22 @@ An import resolves to a file:
    project's source roots — its own folder, and the `src/` layout its
    `pyproject.toml` names (setuptools `where` or `package-dir`, Poetry `from`,
    Hatch `packages`).
-5. **The config's roots** (`impact.roots`), for a layout no manifest describes.
-
-Julia, Bash, Rust and Go files are nodes without edges: their packs name no
-module for a file. A change to one is `unmapped`, not `unreached`: the map
-cannot say which tests reach it. Only a rule names tests for it.
+5. **A Go import** (`example.com/app/internal/db`): the folder under the
+   `go.mod` whose `module` the path starts with. A Go file's node is its
+   package, so the files of one folder reach one another: a test in the
+   package reaches all of it.
+6. **A Julia package** (`using Pkg1`): `src/Pkg1.jl` beside the
+   `Project.toml` named `Pkg1`; `include("x.jl")` is relative.
+7. **A Rust path** (`use crate::engine::glob::f`, `use super::*`): the
+   nearest module it names that a file is, under the nearest `src/`. `mod
+   x;` and `#[path = "…"]` are edges from the declaring file to the child's
+   file, as `rustc` finds it; one with no file is unresolved.
+8. **A sourced Bash file** (`source lib/x.sh`, `. "$(dirname "$0")/x.sh"`):
+   read against the script's folder; `$(dirname "$0")`, `${BASH_SOURCE%/*}`
+   and `$BATS_TEST_DIRNAME` are that folder. A path built from any other
+   variable (`"$DIR/x.sh"`) is never guessed: it is unresolved, and a
+   changed file it may name (any `x.sh`) is `unmapped`.
+9. **The config's roots** (`impact.roots`), for a layout no manifest describes.
 
 ## The map
 
@@ -65,7 +78,7 @@ cannot say which tests reach it. Only a rule names tests for it.
 | `changed` | Each changed file: `language`, `status` (`added`, `modified`, `deleted`), `kind`: `test`, `support` (test code that is not a test), `source`, `other` (no pack reads it). A deleted file's kind is read from its path |
 | `tests` | Each affected test file; per changed file it reaches, the shortest `path` of imports from the test to it; the `rules` that name it |
 | `unreached` | Changed source files the graph follows that no test reaches |
-| `unmapped` | Changed source and support files of a language whose imports the map does not follow (Julia, Bash, Rust): the map cannot say which tests reach them |
+| `unmapped` | Changed source and support files that an import the map could not follow, built when the code runs (`source "$DIR/x.sh"`), may name: the map cannot say which tests reach them |
 | `unresolved` | Imports the graph could not follow (`file`, `line`, `target`): relative ones, ones naming a workspace package, ones a TypeScript `paths` key matches, ones whose first part is a folder under a `baseUrl` or a local Python package. Where the map is blind |
 | `rules` | Each rule that matched: the changed files, its tests, its suites |
 
@@ -101,7 +114,8 @@ everything of that language, when any of these holds:
 - `unresolved` is not empty: an import the graph could not follow may hide
   an edge. It lists only imports the repository should hold (relative, a
   workspace package, a local Python package), never a third-party one.
-- `unmapped` is not empty: changed code whose imports the map does not follow.
+- `unmapped` is not empty: changed code the map cannot place, as a path built
+  when the code runs may name it.
 - a changed file is `other` and no rule matched it (`package.json`, a
   `tsconfig.json`, a workflow): the map does not know what it configures.
 

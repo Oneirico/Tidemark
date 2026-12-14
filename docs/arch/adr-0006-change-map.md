@@ -66,8 +66,8 @@ as every command does. It never exits 1: nothing in the map is above a mark.
 One node per file a pack reads that git tracks, test files included, whatever
 `exclude` says (#56: `exclude` is about what Tidemark judges, and a test that
 imports an excluded file must still be found).
-A file whose pack names no module for it (Julia, Bash, Rust today) is a node
-without edges, as `cycles` does not follow it either.
+A file whose pack names no module for it is a node without edges. Every
+pack names one since #94 (§5).
 An edge for every import, whatever it binds: `import type`, a dynamic
 `import()` and a deferred Python import all mean the importer can break when
 the imported file does.
@@ -210,6 +210,27 @@ that imports the file, whether or not it calls that function.
 
 - Symbol-level impact (§2.6).
 - A gate on unreached changes (§2.1).
-- Edges for languages whose pack names no module for a file (Julia's
-  `include`, Bash's `source`, Rust's `mod`): until a pack names one, a change
-  there is reached only by a rule.
+- ~~Edges for languages whose pack names no module for a file~~: decided
+  in #94, from what each language writes literally, with no build system
+  run:
+  - **Rust**: a file is the module `rustc` makes of it (`a.rs` and
+    `a/mod.rs` are `a`). `mod x;` and `#[path = "…"]` are edges from the
+    declaring file, though not imports; a `crate::`, `self::` or `super::`
+    path is an edge to the nearest module it names that a file is
+    (`crate::a::f` is `a`'s). `cycles` still leaves Rust out: a crate is
+    one unit, and its modules may name one another.
+  - **Go**: a file's node is its package, its folder, and the files of one
+    package reach one another; an import lands through `go.mod`'s
+    `module` path (#92).
+  - **Julia**: `include("…")` is an edge, and `using Pkg` lands on
+    `src/Pkg.jl` beside the `Project.toml` named `Pkg`.
+  - **Bash**: `source` and `.` of a path written out, or from the script's
+    own folder however it is spelled (`$(dirname "$0")`,
+    `${BASH_SOURCE%/*}`, `$BATS_TEST_DIRNAME`), read against the script's
+    folder. A path built from another variable is never guessed: it is
+    unresolved, and a changed file it may name (`$DIR/x.sh` may be any
+    `x.sh`) is `unmapped`. `cycles` leaves Bash out: a script guards
+    against a second load at run time.
+  - The default `impact.tests` gain each language's own test names:
+    `*_test.go`, `tests.rs`, `tests_*.rs`, `*_tests.rs`, `runtests.jl`,
+    `test_*.sh`, `*_test.sh` and `*.bats`.
