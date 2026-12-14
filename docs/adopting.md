@@ -37,7 +37,8 @@ tidemark --version
 one the release names: delete it. `~/.local/bin` must be on your `PATH`.
 
 **The install script** does the same in one command, from v0.9.0 (it can
-install v0.8.0's binaries too). Download it from a tag, read it, then run it — never pipe it into a shell:
+install v0.8.0's binaries too). Download it from a tag,
+read it, then run it — never pipe it into a shell:
 
 ```bash
 curl -fsSLO "https://raw.githubusercontent.com/Oneirico/Tidemark/vX.Y.Z/scripts/install.sh"
