@@ -108,6 +108,13 @@ versions: [docs/releasing.md](docs/releasing.md).
   (`"agent-instructions": false`).
 
 ### Added
+- **`enter`: walk into a folder skipped by name** (#113). A folder named
+  `coverage`, `build`, `vendor`, `target` and the like is still skipped at
+  any depth by default; a path listed in `.tidemark/config.json` → `enter`
+  is walked anyway, so a source module of that name is read by every check
+  and the change map. A skipped folder beneath an entered one stays skipped
+  unless it is named too.
+  [docs/configuration.md](docs/configuration.md#folders-skipped-by-name).
 - **The overview says how the gate was used** (#97). Each round of
   `tidemark overview` gains `gate`, read from that round's own tree: the
   findings waived and, per rule, the waiver rate; and its committed

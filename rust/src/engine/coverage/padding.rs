@@ -91,45 +91,42 @@ fn split(id: &str) -> (Hint<'_>, &str) {
     }
 }
 
+/// What ran one file's lines: by which test, and in which layers.
+pub(super) struct Runs<'a> {
+    /// Per line, the layers that ran it.
+    pub lines: &'a BTreeMap<u32, Mask>,
+    /// Per line, the tests that ran it, from the layers with per-test data.
+    pub by_test: &'a BTreeMap<u32, BTreeSet<String>>,
+    /// The layers with no per-test data: what one of them runs may be checked there.
+    pub unmeasured: Mask,
+}
+
 /// One finding per named function only assertion-free tests run.
-pub(super) fn judge(
-    file: &SourceFile,
-    named: &[Function],
-    lines: &BTreeMap<u32, Mask>,
-    ran: Option<&BTreeMap<u32, BTreeSet<String>>>,
-    unmeasured: Mask,
-    index: &Index,
-) -> Vec<Finding> {
-    let Some(ran) = ran else { return Vec::new() };
+pub(super) fn judge(file: &SourceFile, named: &[Function], runs: &Runs, index: &Index) -> Vec<Finding> {
     let body = |line: &u32| {
         let row = usize::try_from(line.saturating_sub(1)).ok()?;
         owner(named, row).filter(|i| named.get(*i).is_some_and(|f| f.span.start_line != row))
     };
-    let mut tests: Vec<BTreeSet<&str>> = vec![BTreeSet::new(); named.len()];
-    let mut elsewhere = vec![false; named.len()];
-    for (line, by) in ran {
-        if let Some(slot) = body(line).and_then(|i| tests.get_mut(i)) {
-            slot.extend(by.iter().map(String::as_str));
-        }
+    let mut tests: BTreeMap<usize, BTreeSet<&str>> = BTreeMap::new();
+    for (i, by) in runs.by_test.iter().filter_map(|(line, by)| Some((body(line)?, by))) {
+        tests.entry(i).or_default().extend(by.iter().map(String::as_str));
     }
-    for (line, _) in lines.iter().filter(|(_, m)| *m & unmeasured != 0) {
-        if let Some(slot) = body(line).and_then(|i| elsewhere.get_mut(i)) {
-            *slot = true;
-        }
-    }
-    let mut out = Vec::new();
-    for ((f, by), elsewhere) in named.iter().zip(&tests).zip(elsewhere) {
-        if by.is_empty() || elsewhere || !by.iter().all(|id| index.free(id) == Some(true)) {
-            continue;
-        }
-        let some: Vec<String> = by.iter().take(3).map(|id| format!("\"{}\"", split(id).1)).collect();
-        let more = if by.len() > 3 { format!(" and {} more", by.len() - 3) } else { String::new() };
-        let message =
-            format!("{}() is run only by tests that assert nothing about it: {}{more}", f.name, some.join(", "));
-        let line = u32::try_from(f.span.start_line + 1).unwrap_or(u32::MAX);
-        out.push(Finding::new(CHECK, "padded", Severity::Medium, &file.rel, line, &f.name, &message));
-    }
-    out
+    let elsewhere: BTreeSet<usize> =
+        runs.lines.iter().filter(|(_, m)| **m & runs.unmeasured != 0).filter_map(|(line, _)| body(line)).collect();
+    let padded = tests.iter().filter(|(i, by)| {
+        !by.is_empty() && !elsewhere.contains(*i) && by.iter().all(|id| index.free(id) == Some(true))
+    });
+    let found = padded.filter_map(|(i, by)| Some((named.get(*i)?, by)));
+    found.map(|(f, by)| finding(file, f, by)).collect()
+}
+
+/// The finding for `f`, which only the assertion-free tests `by` run.
+fn finding(file: &SourceFile, f: &Function, by: &BTreeSet<&str>) -> Finding {
+    let some: Vec<String> = by.iter().take(3).map(|id| format!("\"{}\"", split(id).1)).collect();
+    let more = if by.len() > 3 { format!(" and {} more", by.len() - 3) } else { String::new() };
+    let message = format!("{}() is run only by tests that assert nothing about it: {}{more}", f.name, some.join(", "));
+    let line = u32::try_from(f.span.start_line + 1).unwrap_or(u32::MAX);
+    Finding::new(CHECK, "padded", Severity::Medium, &file.rel, line, &f.name, &message)
 }
 
 #[cfg(test)]

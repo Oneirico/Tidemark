@@ -41,6 +41,36 @@ pub fn walked(name: &str, dir: &Path) -> bool {
     !always_skipped(name) && !another_repository(dir)
 }
 
+/// Whether the config's `enter` (#113) takes the walk into `rel`, a folder it
+/// skips by default: a source module may be called `coverage` or `build`. A
+/// glob names the folder itself, segment by segment; `**` never stands for
+/// it, so a `node_modules` beneath a path that is entered is still skipped.
+fn entered(rel: &str, enter: &[String]) -> bool {
+    let dir: Vec<&str> = rel.split('/').collect();
+    enter.iter().any(|g| {
+        // As `exclude`: a glob with no slash names a folder anywhere.
+        let glob = if g.contains('/') { g.clone() } else { format!("**/{g}") };
+        reaches(&dir, &glob.split('/').collect::<Vec<_>>())
+    })
+}
+
+/// Whether `glob`, segment by segment, names the folder `dir` or a path
+/// beneath it, its last segment matched by one that is not `**`.
+fn reaches(dir: &[&str], glob: &[&str]) -> bool {
+    let one = |name: &str, segment: &str| matches_any(name, &[segment.to_owned()]);
+    match (dir, glob) {
+        ([], _) | (_, []) => false,
+        (_, ["**", rest @ ..]) => reaches(dir, rest) || matches!(dir, [_, deeper @ ..] if reaches(deeper, glob)),
+        ([name], [segment, ..]) => one(name, segment),
+        ([name, deeper @ ..], [segment, rest @ ..]) => one(name, segment) && reaches(deeper, rest),
+    }
+}
+
+/// Whether the walk descends into `dir`, at `rel`, given the config's `enter`.
+fn walked_at(name: &str, rel: &str, dir: &Path, enter: &[String]) -> bool {
+    (!always_skipped(name) || entered(rel, enter)) && !another_repository(dir)
+}
+
 /// A file the run may not read is skipped, as git would skip it; any other
 /// failure is real and the run must not pretend it saw the file.
 fn denied(e: &std::io::Error) -> bool {
@@ -85,7 +115,7 @@ pub fn collect_on(
     within: Option<&BTreeSet<String>>,
 ) -> Result<Collected, Error> {
     let (mut found, mut skipped) = (Vec::new(), Vec::new());
-    walk(root, "", &mut found, &mut skipped)?;
+    walk(root, "", &config.enter, &mut found, &mut skipped)?;
     found.retain(|(_, rel)| within.is_none_or(|w| w.contains(rel)));
     let mut sort = Sorter::new(config);
     found.retain(|(_, rel)| sort.wants(rel));
@@ -104,7 +134,7 @@ pub fn collect_blobs(root: &Path, blobs: &BTreeMap<String, Vec<u8>>, config: &Co
     let mut sort = Sorter::new(config);
     let mut skipped = BTreeSet::new();
     for (rel, bytes) in blobs {
-        if let Some(dir) = skipped_dir(rel) {
+        if let Some(dir) = skipped_dir(rel, &config.enter) {
             skipped.insert(dir);
             continue;
         }
@@ -119,10 +149,14 @@ pub fn collect_blobs(root: &Path, blobs: &BTreeMap<String, Vec<u8>>, config: &Co
 }
 
 /// The outermost folder of `rel` a walk would not enter, if any.
-fn skipped_dir(rel: &str) -> Option<String> {
+fn skipped_dir(rel: &str, enter: &[String]) -> Option<String> {
     let parts: Vec<&str> = rel.split('/').collect();
-    let at = parts.get(..parts.len().saturating_sub(1))?.iter().position(|p| always_skipped(p))?;
-    Some(parts.get(..=at)?.join("/"))
+    let dirs = parts.get(..parts.len().saturating_sub(1))?;
+    (1..=dirs.len()).filter_map(|n| dirs.get(..n)).find_map(|path| {
+        let name = path.last()?;
+        let rel = path.join("/");
+        (always_skipped(name) && !entered(&rel, enter)).then_some(rel)
+    })
 }
 
 /// Sorts what a run found into source files and the rest.
@@ -204,7 +238,13 @@ fn another_repository(dir: &Path) -> bool {
 /// Collect `(abs, rel)` of every file under `dir`. Symlinks are
 /// not followed, to a directory or a file: a link can point out of the
 /// repository, and what it points at is not the repository's code.
-fn walk(dir: &Path, prefix: &str, out: &mut Vec<(PathBuf, String)>, skipped: &mut Vec<String>) -> Result<(), Error> {
+fn walk(
+    dir: &Path,
+    prefix: &str,
+    enter: &[String],
+    out: &mut Vec<(PathBuf, String)>,
+    skipped: &mut Vec<String>,
+) -> Result<(), Error> {
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(e) if denied(&e) => return Ok(()),
@@ -220,8 +260,8 @@ fn walk(dir: &Path, prefix: &str, out: &mut Vec<(PathBuf, String)>, skipped: &mu
         let Some(name) = entry.file_name().to_str().map(str::to_owned) else { continue };
         let rel = if prefix.is_empty() { name.clone() } else { format!("{prefix}/{name}") };
         let kind = entry.file_type().map_err(|e| io_error(&entry.path(), &e))?;
-        if kind.is_dir() && walked(&name, &entry.path()) {
-            walk(&entry.path(), &rel, out, skipped)?;
+        if kind.is_dir() && walked_at(&name, &rel, &entry.path(), enter) {
+            walk(&entry.path(), &rel, enter, out, skipped)?;
         } else if kind.is_dir() {
             skipped.push(rel);
         } else if kind.is_file() {

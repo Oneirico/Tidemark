@@ -15,6 +15,7 @@ mod documents;
 mod impact;
 mod mutate;
 mod packages;
+mod paths;
 mod report_only;
 mod strict;
 use coverage::read_coverage;
@@ -25,6 +26,7 @@ pub use impact::{DEFAULT_IMPACT_TESTS, ImpactRule, ImpactSettings};
 use mutate::read_mutate;
 pub use mutate::{MutateCommand, MutateSettings, mutate_settings};
 pub use packages::{Package, Part, inside, parts};
+use paths::{DEFAULT_EXCLUDE, DEFAULT_TESTS, DEFAULT_TOOLING, merge_list, owned, read_paths, strings};
 use report_only::take_report_only;
 pub use report_only::{ReportOnly, ReportOnlyCheck, apply_report_only, report_only_schema};
 use strict::read_strict;
@@ -32,25 +34,6 @@ use strict::read_strict;
 pub const CONFIG_DIR: &str = ".tidemark";
 pub const CONFIG_FILE: &str = "config.json";
 pub const BASELINE_FILE: &str = "baseline.json";
-
-// Never authored source, or not source a person reads as code.
-const DEFAULT_EXCLUDE: &[&str] = &["docs/**", "openspec/**", "*.d.ts", "*.min.js"];
-const DEFAULT_TESTS: &[&str] = &[
-    "**/test/**",
-    "**/tests/**",
-    "**/__tests__/**",
-    "**/e2e/**",
-    "**/fixtures/**",
-    "*.test.*",
-    "*.spec.*",
-    "test_*.py",
-    "*_test.py",
-    "conftest.py",
-    "*_test.go",
-    "*.bats",
-    "*.stories.*",
-];
-const DEFAULT_TOOLING: &[&str] = &["dev/**", "scripts/**", "**/scripts/**", "infra/**", "bin/**", "tools/**"];
 
 /// A check switched off (`false`), or on with its settings (`{}` or `true` = defaults).
 #[derive(Clone, Debug, PartialEq)]
@@ -78,6 +61,8 @@ pub struct Config {
     pub exclude: Vec<String>,
     pub tests: Vec<String>,
     pub tooling: Vec<String>,
+    /// Folders the walk enters though it skips their name by default (#113).
+    pub enter: Vec<String>,
     /// Only the checks the file names; an unnamed check is on with its defaults.
     pub checks: BTreeMap<String, CheckSetting>,
     pub sarif: BTreeMap<String, SarifSettings>,
@@ -138,6 +123,7 @@ fn read_config(file: &Value, errors: &mut Vec<String>) -> Config {
         exclude: owned(DEFAULT_EXCLUDE),
         tests: owned(DEFAULT_TESTS),
         tooling: owned(DEFAULT_TOOLING),
+        enter: Vec::new(),
         checks: BTreeMap::new(),
         sarif: BTreeMap::new(),
         mutate: Value::Object(Map::new()),
@@ -158,9 +144,7 @@ fn read_config(file: &Value, errors: &mut Vec<String>) -> Config {
             "$schema" if !value.is_string() => errors.push("$schema: must be a string".to_owned()),
             "$schema" => {}
             "ownDomains" => config.own_domains = strings(value, key, errors),
-            "exclude" => config.exclude = merge_list(DEFAULT_EXCLUDE, strings(value, key, errors)),
-            "tests" => config.tests = merge_list(DEFAULT_TESTS, strings(value, key, errors)),
-            "tooling" => config.tooling = merge_list(DEFAULT_TOOLING, strings(value, key, errors)),
+            _ if read_paths(&mut config, key, value, errors) => {}
             "checks" => (config.checks, config.report_only) = checks(value, errors),
             "sarif" => config.sarif = sarif(value, errors),
             "documents" => config.documents = read_documents(value, errors),
@@ -188,36 +172,6 @@ fn read_command_section(config: &mut Config, key: &str, value: &Value, errors: &
         _ => return false,
     }
     true
-}
-
-fn owned(list: &[&str]) -> Vec<String> {
-    list.iter().map(|s| (*s).to_owned()).collect()
-}
-
-/// Lists in the file EXTEND the defaults unless the list starts with
-/// "!defaults", which replaces them — the common case is adding a path, and
-/// forgetting the defaults would silently scan node_modules' neighbours.
-fn merge_list(defaults: &[&str], given: Vec<String>) -> Vec<String> {
-    match given.split_first() {
-        Some((first, rest)) if first == "!defaults" => rest.to_vec(),
-        _ => owned(defaults).into_iter().chain(given).collect(),
-    }
-}
-
-/// A list of strings at `at`; what is not one is an error, and left out.
-fn strings(value: &Value, at: &str, errors: &mut Vec<String>) -> Vec<String> {
-    let Some(items) = value.as_array() else {
-        errors.push(format!("{at}: must be an array"));
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    for (i, item) in items.iter().enumerate() {
-        match item.as_str() {
-            Some(s) => out.push(s.to_owned()),
-            None => errors.push(format!("{at}[{i}]: must be a string")),
-        }
-    }
-    out
 }
 
 /// Each check's setting, and the checks in report-only mode.

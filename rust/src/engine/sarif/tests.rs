@@ -45,6 +45,7 @@ fn config(sarif: BTreeMap<String, SarifSettings>) -> Config {
         exclude: vec![],
         tests: vec![],
         tooling: vec![],
+        enter: vec![],
         checks: BTreeMap::new(),
         sarif,
         mutate: Value::Null,
