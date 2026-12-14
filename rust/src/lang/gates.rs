@@ -174,6 +174,13 @@ pub fn join(dir: &str, rel: &str) -> String {
     parts.join("/")
 }
 
+/// The text of a `kind` string literal holding one `part` and nothing else:
+/// `"X"` → `X`; an interpolation or an escape makes it no plain name.
+pub fn sole_part<'s>(node: &Node, text: &'s str, kind: &str, part: &str) -> Option<&'s str> {
+    let only = (node.kind() == kind && node.named_child_count() == 1).then(|| node.named_child(0))??;
+    (only.kind() == part).then(|| text_of(&only, text))
+}
+
 /// The first named child of `node` that is not a comment.
 pub fn first_named<'t>(node: &Node<'t>) -> Option<Node<'t>> {
     let mut cursor = node.walk();

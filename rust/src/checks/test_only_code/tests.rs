@@ -156,3 +156,14 @@ fn a_file_a_package_json_script_runs_is_wired_in_one_no_script_names_is_not() {
     let _ = std::fs::remove_dir_all(&root);
     assert_eq!(found, ["modules/api/src/orphan.ts"]);
 }
+
+#[test]
+fn rust_modules_are_not_read_a_parents_mod_reaches_each() {
+    // See lang/rust/gates.rs: in Rust what only tests use is an item, not a module.
+    let files = [
+        ("src/lib.rs", "mod store;\n"),
+        ("src/store.rs", "pub fn put() {}\n"),
+        ("tests/store.rs", "use crate::store::put;\n"),
+    ];
+    assert!(keys(&files, serde_json::json!({})).is_empty());
+}
