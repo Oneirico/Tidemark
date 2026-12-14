@@ -2,7 +2,8 @@
 
 `node src/sweep/main.mjs --org <org>` scans every repository a GitHub App can
 read and writes one JSON report per repository, plus `index.json` summarising
-them. It is a Node script in this repository around the `tidemark` binary,
+them: per repository its totals, the findings it waives (`waived`) and the
+rules it waives past 10 % (`overWaived`, ADR-0001 §5). It is a Node script in this repository around the `tidemark` binary,
 not a command of the binary (ADR-0003 §2.3): the script holds the App's key
 and does the GitHub and git work; the binary scans each clone
 (`tidemark report --format json`) and sees none of the credentials.

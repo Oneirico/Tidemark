@@ -63,6 +63,17 @@ versions: [docs/releasing.md](docs/releasing.md).
   (`"agent-instructions": false`).
 
 ### Added
+- **The overview says how the gate was used** (#97). Each round of
+  `tidemark overview` gains `gate`, read from that round's own tree: the
+  findings waived and, per rule, the waiver rate; and its committed
+  baseline's entries, findings and floors, with the entries added, raised,
+  lowered and removed since the round before (raised is debt accepted with
+  `--accept-new`, lowered is debt paid) and the accepted ones listed. The
+  page shows them beside the health trend; the text adds `waived` and
+  `entries raised`. An added field, so still `tidemark/overview@1`. Whether
+  `main` went red needs CI history, which Tidemark does not read. The fleet
+  sweep's index gains each repository's `waived` and `overWaived`, the
+  rules waived past 10 %. [The overview](docs/overview.md#the-gate).
 - **Ask the registries about new dependencies: `registries: true`** (#86).
   An opt-in step of the Action asks npm, PyPI, crates.io and the Go proxy
   whether each direct dependency above the mark exists and how old its
