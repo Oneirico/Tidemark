@@ -100,6 +100,15 @@ versions: [docs/releasing.md](docs/releasing.md).
   (`"agent-instructions": false`).
 
 ### Added
+- **Report-only mode for any check, with an end date** (#91):
+  `"checks": { "<id>": { "mode": "report-only", "until": "YYYY-MM-DD" } }`.
+  Its findings are shown and marked `advisory`, but never fail `check`; after
+  `until` (read by `HEAD`'s commit time, as a waiver's expiry is) the check
+  enforces. The text report counts the report-only checks and the days left
+  on each, and names those whose date has passed. A check that reports only
+  by design is unaffected when the mode ends; its `ceiling` still applies.
+  The way to take a new check in without a hurried `--accept-new`
+  ([releasing](docs/releasing.md)).
 - **The change map follows Rust, Go, Julia and Bash** (#94). A change to
   one of their files used to be `unmapped`; now `tidemark impact` lists the
   tests that reach it. Rust: `mod x;`, `#[path]` and `crate::`/`super::`

@@ -274,6 +274,7 @@ fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         health: run.health.as_ref(),
         coverage: run.coverage.as_ref(),
         inventory: Some(&run.sources),
+        report_only: &run.report_only,
     };
     let body = render(args.format, &view);
     Ok((u8::from(view.failed()), Some(body)))

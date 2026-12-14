@@ -5,6 +5,7 @@ use serde_json::{Map, Value, json};
 
 use crate::checks::documents::Status;
 use crate::checks::{self, Check};
+use crate::engine::config::report_only_schema;
 
 /// Where the committed schema is published.
 /// Tidemark's own repository: where an adopter reads the docs of the version it runs.
@@ -19,6 +20,7 @@ fn globs(description: &str) -> Value {
 fn check_schema(check: &dyn Check) -> Value {
     let mut properties = Map::new();
     properties.insert("exclude".to_owned(), globs("Paths this check does not govern."));
+    properties.extend(report_only_schema());
     if let Value::Object(own) = check.settings() {
         properties.extend(own);
     }
