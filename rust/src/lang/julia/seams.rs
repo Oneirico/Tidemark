@@ -6,7 +6,7 @@ use crate::lang::seams::{Implements, Seams, implements, parent_is};
 use crate::lang::text_of;
 
 pub(in crate::lang) static CAP: Option<&Seams> =
-    Some(&Seams { abstraction, implements: implemented, callee, plain, import });
+    Some(&Seams { abstraction, implements: implemented, callee, plain, import, members: None });
 
 /// `Name`, `Name{T}` or `Name <: Super` in a type head: the name, and the supertype.
 pub(super) fn head<'t>(node: &Node<'t>, text: &str) -> Option<(Node<'t>, Option<Node<'t>>)> {

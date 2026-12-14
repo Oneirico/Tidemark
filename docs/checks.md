@@ -119,10 +119,10 @@ A check reads a file only if its language's pack offers what the check needs; a 
 | `property-runs` | `testing.runs` | yes | yes | **no** | **no** | yes | yes |
 | `test-only-code` | `gates.imports` | yes | yes | **no** | **no** | **no** | **no** |
 | `tag-dispatch` | `dispatch` | yes | yes | yes | **no** | yes | **no** |
-| `single-implementation` | `seams` | yes | yes | yes | **no** | yes | **no** |
-| `literals` | `literals` | yes | yes | **no** | **no** | yes | **no** |
+| `single-implementation` | `seams` | yes | yes | yes | **no** | yes | yes |
+| `literals` | `literals` | yes | yes | **no** | **no** | yes | yes |
 | `duplication` | `functions` | yes | yes | yes | **no** | yes | yes |
-| `shapes` | `records` | yes | yes | yes | **no** | yes | **no** |
+| `shapes` | `records` | yes | yes | yes | **no** | yes | yes |
 | `requirement-ids` | — | yes | yes | yes | yes | yes | yes |
 | `flags` | — | yes | yes | yes | yes | yes | yes |
 

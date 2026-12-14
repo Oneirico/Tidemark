@@ -5,7 +5,7 @@ use crate::lang::seams::{Implements, Seams, implements, parent_is};
 use crate::lang::text_of;
 
 pub(in crate::lang) static CAP: Option<&Seams> =
-    Some(&Seams { abstraction, implements: implemented, callee, plain, import });
+    Some(&Seams { abstraction, implements: implemented, callee, plain, import, members: None });
 
 fn abstraction<'t>(node: Node<'t>, _: &str) -> Option<Node<'t>> {
     (node.kind() == "trait_item").then(|| node.child_by_field_name("name")).flatten()
