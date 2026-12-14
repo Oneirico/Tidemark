@@ -97,8 +97,8 @@ A check reads a file only if its language's pack offers what the check needs; a 
 | `env` | `text.env_reads` | yes | yes | yes | **no** | yes | yes |
 | `escape-hatches` | `text` | yes | yes | yes | yes | yes | yes |
 | `style-literals` | `styles` | yes | **no** | **no** | **no** | **no** | **no** |
-| `size` | `functions` | yes | yes | yes | **no** | yes | yes |
-| `complexity` | `functions`, `health` | yes | yes | yes | **no** | yes | yes |
+| `size` | `functions` | yes | yes | yes | yes | yes | yes |
+| `complexity` | `functions`, `health` | yes | yes | yes | yes | yes | yes |
 | `error-handling` | `text.handler` | yes | yes | yes | **no** | yes | yes |
 | `layers` | `modules` | yes | yes | yes | yes | yes | yes |
 | `calls` | `modules` | yes | yes | yes | yes | yes | yes |
@@ -106,22 +106,22 @@ A check reads a file only if its language's pack offers what the check needs; a 
 | `deferred-imports` | `modules.local` | **no** | yes | **no** | **no** | **no** | **no** |
 | `dependencies` | `modules.packages` | yes | yes | yes | **no** | yes | yes |
 | `hidden-unicode` | — | yes | yes | yes | yes | yes | yes |
-| `test-count` | `testing` | yes | yes | yes | **no** | yes | yes |
-| `test-assertions` | `testing.asserts` | yes | yes | **no** | **no** | yes | yes |
+| `test-count` | `testing` | yes | yes | yes | yes | yes | yes |
+| `test-assertions` | `testing.asserts` | yes | yes | **no** | yes | yes | yes |
 | `test-mocks` | `testing.mocks`, `modules` | yes | yes | **no** | **no** | **no** | yes |
-| `stubs` | `health` | yes | yes | yes | **no** | yes | yes |
+| `stubs` | `health` | yes | yes | yes | yes | yes | yes |
 | `comment-narration` | — | yes | yes | yes | yes | yes | yes |
 | `source-pins` | `gates.reads` | yes | yes | yes | **no** | yes | yes |
 | `dark-tests` | `gates.skips` | yes | yes | yes | **no** | yes | yes |
-| `test-tautology` | `testing` | yes | yes | yes | **no** | yes | yes |
-| `test-mirror` | `testing` | yes | yes | yes | **no** | yes | yes |
-| `test-sleeps` | `testing` | yes | yes | yes | **no** | yes | yes |
+| `test-tautology` | `testing` | yes | yes | yes | yes | yes | yes |
+| `test-mirror` | `testing` | yes | yes | yes | yes | yes | yes |
+| `test-sleeps` | `testing` | yes | yes | yes | yes | yes | yes |
 | `property-runs` | `testing.runs` | yes | yes | **no** | **no** | yes | yes |
 | `test-only-code` | `gates.imports` | yes | yes | **no** | **no** | **no** | **no** |
 | `tag-dispatch` | `dispatch` | yes | yes | yes | **no** | yes | yes |
 | `single-implementation` | `seams` | yes | yes | yes | **no** | yes | yes |
 | `literals` | `literals` | yes | yes | **no** | **no** | yes | yes |
-| `duplication` | `functions` | yes | yes | yes | **no** | yes | yes |
+| `duplication` | `functions` | yes | yes | yes | yes | yes | yes |
 | `shapes` | `records` | yes | yes | yes | **no** | yes | yes |
 | `requirement-ids` | — | yes | yes | yes | yes | yes | yes |
 | `flags` | — | yes | yes | yes | yes | yes | yes |

@@ -84,12 +84,11 @@ fn an_indexed_assignment_in_julia_is_not_a_function() {
     assert_eq!(found("a.jl", "a[i] = 1\nx = f(1)\n"), vec![]);
 }
 
+// Shell had no functions before #93; a call of one is a command, not a definition.
 #[test]
-fn a_pack_without_the_capability_finds_none() {
-    let text = "f() { echo; }\n";
-    let pack = pack_of("a.sh").unwrap();
-    let parsed = parse(pack, "a.sh", text, Duration::from_secs(5));
-    assert!(functions_of(pack, parsed.tree.as_ref().unwrap(), text).is_empty());
+fn a_shell_function_is_found_and_a_command_named_like_one_is_not() {
+    let names: Vec<String> = found("a.sh", "f() { echo; }\nf\necho f\n").into_iter().map(|t| t.0).collect();
+    assert_eq!(names, ["f"]);
 }
 
 #[test]

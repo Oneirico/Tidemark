@@ -54,6 +54,8 @@ pub mod test_only_code;
 pub mod test_sleeps;
 pub mod test_tautology;
 #[cfg(test)]
+mod tests_bash;
+#[cfg(test)]
 mod tests_go;
 #[cfg(test)]
 mod tests_go_gates;
