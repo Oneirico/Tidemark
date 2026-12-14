@@ -12,7 +12,10 @@ fn a_file_is_its_folders_package_and_a_folder_is_itself() {
 
 #[test]
 fn the_module_line_mounts_its_folder_and_nothing_else_does() {
-    assert_eq!(module("// header\nmodule \"example.com/app\" // the app\n\ngo 1.22\n").as_deref(), Some("example.com/app"));
+    assert_eq!(
+        module("// header\nmodule \"example.com/app\" // the app\n\ngo 1.22\n").as_deref(),
+        Some("example.com/app")
+    );
     assert_eq!(module("go 1.22\nrequire example.com/module v1.0.0\n"), None);
     let mounts = (MANIFEST.read)("svc/go.mod", "module example.com/svc\n");
     let [mount] = &mounts[..] else { panic!("{mounts:?}") };

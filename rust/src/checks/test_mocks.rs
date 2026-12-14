@@ -56,7 +56,7 @@ impl Check for TestMocks {
         "Tests that mock their own subject, assert only on mocks, or mock more than a few times a test."
     }
     fn reads(&self) -> super::Reads {
-        super::Reads::Code(&[super::Need::MOCKS, super::Need::MODULES, super::Need::GATES])
+        super::Reads::Code(&[super::Need::MOCKS, super::Need::MODULES])
     }
     fn per_file(&self) -> bool {
         true
@@ -91,13 +91,11 @@ impl Check for TestMocks {
         let mut out = Vec::new();
         for file in ctx.files.iter().filter(|f| f.is_test) {
             let caps = &file.pack.caps;
-            let (Some(testing), Some(modules), Some(gates)) = (caps.testing, caps.modules, caps.gates) else {
-                continue;
-            };
+            let (Some(testing), Some(modules)) = (caps.testing, caps.modules) else { continue };
             let (Some(mocks), Some(tree)) = (testing.mocks, &file.parsed().tree) else { continue };
             let Ok(callee) = Regex::new(mocks.callee) else { continue };
             let tests: Vec<Span> = tests_of(file.pack, tree, &file.text).iter().map(|t| Span::of(&t.node)).collect();
-            let read = Read { file, tree, mocks, modules, string: gates.string };
+            let read = Read { file, tree, mocks, modules, string: caps.gates.map(|g| g.string) };
             let helpers: Vec<(String, Span)> = functions_of(file.pack, tree, &file.text)
                 .into_iter()
                 .filter(|f| f.name != ANONYMOUS && !tests.iter().any(|t| t.start_byte == f.span.start_byte))
@@ -160,7 +158,9 @@ struct Read<'a, 't> {
     tree: &'t Tree,
     mocks: &'static Mocks,
     modules: &'static Modules,
-    string: fn(Node, &str) -> Option<String>,
+    /// Reads a string target. A language without one (Go) names no target:
+    /// its mocks are values the test makes, never patches by name.
+    string: Option<fn(Node, &str) -> Option<String>>,
 }
 
 impl Read<'_, '_> {
@@ -206,7 +206,7 @@ impl Read<'_, '_> {
             .filter(|n| !matches!(n.kind(), "comment" | "keyword_argument" | "list_splat" | "dictionary_splat"))
             .collect();
         let text = &self.file.text;
-        let string = |n: Option<&Node>| n.and_then(|n| (self.string)(*n, text));
+        let string = |n: Option<&Node>| n.zip(self.string).and_then(|(n, read)| read(*n, text));
         let after = |n: Option<&Node>| n.map_or(args.end_byte(), Node::end_byte);
         if let Some(named) = string(positional.first()) {
             return (Target::Named(named), after(positional.first()));

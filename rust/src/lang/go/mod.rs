@@ -15,6 +15,8 @@ mod testing;
 mod tests;
 #[cfg(test)]
 mod tests_gomod;
+#[cfg(test)]
+mod tests_testing;
 mod text;
 
 pub static GO: Pack = Pack {

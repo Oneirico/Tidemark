@@ -108,7 +108,7 @@ A check reads a file only if its language's pack offers what the check needs; a 
 | `hidden-unicode` | — | yes | yes | yes | yes | yes | yes |
 | `test-count` | `testing` | yes | yes | yes | **no** | yes | yes |
 | `test-assertions` | `testing.asserts` | yes | yes | **no** | **no** | yes | yes |
-| `test-mocks` | `testing.mocks`, `modules`, `gates` | yes | yes | **no** | **no** | **no** | **no** |
+| `test-mocks` | `testing.mocks`, `modules` | yes | yes | **no** | **no** | **no** | yes |
 | `stubs` | `health` | yes | yes | yes | **no** | yes | yes |
 | `comment-narration` | — | yes | yes | yes | yes | yes | yes |
 | `source-pins` | `gates.reads` | yes | yes | yes | **no** | yes | **no** |
