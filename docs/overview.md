@@ -62,6 +62,7 @@ does; adding a field does not.
 | `mostComplex` | The `top` [functions](#a-function) with the highest cyclomatic complexity; ties by more code lines, then file, then key |
 | `widest` | The `top` [functions](#a-function) with the most parameters; ties by higher complexity, then file, then key |
 | `largestClasses` | The `top` [classes](#a-class) with the most methods; ties by more code lines, then file, then name |
+| `gate` | [How the gate was used](#the-gate) in that round |
 
 ### Totals
 
@@ -86,6 +87,46 @@ is not one). No baseline is read: an overview compares rounds, not a mark.
 | `total` | How many |
 | `byRule` | `check/rule` (SARIF's `ruleId`) → how many; a rule with none is absent |
 | `byDirectory` | The path's first segment → how many; `.` for a file at the root of the repository; a directory with none is absent |
+
+### The gate
+
+A ratchet is only as good as how often it is honoured (#97). `gate` says
+how it was used, from what the round's tree commits — its waivers and its
+`.tidemark/baseline.json` — so no CI history is needed.
+
+**Not counted:** whether `main` ever went red, or how often a pull request
+was. That is CI history, which Tidemark does not read. Nor who accepted
+debt or why: the baseline's diff in the pull request that moved it says so.
+
+| Field | |
+|---|---|
+| `waived` | Findings waived in the round's tree, every rule together |
+| `waiversByRule` | `check/rule` → `{ "findings", "waived", "waiverRate" }` for each rule with at least one waiver: findings left, findings waived, and waived over the two together, to three places. As `report --format json`'s `rules`. Past ~10 %, the rule is likely wrong ([ADR-0001](arch/adr-0001-tidemark.md) §5) |
+| `baseline` | The round's committed baseline, below; `null` when the tree has none, or one this Tidemark cannot read (an older version) |
+
+`baseline`:
+
+| Field | |
+|---|---|
+| `entries` | Keys recorded |
+| `findings` | Every entry's count together |
+| `floors` | Floors recorded |
+| `sincePrevious` | Against the round before in `--rounds`, below; `null` for the first round, or when either round's `baseline` is `null` |
+
+`sincePrevious`, entry by entry, key by key:
+
+| Field | |
+|---|---|
+| `added` | Keys new since the round before: debt accepted for something new |
+| `raised` | Keys whose count or measure rose: debt accepted with `--accept-new` |
+| `lowered` | Keys whose count or measure fell, none rising: debt paid |
+| `removed` | Keys gone: debt paid — or the file renamed, which is a key removed and one added |
+| `floorsLowered` | Floors in both rounds that fell: accepted, as raising the mark is. A floor gone with its file is not counted |
+| `accepted` | The added and raised entries, `{ "key", "before", "after" }`, each side `{ "n", "m" }` (`m` only for a measured key), `before` `null` for an added key; the largest rise in count first, then key; cut to `top` |
+
+A baseline recorded again from nothing, or after a key's shape changed
+(a `BASELINE_VERSION` bump), shows as many keys removed and added: read the
+changelog for the version the round moved to.
 
 ### Bands
 
@@ -159,7 +200,9 @@ writes it, and a JSON `null` is a dash, never 0. Nothing on it is worked out
 for the page — no share, no axis tick, no sum of kinds. A test pins this.
 
 It shows the rounds and their commits; the totals, as small bar charts (code
-lines, functions, findings, mean health) and a table; findings per rule and
+lines, functions, findings, mean health) and a table; how the gate was used,
+its findings waived and entries raised charted beside mean health, a table
+of the rest, the waivers by rule and each round's accepted entries; findings per rule and
 per top-level directory; functions per band, as one stacked bar per round
 and a table; each round's ranked functions and classes, folded; and the
 files that moved most, first round to last. Every chart's numbers are also
@@ -184,5 +227,6 @@ The page's layout is not a format: a program reads the JSON.
 ## The text summary
 
 A few lines a person reads at a terminal: the totals with one column per
-round, the two band tables, and the files whose code lines moved most. Its
+round (with `waived`, and `entries raised` — added and raised since the round
+before), the two band tables, and the files whose code lines moved most. Its
 shape is not a format; read the JSON for anything a program uses.

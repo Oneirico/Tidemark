@@ -33,7 +33,7 @@ fn health(x: Option<f64>) -> String {
 type Cell = fn(&Round) -> String;
 
 fn totals(rounds: &[Round], widths: &[usize]) -> Vec<String> {
-    let rows: [(&str, Cell); 9] = [
+    let rows: [(&str, Cell); 11] = [
         ("", |r| r.name.clone()),
         ("commit", |r| r.commit.chars().take(10).collect()),
         ("files", |r| r.totals.files.to_string()),
@@ -43,8 +43,20 @@ fn totals(rounds: &[Round], widths: &[usize]) -> Vec<String> {
         ("classes", |r| class_total(r).to_string()),
         ("findings", |r| r.findings.total.to_string()),
         ("health (mean)", |r| health(r.totals.health)),
+        ("waived", |r| r.gate.waived.to_string()),
+        ("entries raised", |r| raised(r)),
     ];
     rows.iter().map(|(label, cell)| row(label, widths, rounds.iter().map(cell))).collect()
+}
+
+/// Baseline entries added or raised since the round before (#97): a dash
+/// with nothing to compare.
+fn raised(r: &Round) -> String {
+    r.gate
+        .baseline
+        .as_ref()
+        .and_then(|b| b.since_previous.as_ref())
+        .map_or_else(|| "–".to_owned(), |s| (s.added + s.raised).to_string())
 }
 
 fn class_total(r: &Round) -> usize {

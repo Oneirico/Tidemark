@@ -40,7 +40,7 @@ if (how.sleep) await new Promise((r) => setTimeout(r, how.sleep));
 if (how.stderr) process.stderr.write(how.stderr);
 if (how.stdout !== undefined) process.stdout.write(how.stdout);
 else process.stdout.write(JSON.stringify({ tool: "tidemark", root, files: 2, totals: { high: 1, medium: 0, low: 0, new: how.exit ?? 0 },
-  findings: [], ...(how.echoEnv ? { env: process.env } : {}) }));
+  findings: [], ...(how.report ?? {}), ...(how.echoEnv ? { env: process.env } : {}) }));
 process.exit(how.exit ?? 0);
 `);
 const script = (name, body) => {
@@ -73,6 +73,10 @@ function fakeGitHub({ installation = READ, minted = READ, repos = [] } = {}) {
 const TREES = {
   adopted: { ".tidemark/config.json": {}, "fake.json": { exit: 1 } },
   plain: { "fake.json": {} },
+  waiving: { "fake.json": { report: { waived: 4, rules: {
+    "size/lines": { findings: 9, waived: 1, waiverRate: 0.1 },
+    "complexity/parameters": { findings: 1, waived: 3, waiverRate: 0.75 },
+    "secrets/token": { findings: 2, waived: 0, waiverRate: 0 } } } } },
   broken: { "fake.json": { exit: 2, stderr: "tidemark: .tidemark/config.json: unknown field \"chekcs\"", stdout: "" } },
   slow: { "fake.json": { sleep: 10_000 } },
   garbled: { "fake.json": { stdout: "not json" } },
@@ -115,6 +119,17 @@ test("one JSON per repository, the binary's report in each, an index naming its 
   assert.equal(index.version, "9.9.9-fake");
   assert.deepEqual(read(out, "index.json"), index);
   assert.deepEqual(index.permissions, READ);
+});
+
+test("each repository's waivers are rolled up: how many, and the rules waived past 10 % (#97)", async () => {
+  const gh = fakeGitHub({ repos: [ghRepo("waiving"), ghRepo("plain")] });
+  const index = await sweep(opts(gh, [], join(tmp(), "out")));
+  const [waiving, plain] = index.repositories;
+  assert.equal(waiving.waived, 4);
+  // 0.1 is the limit itself, not past it: the nearest false positive.
+  assert.deepEqual(waiving.overWaived, ["complexity/parameters"]);
+  assert.equal(plain.waived, 0, "a report without waivers rolls up as none");
+  assert.deepEqual(plain.overWaived, []);
 });
 
 test("the token is cut down to read-only, used for clones, revoked, and written nowhere (#28)", async () => {

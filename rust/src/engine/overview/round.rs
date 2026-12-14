@@ -60,7 +60,7 @@ fn ranked<K: Ord>(rows: &[FunctionRow], top: usize, rank: impl Fn(&FunctionRow) 
     out
 }
 
-pub(super) fn measure(r: &RoundRun, classes: &[ClassRow], top: usize) -> Round {
+pub(super) fn measure(r: &RoundRun, previous: Option<&RoundRun>, classes: &[ClassRow], top: usize) -> Round {
     let sources = &r.run.sources;
     let tests: Vec<_> = sources.iter().filter(|f| f.is_test).collect();
     let rows = rows(r.run.health.as_ref());
@@ -85,5 +85,6 @@ pub(super) fn measure(r: &RoundRun, classes: &[ClassRow], top: usize) -> Round {
         most_complex: ranked(&rows, top, |f| (Reverse(f.complexity), Reverse(f.lines))),
         widest: ranked(&rows, top, |f| (Reverse(f.params), Reverse(f.complexity))),
         largest_classes: classes::largest(classes, top),
+        gate: super::usage::usage(r, previous, top),
     }
 }

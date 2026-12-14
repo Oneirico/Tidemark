@@ -115,6 +115,17 @@ versions: [docs/releasing.md](docs/releasing.md).
   and the change map. A skipped folder beneath an entered one stays skipped
   unless it is named too.
   [docs/configuration.md](docs/configuration.md#folders-skipped-by-name).
+- **The overview says how the gate was used** (#97). Each round of
+  `tidemark overview` gains `gate`, read from that round's own tree: the
+  findings waived and, per rule, the waiver rate; and its committed
+  baseline's entries, findings and floors, with the entries added, raised,
+  lowered and removed since the round before (raised is debt accepted with
+  `--accept-new`, lowered is debt paid) and the accepted ones listed. The
+  page shows them beside the health trend; the text adds `waived` and
+  `entries raised`. An added field, so still `tidemark/overview@1`. Whether
+  `main` went red needs CI history, which Tidemark does not read. The fleet
+  sweep's index gains each repository's `waived` and `overWaived`, the
+  rules waived past 10 %. [The overview](docs/overview.md#the-gate).
 - **`mcp-tools`: MCP tool descriptions that instruct the model** (#85).
   Tool poisoning caught where the server is written; see
   [docs/checks.md](docs/checks.md) for the SDKs read and the patterns. The

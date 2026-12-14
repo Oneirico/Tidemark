@@ -8,6 +8,7 @@ use std::process::ExitCode;
 
 use super::base::scratch::Scratch;
 use crate::engine::Error;
+use crate::engine::baseline::{Baseline, read_baseline};
 use crate::engine::config::{Config, load_config};
 use crate::engine::overview::{RoundRun, overview};
 use crate::engine::run::{RunOptions, RunResult, Tree, run_with};
@@ -129,12 +130,15 @@ fn git_error(e: git::GitError) -> Error {
     Error::Config(e.0)
 }
 
-/// One commit's tree, run in memory by `config`, as `--base` runs it.
-fn run_at(root: &Path, commit: &str, config: &Config) -> Result<RunResult, Error> {
+/// One commit's tree, run in memory by `config`, as `--base` runs it, and
+/// the baseline it commits. A baseline this Tidemark cannot read (an older
+/// version) is none: the overview reports, it does not refuse a past round.
+fn run_at(root: &Path, commit: &str, config: &Config) -> Result<(RunResult, Option<Baseline>), Error> {
     let blobs = git::read_tree(root, commit).map_err(git_error)?;
     let scratch = Scratch::new()?;
     scratch.write_others(&blobs)?;
-    run_with(scratch.path(), config.clone(), Tree::Memory(&blobs), &RunOptions::default())
+    let run = run_with(scratch.path(), config.clone(), Tree::Memory(&blobs), &RunOptions::default())?;
+    Ok((run, read_baseline(&super::baseline_path(scratch.path())).ok().flatten()))
 }
 
 /// The overview, rendered; every ref is resolved before any tree is run.
@@ -155,7 +159,13 @@ pub(super) fn run(args: &Args) -> Result<String, Error> {
         .iter()
         .zip(&commits)
         .zip(&runs)
-        .map(|(((name, reference), commit), run)| RoundRun { name, reference, commit, run })
+        .map(|(((name, reference), commit), (run, baseline))| RoundRun {
+            name,
+            reference,
+            commit,
+            run,
+            baseline: baseline.as_ref(),
+        })
         .collect();
     let o = overview(&rounds, super::VERSION, args.top);
     Ok(match args.format {
