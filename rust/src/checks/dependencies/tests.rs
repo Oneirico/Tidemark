@@ -168,6 +168,31 @@ fn julia_standard_library_own_modules_and_test_extras_pass() {
     assert_eq!(got, Vec::<String>::new());
 }
 
+const GO_MOD: &str = "module example.com/app\n\ngo 1.22\n\nrequire (\n\tgithub.com/spf13/cobra v1.8.0\n\tgolang.org/x/sync v0.7.0\n\tgithub.com/lib/pq v1.10.9 // indirect\n)\n";
+
+#[test]
+fn go_a_module_no_go_mod_requires_fails_and_an_indirect_one_is_not_required() {
+    let got = undeclared(&[
+        ("go.mod", GO_MOD),
+        ("cmd/app/main.go", "package main\n\nimport (\n\t\"github.com/spf13/cobar\"\n\tpq \"github.com/lib/pq\"\n)\n"),
+    ]);
+    assert_eq!(got, ["cmd/app/main.go github.com/spf13/cobar|go.mod", "cmd/app/main.go github.com/lib/pq|go.mod"]);
+}
+
+#[test]
+fn go_the_standard_library_subpackages_and_the_modules_own_packages_pass() {
+    let main = "package main\n\nimport (\n\t\"fmt\"\n\t\"net/http\"\n\t\"C\"\n\t\"github.com/spf13/cobra/doc\"\n\
+                \t\"golang.org/x/sync/errgroup\"\n\t\"example.com/app/internal/db\"\n\t\"example.com/svc/api\"\n)\n";
+    let got = undeclared(&[
+        ("go.mod", GO_MOD),
+        ("cmd/app/main.go", main),
+        ("internal/db/db.go", "package db\n"),
+        ("svc/go.mod", "module example.com/svc\n"),
+        ("svc/api/api.go", "package api\n\nimport \"example.com/app/internal/db\"\n"),
+    ]);
+    assert_eq!(got, Vec::<String>::new());
+}
+
 #[test]
 fn bash_sources_files_not_packages() {
     let got = undeclared(&[("package.json", "{}"), ("bin/x.sh", "source ./lib.sh\n. helpers.sh\n")]);

@@ -196,12 +196,3 @@ fn a_subtest_outside_a_loop_does_not_make_a_test_table_driven() {
     let t = tree(text);
     assert!(tests_of(&GO, &t, text).iter().all(|t| !t.table));
 }
-
-#[test]
-fn the_empty_golden_queries_match_nothing() {
-    let text = "package a\n\nfunc f() {\n\tif _, err := os.Stat(p); os.IsNotExist(err) {\n\t\tos.WriteFile(p, b, 0o644)\n\t}\n}\n";
-    let t = tree(text);
-    let g = &GO.caps.testing.unwrap().golden;
-    assert!(captures(&GO, "a.go", &t, text, g.missing).is_empty());
-    assert!(captures(&GO, "a.go", &t, text, g.write).is_empty());
-}

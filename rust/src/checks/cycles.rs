@@ -5,7 +5,8 @@
 //! The graph holds only imports that bind when the module loads (`Binds::Load`):
 //! `import type` is erased, a dynamic `import()` is lazy, and an import inside
 //! a function or under `if TYPE_CHECKING:` is the established way to break a
-//! cycle. A language whose pack names no module for a file is not followed.
+//! cycle. A language whose pack names no module for a file is not followed,
+//! nor one that compiles its modules as one unit and lets them loop (Rust).
 //!
 //! Each strongly connected component is ONE finding, keyed by its sorted
 //! members, so the same cycle is the same finding however it is entered.
@@ -49,7 +50,7 @@ impl Check for Cycles {
         "Modules that import each other, directly or round a loop — one finding per cycle."
     }
     fn reads(&self) -> super::Reads {
-        super::Reads::Code(&[super::Need::MODULE_IDS])
+        super::Reads::Code(&[super::Need::CYCLES])
     }
     fn per_file(&self) -> bool {
         false
@@ -69,7 +70,7 @@ impl Check for Cycles {
             .files
             .iter()
             .filter(|f| !f.is_test)
-            .filter_map(|f| Some((f.pack.caps.modules?.module_id?(&f.rel), f)))
+            .filter_map(|f| Some((f.pack.caps.modules.filter(|m| m.cycles)?.module_id?(&f.rel), f)))
             .collect();
         let mut where_ = HashMap::new();
         for (id, f) in &source {

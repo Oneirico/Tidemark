@@ -12,8 +12,22 @@ use crate::lang::{captures, text_of};
 
 // A read under one of these walks a tree: the files it reads are the ones
 // the walk finds, so a literal beside it names a file left out (#116).
-const WALKS: &[&str] =
-    &["readdir", "readdirSync", "glob", "globSync", "rglob", "iterdir", "listdir", "scandir", "walk", "walkdir"];
+const WALKS: &[&str] = &[
+    "readdir",
+    "readdirSync",
+    "glob",
+    "globSync",
+    "rglob",
+    "iterdir",
+    "listdir",
+    "scandir",
+    "walk",
+    "walkdir",
+    "Walk",
+    "WalkDir",
+    "Glob",
+    "ReadDir",
+];
 
 /// Whether `node` calls a walk primitive or one of `walkers`.
 pub(super) fn walks(gates: &Gates, node: Node, text: &str, walkers: &HashSet<String>) -> bool {

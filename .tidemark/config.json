@@ -1,6 +1,9 @@
 {
   "$schema": "../schema/config.schema.json",
   "ownDomains": [],
+  "baseline": {
+    "strict": true
+  },
   "exclude": [
     "rules/**",
     "schema/**",

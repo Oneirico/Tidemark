@@ -47,6 +47,7 @@ const DEFAULT_TESTS: &[&str] = &[
     "*_test.py",
     "conftest.py",
     "*_test.go",
+    "*.bats",
     "*.stories.*",
 ];
 const DEFAULT_TOOLING: &[&str] = &["dev/**", "scripts/**", "**/scripts/**", "infra/**", "bin/**", "tools/**"];

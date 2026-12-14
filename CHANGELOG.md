@@ -8,6 +8,19 @@ versions: [docs/releasing.md](docs/releasing.md).
 ## [Unreleased]
 
 ### Adopters must
+- **Expect shell findings from `size`, `complexity`, `stubs` and
+  `duplication`, and bats findings from the test checks** (#93). Shell now
+  has functions: `name() { … }` and `function name { … }` are measured per
+  function, their branches, `case` arms and `&&`/`||` counted, a function
+  that says "not implemented" is a stub, and a copied one a duplicate. A
+  function written into a heredoc is text, not a function. `*.bats` files
+  are shell and are tests by default: each `@test "…" { … }` is a test, so
+  `test-count` floors them, `test-assertions` reports one that only `run`s
+  (a `[ … ]`, `[[ … ]]`, `test`, `assert_*`, `refute_*` or `fail` asserts),
+  and `test-sleeps` and `test-tautology` read them. A repository with shell
+  or bats sees these on its first run with this version. Fix them, or run
+  `tidemark report`, then `tidemark baseline --accept-new`, and review the
+  diff.
 - **Compare health scores only within one model: `tidemark/health@2`
   counts duplication** (#95). A function that is one side of a copy the
   `duplication` check reports now loses up to 2 points (1.5 at `minShare`,
@@ -22,6 +35,16 @@ versions: [docs/releasing.md](docs/releasing.md).
   touched file whose change copies a function now falls by the copy too.
   `"duplication": false` turns the deduction off with the check.
   [docs/health.md](docs/health.md#duplication-since-2).
+- **Expect more findings in Go files** (#92). Go now reads `go.mod` and
+  has the capabilities it lacked, so these checks read Go on the first run
+  with this version: `dependencies` (an import no `require` in `go.mod`
+  covers), `test-mocks` (gomock and testify mocks), `test-tautology` (a
+  golden file written when missing), `shapes`, `single-implementation` and
+  `literals`, `dark-tests` (a skip on an unset variable, a `//go:build` tag
+  no CI file passes), `source-pins` and `tag-dispatch`. A gomock
+  `EXPECT()` or testify `Assert*` call now counts as an assertion, so some
+  `test-assertions` findings go. Fix the new ones; or run `tidemark
+  report`, then `tidemark baseline --accept-new`, and review the diff.
 - **Expect `dependencies/near-miss` findings where two direct dependencies
   are one slip apart** (#86): `reqeusts` beside `requests`, `pg` beside
   `pq`, in any manifests of one ecosystem. Fix the typo, or list a pair both
@@ -86,6 +109,19 @@ versions: [docs/releasing.md](docs/releasing.md).
   by design is unaffected when the mode ends; its `ceiling` still applies.
   The way to take a new check in without a hurried `--accept-new`
   ([releasing](docs/releasing.md)).
+- **The change map follows Rust, Go, Julia and Bash** (#94). A change to
+  one of their files used to be `unmapped`; now `tidemark impact` lists the
+  tests that reach it. Rust: `mod x;`, `#[path]` and `crate::`/`super::`
+  paths; Go: imports under `go.mod`'s module, and the files of one package;
+  Julia: `include` and `using` of the package `Project.toml` names; Bash:
+  `source` of a path written out or from the script's own folder, and a
+  bats test's `load`. A path
+  built from a variable (`source "$DIR/x.sh"`) is never guessed: it is
+  `unresolved`, and a changed file it may name stays `unmapped`. The
+  default `impact.tests` gain `*_test.go`, `tests.rs`, `tests_*.rs`,
+  `*_tests.rs`, `runtests.jl`, `test_*.sh`, `*_test.sh` and `*.bats`.
+  `cycles` now reads Julia (two files that include each other), and still
+  leaves Rust and Bash out ([ADR-0006](docs/arch/adr-0006-change-map.md) §5).
 - **Ask the registries about new dependencies: `registries: true`** (#86).
   An opt-in step of the Action asks npm, PyPI, crates.io and the Go proxy
   whether each direct dependency above the mark exists and how old its
@@ -185,6 +221,19 @@ versions: [docs/releasing.md](docs/releasing.md).
   Action's `jscpd`, which stays for languages without a pack and copies that
   are not a whole function. Six copies it found in Tidemark itself are now
   one function each.
+- **Go at parity with the other packs** (#92): `go.mod` says which
+  import paths are the repository's own (the change map follows them across
+  packages) and which modules are required; `testing` reads gomock and
+  testify mocks and self-writing golden files; and the pack gains
+  `records`, `seams`, `literals`, `gates`, `dispatch` and `mutation`
+  (`tidemark mutate` guards only Go statements that declare nothing, so
+  every mutant compiles; one that does not build is invalid, not killed).
+  Go satisfies an
+  interface without naming it, so `single-implementation` matches a type's
+  methods, across files and through what it embeds, against an
+  interface's. Still not read: `test-only-code` (a Go import names a
+  package's folder, not a file) and `style-literals`
+  ([ADR-0003](docs/arch/adr-0003-rust.md) §8).
 - **Go** (#41): a language pack for `.go` files, with the `functions`,
   `health`, `modules`, `text` and `testing` capabilities, so `size`,
   `complexity`, `stubs`, `layers`, `calls`, `escape-hatches`, `env`,

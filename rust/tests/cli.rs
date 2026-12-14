@@ -399,11 +399,11 @@ fn the_report_names_once_the_languages_a_check_skipped_and_the_gate_does_not() {
     // JavaScript's pack has what test-mocks needs: nothing is skipped.
     let (code, out, _) = r.run(&["report", "--only", "test-mocks"]);
     assert!(code == 0 && !out.contains("not read"), "{out}");
-    r.write("b_test.go", "package b\n\nimport \"testing\"\n\nfunc TestB(t *testing.T) {}\n");
+    r.write("tests/b.rs", "#[test]\nfn b() {}\n");
     let (code, out, _) = r.run(&["report", "--only", "test-mocks"]);
     assert_eq!(code, 0, "{out}");
     assert_eq!(out.matches("not read").count(), 1, "{out}");
-    assert!(out.contains("  test-mocks: go\n"), "{out}");
+    assert!(out.contains("  test-mocks: rust\n"), "{out}");
     let (_, out, _) = r.run(&["check", "--only", "test-mocks"]);
     assert!(!out.contains("not read"), "{out}");
 }

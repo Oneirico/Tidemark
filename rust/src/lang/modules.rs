@@ -33,12 +33,17 @@ pub struct Import {
     pub submodules: Vec<String>,
 }
 
+/// What `Modules::declares` reads: a file's tree, its text and its path.
+pub type Declares = fn(&Tree, &str, &str) -> Vec<(String, usize)>;
+
 pub struct Modules {
     /// One match per import; `read` turns a match into an `Import`.
     pub query: &'static str,
     pub read: fn(&Captures, &str) -> Option<Import>,
     /// A relative target as a repository path, extension and index file
     /// dropped (`../db` from `src/routes/a.ts` is `src/db`); None for a package.
+    /// A `**` stands for a part the code builds when it runs (Bash's
+    /// `$DIR/x.sh` is `**/x`): never followed, it may be any file it matches.
     pub relative: fn(&str, &str) -> Option<String>,
     /// An absolute target as a path under a source root (Python's `pkg.mod`
     /// is `pkg/mod`); None where an absolute target names a package.
@@ -47,6 +52,19 @@ pub struct Modules {
     /// are both `src/a`); None for a language whose imports are not followed
     /// as a graph.
     pub module_id: Option<fn(&str) -> String>,
+    /// Whether a loop among the files' imports is a defect (`cycles`): not
+    /// where the language compiles the files of a unit together and lets
+    /// them name one another (Rust's crate). The change map follows the
+    /// imports either way.
+    pub cycles: bool,
+    /// Whether a relative target may go on past its module into an item of
+    /// it (Rust's `crate::a::f` is in `a`): the change map lands it on the
+    /// nearest module above that a file is.
+    pub items: bool,
+    /// The modules a file declares in files of their own, which are not
+    /// imports (Rust's `mod x;`): each as the module id of the file it is,
+    /// with its 0-based line. The change map's edges, from the declaring file.
+    pub declares: Option<Declares>,
     /// Whether a match of `query` is an import that runs when the function
     /// around it is called, not when the module loads (`deferred-imports`,
     /// #14). Not one only a type checker reads, nor one only a script's entry
