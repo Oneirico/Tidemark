@@ -7,11 +7,14 @@ use super::{Caps, Pack};
 
 mod classes;
 mod functions;
+mod gomod;
 mod health;
 mod modules;
 mod testing;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_gomod;
 mod text;
 
 pub static GO: Pack = Pack {
