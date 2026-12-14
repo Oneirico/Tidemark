@@ -39,6 +39,8 @@ use super::{Check, Output, parallel};
 mod sites;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_rust;
 
 use sites::{Form, Found, Site};
 

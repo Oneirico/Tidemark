@@ -33,18 +33,18 @@ fn run_with(files: &[(String, String)], settings: serde_json::Value) -> Vec<Find
         .collect()
 }
 
-fn run(files: &[(String, String)]) -> Vec<Finding> {
+pub(super) fn run(files: &[(String, String)]) -> Vec<Finding> {
     run_with(files, json!({}))
 }
 
-fn keys(fs: &[Finding]) -> Vec<String> {
+pub(super) fn keys(fs: &[Finding]) -> Vec<String> {
     let mut out: Vec<String> =
         fs.iter().map(|f| format!("{}:{}:{}={}", f.file, f.severity.as_str(), f.key, f.measure.unwrap())).collect();
     out.sort();
     out
 }
 
-fn file(rel: &str, text: &str) -> (String, String) {
+pub(super) fn file(rel: &str, text: &str) -> (String, String) {
     (rel.to_owned(), text.to_owned())
 }
 
