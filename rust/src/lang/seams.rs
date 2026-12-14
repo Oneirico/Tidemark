@@ -21,6 +21,24 @@ pub struct Seams {
     pub plain: for<'t> fn(Node<'t>, &str) -> Option<Node<'t>>,
     /// Whether `node` is an import: the names in it are no use of them.
     pub import: fn(Node) -> bool,
+    /// For a language whose types implement an abstraction without naming it
+    /// (Go's interfaces): what `node` gives a type, by the type's bare name —
+    /// a method, or another type whose members it takes on. The check counts
+    /// a type whose members, across every file, include all of an
+    /// abstraction's own as implementing it.
+    pub members: Option<Members>,
+}
+
+/// Each type `node` gives a member, by the type's bare name.
+pub type Members = fn(Node, &str) -> Vec<(String, Member)>;
+
+/// What a type has, for `Seams::members`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Member {
+    /// A method, by name: `Get`.
+    Method(String),
+    /// A type embedded or aliased, bare: its members are this type's too.
+    Embeds(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

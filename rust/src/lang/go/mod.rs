@@ -9,12 +9,17 @@ mod classes;
 mod functions;
 mod gomod;
 mod health;
+mod literals;
 mod modules;
+mod records;
+mod seams;
 mod testing;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_gomod;
+#[cfg(test)]
+mod tests_records;
 mod text;
 
 pub static GO: Pack = Pack {
@@ -32,10 +37,10 @@ pub static GO: Pack = Pack {
         dispatch: None,
         gates: None,
         mutation: None,
-        records: None,
-        seams: None,
+        records: records::CAP,
+        seams: seams::CAP,
         styles: None,
-        literals: None,
+        literals: literals::CAP,
         classes: classes::CAP,
     },
 };

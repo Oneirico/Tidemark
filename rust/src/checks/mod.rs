@@ -56,6 +56,8 @@ pub mod test_tautology;
 #[cfg(test)]
 mod tests_go;
 #[cfg(test)]
+mod tests_go_records;
+#[cfg(test)]
 mod tests_schema;
 pub mod versions;
 
