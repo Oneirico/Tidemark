@@ -35,6 +35,8 @@ enum TokenType {
     NEWLINE,
     OPENING_PAREN,
     ESAC,
+    IMMEDIATE_BASE_VALUE,
+    HERESTRING_WORD_START,
     ERROR_RECOVERY,
 };
 
@@ -354,6 +356,32 @@ static inline bool is_literal_in_expansion(int32_t c) {
 }
 
 static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
+    // Zero-width guards. The value after a base prefix (`16#$h`) follows it
+    // with nothing between; a here-string's word is on its line. Where the
+    // guard fails nothing is returned, so the rule cannot go on.
+    if (valid_symbols[IMMEDIATE_BASE_VALUE] && !in_error_recovery(valid_symbols)) {
+        if (lexer->lookahead != '$') {
+            return false;
+        }
+        lexer->result_symbol = IMMEDIATE_BASE_VALUE;
+        return true;
+    }
+    if (valid_symbols[HERESTRING_WORD_START] && !in_error_recovery(valid_symbols)) {
+        bool blank = false;
+        while (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
+            skip(lexer);
+            blank = true;
+        }
+        // `#` after a blank starts a comment; a `\` may continue the line,
+        // which the word's own lexing skips
+        if (lexer->eof(lexer) || lexer->lookahead == '\n' || lexer->lookahead == '\r' ||
+            (blank && lexer->lookahead == '#') || lexer->lookahead == ';' || lexer->lookahead == '&' ||
+            lexer->lookahead == '|') {
+            return false;
+        }
+        lexer->result_symbol = HERESTRING_WORD_START;
+        return true;
+    }
     if (valid_symbols[CONCAT] && !in_error_recovery(valid_symbols)) {
         // Only the word of an expansion takes a concatenation or its closing
         // brace and no newline; a command's word ends at these characters.

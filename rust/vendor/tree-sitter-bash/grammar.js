@@ -97,6 +97,8 @@ module.exports = grammar({
     /\n/,
     '(',
     'esac',
+    $._immediate_base_value,
+    $._herestring_word_start,
     $.__error_recovery,
   ],
 
@@ -595,6 +597,8 @@ module.exports = grammar({
     herestring_redirect: $ => prec.left(seq(
       field('descriptor', optional($.file_descriptor)),
       '<<<',
+      // the word is on the same line: `cat <<<` then a newline is an error
+      $._herestring_word_start,
       $._literal,
     )),
 
@@ -864,7 +868,13 @@ module.exports = grammar({
     number: $ => choice(
       /-?(0x)?[0-9]+(#[0-9A-Za-z@_]+)?/,
       // the value after the base can be an expansion or command substitution
-      seq(/-?(0x)?[0-9]+#/, choice($.simple_expansion, $.expansion, $.command_substitution)),
+      // straight after the `#`: bash reads `16#` then a blank as a word of
+      // its own, so the value cannot start the next word or line
+      seq(
+        /-?(0x)?[0-9]+#/,
+        $._immediate_base_value,
+        choice($.simple_expansion, $.expansion, $.command_substitution),
+      ),
     ),
 
     simple_expansion: $ => seq(

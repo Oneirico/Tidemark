@@ -289,6 +289,11 @@ versions: [docs/releasing.md](docs/releasing.md).
   whose `action.yml` records its checksum; until then `source: true`.
 
 ### Changed
+- **Where each vendored grammar patch stands upstream is tracked** (#96).
+  `rust/vendor/README.md` lists every patch with its upstream pull request
+  or issue, and `rust/vendor/upstream/` holds the text for the ones still
+  to open. No grammar has released since the copies were taken, so none is
+  dropped; parsing is unchanged.
 - **Rust and Go class counts and sizes change in the overview** (#81). A
   Rust struct or union with a method in an inherent `impl` (`impl Foo { fn
   … }`) is now a `class`, not a `record`; trait impls alone (`Display`,
@@ -309,6 +314,11 @@ versions: [docs/releasing.md](docs/releasing.md).
   ([adopting §5](docs/adopting.md#when-the-baseline-conflicts)).
 
 ### Fixed
+- **Two Bash misreads no longer pass as clean** (#96). `echo 16#` with
+  `$cmd` on the next line was read as one number, and `cat >f <<<` (or
+  `cat <<<`) took its word from the next line; each is now a `parse`
+  finding, as `bash -n` says. Over about 5,000 shell scripts, no other file
+  gained or lost an error.
 - **`dark-tests` no longer reports a gate that holds back no test** (#88):
   a Julia `if haskey(ENV, …)` with no `@test` inside it, or a helper's early
   return, was a finding of 0 tests; every test it could skip still runs.
