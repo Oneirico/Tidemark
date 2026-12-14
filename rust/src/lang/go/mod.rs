@@ -36,6 +36,7 @@ pub static GO: Pack = Pack {
     fences: &["go", "golang"],
     grammar,
     comment,
+    prepare: super::as_written,
     caps: Caps {
         functions: functions::CAP,
         health: health::CAP,
@@ -50,6 +51,7 @@ pub static GO: Pack = Pack {
         styles: None,
         literals: literals::CAP,
         classes: classes::CAP,
+        mcp: None,
     },
 };
 

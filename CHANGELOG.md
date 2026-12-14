@@ -8,6 +8,27 @@ versions: [docs/releasing.md](docs/releasing.md).
 ## [Unreleased]
 
 ### Adopters must
+- **Expect `mcp-tools` findings in a repository that ships an MCP server**
+  (#85). A new check, on by default, reads the descriptions a server
+  registers with the TypeScript or Python SDK (`@modelcontextprotocol/sdk`,
+  `mcp`, `fastmcp`): one that addresses the model (`imperative`: ignore your
+  instructions, do not tell the user, before using any other tool, read
+  `~/.ssh`, `<IMPORTANT>`) is high and `--accept-new` does not record it —
+  reword it, or waive it on its line saying why. A URL in a description is
+  `exfil`: list the tool's documented endpoint under `urls`, or accept it.
+- **Expect shell findings from `size`, `complexity`, `stubs` and
+  `duplication`, and bats findings from the test checks** (#93). Shell now
+  has functions: `name() { … }` and `function name { … }` are measured per
+  function, their branches, `case` arms and `&&`/`||` counted, a function
+  that says "not implemented" is a stub, and a copied one a duplicate. A
+  function written into a heredoc is text, not a function. `*.bats` files
+  are shell and are tests by default: each `@test "…" { … }` is a test, so
+  `test-count` floors them, `test-assertions` reports one that only `run`s
+  (a `[ … ]`, `[[ … ]]`, `test`, `assert_*`, `refute_*` or `fail` asserts),
+  and `test-sleeps` and `test-tautology` read them. A repository with shell
+  or bats sees these on its first run with this version. Fix them, or run
+  `tidemark report`, then `tidemark baseline --accept-new`, and review the
+  diff.
 - **Compare health scores only within one model: `tidemark/health@2`
   counts duplication** (#95). A function that is one side of a copy the
   `duplication` check reports now loses up to 2 points (1.5 at `minShare`,
@@ -87,6 +108,41 @@ versions: [docs/releasing.md](docs/releasing.md).
   (`"agent-instructions": false`).
 
 ### Added
+- **`mcp-tools`: MCP tool descriptions that instruct the model** (#85).
+  Tool poisoning caught where the server is written; see
+  [docs/checks.md](docs/checks.md) for the SDKs read and the patterns. The
+  language packs gain an `mcp` capability (JavaScript/TypeScript, Python).
+- **A merge driver for the baseline: `tidemark merge-baseline %O %A %B`**
+  (#90). Two branches that moved the same or neighbouring entries no longer
+  need the manual recipe: the driver merges the three versions entry by
+  entry — one side's change taken, the lower of two lowerings, an
+  `--accept-new` on one side kept — never weaker than either side. Two moves
+  that cannot both hold (two `--accept-new`s to different values, a raise
+  against a lowering) are left as conflict markers, exit 1. Opt in with a
+  `.gitattributes` line and a `git config` line, which `tidemark init` now
+  prints: [adopting § When the baseline conflicts](docs/adopting.md#when-the-baseline-conflicts).
+- **Report-only mode for any check, with an end date** (#91):
+  `"checks": { "<id>": { "mode": "report-only", "until": "YYYY-MM-DD" } }`.
+  Its findings are shown and marked `advisory`, but never fail `check`; after
+  `until` (read by `HEAD`'s commit time, as a waiver's expiry is) the check
+  enforces. The text report counts the report-only checks and the days left
+  on each, and names those whose date has passed. A check that reports only
+  by design is unaffected when the mode ends; its `ceiling` still applies.
+  The way to take a new check in without a hurried `--accept-new`
+  ([releasing](docs/releasing.md)).
+- **The change map follows Rust, Go, Julia and Bash** (#94). A change to
+  one of their files used to be `unmapped`; now `tidemark impact` lists the
+  tests that reach it. Rust: `mod x;`, `#[path]` and `crate::`/`super::`
+  paths; Go: imports under `go.mod`'s module, and the files of one package;
+  Julia: `include` and `using` of the package `Project.toml` names; Bash:
+  `source` of a path written out or from the script's own folder, and a
+  bats test's `load`. A path
+  built from a variable (`source "$DIR/x.sh"`) is never guessed: it is
+  `unresolved`, and a changed file it may name stays `unmapped`. The
+  default `impact.tests` gain `*_test.go`, `tests.rs`, `tests_*.rs`,
+  `*_tests.rs`, `runtests.jl`, `test_*.sh`, `*_test.sh` and `*.bats`.
+  `cycles` now reads Julia (two files that include each other), and still
+  leaves Rust and Bash out ([ADR-0006](docs/arch/adr-0006-change-map.md) §5).
 - **Ask the registries about new dependencies: `registries: true`** (#86).
   An opt-in step of the Action asks npm, PyPI, crates.io and the Go proxy
   whether each direct dependency above the mark exists and how old its

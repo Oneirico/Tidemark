@@ -114,13 +114,19 @@ mod file {
 /// None when there is no file. A file that is not exactly a version-2 baseline
 /// (a missing count, an unknown field, a negative or fractional number) is an error.
 pub fn read_baseline(path: &Path) -> Result<Option<Baseline>, Error> {
-    let at = |m: String| Error::Baseline(format!("{}: {m}", path.display()));
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(at(e.to_string())),
+        Err(e) => return Err(Error::Baseline(format!("{}: {e}", path.display()))),
     };
-    let value: serde_json::Value = serde_json::from_str(&text).map_err(|e| at(e.to_string()))?;
+    parse_baseline(&text, &path.display().to_string()).map(Some)
+}
+
+/// The text of a baseline file; `name` heads each error. Apart from the read
+/// for the merge driver (#90), which is handed git's temporary copies.
+pub fn parse_baseline(text: &str, name: &str) -> Result<Baseline, Error> {
+    let at = |m: String| Error::Baseline(format!("{name}: {m}"));
+    let value: serde_json::Value = serde_json::from_str(text).map_err(|e| at(e.to_string()))?;
     // The version first, so a file of another version is named as such rather
     // than as a list of fields this one does not know.
     match value.get("version") {
@@ -134,7 +140,7 @@ pub fn read_baseline(path: &Path) -> Result<Option<Baseline>, Error> {
         Some(v) => return Err(at(format!("baseline version {v}, this Tidemark reads {BASELINE_VERSION}"))),
         None => return Err(at(format!("no baseline version; this Tidemark reads {BASELINE_VERSION}"))),
     }
-    let read: file::Read = serde_json::from_str(&text).map_err(|e| at(e.to_string()))?;
+    let read: file::Read = serde_json::from_str(text).map_err(|e| at(e.to_string()))?;
     let mut entries = BTreeMap::new();
     for (k, e) in read.entries {
         if k.matches('|').count() < 3 {
@@ -148,7 +154,7 @@ pub fn read_baseline(path: &Path) -> Result<Option<Baseline>, Error> {
     if let Some(k) = read.floors.keys().find(|k| k.matches('|').count() < 2) {
         return Err(at(format!("floor `{k}` is not `check|file|key`")));
     }
-    Ok(Some(Baseline { entries, floors: read.floors }))
+    Ok(Baseline { entries, floors: read.floors })
 }
 
 /// Sorted keys, one entry or floor per line, trailing newline; creates `.tidemark/`.
@@ -164,20 +170,27 @@ pub fn write_baseline(path: &Path, baseline: &Baseline) -> Result<(), Error> {
 /// The file's text. Keys go through serde_json so a quote or a control
 /// character in a path is escaped as any JSON writer would.
 fn render(baseline: &Baseline) -> Result<String, serde_json::Error> {
-    let key = |k: &String| serde_json::to_string(k);
-    let entries = baseline.entries.iter().map(|(k, e)| {
-        let m = e.m.map(|m| format!(", \"m\": {m}")).unwrap_or_default();
-        Ok(format!("{}: {{\"n\": {}{m}}}", key(k)?, e.n))
-    });
+    let entries = baseline.entries.iter().map(|(k, e)| entry_member(k, e));
     let mut out = format!("{{\n  \"version\": {BASELINE_VERSION},\n  \"entries\": ");
     push_object(&mut out, &entries.collect::<Result<Vec<_>, _>>()?);
     if !baseline.floors.is_empty() {
-        let floors = baseline.floors.iter().map(|(k, f)| Ok(format!("{}: {f}", key(k)?)));
+        let floors = baseline.floors.iter().map(|(k, f)| floor_member(k, *f));
         out.push_str(",\n  \"floors\": ");
         push_object(&mut out, &floors.collect::<Result<Vec<_>, serde_json::Error>>()?);
     }
     out.push_str("\n}\n");
     Ok(out)
+}
+
+/// One entry's line, without its comma.
+fn entry_member(k: &str, e: &Entry) -> Result<String, serde_json::Error> {
+    let m = e.m.map(|m| format!(", \"m\": {m}")).unwrap_or_default();
+    Ok(format!("{}: {{\"n\": {}{m}}}", serde_json::to_string(k)?, e.n))
+}
+
+/// One floor's line, without its comma.
+fn floor_member(k: &str, f: u64) -> Result<String, serde_json::Error> {
+    Ok(format!("{}: {f}", serde_json::to_string(k)?))
 }
 
 /// `{}` when empty, else one member per line at four spaces.
@@ -338,6 +351,8 @@ pub fn next_floors(
     }
     out
 }
+
+pub mod merge;
 
 #[cfg(test)]
 mod tests;

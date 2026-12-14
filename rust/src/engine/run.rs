@@ -11,7 +11,7 @@ use crate::checks::glob::matches_any;
 use crate::checks::parallel;
 use crate::checks::{self, Check, Output};
 use crate::engine::Error;
-use crate::engine::config::{CheckSetting, Config, Part, load_config, parts};
+use crate::engine::config::{CheckSetting, Config, Part, ReportOnlyCheck, apply_report_only, load_config, parts};
 use crate::engine::coverage::{self, Shares, import_coverage};
 use crate::engine::files::{self, Collected};
 use crate::engine::health::{Copied, Health, Measured, health_of};
@@ -78,6 +78,8 @@ pub struct RunResult {
     pub health: Option<Health>,
     /// With `coverage`: per module, the share of lines each layer ran.
     pub coverage: Option<Shares>,
+    /// The checks that ran in report-only mode, or whose end date passed (#91).
+    pub report_only: Vec<ReportOnlyCheck>,
 }
 
 /// Run every enabled check over `root`, by its own config.
@@ -134,7 +136,8 @@ pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -
     } else {
         None
     };
-    let waived = apply_waivers(root, acc.findings, &judged, options.now);
+    let mut waived = apply_waivers(root, acc.findings, &judged, options.now);
+    let report_only = apply_report_only(&mut waived.kept, &config.report_only, &acc.ran, options.now);
     // The engine's own rule: always runs, so its baseline entries are always judged.
     acc.ran.push("waivers".to_owned());
     let mut sources = judged;
@@ -153,6 +156,7 @@ pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -
         markdown,
         health,
         coverage: shares,
+        report_only,
     })
 }
 
@@ -444,6 +448,7 @@ mod tests {
             impact: crate::engine::config::ImpactSettings::default(),
             packages: Vec::new(),
             strict: false,
+            report_only: BTreeMap::new(),
         };
         let mut secret = Finding::new("sarif:x", "s", Severity::High, "scripts/a.sh", 1, "k", "m");
         secret.no_accept = true;

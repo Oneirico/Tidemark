@@ -50,6 +50,11 @@ a syntax error, so Tidemark's `parse` check reported working scripts as broken
 `src/parser.c`, `src/grammar.json` and `src/node-types.json` are generated;
 nothing else differs from upstream.
 
+Not patched: bats' `@test "name" {` (#93). bats is not Bash; bats itself
+turns each such line into a function before Bash reads the file, and Tidemark
+does the same, in place and byte for byte, before this grammar reads a
+`.bats` file (`lang/bash/bats.rs`). The grammar needs nothing for it.
+
 Checked: upstream's corpus passes (103 of 103, the 100 upstream and the three
 added). For the two guards (#96), over 4,953 shell scripts on the machine
 they were made on, no file gained or lost a syntax error and no clean script
