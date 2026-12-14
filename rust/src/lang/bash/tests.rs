@@ -91,3 +91,39 @@ fn a_here_string_without_a_word_is_still_an_error() {
         assert!(issues(broken) > 0, "{broken}");
     }
 }
+
+// The word does not come from the next line: `bash -n` rejects each, and the
+// patched copy once read `true` as the here-string.
+#[test]
+fn a_here_string_does_not_take_its_word_from_the_next_line() {
+    for broken in ["cat >f <<<\ntrue\n", "cat <<<\ntrue\n", "cat >f <<< #x\ntrue\n"] {
+        assert!(issues(broken) > 0, "{broken}");
+    }
+}
+
+// The nearest false positive: blanks, a quoted word or a line continuation
+// between `<<<` and its word.
+#[test]
+fn a_here_string_word_after_blanks_or_a_continuation_is_clean() {
+    for form in ["cat >f <<< \"$y\" | wc -l\n", "cat >f <<<\t$x\n", "cat >f <<< \\\n  x\n", "cat <<<a#x\n"] {
+        assert_eq!(issues(form), 0, "{form:?}");
+    }
+}
+
+// `16#` then a blank is a word of its own, so the expansion after it is not
+// its value; the patched copy once read `16#` and the next line as one number.
+#[test]
+fn a_base_prefix_takes_no_value_across_a_blank() {
+    for broken in ["echo 16#\n$cmd\n", "echo $((16# $h))\n", "case 16# $h in *) :;; esac\n"] {
+        assert!(issues(broken) > 0, "{broken:?}");
+    }
+}
+
+// The nearest false positive: each value straight after the `#`.
+#[test]
+fn a_base_prefix_takes_a_value_straight_after_it() {
+    let text = "echo $((10#$d)) $((16#${h})) $((16#$(x))) $((10#$d + 1))\n";
+    assert_eq!(issues(text), 0);
+    let sexp = parse(&BASH, "a.sh", text, BUDGET).tree.unwrap().root_node().to_sexp();
+    assert_eq!(sexp.matches("(number (").count(), 4, "{sexp}");
+}

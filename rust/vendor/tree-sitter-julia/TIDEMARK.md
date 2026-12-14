@@ -1,8 +1,9 @@
 # tree-sitter-julia, as Tidemark builds it
 
 The official grammar (github.com/tree-sitter/tree-sitter-julia) at `v0.23.1`,
-the latest release on crates.io, with two fixes of ours, not yet offered
-upstream (Tidemark #110). Upstream's v0.25.0 tag has neither fix and changes
+the latest release on crates.io, with two fixes of ours (Tidemark #110),
+drafted for upstream and not yet opened there ([`../README.md`](../README.md)
+tracks them). Upstream's v0.25.0 tag has neither fix and changes
 trees Tidemark's checks read, so it is no way out. The released grammar reads
 this valid Julia as a syntax error, or as the wrong tree, so Tidemark's
 `parse` check reported working files as broken (ADR-0003 §5).
@@ -28,14 +29,16 @@ this valid Julia as a syntax error, or as the wrong tree, so Tidemark's
   and the one whose left side is an operation carries a dynamic precedence of
   -1, which settles that fork and no other (a fork is the only place dynamic
   precedence counts). Outside a macro call, `p || b = 1` is still
-  `(p || b) = 1`, and `x::Int = 1` is what it was.
+  `(p || b) = 1`, and `x::Int = 1` is what it was. Upstream: no issue;
+  draft [`../upstream/julia-macro-assignment.md`](../upstream/julia-macro-assignment.md).
 - `grammar.js` and `src/scanner.c`, quoted keywords: `:for` was an internal
   token, which lost to the keyword `for` wherever `for` could also follow a
   bare `:` (a comprehension in an argument list; `quote` in a matrix row).
   Lexical precedence does not reach a keyword, so the scanner now lexes it
   (`_quoted_keyword`): a whole word from the grammar's `KEYWORDS`, or `begin`,
   straight after the `:`. `:format` is still `:format`, and in error recovery
-  a keyword is a keyword.
+  a keyword is a keyword. Upstream: issue tree-sitter-julia#104; draft
+  [`../upstream/julia-quoted-keyword.md`](../upstream/julia-quoted-keyword.md).
 - `test/corpus/tidemark.txt`: the forms above.
 
 `src/parser.c` and `src/grammar.json` are generated; nothing else differs from
