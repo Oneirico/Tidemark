@@ -2,15 +2,18 @@
 //! from the measures `complexity` and `size` already take. Report-only — it
 //! adds no finding and gates nothing, except the opt-in fall since `--base`
 //! (`delta`, #39); the ratchet stays on the findings. The
-//! formula is the model `tidemark/health@1`, written down in docs/health.md;
+//! formula is the model `tidemark/health@2`, written down in docs/health.md;
 //! changing it bumps the version and goes in the changelog like a key change.
+//! @2 added `duplication` (#95): a function another copies, from the
+//! `duplication` check's copies, joined to `complexity`'s measures here.
 //!
 //! Per rule whose measure is over its limit:
 //!
 //!   points = weight × (1 + log2(measure / limit))
 //!
 //! so the first step over a limit costs about its weight, and each doubling
-//! past it costs the weight again. score = max(1, 10 − Σ points). A function
+//! past it costs the weight again (`duplication` counts from its limit, not
+//! past it: a copy at `minShare` is a copy). score = max(1, 10 − Σ points). A function
 //! under every limit scores 10; a worse measure never raises the score.
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
@@ -23,7 +26,7 @@ use crate::engine::config::{CheckSetting, Config};
 
 pub mod delta;
 
-pub const MODEL: &str = "tidemark/health@1";
+pub const MODEL: &str = "tidemark/health@2";
 
 /// One rule of the model.
 struct Rule {
@@ -33,11 +36,16 @@ struct Rule {
     setting: &'static str,
     default: u64,
     weight: f64,
+    /// A measure at the limit already counts: the limit is the least that
+    /// is reported, not the most that is allowed.
+    at_limit: bool,
 }
 
 // Cyclomatic complexity and nesting weigh most: they are what makes a function
 // hard to read; a long parameter list or one dense condition is cheaper to fix.
-const RULES: [Rule; 6] = [
+// A copy weighs as length does: it does not make the function harder to read,
+// but a fix that reaches one copy leaves the bug in the other (docs/health.md).
+const RULES: [Rule; 7] = [
     Rule {
         name: "cyclomatic",
         measure: |m| m.complexity,
@@ -45,6 +53,7 @@ const RULES: [Rule; 6] = [
         setting: "maxComplexity",
         default: 15,
         weight: 2.0,
+        at_limit: false,
     },
     Rule {
         name: "nesting",
@@ -53,6 +62,7 @@ const RULES: [Rule; 6] = [
         setting: "maxNesting",
         default: 4,
         weight: 2.0,
+        at_limit: false,
     },
     Rule {
         name: "bumpy-road",
@@ -61,6 +71,7 @@ const RULES: [Rule; 6] = [
         setting: "maxBumps",
         default: 1,
         weight: 1.5,
+        at_limit: false,
     },
     Rule {
         name: "function",
@@ -69,6 +80,7 @@ const RULES: [Rule; 6] = [
         setting: "maxFunctionLines",
         default: 80,
         weight: 1.5,
+        at_limit: false,
     },
     Rule {
         name: "parameters",
@@ -77,6 +89,7 @@ const RULES: [Rule; 6] = [
         setting: "maxParameters",
         default: 5,
         weight: 1.0,
+        at_limit: false,
     },
     Rule {
         name: "conditional",
@@ -85,6 +98,16 @@ const RULES: [Rule; 6] = [
         setting: "maxConditionOperators",
         default: 2,
         weight: 1.0,
+        at_limit: false,
+    },
+    Rule {
+        name: "duplication",
+        measure: |m| m.duplicated,
+        check: "duplication",
+        setting: "minShare",
+        default: 80,
+        weight: 1.5,
+        at_limit: true,
     },
 ];
 
@@ -102,6 +125,15 @@ impl Serialize for Limits {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         s.collect_map(self.0.iter().map(|(k, v)| (k, v)))
     }
+}
+
+/// One side of a copy, as the engine collects it from `duplication`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Copied {
+    pub file: String,
+    pub key: String,
+    pub line: u32,
+    pub share: u64,
 }
 
 /// A measured function, as the engine collects it from `complexity`.
@@ -193,7 +225,9 @@ pub fn score(m: &Measures, limits: &Limits) -> (f64, Vec<Deduction>) {
     let mut lost = 0.0;
     for rule in &RULES {
         let measure = (rule.measure)(m);
-        let Some(limit) = limits.get(rule.name).filter(|l| measure > *l) else { continue };
+        let Some(limit) = limits.get(rule.name).filter(|l| measure > *l || (rule.at_limit && measure == *l)) else {
+            continue;
+        };
         let points = rule.weight * (1.0 + (measure as f64 / limit as f64).log2());
         lost += points;
         deductions.push(Deduction { rule: rule.name, measure, limit, points: round(points, 2) });
@@ -212,15 +246,29 @@ fn mean<'a>(fns: impl Iterator<Item = &'a FunctionHealth> + Clone) -> f64 {
     round(fns.map(|f| f.score * weight_of(f)).sum::<f64>() / total, 2)
 }
 
+/// Each copied function's largest share, by file, name and line: the
+/// function `complexity` measured at the same place is the one copied.
+fn shares(copied: &[Copied]) -> BTreeMap<(&str, &str, u32), u64> {
+    let mut out: BTreeMap<(&str, &str, u32), u64> = BTreeMap::new();
+    for c in copied {
+        let share = out.entry((c.file.as_str(), c.key.as_str(), c.line)).or_default();
+        *share = (*share).max(c.share);
+    }
+    out
+}
+
 /// Every function's score, per file and for the repository; `None` when
 /// nothing was measured (`complexity` did not run, or found no function).
-pub fn health_of(measured: Vec<Measured>, config: &Config) -> Option<Health> {
+/// `copied` is empty when `duplication` did not run: it then deducts nothing.
+pub fn health_of(measured: Vec<Measured>, copied: &[Copied], config: &Config) -> Option<Health> {
     if measured.is_empty() {
         return None;
     }
     let limits = limits_of(config);
+    let shares = shares(copied);
     let mut by_file: BTreeMap<String, Vec<FunctionHealth>> = BTreeMap::new();
-    for Measured { file, key, owner, line, measures } in measured {
+    for Measured { file, key, owner, line, mut measures } in measured {
+        measures.duplicated = shares.get(&(file.as_str(), key.as_str(), line)).copied().unwrap_or(0);
         let (score, deductions) = score(&measures, &limits);
         let f = FunctionHealth { key, owner, line, lines: measures.lines, score, deductions, measures };
         by_file.entry(file).or_default().push(f);
@@ -253,5 +301,7 @@ pub fn lowest(health: &Health, n: usize) -> Vec<(&str, &FunctionHealth)> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_duplication;
 #[cfg(test)]
 mod tests_owner;

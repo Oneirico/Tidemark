@@ -175,6 +175,7 @@ fn measured(file: &SourceFile, m: &Tally, bump_depth: u64) -> Output {
         params: m.params,
         condition_operators: m.conditions.iter().map(|(_, n)| *n).max().unwrap_or(0),
         lines: m.lines,
+        duplicated: 0,
     };
     Output::Measured { file: file.rel.clone(), key: m.name.clone(), owner: m.owner.clone(), line: m.line, measures }
 }
