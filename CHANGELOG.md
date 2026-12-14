@@ -100,6 +100,15 @@ versions: [docs/releasing.md](docs/releasing.md).
   (`"agent-instructions": false`).
 
 ### Added
+- **A merge driver for the baseline: `tidemark merge-baseline %O %A %B`**
+  (#90). Two branches that moved the same or neighbouring entries no longer
+  need the manual recipe: the driver merges the three versions entry by
+  entry — one side's change taken, the lower of two lowerings, an
+  `--accept-new` on one side kept — never weaker than either side. Two moves
+  that cannot both hold (two `--accept-new`s to different values, a raise
+  against a lowering) are left as conflict markers, exit 1. Opt in with a
+  `.gitattributes` line and a `git config` line, which `tidemark init` now
+  prints: [adopting § When the baseline conflicts](docs/adopting.md#when-the-baseline-conflicts).
 - **Report-only mode for any check, with an end date** (#91):
   `"checks": { "<id>": { "mode": "report-only", "until": "YYYY-MM-DD" } }`.
   Its findings are shown and marked `advisory`, but never fail `check`; after
