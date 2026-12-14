@@ -110,6 +110,8 @@ fn two_rounds_side_by_side_in_every_section() {
     let r = fixture("every-section");
     let o = overview_of(&r, "initial=first,round1=HEAD", 10);
     assert_eq!(o["format"], "tidemark/overview@1");
+    // Every round is scored by one model, named once: what tells two overviews apart (#95).
+    assert_eq!(o["healthModel"], "tidemark/health@2");
     assert_eq!(o["top"], 10);
     let (first, last) = (&o["rounds"][0], &o["rounds"][1]);
     assert_eq!((first["name"].as_str(), first["ref"].as_str()), (Some("initial"), Some("first")));
