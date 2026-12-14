@@ -73,7 +73,9 @@ fn repository(name: &str, base: &str, a: &str, b: &str) -> Result<Dir, Box<dyn E
     let root = dir.0.as_path();
     ok(root, &["init", "-q", "-b", "main"])?;
     std::fs::write(root.join(".gitattributes"), format!("{FILE} merge=tidemark\n"))?;
-    let driver = format!("{} merge-baseline %O %A %B", env!("CARGO_BIN_EXE_tidemark"));
+    // git runs the driver through sh, which would eat a Windows path's backslashes.
+    let bin = env!("CARGO_BIN_EXE_tidemark").replace('\\', "/");
+    let driver = format!("'{bin}' merge-baseline %O %A %B");
     ok(root, &["config", "merge.tidemark.driver", &driver])?;
     commit(root, base, "base")?;
     ok(root, &["checkout", "-qb", "a"])?;
