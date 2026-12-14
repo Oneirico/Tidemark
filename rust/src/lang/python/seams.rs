@@ -7,7 +7,7 @@ use crate::lang::seams::{Implements, Seams, bare, implements, parent_is};
 use crate::lang::text_of;
 
 pub(in crate::lang) static CAP: Option<&Seams> =
-    Some(&Seams { abstraction, implements: implemented, callee, plain, import });
+    Some(&Seams { abstraction, implements: implemented, callee, plain, import, members: None });
 
 fn bases<'t>(node: &Node<'t>) -> Vec<Node<'t>> {
     let Some(list) = node.child_by_field_name("superclasses") else { return Vec::new() };

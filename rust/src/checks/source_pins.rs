@@ -99,12 +99,22 @@ pub(crate) struct Pin {
 }
 
 const CODE_EXTENSIONS: &[&str] =
-    &[".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".py", ".jl", ".sh", ".rs"];
+    &[".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".py", ".jl", ".sh", ".rs", ".go"];
 
 // Text handed to one of these is read for its structure: an AST walk is a
 // guardrail (ADR-0002 §2.1), not a pin on spelling.
-const PARSERS: &[&str] =
-    &["createSourceFile", "parse", "parseModule", "parseScript", "parseExpression", "parseall", "tokenize", "compile"];
+const PARSERS: &[&str] = &[
+    "createSourceFile",
+    "parse",
+    "parseModule",
+    "parseScript",
+    "parseExpression",
+    "parseall",
+    "tokenize",
+    "compile",
+    "ParseFile",
+    "ParseExpr",
+];
 
 /// A literal that names one source file: not a glob, which names many.
 fn is_path(s: &str) -> bool {
