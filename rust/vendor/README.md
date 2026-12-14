@@ -1,0 +1,76 @@
+# Vendored grammars
+
+Four grammars are built from patched copies here, because the released ones
+read valid code as a syntax error and Tidemark's `parse` check then reported
+working files as broken (ADR-0003 §5). Each directory's `TIDEMARK.md` says
+what was patched, how to regenerate it and when to drop it. This file tracks
+where each patch stands upstream, so the next grammar bump knows what it can
+drop (#96).
+
+Checked 2026-12-14. No grammar has released since the commit vendored here:
+
+| Grammar | Vendored | Upstream's latest release | Upstream's default branch |
+|---|---|---|---|
+| typescript | `75b3874` (master after v0.23.2) | v0.23.2 (2024-11-11) | `75b3874`, unchanged |
+| javascript | `44c892e` (v0.25.0) | v0.25.0 (2025-09-01) | `58404d8`, CI changes only |
+| bash | `a06c2e4` (v0.25.1) | v0.25.1 (2025-12-02) | `a06c2e4`, unchanged |
+| julia | v0.23.1 | v0.25.0 (2025-11-08), neither fix, changed trees | `e0f9dcd`, v0.25.0 |
+
+So no vendored copy can be dropped yet.
+
+## Patches
+
+"Ours" means the fix was written here; "draft" links the text written for
+it in [`upstream/`](upstream/), for a person to open upstream (an agent does
+not open issues or pull requests on another project's repository).
+
+| Grammar | Patch | Upstream | Next step |
+|---|---|---|---|
+| typescript | `export type *` | PR tree-sitter-typescript#358, open | none: wait for it |
+| typescript | type arguments on a tagged template | PR tree-sitter-typescript#382, open | none: wait for it |
+| typescript | `import(…)` as the first type argument | PR tree-sitter-typescript#383, open | none: wait for it |
+| typescript | `import('m').T` as a primary type (ours) | PR tree-sitter-typescript#384, open; fixes issue #352 | none: wait for it |
+| typescript | `using` as a plain name (ours) | issue tree-sitter-typescript#380, open; no PR | open the PR: [draft](upstream/typescript-using-name.md) |
+| typescript | a bare `&` in JSX text (ours) | PR tree-sitter-typescript#371, open; the same fix, not ours | none: wait for it |
+| javascript | `using` as a plain name (ours) | none | open the PR: [draft](upstream/javascript-using-name.md) |
+| javascript | a bare `&` in JSX text (ours) | PR tree-sitter-javascript#388, open, fixes issue #366; the same fix, not ours | none: wait for it |
+| bash | `( ) \| < > & ;` literal in an expansion's word (ours) | issue tree-sitter-bash#267 (`;`), open; PR #369 fixes `;` only, open | open the PR: [draft](upstream/bash-expansion-word.md) |
+| bash | `10#$d`, a base before a simple expansion (ours) | issue tree-sitter-bash#351, open; PR #377 closed unmerged | open the PR: [draft](upstream/bash-number-base.md) |
+| bash | a here-string after a file redirect (ours) | issues tree-sitter-bash#232, #282, open; PR #373 closed unmerged | open the PR: [draft](upstream/bash-herestring.md) |
+| julia | assignments among a macro call's arguments (ours) | none | open the PR: [draft](upstream/julia-macro-assignment.md) |
+| julia | quoted keywords, `:for`, `:begin`, `:end` (ours) | issue tree-sitter-julia#104, open | open the PR: [draft](upstream/julia-quoted-keyword.md) |
+
+Nothing stays local by choice: every patch is a fix to valid code, and each
+is meant for upstream.
+
+Two things a person opening these should know:
+
+- **Bash's PRs #373 and #377 were closed by their author** for defects a
+  review found. Each is a defect the released grammar already has in a
+  neighbouring form, which the patch carries to one more form; the vendored
+  patches have them too. The drafts say so with the released grammar's
+  trees, so the review starts from that, and `TIDEMARK.md` lists them as
+  known gaps.
+- **Upstream bash looks thinly maintained.** A reviewer on PR #369 pointed
+  to a community fork that collects such fixes. Where to send the bash PRs
+  is a person's call; the drafts fit either.
+
+## Making an upstream branch
+
+Each patch is a diff against the commit in the table above, which the
+vendored copy reproduces byte for byte when unpatched (see each
+`TIDEMARK.md`). Clone upstream at that commit, copy over the files the
+`TIDEMARK.md` names (the grammar or scanner, and the corpus), keep only the
+hunks of the one patch, move its corpus cases from `tidemark.txt` into the
+upstream corpus file they belong to, regenerate with the CLI version the
+`TIDEMARK.md` gives, and run `tree-sitter test`. Julia's patches were made
+on v0.23.1 and need re-basing onto upstream's default branch.
+
+## When a fix lands
+
+When upstream releases a fix, run the tests the grammar's `TIDEMARK.md`
+names against the release. If every vendored patch for that grammar is in
+it, depend on the release in `rust/Cargo.toml` (pinned with `=`), delete the
+directory, run `sh licences.sh` (the crate names do not change) and update
+this table. If only some are, re-vendor the release with the rest and update
+the table.

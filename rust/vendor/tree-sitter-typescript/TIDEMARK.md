@@ -3,7 +3,9 @@
 The official grammar (github.com/tree-sitter/tree-sitter-typescript) at
 `75b3874` (master, 2025-01-30; release 0.23.2), with three fixes that are open
 upstream as pull requests and not yet merged, one of ours since opened upstream
-as #384, and two of ours not yet offered (Tidemark #110). The released grammar
+as #384, and two of ours (Tidemark #110): one that upstream has an open PR
+for, and one drafted for upstream and not yet opened there
+([`../README.md`](../README.md) tracks them). The released grammar
 reads this valid TypeScript as a syntax error, so Tidemark's `parse` check
 reported compiling files as broken (ADR-0003 §5).
 
@@ -13,8 +15,8 @@ reported compiling files as broken (ADR-0003 §5).
 | #382 | type arguments on a tagged template: `` sql<T>`…` `` |
 | #383 | `import(…)` and `typeof import(…)` as the first type argument |
 | #384 (ours) | `import('m').T` as a primary type: `import('m').T[]`, `keyof import('m').T` (upstream issue #352) |
-| — (ours, Tidemark #110) | `using` as a plain name: `using(x)`, `g(using)`, `using + 1` |
-| — (ours, Tidemark #110) | a `&` in JSX text that starts no character reference: `<a>Roles & access</a>` |
+| — (ours, Tidemark #110); issue #380, [draft](../upstream/typescript-using-name.md) | `using` as a plain name: `using(x)`, `g(using)`, `using + 1` |
+| #371 (the same fix, not ours; Tidemark #110) | a `&` in JSX text that starts no character reference: `<a>Roles & access</a>` |
 
 #382 and #383 both add to `conflicts` in `common/define-grammar.js`; both
 additions are kept. #384 moves the two `import(…)` type forms from `type` into

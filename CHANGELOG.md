@@ -233,6 +233,11 @@ versions: [docs/releasing.md](docs/releasing.md).
   whose `action.yml` records its checksum; until then `source: true`.
 
 ### Changed
+- **Where each vendored grammar patch stands upstream is tracked** (#96).
+  `rust/vendor/README.md` lists every patch with its upstream pull request
+  or issue, and `rust/vendor/upstream/` holds the text for the ones still
+  to open. No grammar has released since the copies were taken, so none is
+  dropped; parsing is unchanged.
 - **Rust and Go class counts and sizes change in the overview** (#81). A
   Rust struct or union with a method in an inherent `impl` (`impl Foo { fn
   … }`) is now a `class`, not a `record`; trait impls alone (`Display`,
