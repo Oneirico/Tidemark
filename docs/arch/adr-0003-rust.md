@@ -359,12 +359,33 @@ and so a change to this record.
   log-and-return, not a `catch`. A hatch is a linter directive in a comment
   (`//nolint`, `//lint:ignore`, `#nosec`), `//go:linkname` or `import
   "unsafe"`.
-- **Not yet:** `go.mod`. Without it no import resolves to a file, so
-  `dependencies`, `cycles` and the change map's edges skip Go; Go's compiler
-  refuses an import cycle anyway. Mocks (Go replaces nothing by call, as
-  Rust does not), and a golden file written when missing (`golden` matches
-  nothing yet). The other capabilities (`dispatch`, `gates`, `mutation`,
-  `records`, `seams`, `literals`) are unset: their checks skip Go files.
+- **Since #92, parity with the other packs**, each capability tested in
+  `rust/src/lang/go/` with a planted violation and the nearest code that
+  must pass:
+  - `go.mod`'s `module` line says which prefix of an import path is the
+    repository's own: a file's node is its package, its folder, so the
+    change map follows imports across packages, and `dependencies` asks
+    whether a `require` names some prefix of the path. `cycles` follows only
+    `./x` imports, which need no manifest; Go's compiler refuses an import
+    cycle between packages anyway.
+  - `testing`: gomock and testify mocks for `test-mocks`, which a test makes
+    and passes in, never a patch by name, so a Go test is not judged on
+    mocking its subject; a golden file written when `os.Stat` finds it
+    missing, not one rewritten behind an `-update` flag.
+  - `records` (struct types, their fields and what they embed), `seams`
+    (interfaces that list a method) and `literals`. Go satisfies an
+    interface without naming it, so `seams` gains an optional `members`
+    hook: a type implements an interface when its methods, gathered across
+    the Go files and through what it embeds, include each the interface
+    lists, by name; `var _ I = (*T)(nil)` counts too. Names, not types, so
+    the check can only find more implementations, never fewer.
+  - `gates` (a skip on an unset variable, a `//go:build` tag of the
+    repository's own, a read of a `.go` file asserted on) and `dispatch`
+    (string tags in `switch`, `==` and `map` literals). Not `gates.imports`:
+    a Go import names a package, a folder, and a test sits inside the
+    package it tests, so `test-only-code` would see no test use of most
+    packages.
+  - MUTATION_PLACEHOLDER
 
 ### 8.3 Options considered
 

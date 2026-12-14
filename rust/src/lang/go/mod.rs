@@ -1,6 +1,5 @@
-//! Go. Five capabilities to begin with (#41): `functions`, `health`,
-//! `modules`, `text` and `testing`; the rest are unset, and the checks that
-//! need them skip Go files.
+//! Go (#41, #92). Every capability but `styles`, which is for markup, and
+//! what each leaves out is said in its file and ADR-0003 §8.
 use tree_sitter::{Language, Node};
 
 use super::{Caps, Pack};
