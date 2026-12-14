@@ -7,7 +7,20 @@ use super::{merge_list, owned, strings};
 
 /// A test file by its own name, not by its folder (ADR-0006 §2.3): a helper
 /// under `test/` is walked through, not stopped at.
-pub const DEFAULT_IMPACT_TESTS: &[&str] = &["*.test.*", "*.spec.*", "test_*.py", "*_test.py"];
+pub const DEFAULT_IMPACT_TESTS: &[&str] = &[
+    "*.test.*",
+    "*.spec.*",
+    "test_*.py",
+    "*_test.py",
+    "*_test.go",
+    "tests.rs",
+    "tests_*.rs",
+    "*_tests.rs",
+    "runtests.jl",
+    "test_*.sh",
+    "*_test.sh",
+    "*.bats",
+];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ImpactSettings {

@@ -13,6 +13,9 @@ pub(in crate::lang) static CAP: Option<&Modules> = Some(&Modules {
     // `() => import("./page")` is how a bundler splits code, by design; a
     // count of it would be a count of routes. Not counted until a pilot
     // shows `require` in a function hiding a cycle (#14).
+    cycles: true,
+    items: false,
+    declares: None,
     local: None,
     strings: r"[(string_fragment) (escape_sequence) (regex_pattern)] @text",
     packages: Some(&super::packages::PACKAGES),
