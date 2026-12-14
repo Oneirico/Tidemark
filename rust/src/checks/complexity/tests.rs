@@ -341,12 +341,12 @@ fn tests_are_skipped_unless_asked_and_the_key_is_the_name_never_the_line() {
     assert_eq!((fs[0].key.as_str(), fs[0].line, fs[0].severity), ("many", 4, Severity::Low));
 }
 
+// Shell was skipped before it had functions (#93).
 #[test]
-fn a_language_without_the_capability_is_skipped() {
-    assert!(
-        run("a.sh", &["f() {", "  if a; then if b; then if c; then x; fi; fi; fi", "}"], json!({ "maxNesting": 1 }))
-            .is_empty()
-    );
+fn a_shell_function_is_measured() {
+    let found =
+        run("a.sh", &["f() {", "  if a; then if b; then if c; then x; fi; fi; fi", "}"], json!({ "maxNesting": 1 }));
+    assert_eq!(got(&found, "nesting"), ["f:3"]);
 }
 
 #[test]

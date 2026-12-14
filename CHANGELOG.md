@@ -8,6 +8,19 @@ versions: [docs/releasing.md](docs/releasing.md).
 ## [Unreleased]
 
 ### Adopters must
+- **Expect shell findings from `size`, `complexity`, `stubs` and
+  `duplication`, and bats findings from the test checks** (#93). Shell now
+  has functions: `name() { … }` and `function name { … }` are measured per
+  function, their branches, `case` arms and `&&`/`||` counted, a function
+  that says "not implemented" is a stub, and a copied one a duplicate. A
+  function written into a heredoc is text, not a function. `*.bats` files
+  are shell and are tests by default: each `@test "…" { … }` is a test, so
+  `test-count` floors them, `test-assertions` reports one that only `run`s
+  (a `[ … ]`, `[[ … ]]`, `test`, `assert_*`, `refute_*` or `fail` asserts),
+  and `test-sleeps` and `test-tautology` read them. A repository with shell
+  or bats sees these on its first run with this version. Fix them, or run
+  `tidemark report`, then `tidemark baseline --accept-new`, and review the
+  diff.
 - **Expect `dependencies/near-miss` findings where two direct dependencies
   are one slip apart** (#86): `reqeusts` beside `requests`, `pg` beside
   `pq`, in any manifests of one ecosystem. Fix the typo, or list a pair both
