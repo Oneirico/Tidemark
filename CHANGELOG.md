@@ -8,6 +8,30 @@ versions: [docs/releasing.md](docs/releasing.md).
 ## [Unreleased]
 
 ### Adopters must
+- **Compare health scores only within one model: `tidemark/health@2`
+  counts duplication** (#95). A function that is one side of a copy the
+  `duplication` check reports now loses up to 2 points (1.5 at `minShare`,
+  1.98 for a whole copy), on both copies; every other function scores as
+  before. The `health` object's `model` is now `tidemark/health@2`, its
+  `limits` gain `duplication` and each function's `measures` gain
+  `duplicated`. A dashboard, scorecard or script that compares scores or
+  means across runs must not compare a `@1` score with a `@2` one: check
+  `model` (in the overview, the new top-level `healthModel`) and restart the
+  series at the bump. With `complexity.maxHealthFall`, a `--base` run
+  scores both trees with this binary, so the bump alone fails nothing; but a
+  touched file whose change copies a function now falls by the copy too.
+  `"duplication": false` turns the deduction off with the check.
+  [docs/health.md](docs/health.md#duplication-since-2).
+- **Expect more findings in Go files** (#92). Go now reads `go.mod` and
+  has the capabilities it lacked, so these checks read Go on the first run
+  with this version: `dependencies` (an import no `require` in `go.mod`
+  covers), `test-mocks` (gomock and testify mocks), `test-tautology` (a
+  golden file written when missing), `shapes`, `single-implementation` and
+  `literals`, `dark-tests` (a skip on an unset variable, a `//go:build` tag
+  no CI file passes), `source-pins` and `tag-dispatch`. A gomock
+  `EXPECT()` or testify `Assert*` call now counts as an assertion, so some
+  `test-assertions` findings go. Fix the new ones; or run `tidemark
+  report`, then `tidemark baseline --accept-new`, and review the diff.
 - **Expect `dependencies/near-miss` findings where two direct dependencies
   are one slip apart** (#86): `reqeusts` beside `requests`, `pg` beside
   `pq`, in any manifests of one ecosystem. Fix the typo, or list a pair both
@@ -174,6 +198,19 @@ versions: [docs/releasing.md](docs/releasing.md).
   Action's `jscpd`, which stays for languages without a pack and copies that
   are not a whole function. Six copies it found in Tidemark itself are now
   one function each.
+- **Go at parity with the other packs** (#92): `go.mod` says which
+  import paths are the repository's own (the change map follows them across
+  packages) and which modules are required; `testing` reads gomock and
+  testify mocks and self-writing golden files; and the pack gains
+  `records`, `seams`, `literals`, `gates`, `dispatch` and `mutation`
+  (`tidemark mutate` guards only Go statements that declare nothing, so
+  every mutant compiles; one that does not build is invalid, not killed).
+  Go satisfies an
+  interface without naming it, so `single-implementation` matches a type's
+  methods, across files and through what it embeds, against an
+  interface's. Still not read: `test-only-code` (a Go import names a
+  package's folder, not a file) and `style-literals`
+  ([ADR-0003](docs/arch/adr-0003-rust.md) §8).
 - **Go** (#41): a language pack for `.go` files, with the `functions`,
   `health`, `modules`, `text` and `testing` capabilities, so `size`,
   `complexity`, `stubs`, `layers`, `calls`, `escape-hatches`, `env`,

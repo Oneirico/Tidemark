@@ -343,11 +343,11 @@ fn the_report_names_once_the_languages_a_check_skipped_and_the_gate_does_not() {
     // JavaScript's pack has what test-mocks needs: nothing is skipped.
     let (code, out, _) = r.run(&["report", "--only", "test-mocks"]);
     assert!(code == 0 && !out.contains("not read"), "{out}");
-    r.write("b_test.go", "package b\n\nimport \"testing\"\n\nfunc TestB(t *testing.T) {}\n");
+    r.write("tests/b.rs", "#[test]\nfn b() {}\n");
     let (code, out, _) = r.run(&["report", "--only", "test-mocks"]);
     assert_eq!(code, 0, "{out}");
     assert_eq!(out.matches("not read").count(), 1, "{out}");
-    assert!(out.contains("  test-mocks: go\n"), "{out}");
+    assert!(out.contains("  test-mocks: rust\n"), "{out}");
     let (_, out, _) = r.run(&["check", "--only", "test-mocks"]);
     assert!(!out.contains("not read"), "{out}");
 }
@@ -642,7 +642,11 @@ fn health_fell(r: &Repo, start: &str) -> Vec<String> {
 
 #[test]
 fn base_a_touched_file_whose_health_fell_past_the_setting_fails_and_untouched_or_new_ones_do_not() {
-    let config = |fall: &str| format!("{{ \"checks\": {{ \"complexity\": {{ \"maxComplexity\": 2{fall} }} }} }}\n");
+    // The planted functions are copies of each other too: `duplication` is off
+    // so the fall is complexity's alone.
+    let config = |fall: &str| {
+        format!("{{ \"checks\": {{ \"duplication\": false, \"complexity\": {{ \"maxComplexity\": 2{fall} }} }} }}\n")
+    };
     let (r, start) = git_repo("health-fell", &[("src/a.js", &branches(1)), ("src/old.js", &branches(6))]);
     r.commit(&[(".tidemark/config.json", &config(", \"maxHealthFall\": 1")), ("src/new.js", &branches(6))]);
     r.write("src/a.js", &branches(5)); // 10 to 4.8: touched, and past the setting
@@ -788,13 +792,13 @@ fn health_is_report_only_in_json_and_text_and_adds_no_finding_baseline_entry_or_
     let v: serde_json::Value = serde_json::from_str(&out).unwrap();
     let checks: Vec<&str> = v["findings"].as_array().unwrap().iter().map(|f| f["check"].as_str().unwrap()).collect();
     assert_eq!(checks, ["complexity"]);
-    assert_eq!(v["health"]["model"], "tidemark/health@1");
+    assert_eq!(v["health"]["model"], "tidemark/health@2");
     let tangled = &v["health"]["files"][0]["functions"][0];
     assert_eq!(tangled["key"], "tangled");
     assert_eq!(tangled["deductions"][0]["rule"], "cyclomatic");
     assert_eq!(tangled["deductions"].as_array().unwrap().len(), 1);
     let (_, text, _) = r.run(&["report"]);
-    let at = text.find("health (tidemark/health@1): mean 7.8 over 1 functions; report only\n").expect(&text);
+    let at = text.find("health (tidemark/health@2): mean 7.8 over 1 functions; report only\n").expect(&text);
     assert!(text[at..].contains("\n   7.8  src/t.ts:1 tangled()  — cyclomatic 17/16 −2.17\n"), "{text}");
 }
 
@@ -803,7 +807,7 @@ fn health_is_in_the_report_judged_against_a_commit_too() {
     let (r, start) = git_repo("health-base", &[("src/a.js", "export function a(x) {\n  return x + 1;\n}\n")]);
     let (_, out, _) = r.run(&["report", "--format", "json", "--base", &start]);
     let v: serde_json::Value = serde_json::from_str(&out).unwrap();
-    assert_eq!(v["health"]["model"], "tidemark/health@1");
+    assert_eq!(v["health"]["model"], "tidemark/health@2");
     assert_eq!(v["health"]["mean"].to_string(), "10");
 }
 

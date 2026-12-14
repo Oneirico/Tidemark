@@ -7,7 +7,7 @@
 //! repositories compare; changing one, or a field's meaning, bumps the format.
 use serde::{Serialize, Serializer};
 
-use crate::engine::health::number;
+use crate::engine::health::{MODEL, number};
 use crate::engine::run::RunResult;
 
 mod classes;
@@ -39,6 +39,10 @@ pub struct RoundRun<'a> {
 pub struct Overview {
     pub format: &'static str,
     pub tidemark: String,
+    /// The health model every round's `health` is scored by. One binary
+    /// scores every round, so rounds within an overview always compare; two
+    /// overviews compare only when theirs match (#95).
+    pub health_model: &'static str,
     /// `--top`: how many rows each ranked list holds at most.
     pub top: usize,
     /// In the order given; the first is "before", the last "after".
@@ -127,7 +131,7 @@ pub fn overview(rounds: &[RoundRun], version: &str, top: usize) -> Overview {
         (Some(first), Some(last)) => moves::moves(first, last, top),
         _ => Moves::default(),
     };
-    Overview { format: FORMAT, tidemark: version.to_owned(), top, rounds: measured, files }
+    Overview { format: FORMAT, tidemark: version.to_owned(), health_model: MODEL, top, rounds: measured, files }
 }
 
 #[cfg(test)]
