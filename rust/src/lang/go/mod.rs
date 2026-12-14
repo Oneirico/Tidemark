@@ -10,11 +10,14 @@ mod functions;
 mod gomod;
 mod health;
 mod modules;
+mod mutation;
 mod testing;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_gomod;
+#[cfg(test)]
+mod tests_mutation;
 mod text;
 
 pub static GO: Pack = Pack {
@@ -31,7 +34,7 @@ pub static GO: Pack = Pack {
         testing: testing::CAP,
         dispatch: None,
         gates: None,
-        mutation: None,
+        mutation: mutation::CAP,
         records: None,
         seams: None,
         styles: None,
