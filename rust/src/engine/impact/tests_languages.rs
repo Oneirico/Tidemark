@@ -1,4 +1,4 @@
-//! Edges for Rust, Go and Julia (#94): from what each writes literally, with
+//! Edges for Rust, Go, Julia and Bash (#94): from what each writes literally, with
 //! no build system run. Each: a change to a leaf file maps to the test that
 //! reaches it, and the nearest case that must not.
 use super::tests::{draw, modified, owned, paths, settings, tree};
@@ -144,4 +144,43 @@ fn julia_a_leaf_reaches_runtests_through_include_and_using_the_package() {
     );
     assert_eq!(m.unreached, ["src/stray.jl"], "a file nothing includes is reached by nothing");
     assert!(m.unresolved.is_empty(), "Test and Flux are not the repository's: {:?}", m.unresolved);
+}
+
+#[test]
+fn bash_a_leaf_reaches_the_test_that_sources_it_by_a_literal_path_or_the_scripts_own_folder() {
+    let t = tree(&[
+        ("lib/util.sh", "say() { echo \"$1\"; }\n"),
+        ("lib/main.sh", "source \"$(dirname \"${BASH_SOURCE[0]}\")/util.sh\"\n. ./more.sh\nsource /etc/profile\n"),
+        ("lib/more.sh", "more() { :; }\n"),
+        ("test/main_test.sh", ". \"${BASH_SOURCE%/*}/../lib/main.sh\"\nsource helpers/none.sh\n"),
+    ]);
+    let m = draw(&t, &modified(&["lib/util.sh", "lib/more.sh"]), &settings(Vec::new()));
+    assert_eq!(
+        paths(&m),
+        [(
+            "test/main_test.sh".to_owned(),
+            vec![
+                owned(&["test/main_test.sh", "lib/main.sh", "lib/more.sh"]),
+                owned(&["test/main_test.sh", "lib/main.sh", "lib/util.sh"]),
+            ]
+        )]
+    );
+    let found: Vec<(&str, &str)> = m.unresolved.iter().map(|u| (u.file.as_str(), u.target.as_str())).collect();
+    assert_eq!(found, [("test/main_test.sh", "helpers/none.sh")], "/etc/profile is not the repository's");
+}
+
+#[test]
+fn bash_the_nearest_false_positive_a_path_built_from_a_variable_stays_unmapped_and_says_so() {
+    let t = tree(&[
+        ("scripts/run.sh", "DIR=\"$(pwd)/scripts\"\nsource \"$DIR/x.sh\"\n"),
+        ("scripts/x.sh", "x() { :; }\n"),
+        ("scripts/y.sh", "y() { :; }\n"),
+        ("test/run_test.sh", "source ../scripts/run.sh\n"),
+    ]);
+    let m = draw(&t, &modified(&["scripts/x.sh", "scripts/y.sh"]), &settings(Vec::new()));
+    assert!(m.tests.is_empty(), "no guess at which file $DIR names: {m:?}");
+    assert_eq!(m.unmapped, ["scripts/x.sh"], "it may be any x.sh");
+    assert_eq!(m.unreached, ["scripts/y.sh"], "and it cannot be y.sh");
+    let found: Vec<(&str, &str)> = m.unresolved.iter().map(|u| (u.file.as_str(), u.target.as_str())).collect();
+    assert_eq!(found, [("scripts/run.sh", "$DIR/x.sh")]);
 }

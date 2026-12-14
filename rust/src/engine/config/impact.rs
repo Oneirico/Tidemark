@@ -17,6 +17,9 @@ pub const DEFAULT_IMPACT_TESTS: &[&str] = &[
     "tests_*.rs",
     "*_tests.rs",
     "runtests.jl",
+    "test_*.sh",
+    "*_test.sh",
+    "*.bats",
 ];
 
 #[derive(Clone, Debug, PartialEq)]

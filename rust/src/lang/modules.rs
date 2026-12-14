@@ -42,6 +42,8 @@ pub struct Modules {
     pub read: fn(&Captures, &str) -> Option<Import>,
     /// A relative target as a repository path, extension and index file
     /// dropped (`../db` from `src/routes/a.ts` is `src/db`); None for a package.
+    /// A `**` stands for a part the code builds when it runs (Bash's
+    /// `$DIR/x.sh` is `**/x`): never followed, it may be any file it matches.
     pub relative: fn(&str, &str) -> Option<String>,
     /// An absolute target as a path under a source root (Python's `pkg.mod`
     /// is `pkg/mod`); None where an absolute target names a package.

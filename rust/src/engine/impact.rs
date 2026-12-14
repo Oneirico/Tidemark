@@ -2,7 +2,7 @@
 //! test files that reach them through imports, the changed source no test
 //! reaches, where the graph is blind, and the per-repository rules that
 //! matched. A pure function of the files it is given; report only.
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use crate::checks::context::SourceFile;
 use crate::checks::glob::matches_any;
@@ -109,7 +109,8 @@ pub struct Impact {
     pub tests: Vec<Affected>,
     pub unreached: Vec<String>,
     /// Changed source and support files of a language whose imports the map
-    /// does not follow: no test can be said to reach them, or not to.
+    /// does not follow, or that an import it could not follow may name: no
+    /// test can be said to reach them, or not to.
     pub unmapped: Vec<String>,
     pub unresolved: Vec<Unresolved>,
     pub rules: Vec<RuleMatch>,
@@ -138,7 +139,7 @@ pub fn map(input: &Input) -> Impact {
     let changed = classify(input, &is_test);
     let index = graph::Index::new(input.files, input.tree, input.manifests, &settings.roots);
     let (edges, unresolved) = graph::graph(&index, input.files, input.workers);
-    let mapped: BTreeSet<&str> = input.files.iter().filter(|f| graph::mapped(f)).map(|f| f.rel.as_str()).collect();
+    let mapped = graph::mapped(input.files, &unresolved);
     let walked = walk_changes(&walk::reversed(&edges), &changed, &|rel| mapped.contains(rel), &is_test);
     let Walked { mut tests, unreached, unmapped } = walked;
     let rules = rule_matches(input, &changed);

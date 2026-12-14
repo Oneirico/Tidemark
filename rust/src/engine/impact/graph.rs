@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use super::Unresolved;
 use crate::checks::context::SourceFile;
+use crate::checks::glob::matches_any;
 use crate::checks::parallel;
 use crate::lang::aliases::{Alias, Texts, aliased, nearest};
 use crate::lang::modules::{Modules, dirname, imports_of};
@@ -36,10 +37,27 @@ struct Scoped {
     root: Option<Mount>,
 }
 
-/// Whether the map can follow `f`'s imports: its pack names a module for it.
-/// A file without is a node no import reaches.
-pub(super) fn mapped(f: &SourceFile) -> bool {
-    module_cap(f).is_some()
+/// The files the map can say which tests reach: their pack names a module
+/// for them, and no import the map could not follow, built when the code
+/// runs (`source "$DIR/x.sh"`), may name them.
+pub(super) fn mapped<'f>(files: &'f [SourceFile], unresolved: &[Unresolved]) -> BTreeSet<&'f str> {
+    let by_rel: HashMap<&str, &SourceFile> = files.iter().map(|f| (f.rel.as_str(), f)).collect();
+    let built: Vec<(&Modules, String)> = unresolved
+        .iter()
+        .filter_map(|u| {
+            let cap = module_cap(by_rel.get(u.file.as_str())?)?;
+            Some((cap, (cap.relative)(&u.target, &u.file).filter(|p| p.contains("**"))?))
+        })
+        .collect();
+    let named = |f: &SourceFile, cap: &Modules, id: fn(&str) -> String| {
+        let id = id(&f.rel);
+        built.iter().any(|(c, p)| std::ptr::eq(*c, cap) && matches_any(&id, std::slice::from_ref(p)))
+    };
+    files
+        .iter()
+        .filter(|f| module_cap(f).is_some_and(|cap| cap.module_id.is_some_and(|id| !named(f, cap, id))))
+        .map(|f| f.rel.as_str())
+        .collect()
 }
 
 fn module_cap(f: &SourceFile) -> Option<&'static Modules> {
@@ -139,7 +157,11 @@ impl<'a> Index<'a> {
 
     /// As `relative`, and where the language's paths go on into items
     /// (`crate::a::f`), the nearest module above the path that a file is.
+    /// A path the code builds when it runs (`**`) is not guessed at.
     fn relative_items(&self, from: &SourceFile, cap: &Modules, path: String) -> BTreeSet<String> {
+        if path.contains("**") {
+            return BTreeSet::new();
+        }
         let mut found = self.relative(from, path.clone());
         let mut at = path.as_str();
         while cap.items && found.is_empty() && !at.is_empty() {
