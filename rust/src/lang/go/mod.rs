@@ -23,9 +23,9 @@ mod tests_gates;
 #[cfg(test)]
 mod tests_gomod;
 #[cfg(test)]
-mod tests_testing;
-#[cfg(test)]
 mod tests_records;
+#[cfg(test)]
+mod tests_testing;
 mod text;
 
 pub static GO: Pack = Pack {
