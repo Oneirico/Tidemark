@@ -103,6 +103,8 @@ pub fn run(args: &Args) -> Result<u8, Error> {
         lines.push(format!("  {id:<16} {n} finding{} recorded", plural(n)));
     }
     lines.push(String::new());
+    lines.push(super::merge::WIRING.to_owned());
+    lines.push(String::new());
     lines.push(format!(
         "  Next: review the baseline as a list, commit .tidemark/ in its own PR, then add the Action to CI: {}",
         adopting_url()
