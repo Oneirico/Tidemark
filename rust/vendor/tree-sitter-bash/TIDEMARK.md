@@ -24,17 +24,29 @@ a syntax error, so Tidemark's `parse` check reported working scripts as broken
   the existing expansion-word scan takes the rest. In a command those
   characters end the word as before.
 - `grammar.js`: `number`'s based form (`10#…`) takes a `simple_expansion`
-  beside `expansion` and `command_substitution`.
+  beside `expansion` and `command_substitution`. The value follows the `#`
+  with nothing between (`_immediate_base_value`, a zero-width token from
+  `src/scanner.c`): `16#` then a blank or a newline is a word of its own, so
+  `echo 16#` and `$cmd` on the next line are not one number, and
+  `$((16# $h))` is an error, as in bash. The released grammar took a braced
+  or `$(…)` value across a blank too (#96).
 - `grammar.js`: `redirected_statement`'s redirects, after a first file or
   heredoc redirect, may include a `herestring_redirect` (#110). A here-string
   first is still the command's own, as before, so `cat <<<x` keeps its tree.
+- `grammar.js` and `src/scanner.c`: a here-string's word is on the line of
+  its `<<<` (`_herestring_word_start`, zero-width, after blanks), so
+  `cat >f <<<` with `true` on the next line is an error, as in bash, not a
+  here-string of `true`. The released grammar took the next line's word for
+  a leading here-string too (#96).
 - `test/corpus/literals.txt`: three cases holding the forms above.
 
 `src/parser.c`, `src/grammar.json` and `src/node-types.json` are generated;
 nothing else differs from upstream.
 
 Checked: upstream's corpus passes (103 of 103, the 100 upstream and the three
-added). For the here-string (#110), over 3,000 shell scripts on the machine it
+added). For the two guards (#96), over 4,953 shell scripts on the machine
+they were made on, no file gained or lost a syntax error and no clean script
+has a different tree. For the here-string (#110), over 3,000 shell scripts on the machine it
 was made on, 31 with a syntax error now parse clean and no clean script has a
 different tree. Over 3,982 shell scripts on the machine it was made on (many of them
 copies of one another), files with a syntax error fell from 304 to 76; none

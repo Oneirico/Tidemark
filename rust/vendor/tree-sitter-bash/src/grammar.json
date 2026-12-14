@@ -2965,6 +2965,10 @@
           },
           {
             "type": "SYMBOL",
+            "name": "_herestring_word_start"
+          },
+          {
+            "type": "SYMBOL",
             "name": "_literal"
           }
         ]
@@ -5265,6 +5269,10 @@
               "value": "-?(0x)?[0-9]+#"
             },
             {
+              "type": "SYMBOL",
+              "name": "_immediate_base_value"
+            },
+            {
               "type": "CHOICE",
               "members": [
                 {
@@ -7138,6 +7146,14 @@
     {
       "type": "STRING",
       "value": "esac"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_immediate_base_value"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_herestring_word_start"
     },
     {
       "type": "SYMBOL",
