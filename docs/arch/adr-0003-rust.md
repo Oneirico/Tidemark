@@ -385,7 +385,13 @@ and so a change to this record.
     a Go import names a package, a folder, and a test sits inside the
     package it tests, so `test-only-code` would see no test use of most
     packages.
-  - MUTATION_PLACEHOLDER
+  - `mutation`, unlike Rust, because Go's refusals can be avoided from the
+    tree: the `if false { … }` guard wraps only a statement that declares
+    nothing (a call, an `=` or `op=` assignment, `++`, a send, `go`,
+    `defer`), and Go counts a name or import used inside it as used, so no
+    mutant fails as "declared and not used". A `return` or `panic` that may
+    end a function with results is left alone ("missing return"). A Go
+    mutant that does not build (`[build failed]`) is invalid, not killed.
 
 ### 8.3 Options considered
 

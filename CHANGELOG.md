@@ -176,7 +176,10 @@ versions: [docs/releasing.md](docs/releasing.md).
   import paths are the repository's own (the change map follows them across
   packages) and which modules are required; `testing` reads gomock and
   testify mocks and self-writing golden files; and the pack gains
-  `records`, `seams`, `literals`, `gates` and `dispatch`. Go satisfies an
+  `records`, `seams`, `literals`, `gates`, `dispatch` and `mutation`
+  (`tidemark mutate` guards only Go statements that declare nothing, so
+  every mutant compiles; one that does not build is invalid, not killed).
+  Go satisfies an
   interface without naming it, so `single-implementation` matches a type's
   methods, across files and through what it embeds, against an
   interface's. Still not read: `test-only-code` (a Go import names a
