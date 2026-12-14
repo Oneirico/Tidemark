@@ -224,7 +224,7 @@ that imports the file, whether or not it calls that function.
     `module` path (#92).
   - **Julia**: `include("…")` is an edge, and `using Pkg` lands on
     `src/Pkg.jl` beside the `Project.toml` named `Pkg`.
-  - **Bash**: `source` and `.` of a path written out, or from the script's
+  - **Bash**: `source`, `.` and bats' `load` of a path written out, or from the script's
     own folder however it is spelled (`$(dirname "$0")`,
     `${BASH_SOURCE%/*}`, `$BATS_TEST_DIRNAME`), read against the script's
     folder. A path built from another variable is never guessed: it is

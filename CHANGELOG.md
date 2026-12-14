@@ -105,7 +105,8 @@ versions: [docs/releasing.md](docs/releasing.md).
   tests that reach it. Rust: `mod x;`, `#[path]` and `crate::`/`super::`
   paths; Go: imports under `go.mod`'s module, and the files of one package;
   Julia: `include` and `using` of the package `Project.toml` names; Bash:
-  `source` of a path written out or from the script's own folder. A path
+  `source` of a path written out or from the script's own folder, and a
+  bats test's `load`. A path
   built from a variable (`source "$DIR/x.sh"`) is never guessed: it is
   `unresolved`, and a changed file it may name stays `unmapped`. The
   default `impact.tests` gain `*_test.go`, `tests.rs`, `tests_*.rs`,

@@ -64,7 +64,8 @@ An import resolves to a file:
    nearest module it names that a file is, under the nearest `src/`. `mod
    x;` and `#[path = "…"]` are edges from the declaring file to the child's
    file, as `rustc` finds it; one with no file is unresolved.
-8. **A sourced Bash file** (`source lib/x.sh`, `. "$(dirname "$0")/x.sh"`):
+8. **A sourced Bash file** (`source lib/x.sh`, `. "$(dirname "$0")/x.sh"`,
+   or a bats test's `load helper`, which is `helper.bash`):
    read against the script's folder; `$(dirname "$0")`, `${BASH_SOURCE%/*}`
    and `$BATS_TEST_DIRNAME` are that folder. A path built from any other
    variable (`"$DIR/x.sh"`) is never guessed: it is unresolved, and a

@@ -184,3 +184,30 @@ fn bash_the_nearest_false_positive_a_path_built_from_a_variable_stays_unmapped_a
     let found: Vec<(&str, &str)> = m.unresolved.iter().map(|u| (u.file.as_str(), u.target.as_str())).collect();
     assert_eq!(found, [("scripts/run.sh", "$DIR/x.sh")]);
 }
+
+#[test]
+fn bats_a_leaf_reaches_the_bats_test_that_loads_or_sources_it_from_its_own_folder() {
+    let t = tree(&[
+        ("lib/util.sh", "say() { echo \"$1\"; }\n"),
+        ("lib/main.sh", "run() { :; }\n"),
+        ("test/helper.bash", "source \"$BATS_TEST_DIRNAME/../lib/util.sh\"\n"),
+        (
+            "test/app.bats",
+            "setup() {\n  load helper\n  bats_load_library bats-support\n  load missing\n  source \"${BATS_TEST_DIRNAME}/../lib/main.sh\"\n}\n\n@test \"says\" {\n  run say hi\n}\n",
+        ),
+    ]);
+    let m = draw(&t, &modified(&["lib/util.sh", "lib/main.sh"]), &settings(Vec::new()));
+    assert_eq!(
+        paths(&m),
+        [(
+            "test/app.bats".to_owned(),
+            vec![
+                owned(&["test/app.bats", "lib/main.sh"]),
+                owned(&["test/app.bats", "test/helper.bash", "lib/util.sh"]),
+            ]
+        )]
+    );
+    // A library bats finds on its own path is not the repository's to hold.
+    let found: Vec<(&str, &str)> = m.unresolved.iter().map(|u| (u.file.as_str(), u.target.as_str())).collect();
+    assert_eq!(found, [("test/app.bats", "missing")]);
+}

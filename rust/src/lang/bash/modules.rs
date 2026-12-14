@@ -33,13 +33,16 @@ pub(in crate::lang) static CAP: Option<&Modules> = Some(&Modules {
     manifest: None,
 });
 
-// `source f` and `. f`: the file is the first argument.
+// `source f` and `. f`: the file is the first argument. bats' `load f`
+// reads `f.bash`, or `f` as written, from the test's own folder: the
+// extension is dropped from a file's node, so either lands on the same one.
+// `bats_load_library` searches `BATS_LIB_PATH`, outside the repository.
 const QUERY: &str = r#"
 (command
   name: (command_name) @fn
   .
   argument: (_) @target
-  (#match? @fn "^(source|\\.)$")) @import
+  (#match? @fn "^(source|\\.|load)$")) @import
 "#;
 
 /// The ways a script names its own folder.
