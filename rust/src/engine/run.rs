@@ -14,7 +14,7 @@ use crate::engine::Error;
 use crate::engine::config::{CheckSetting, Config, Part, ReportOnlyCheck, apply_report_only, load_config, parts};
 use crate::engine::coverage::{self, Shares, import_coverage};
 use crate::engine::files::{self, Collected};
-use crate::engine::health::{Health, Measured, health_of};
+use crate::engine::health::{Copied, Health, Measured, health_of};
 use crate::engine::sarif::import_sarif;
 use crate::engine::waivers::apply_waivers;
 
@@ -143,7 +143,7 @@ pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -
     let mut sources = judged;
     sources.extend(rest);
     sources.sort_by(|a, b| a.rel.cmp(&b.rel));
-    let health = health_of(acc.measured, &config);
+    let health = health_of(acc.measured, &acc.copied, &config);
     Ok(RunResult {
         files: count,
         config,
@@ -283,6 +283,8 @@ struct Acc {
     floors: BTreeMap<String, u64>,
     /// For the health score: never a finding, so never baselined, waived or gating.
     measured: Vec<Measured>,
+    /// Each side of each copy `duplication` reports, for the same score.
+    copied: Vec<Copied>,
     ran: Vec<String>,
     skipped: Vec<String>,
 }
@@ -312,6 +314,11 @@ fn collect(
             Output::Measured { file, key, owner, line, measures } => {
                 if !excluded(&file) {
                     acc.measured.push(Measured { file, key, owner, line, measures });
+                }
+            }
+            Output::Copied { file, key, line, share } => {
+                if !excluded(&file) {
+                    acc.copied.push(Copied { file, key, line, share });
                 }
             }
             Output::Finding(mut f) => {

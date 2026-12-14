@@ -91,7 +91,7 @@ impl Part {
     pub fn excludes(&self, output: &Output) -> bool {
         let file = match output {
             Output::Finding(f) => &f.file,
-            Output::Floor { file, .. } | Output::Measured { file, .. } => file,
+            Output::Floor { file, .. } | Output::Measured { file, .. } | Output::Copied { file, .. } => file,
         };
         !self.exclude.is_empty() && matches_any(file, &self.exclude)
     }
