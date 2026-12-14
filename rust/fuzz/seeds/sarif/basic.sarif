@@ -1,0 +1,18 @@
+{
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": { "driver": { "name": "seed", "rules": [{ "id": "eval", "defaultConfiguration": { "level": "error" } }] } },
+      "results": [
+        {
+          "ruleId": "eval",
+          "level": "warning",
+          "message": { "text": "eval of a variable" },
+          "locations": [
+            { "physicalLocation": { "artifactLocation": { "uri": "a.py" }, "region": { "startLine": 2 } } }
+          ]
+        }
+      ]
+    }
+  ]
+}
