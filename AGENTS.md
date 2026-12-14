@@ -36,6 +36,7 @@ binary. Paths below are under `rust/src/`.
 | `rust/fuzz/` | Fuzz targets for the readers (#38): a crate of its own, outside the binary and `licences.sh`; seeds in `seeds/` |
 | `rust/vendor/` | Patched copies of the JavaScript, TypeScript, Bash and Julia grammars; each `TIDEMARK.md` says what was patched and when to drop it |
 | `src/sweep/` (repository root) | The fleet sweep (#28), a Node script around the binary (ADR-0003 §2.3): the GitHub App, the shallow clone, then the binary's `report` once per repository with the credentials kept out of its environment. The only code that holds a credential or reaches the network; imports only `node:` and itself |
+| `src/registries/` (repository root) | The Action's opt-in `registries` step (#86, ADR-0007): asks npm, PyPI, crates.io and the Go proxy about the binary's `newDependencies` by name, and writes SARIF for `--import`. With the sweep, the only code that reaches the network; Node built-ins only, tested against recorded answers |
 | `scripts/release-cut.mjs` (repository root) | The release command (#72): gates `origin/main`, takes the binaries `release-build.yml` built on GitHub-hosted runners, commits its SHA-256 into `action.yml` on no branch, tags it and writes the release. A person runs it; `.claude/hooks/no-releases.mjs` stops an agent tagging or releasing. Node built-ins only |
 
 The dependency points one way: cli → report → engine → checks → lang; `git` and

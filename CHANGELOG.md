@@ -8,6 +8,11 @@ versions: [docs/releasing.md](docs/releasing.md).
 ## [Unreleased]
 
 ### Adopters must
+- **Expect `dependencies/near-miss` findings where two direct dependencies
+  are one slip apart** (#86): `reqeusts` beside `requests`, `pg` beside
+  `pq`, in any manifests of one ecosystem. Fix the typo, or list a pair both
+  meant under the check's `alike` with a `because`; or run `tidemark
+  report`, then `tidemark baseline --accept-new`, and review the diff.
 - **Expect Rust findings from `dark-tests`, `source-pins` and `tag-dispatch`**
   (#88). They now read Rust: a test that returns early when an environment
   variable is unset, or a bare `#[ignore]` no CI file runs with `--ignored`
@@ -58,6 +63,17 @@ versions: [docs/releasing.md](docs/releasing.md).
   (`"agent-instructions": false`).
 
 ### Added
+- **Ask the registries about new dependencies: `registries: true`** (#86).
+  An opt-in step of the Action asks npm, PyPI, crates.io and the Go proxy
+  whether each direct dependency above the mark exists and how old its
+  first release is, and ratchets the answers (`sarif:tidemark-registries`:
+  `missing`, `young` under `registries-min-age-days`, 30). Only package
+  names leave the runner; private scopes, indexes, registries and
+  `GOPRIVATE` modules are not asked about. Needs Node on the runner (ADR-0007).
+  The binary stays offline: its JSON report now lists the
+  new direct dependencies as `newDependencies`, with manifest and
+  ecosystem, and `dependencies` reads `go.mod`'s direct requirements as
+  `new-dependency`, report-only. [The Action](docs/action.md#new-dependencies-and-their-registries).
 - **`agent-instructions`** (#84): over the files agents load as
   instructions, `dead-import` (an `@path` import the tree does not have),
   `placeholder` (angle-bracketed prose or a `TODO`/`TBD` standing alone)

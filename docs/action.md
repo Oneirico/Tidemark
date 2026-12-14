@@ -47,6 +47,7 @@ minutes, fetching rustup by checksum and the locked crates.
 | `semgrep`, `semgrep-config` | `false` | Run Tidemark's Semgrep pack (`rules/semgrep`), and any extra configs, with the semgrep already on the runner |
 | `gitleaks`, `gitleaks-version`, `gitleaks-sha256` | `false` | Run gitleaks over the working tree; its findings are never accepted wholesale |
 | `jscpd`, `jscpd-version`, `jscpd-sha256`, `jscpd-args` | `false` | Run jscpd (v5) over the tree and ratchet the duplicated blocks |
+| `registries`, `registries-min-age-days`, `registries-ignore` | `false`, `30`, | Ask the registries about each new direct dependency: does it exist, how old is its first release (below). Needs Node on the runner |
 | `install` | `false` | Install `tidemark` on the `PATH` and run nothing (below) |
 | `token` | `github.token` | Downloads the binary through the API; needs Contents read on Tidemark. Empty: the public download URL, no token |
 | `source` | `false` | Build from the action's own checkout instead of downloading its release |
@@ -57,6 +58,53 @@ osv-scanner, gitleaks and jscpd run on Linux runners. Each is downloaded at
 the version you pin and refused unless its SHA-256 matches: there is no
 default version. Any other tool's SARIF goes in through `import`. All of
 them: [wrapped tools](wrapped-tools.md).
+
+## New dependencies and their registries
+
+`registries: true` (#86) adds a step before the gate. The binary lists the
+direct dependencies above the mark — the ones the baseline does not hold,
+from `package.json`, `pyproject.toml` and `requirements*.txt`, `Cargo.toml`
+and `go.mod` — as the JSON report's `newDependencies`, each with its
+manifest and ecosystem. The step asks each one's registry two things, and
+nothing about any other dependency:
+
+| Ecosystem | Asked | Read |
+|---|---|---|
+| npm | `GET https://registry.npmjs.org/<name>` | it exists with a version; `time.created` |
+| PyPI | `GET https://pypi.org/pypi/<name>/json` | it has a release; its earliest file's upload time |
+| crates.io | `GET https://crates.io/api/v1/crates/<name>` | it exists; `created_at` |
+| Go | `GET https://proxy.golang.org/<module>/@v/list`, then the lowest version's `.info` | the proxy has it; that version's time |
+
+Julia's packages are not asked about: its registry is a git repository, not
+a service. What leaves the runner is the package's name in the URL, with a
+`user-agent` naming Tidemark: no token, no cookie, no version, no file of
+the repository. Its answers become findings of `sarif:tidemark-registries`,
+ratcheted and waived like any imported tool's, keyed by ecosystem and name:
+
+| Rule | Severity | When |
+|---|---|---|
+| `missing` | high | the registry has no such package, or none it ever released (unpublished): a made-up name, which is what slopsquatting registers |
+| `young` | medium | its first release is fewer than `registries-min-age-days` days old (30) |
+
+Never asked, so never a finding: a name `registries-ignore` matches
+(newline-separated globs), a scope an `.npmrc` sends to another registry (or
+every npm name, where `.npmrc` sets `registry=` elsewhere), every name of a
+Python manifest that sets an index (`--index-url`, `--extra-index-url`,
+Poetry's `source`, uv's `index`), a crate that names its `registry`, and a
+Go module that `GOPRIVATE` or `GONOPROXY` covers or `go.mod` replaces. A
+registry that does not answer (a timeout, a 5xx, a 429) is a warning in the
+log and no finding: the gate does not go red because a registry is down,
+and asks again on the next run, as long as the dependency is still new.
+
+Once a dependency is accepted into the baseline it is no longer new and
+not asked about again. The offline half — two dependencies one slip apart,
+`reqeusts` beside `requests` — is the binary's own `near-miss` rule:
+[checks](checks.md).
+
+The step runs `node src/registries/main.mjs` from the action's own
+checkout, Node built-ins only. It is the one opt-in that needs Node
+([ADR-0007](arch/adr-0007-registries.md)); GitHub's hosted runners have it, and a
+runner without it is refused with a message.
 
 ## The step summary
 

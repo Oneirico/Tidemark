@@ -59,12 +59,15 @@ fn own_domains_are_high_vendors_low_namespaces_docs_and_templates_are_nothing() 
         "const api = \"https://api.vendor.com\";",
         "const ns = \"http://schemas.openxmlformats.org/spreadsheetml/2006/main\";",
         "const doc = \"https://github.com/acme/repo\";",
+        "const crate = `https://crates.io/api/v1/crates/${name}`;",
+        "const mod = \"https://proxy.golang.org/github.com/x/y/@v/list\";",
+        "const look = \"https://golang.org.acme.io/x\";",
         "const t = `https://${host}/v1`;",
         "const base = new URL(p, \"http://x\");",
         "// see https://app.acme.io in a comment",
     ]
     .join("\n");
-    assert_eq!(with_own_domain(&src), ["1:high", "2:low"]);
+    assert_eq!(with_own_domain(&src), ["1:high", "2:low", "7:high"]);
 }
 
 #[test]

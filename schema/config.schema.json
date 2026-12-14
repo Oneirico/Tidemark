@@ -578,6 +578,34 @@
               "additionalProperties": false,
               "description": "Imports are declared",
               "properties": {
+                "alike": {
+                  "description": "Pairs of dependencies one slip apart that are both meant (`pg` and `pq`), each with the reason.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "because": {
+                        "description": "Why both are meant.",
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "names": {
+                        "description": "The two names, as the manifests write them.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "maxItems": 2,
+                        "minItems": 2,
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "names",
+                      "because"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
                 "exclude": {
                   "description": "Paths this check does not govern.",
                   "items": {

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use super::{Changed, Counts, Follows, HotWindow, Hotspot, Mark, Records, View, counts, sorted, summary, total_waived};
+use crate::checks::dependencies::{NewDependency, new_dependencies_of};
 use crate::checks::finding::Finding;
 use crate::engine::baseline::Fell;
 use crate::engine::config::{BASELINE_FILE, CONFIG_DIR};
@@ -90,6 +91,10 @@ struct Scorecard<'a> {
     /// Which entries fell, from what to what (#143): a consumer counts fixes by it.
     baseline_fell_entries: Vec<FellEntry<'a>>,
     findings: Vec<&'a Finding>,
+    /// The direct dependencies above the mark (#86), when `dependencies` ran:
+    /// what the Action asks the registries about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    new_dependencies: Option<Vec<NewDependency<'a>>>,
     /// `tidemark/health@1` (docs/health.md), other tools' input.
     #[serde(skip_serializing_if = "Option::is_none")]
     health: Option<&'a Health>,
@@ -159,6 +164,7 @@ pub fn json(view: &View) -> String {
         baseline_fell: view.shrunk.len(),
         baseline_fell_entries: view.shrunk.iter().map(FellEntry::of).collect(),
         findings: sorted(view.findings),
+        new_dependencies: view.ran.iter().any(|c| c == "dependencies").then(|| new_dependencies_of(view.findings)),
         health: view.health,
         coverage: view.coverage,
         inventory: view.inventory.map(inventory),
@@ -173,6 +179,22 @@ mod tests {
     use super::super::fixture::{finding, view};
     use super::*;
     use crate::checks::finding::Severity;
+
+    #[test]
+    fn new_dependencies_are_listed_only_when_dependencies_ran() {
+        let mut dep = finding(Severity::Low, "go.mod", 0, true);
+        (dep.check, dep.rule, dep.key, dep.advisory) =
+            ("dependencies".into(), "new-dependency".into(), "github.com/lib/pq".into(), true);
+        let fs = [dep, finding(Severity::High, "a.js", 2, true)];
+        let waived = BTreeMap::new();
+        let ran = vec!["parse".to_owned()];
+        let without: serde_json::Value = serde_json::from_str(&json(&view(&fs, &ran, &waived, false))).unwrap();
+        assert!(without.get("newDependencies").is_none());
+        let ran = vec!["parse".to_owned(), "dependencies".to_owned()];
+        let with: serde_json::Value = serde_json::from_str(&json(&view(&fs, &ran, &waived, false))).unwrap();
+        let want = serde_json::json!([{ "name": "github.com/lib/pq", "manifest": "go.mod", "ecosystem": "Go" }]);
+        assert_eq!(with["newDependencies"], want);
+    }
 
     #[test]
     fn keeps_the_scorecard_shape() {

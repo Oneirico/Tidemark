@@ -5,7 +5,7 @@ use super::{Dependencies, ID};
 use crate::checks::Check;
 use crate::engine::run::{RunOptions, run_checks};
 
-struct Repo(PathBuf);
+pub(super) struct Repo(pub PathBuf);
 
 impl Drop for Repo {
     fn drop(&mut self) {
@@ -14,7 +14,7 @@ impl Drop for Repo {
 }
 
 /// `(rule, file, key)` of every finding of a run over `files`, with `settings`.
-fn run(files: &[(&str, &str)], settings: &str) -> Vec<(String, String, String)> {
+pub(super) fn run(files: &[(&str, &str)], settings: &str) -> Vec<(String, String, String)> {
     static N: AtomicU32 = AtomicU32::new(0);
     let n = N.fetch_add(1, Ordering::SeqCst);
     let repo = Repo(std::env::temp_dir().join(format!("tidemark-deps-{}-{n}", std::process::id())));

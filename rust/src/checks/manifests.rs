@@ -167,6 +167,41 @@ pub fn julia_project(text: &str) -> Declared {
     out
 }
 
+/// `go.mod`: its `module`, and each `require`d module that is not
+/// `// indirect` (what the code imports, not what its imports pull in).
+pub fn go_mod(text: &str) -> Declared {
+    let mut out = Declared::default();
+    let mut block = false;
+    for line in text.lines().map(str::trim) {
+        let (code, comment) = line.split_once("//").unwrap_or((line, ""));
+        let mut words = code.split_whitespace();
+        let first = words.next();
+        let path = match (block, first) {
+            (true, Some(")")) => {
+                block = false;
+                continue;
+            }
+            (false, Some("module")) => {
+                out.own.extend(words.next().map(|m| m.trim_matches('"').to_owned()));
+                continue;
+            }
+            (false, Some("require")) => match words.next() {
+                Some("(") => {
+                    block = true;
+                    continue;
+                }
+                next => next,
+            },
+            (true, path) => path,
+            _ => None,
+        };
+        if let Some(path) = path.filter(|_| comment.trim() != "indirect") {
+            out.deps.push(path.trim_matches('"').to_owned());
+        }
+    }
+    out
+}
+
 /// The strings between quotes on a line.
 pub use crate::lang::text::quoted;
 

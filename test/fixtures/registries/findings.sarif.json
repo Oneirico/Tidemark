@@ -1,0 +1,73 @@
+{
+  "version": "2.1.0",
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "tidemark-registries",
+          "rules": [
+            {
+              "id": "missing",
+              "shortDescription": {
+                "text": "A new dependency its registry does not have"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
+              "id": "young",
+              "shortDescription": {
+                "text": "A new dependency first released days ago"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "missing",
+          "level": "error",
+          "message": {
+            "text": "tidemark-no-such-pkg-zz9 is not on npm's registry: a name made up, or one someone may register — check the name"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "tidemark-registries/v1": "npm:tidemark-no-such-pkg-zz9"
+          }
+        },
+        {
+          "ruleId": "young",
+          "level": "warning",
+          "message": {
+            "text": "left-pad was first released on npm 1 day(s) ago (2014-03-14): a package that new has no history to trust — wait, or review its source"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "tidemark-registries/v1": "npm:left-pad"
+          }
+        }
+      ]
+    }
+  ]
+}

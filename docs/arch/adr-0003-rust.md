@@ -140,7 +140,7 @@ Windows waits for someone who needs it.
 | Package | Holds |
 |---|---|
 | binaries on the release `vX.Y.Z` | the tool, with a SHA-256 for each |
-| the GitHub Action | downloads the pinned version's binary, checks its SHA-256, runs it. No Node |
+| the GitHub Action | downloads the pinned version's binary, checks its SHA-256, runs it. No Node — the one opt-in exception, the `registries` step, is [ADR-0007](adr-0007-registries.md) |
 | the sweep | §2.3 |
 
 A tag still promises what [releasing.md](../releasing.md) says it promises.
