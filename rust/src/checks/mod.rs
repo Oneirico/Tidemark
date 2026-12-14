@@ -98,6 +98,19 @@ pub enum Output {
         line: u32,
         measures: Measures,
     },
+    /// A function that is one side of a copy `duplication` reports, and the
+    /// share of the smaller body the pair holds in common: read by the health
+    /// score (#95) beside the `Measured` of the same function, never a finding.
+    Copied {
+        file: String,
+        /// The function's name, as `Measured` keys it.
+        key: String,
+        /// 1-based, as `Measured` gives it: two functions of one name in a
+        /// file are told apart by it within one run, never across runs.
+        line: u32,
+        /// In percent.
+        share: u64,
+    },
 }
 
 /// A function's measures, as `complexity` takes them and the health score reads them.
@@ -115,6 +128,10 @@ pub struct Measures {
     pub condition_operators: u64,
     /// Code lines, nested functions' included.
     pub lines: u64,
+    /// The share, in percent, of a copy `duplication` reports that this
+    /// function is a side of; the largest when it is in more than one, 0 in
+    /// none. Not `complexity`'s: the engine fills it in from `Copied` (#95).
+    pub duplicated: u64,
 }
 
 pub trait Check: Sync {

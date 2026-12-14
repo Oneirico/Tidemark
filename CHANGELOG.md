@@ -21,6 +21,20 @@ versions: [docs/releasing.md](docs/releasing.md).
   or bats sees these on its first run with this version. Fix them, or run
   `tidemark report`, then `tidemark baseline --accept-new`, and review the
   diff.
+- **Compare health scores only within one model: `tidemark/health@2`
+  counts duplication** (#95). A function that is one side of a copy the
+  `duplication` check reports now loses up to 2 points (1.5 at `minShare`,
+  1.98 for a whole copy), on both copies; every other function scores as
+  before. The `health` object's `model` is now `tidemark/health@2`, its
+  `limits` gain `duplication` and each function's `measures` gain
+  `duplicated`. A dashboard, scorecard or script that compares scores or
+  means across runs must not compare a `@1` score with a `@2` one: check
+  `model` (in the overview, the new top-level `healthModel`) and restart the
+  series at the bump. With `complexity.maxHealthFall`, a `--base` run
+  scores both trees with this binary, so the bump alone fails nothing; but a
+  touched file whose change copies a function now falls by the copy too.
+  `"duplication": false` turns the deduction off with the check.
+  [docs/health.md](docs/health.md#duplication-since-2).
 - **Expect `dependencies/near-miss` findings where two direct dependencies
   are one slip apart** (#86): `reqeusts` beside `requests`, `pg` beside
   `pq`, in any manifests of one ecosystem. Fix the typo, or list a pair both

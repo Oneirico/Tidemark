@@ -95,7 +95,7 @@ struct Scorecard<'a> {
     /// what the Action asks the registries about.
     #[serde(skip_serializing_if = "Option::is_none")]
     new_dependencies: Option<Vec<NewDependency<'a>>>,
-    /// `tidemark/health@1` (docs/health.md), other tools' input.
+    /// `tidemark/health@2` (docs/health.md), other tools' input.
     #[serde(skip_serializing_if = "Option::is_none")]
     health: Option<&'a Health>,
     /// `--coverage` (#92): per module, the share of lines each test layer ran.

@@ -16,12 +16,16 @@
 //! by the other copy's path and both functions' names, and a hash of the two
 //! bodies' tokens: never a line, so moving either copy does not make it new.
 //! Reads every file, so `--changed` skips it.
+//!
+//! Each side of a copy also goes out as `Copied`, not a finding: the health
+//! score (`tidemark/health@2`) deducts for it on both functions (#95).
 use serde_json::{Map, Value};
 
 use super::context::{Ctx, SourceFile};
 use super::fields::{Problems, integer};
 use super::finding::{Finding, Severity};
 use super::shingles::{self, Index, Shingles, fnv1a};
+use super::size::line_of;
 use super::{Check, Output};
 use crate::lang::Span;
 use crate::lang::functions::functions_of;
@@ -104,7 +108,19 @@ impl Check for Duplication {
             .filter(|f| !f.is_test && f.pack.caps.functions.is_some() && !tokens::generated(f))
             .collect();
         let bodies: Vec<Body> = ctx.each(&read, |f| bodies(f, s.min_tokens)).into_iter().flatten().collect();
-        copies(&bodies, &s).into_iter().map(|(a, b, _, share)| Output::Finding(finding(a, b, share))).collect()
+        let mut out = Vec::new();
+        for (a, b, _, share) in copies(&bodies, &s) {
+            out.push(Output::Finding(finding(a, b, share)));
+            // Both sides, for the health score: a fix that reaches one copy
+            // leaves the other, whichever the finding is filed on.
+            out.extend([a, b].map(|x| Output::Copied {
+                file: x.rel.clone(),
+                key: x.name.clone(),
+                line: line_of(x.span.start_line),
+                share,
+            }));
+        }
+        out
     }
 }
 

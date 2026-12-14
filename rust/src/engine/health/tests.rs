@@ -160,35 +160,42 @@ fn under_every_limit_scores_10_and_over_one_that_rule_is_the_only_deduction() {
 }
 
 fn rule_limits() -> Limits {
-    let all =
-        [("cyclomatic", 5), ("nesting", 2), ("bumpy-road", 1), ("function", 12), ("parameters", 2), ("conditional", 1)];
+    let all = [
+        ("cyclomatic", 5),
+        ("nesting", 2),
+        ("bumpy-road", 1),
+        ("function", 12),
+        ("parameters", 2),
+        ("conditional", 1),
+        ("duplication", 80),
+    ];
     Limits(all.to_vec())
 }
 
 fn with(m: Measures, k: usize, v: u64) -> Measures {
     let mut m = m;
-    *[&mut m.complexity, &mut m.nesting, &mut m.bumps, &mut m.params, &mut m.condition_operators, &mut m.lines]
-        .into_iter()
-        .nth(k)
-        .unwrap() = v;
+    let all =
+        [&mut m.complexity, &mut m.nesting, &mut m.bumps, &mut m.params, &mut m.condition_operators, &mut m.lines];
+    *all.into_iter().chain([&mut m.duplicated]).nth(k).unwrap() = v;
     m
 }
 
 fn get(m: &Measures, k: usize) -> u64 {
-    [m.complexity, m.nesting, m.bumps, m.params, m.condition_operators, m.lines][k]
+    [m.complexity, m.nesting, m.bumps, m.params, m.condition_operators, m.lines, m.duplicated][k]
 }
 
 #[test]
 fn monotonic_making_any_measure_worse_never_raises_the_score() {
-    let limits = Measures { complexity: 5, nesting: 2, bumps: 1, params: 2, condition_operators: 1, lines: 12 };
+    let limits =
+        Measures { complexity: 5, nesting: 2, bumps: 1, params: 2, condition_operators: 1, lines: 12, duplicated: 80 };
     let mut seed: u64 = 59;
     let mut rand = |k: u64| {
         seed = (seed.wrapping_mul(1_103_515_245).wrapping_add(12345)) % (1 << 31);
         seed % k
     };
     for _ in 0..200 {
-        let base = (0..6).fold(Measures::default(), |m, k| with(m, k, rand(get(&limits, k) * 4)));
-        for k in 0..6 {
+        let base = (0..7).fold(Measures::default(), |m, k| with(m, k, rand(get(&limits, k) * 4)));
+        for k in 0..7 {
             let mut prev = score(&base, &rule_limits()).0;
             for v in get(&base, k) + 1..get(&base, k) + 60 {
                 let s = score(&with(base, k, v), &rule_limits()).0;
@@ -201,7 +208,8 @@ fn monotonic_making_any_measure_worse_never_raises_the_score() {
 
 #[test]
 fn complexity_116_scores_near_the_floor_and_the_deductions_add_up_to_what_was_lost() {
-    let m = Measures { complexity: 116, nesting: 3, bumps: 1, params: 2, condition_operators: 2, lines: 70 };
+    let m =
+        Measures { complexity: 116, nesting: 3, bumps: 1, params: 2, condition_operators: 2, lines: 70, duplicated: 0 };
     let defaults = Limits(vec![
         ("cyclomatic", 15),
         ("nesting", 4),
@@ -288,14 +296,14 @@ fn json_names_the_fields_as_the_javascript_did_and_whole_numbers_are_integers() 
     let files = [("src/w.ts", s(&["function wide(a, b, c) {", "  return a;", "}"]).join("\n"))];
     let text = serde_json::to_string(&health(&files, &config())).unwrap();
     // In the model's order, as the JavaScript wrote them.
-    let want = r#""limits":{"cyclomatic":5,"nesting":2,"bumpy-road":1,"function":12,"parameters":2,"conditional":1}"#;
+    let want = r#""limits":{"cyclomatic":5,"nesting":2,"bumpy-road":1,"function":12,"parameters":2,"conditional":1,"duplication":80}"#;
     assert!(text.contains(want), "{text}");
     let v: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(v["model"], "tidemark/health@1");
+    assert_eq!(v["model"], "tidemark/health@2");
     let f = &v["files"][0]["functions"][0];
     assert_eq!(
         f["measures"],
-        json!({ "complexity": 1, "nesting": 0, "bumps": 0, "params": 3, "conditionOperators": 0, "lines": 3 })
+        json!({ "complexity": 1, "nesting": 0, "bumps": 0, "params": 3, "conditionOperators": 0, "lines": 3, "duplicated": 0 })
     );
     assert_eq!(f["deductions"], json!([{ "rule": "parameters", "measure": 3, "limit": 2, "points": 1.58 }]));
     assert_eq!(f["score"].to_string(), "8.4");
