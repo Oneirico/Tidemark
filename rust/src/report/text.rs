@@ -1,6 +1,7 @@
 //! The text report, and the one-sentence summary the JSON carries.
 use std::collections::BTreeMap;
 
+use super::report_only::report_only_text;
 use super::strict::stale_text;
 use super::{
     Changed, Follows, HotWindow, Hotspot, Mark, Records, View, against, counts, plural, short, sorted, total_waived,
@@ -47,6 +48,7 @@ fn footer(view: &View, fresh: usize) -> Vec<String> {
         ),
     ];
     lines.extend(suspect_rules(view.findings, view.waived));
+    lines.extend(report_only_text(view.report_only));
     let at_commit = matches!(view.mark, Mark::Commit { .. });
     if at_commit {
         lines.push(format!("  judged against {}, not the baseline file", against(view.mark)));

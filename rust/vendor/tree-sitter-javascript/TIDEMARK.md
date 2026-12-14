@@ -1,8 +1,9 @@
 # tree-sitter-javascript, as Tidemark builds it
 
 The official grammar (github.com/tree-sitter/tree-sitter-javascript) at
-`44c892e` (tag v0.25.0, the latest release), with two fixes of ours, not yet
-offered upstream (Tidemark #110). The released grammar reads this valid
+`44c892e` (tag v0.25.0, the latest release), with two fixes of ours (Tidemark #110):
+one drafted for upstream and not yet opened there, one that upstream has an
+open PR for ([`../README.md`](../README.md) tracks them). The released grammar reads this valid
 JavaScript as a syntax error, so Tidemark's `parse` check reported working
 files as broken (ADR-0003 §5).
 
@@ -18,12 +19,14 @@ files as broken (ADR-0003 §5).
   (aliased to `variable_declarator`, so its tree is unchanged), which takes a
   name and never a pattern: the spec has no destructuring `using`, so
   `using [a] = b` is an assignment to `using[a]`, and the grammar needs no new
-  conflict.
+  conflict. Upstream: no issue; draft
+  [`../upstream/javascript-using-name.md`](../upstream/javascript-using-name.md).
 - `src/scanner.c`: JSX text ran to the first `&` and left it to
   `html_character_reference`. It now reads ahead at a `&`: a reference (the
   same shape as that token) ends the text before it; anything else is text,
   as Babel and TypeScript read it. The same patch is in
-  `vendor/tree-sitter-typescript/common/scanner.h`.
+  `vendor/tree-sitter-typescript/common/scanner.h`. Upstream: PR
+  tree-sitter-javascript#388 makes the same fix (issue #366), open.
 - `test/corpus/tidemark.txt`: the forms above.
 
 `src/parser.c` and `src/grammar.json` are generated; nothing else differs

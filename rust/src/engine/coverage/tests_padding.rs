@@ -80,6 +80,7 @@ fn a_layer_without_per_test_data_is_reported_unmeasured() {
         health: None,
         coverage: Some(shares),
         inventory: None,
+        report_only: &[],
     };
     assert!(text(&view).contains("coverage/padded unmeasured in e2e: no per-test coverage"), "{}", text(&view));
 }

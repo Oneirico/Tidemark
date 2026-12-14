@@ -25,6 +25,7 @@ mod hook;
 mod impact;
 mod init;
 mod mcp;
+mod merge;
 mod mutate;
 mod overview;
 mod schema;
@@ -71,6 +72,11 @@ tidemark <command> [options]
              documents.homes refused before it is written; exit 2 hands
              the findings to the agent. `--agent <name>` answers Gemini
              CLI, Codex or Copilot in their own terms (#44).
+  merge-baseline <ancestor> <ours> <theirs>
+             git's merge driver for the baseline (#90): merges three
+             versions entry by entry, never weaker than either side; two
+             moves that cannot both hold are left as conflict markers,
+             exit 1. `tidemark merge-baseline --help` says how to wire it.
   mcp        An MCP server on stdin/stdout for any agent (#44): tools
              `check` (these files, or the whole tree) and `explain`.
              `--root <dir>`; no network.
@@ -106,6 +112,7 @@ pub fn main(argv: &[String]) -> ExitCode {
         Some("hook") => return hook::main(argv.get(1..).unwrap_or_default(), &cwd),
         Some("impact") => return impact::main(argv.get(1..).unwrap_or_default(), &cwd),
         Some("mcp") => return mcp::main(argv.get(1..).unwrap_or_default(), &cwd),
+        Some("merge-baseline") => return merge::main(argv.get(1..).unwrap_or_default()),
         Some("overview") => return overview::main(argv.get(1..).unwrap_or_default(), &cwd),
         _ => {}
     }
@@ -274,6 +281,7 @@ fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         health: run.health.as_ref(),
         coverage: run.coverage.as_ref(),
         inventory: Some(&run.sources),
+        report_only: &run.report_only,
     };
     let body = render(args.format, &view);
     Ok((u8::from(view.failed()), Some(body)))

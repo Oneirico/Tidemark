@@ -10,6 +10,7 @@
 | `report` | Same run, never fails; new findings tagged |
 | `baseline` | Lowers the mark to what is left. Shrink-only; `--accept-new` raises it, visibly, in the baseline's diff |
 | `init` | Writes a starter `.tidemark/config.json` naming every check, records the first baseline, suggests your own domains. `--own-domain a.com,b.com`; `--force` to start over |
+| `merge-baseline <ancestor> <ours> <theirs>` | git's merge driver for `.tidemark/baseline.json` (#90): merges the three versions entry by entry and writes the result over `<ours>`. Exit 1 leaves conflict markers where both sides moved an entry in ways that cannot both hold. `init` prints the two lines that wire it up: [adopting § When the baseline conflicts](adopting.md#when-the-baseline-conflicts) |
 | `checks` | Lists the checks and the practice each serves ([the checks](checks.md)) |
 | `hook edit` / `hook stop` / `hook write` | Claude Code's hooks: the changed files after each edit, the full check before the agent stops, and new Markdown outside `documents.homes` refused before it is written; exit 2 hands the findings to the agent. `init --agent-hooks` writes them into `.claude/settings.json`: [adopting §7](adopting.md#7-the-code-health-loop-an-agent-a-story-a-feature) |
 | `schema` | Prints the config's JSON Schema (also at `schema/config.schema.json`) |
@@ -55,4 +56,4 @@ agent stops, on the pull request: [adopting §7](adopting.md#7-the-code-health-l
 
 ## Exit codes
 
-`0` clean · `1` above the mark, or in strict mode a mark not lowered · `2` usage or config error. `impact` and `overview` never exit 1.
+`0` clean · `1` above the mark, or in strict mode a mark not lowered · `2` usage or config error. `impact` and `overview` never exit 1; `merge-baseline` exits 1 when it leaves a conflict.

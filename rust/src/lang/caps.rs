@@ -3,7 +3,8 @@
 //! Each capability's types live in its own module; each pack sets its own in
 //! `<pack>/<capability>.rs`.
 use super::{
-    classes, dispatch, functions, gates, health, literals, modules, mutation, records, seams, styles, testing, text,
+    classes, dispatch, functions, gates, health, literals, mcp, modules, mutation, records, seams, styles, testing,
+    text,
 };
 
 pub struct Caps {
@@ -37,6 +38,8 @@ pub struct Caps {
     pub literals: Option<&'static literals::Literals>,
     /// Class-like types, their kinds and methods (the JSON inventory, #71).
     pub classes: Option<&'static classes::Classes>,
+    /// The descriptions an MCP server registers for its tools and prompts (`mcp-tools`).
+    pub mcp: Option<&'static mcp::Mcp>,
 }
 
 /// What a check needs of a pack to read a file in its language: a capability,
@@ -58,9 +61,9 @@ impl Need {
     pub const FUNCTIONS: Need = Need { name: "functions", has: |c| c.functions.is_some() };
     pub const HEALTH: Need = Need { name: "health", has: |c| c.health.is_some() };
     pub const MODULES: Need = Need { name: "modules", has: |c| c.modules.is_some() };
-    /// A file's node in the import graph (`cycles`).
-    pub const MODULE_IDS: Need =
-        Need { name: "modules.module_id", has: |c| c.modules.is_some_and(|m| m.module_id.is_some()) };
+    /// A file's node in the import graph, where a loop is a defect (`cycles`).
+    pub const CYCLES: Need =
+        Need { name: "modules.cycles", has: |c| c.modules.is_some_and(|m| m.module_id.is_some() && m.cycles) };
     /// Imports run when a function is called (`deferred-imports`).
     pub const LOCAL_IMPORTS: Need =
         Need { name: "modules.local", has: |c| c.modules.is_some_and(|m| m.local.is_some()) };
@@ -84,4 +87,5 @@ impl Need {
     pub const SEAMS: Need = Need { name: "seams", has: |c| c.seams.is_some() };
     pub const STYLES: Need = Need { name: "styles", has: |c| c.styles.is_some() };
     pub const LITERALS: Need = Need { name: "literals", has: |c| c.literals.is_some() };
+    pub const MCP: Need = Need { name: "mcp", has: |c| c.mcp.is_some() };
 }

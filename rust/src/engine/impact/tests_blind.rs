@@ -37,16 +37,18 @@ fn the_nearest_false_positive_a_relative_import_of_a_file_the_tree_lacks_is_stil
 
 #[test]
 fn changed_code_whose_imports_no_pack_follows_is_unmapped_not_unreached() {
+    // Every pack now names a module for a file: what the map does not follow
+    // is a path the code builds when it runs, and what that may name.
     let t = tree(&[
         ("src/lib.rs", "pub fn f() {}\n"),
-        ("tests/common/mod.rs", "#[test]\nfn t() {}\n"),
-        ("scripts/run.sh", "echo hi\n"),
+        ("scripts/run.sh", "source \"$1\"\n"),
+        ("scripts/test/helper.sh", "echo hi\n"),
         ("web/src/alone.ts", "export const a = 1;\n"),
     ]);
-    let changed = modified(&["scripts/run.sh", "src/lib.rs", "tests/common/mod.rs", "web/src/alone.ts"]);
+    let changed = modified(&["scripts/run.sh", "scripts/test/helper.sh", "src/lib.rs", "web/src/alone.ts"]);
     let m = draw(&t, &changed, &settings(Vec::new()));
-    assert_eq!(m.unmapped, ["scripts/run.sh", "src/lib.rs", "tests/common/mod.rs"], "a helper too");
-    assert_eq!(m.unreached, ["web/src/alone.ts"], "a followed language with no test is unreached");
+    assert_eq!(m.unmapped, ["scripts/run.sh", "scripts/test/helper.sh"], "a helper too");
+    assert_eq!(m.unreached, ["src/lib.rs", "web/src/alone.ts"], "another language is not what `$1` names");
     assert!(m.tests.is_empty());
 }
 

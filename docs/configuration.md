@@ -163,6 +163,31 @@ documents' ages are. Outside a git repository, or before its first commit,
 there is no today, and a dated waiver waives. With `--base`, the commit's own
 mark keeps its waivers, so a waiver that has expired since shows as new.
 
+## Report-only checks
+
+Any check can be put in report-only mode while you look at what it finds —
+a check new in the version you just moved to, say:
+
+```json
+"checks": {
+  "duplication": { "mode": "report-only", "until": "2027-03-01" }
+}
+```
+
+Its findings are shown, and carry `"advisory": true` in the JSON report, but
+never fail `check`. The text
+report counts the report-only checks and the days left on each. `until` is
+optional and is read as a waiver's is: through that day (UTC), by the commit
+time of `HEAD`. After it the check enforces, and the report says so: what is
+still there fails `check` until it is fixed, waived, or accepted with
+`baseline --accept-new`. A date that is not a day of the calendar is refused.
+Only the root config sets `mode`; a package's config may not.
+
+The mode only ever makes findings advisory. A check that reports only by
+design (`literals`, `shapes`, `single-implementation`, `doc-drift`) stays so
+when the mode ends, and its `ceiling` still decides when it gates; while the
+mode lasts, nothing it finds gates, the ceiling included.
+
 ## The baseline
 
 `.tidemark/baseline.json` is the mark: the findings the repository had when it

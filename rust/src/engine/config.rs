@@ -15,6 +15,8 @@ mod documents;
 mod impact;
 mod mutate;
 mod packages;
+mod paths;
+mod report_only;
 mod strict;
 use coverage::read_coverage;
 pub use coverage::{CoverageSettings, Layer, PerTest};
@@ -24,29 +26,14 @@ pub use impact::{DEFAULT_IMPACT_TESTS, ImpactRule, ImpactSettings};
 use mutate::read_mutate;
 pub use mutate::{MutateCommand, MutateSettings, mutate_settings};
 pub use packages::{Package, Part, inside, parts};
+use paths::{DEFAULT_EXCLUDE, DEFAULT_TESTS, DEFAULT_TOOLING, merge_list, owned, read_paths, strings};
+use report_only::take_report_only;
+pub use report_only::{ReportOnly, ReportOnlyCheck, apply_report_only, report_only_schema};
 use strict::read_strict;
 
 pub const CONFIG_DIR: &str = ".tidemark";
 pub const CONFIG_FILE: &str = "config.json";
 pub const BASELINE_FILE: &str = "baseline.json";
-
-// Never authored source, or not source a person reads as code.
-const DEFAULT_EXCLUDE: &[&str] = &["docs/**", "openspec/**", "*.d.ts", "*.min.js"];
-const DEFAULT_TESTS: &[&str] = &[
-    "**/test/**",
-    "**/tests/**",
-    "**/__tests__/**",
-    "**/e2e/**",
-    "**/fixtures/**",
-    "*.test.*",
-    "*.spec.*",
-    "test_*.py",
-    "*_test.py",
-    "conftest.py",
-    "*_test.go",
-    "*.stories.*",
-];
-const DEFAULT_TOOLING: &[&str] = &["dev/**", "scripts/**", "**/scripts/**", "infra/**", "bin/**", "tools/**"];
 
 /// A check switched off (`false`), or on with its settings (`{}` or `true` = defaults).
 #[derive(Clone, Debug, PartialEq)]
@@ -93,6 +80,8 @@ pub struct Config {
     /// `baseline.strict` (#87): `check` fails while an entry that fell is
     /// still recorded at its old, higher value.
     pub strict: bool,
+    /// The checks in report-only mode (#91), by id: set only at the root.
+    pub report_only: BTreeMap<String, ReportOnly>,
 }
 
 impl Config {
@@ -143,6 +132,7 @@ fn read_config(file: &Value, errors: &mut Vec<String>) -> Config {
         impact: ImpactSettings::default(),
         packages: Vec::new(),
         strict: false,
+        report_only: BTreeMap::new(),
     };
     let Some(top) = file.as_object() else {
         errors.push("(root): must be an object".to_owned());
@@ -155,7 +145,7 @@ fn read_config(file: &Value, errors: &mut Vec<String>) -> Config {
             "$schema" => {}
             "ownDomains" => config.own_domains = strings(value, key, errors),
             _ if read_paths(&mut config, key, value, errors) => {}
-            "checks" => config.checks = checks(value, errors),
+            "checks" => (config.checks, config.report_only) = checks(value, errors),
             "sarif" => config.sarif = sarif(value, errors),
             "documents" => config.documents = read_documents(value, errors),
             _ if read_command_section(&mut config, key, value, errors) => {}
@@ -163,20 +153,6 @@ fn read_config(file: &Value, errors: &mut Vec<String>) -> Config {
         }
     }
     config
-}
-
-/// The lists of paths that say which files a run reads, and as what; false
-/// when `key` is none of them.
-fn read_paths(config: &mut Config, key: &str, value: &Value, errors: &mut Vec<String>) -> bool {
-    match key {
-        "exclude" => config.exclude = merge_list(DEFAULT_EXCLUDE, strings(value, key, errors)),
-        "tests" => config.tests = merge_list(DEFAULT_TESTS, strings(value, key, errors)),
-        "tooling" => config.tooling = merge_list(DEFAULT_TOOLING, strings(value, key, errors)),
-        // No defaults to extend: the defaults are the folders it overrides.
-        "enter" => config.enter = strings(value, key, errors),
-        _ => return false,
-    }
-    true
 }
 
 /// The sections only one command reads (`--coverage`, `mutate`, `impact`,
@@ -198,41 +174,13 @@ fn read_command_section(config: &mut Config, key: &str, value: &Value, errors: &
     true
 }
 
-fn owned(list: &[&str]) -> Vec<String> {
-    list.iter().map(|s| (*s).to_owned()).collect()
-}
-
-/// Lists in the file EXTEND the defaults unless the list starts with
-/// "!defaults", which replaces them — the common case is adding a path, and
-/// forgetting the defaults would silently scan node_modules' neighbours.
-fn merge_list(defaults: &[&str], given: Vec<String>) -> Vec<String> {
-    match given.split_first() {
-        Some((first, rest)) if first == "!defaults" => rest.to_vec(),
-        _ => owned(defaults).into_iter().chain(given).collect(),
-    }
-}
-
-/// A list of strings at `at`; what is not one is an error, and left out.
-fn strings(value: &Value, at: &str, errors: &mut Vec<String>) -> Vec<String> {
-    let Some(items) = value.as_array() else {
-        errors.push(format!("{at}: must be an array"));
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    for (i, item) in items.iter().enumerate() {
-        match item.as_str() {
-            Some(s) => out.push(s.to_owned()),
-            None => errors.push(format!("{at}[{i}]: must be a string")),
-        }
-    }
-    out
-}
-
-fn checks(value: &Value, errors: &mut Vec<String>) -> BTreeMap<String, CheckSetting> {
+/// Each check's setting, and the checks in report-only mode.
+fn checks(value: &Value, errors: &mut Vec<String>) -> (BTreeMap<String, CheckSetting>, BTreeMap<String, ReportOnly>) {
     let mut out = BTreeMap::new();
+    let mut report_only = BTreeMap::new();
     let Some(entries) = value.as_object() else {
         errors.push("checks: must be an object".to_owned());
-        return out;
+        return (out, report_only);
     };
     for (id, setting) in entries {
         let at = format!("checks.{id}");
@@ -249,6 +197,9 @@ fn checks(value: &Value, errors: &mut Vec<String>) -> BTreeMap<String, CheckSett
             Value::Object(fields) => {
                 let mut settings = fields.clone();
                 let exclude = settings.remove("exclude").map(|v| strings(&v, &format!("{at}.exclude"), errors));
+                if let Some(r) = take_report_only(&mut settings, &at, errors) {
+                    report_only.insert(id.clone(), r);
+                }
                 (exclude.unwrap_or_default(), settings)
             }
             _ => {
@@ -265,7 +216,7 @@ fn checks(value: &Value, errors: &mut Vec<String>) -> BTreeMap<String, CheckSett
             Err(e) => errors.extend(e.lines().map(|line| format!("{at}.{line}"))),
         }
     }
-    out
+    (out, report_only)
 }
 
 fn sarif(value: &Value, errors: &mut Vec<String>) -> BTreeMap<String, SarifSettings> {

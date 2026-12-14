@@ -196,6 +196,7 @@ fn of_files(root: &Path, files: &BTreeSet<String>, only: Option<Vec<String>>, fo
         health: run.health.as_ref(),
         coverage: run.coverage.as_ref(),
         inventory: None,
+        report_only: &run.report_only,
     };
     Ok(render(format, &view))
 }

@@ -41,6 +41,7 @@ What makes code hard to change safely, counted so the count can only fall.
 | `hidden-unicode` | Bidirectional overrides, Unicode tag characters and zero-width characters — in code, in the files agents load as instructions (the one list `doc-claims` and `agent-config` read too: `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.claude/skills/**`, `.claude/agents/**/*.md`, `.claude/commands/**/*.md`, `.github/copilot-instructions.md`, `.github/instructions/**/*.md`, `.cursor/rules/**`, `.cursorrules`, `*.mdc`; Markdown whatever `exclude` says) and in the agent settings files `agent-config` reads (`instructionFiles` replaces both) | Trojan Source (CVE-2021-42574); prompt injection |
 | `agent-config` | In the agent settings a repository commits (`files` replaces the list: `.claude/settings.json`, `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, `.gemini/settings.json`; comments and trailing commas allowed): a hook or MCP server command that pipes a download into a shell or interpreter, `curl … \| sh`, `bash <(wget …)` (`pipe-to-shell`, high); a script it runs, by a path or as an interpreter's first argument, that the tree does not have (`missing-script`; a program on `PATH`, an absolute path, another variable's, and a path into `node_modules`, `dist` or another build folder are not judged); a permission for every shell command, `Bash`, `Bash(*)`, `*`, or `defaultMode: bypassPermissions` (`allow-all`, high), and the same in a skill's, sub-agent's or command's `allowed-tools`/`tools` front matter (`Bash(git status:*)` passes); an MCP server run by `npx`, `bunx`, `pnpm dlx`, `uvx`, `pipx run` or `uv tool run` from a package with no version or a dist-tag (`unpinned-server`). The files agents load as instructions are read too (`instructionFiles` replaces the list `doc-claims` and `hidden-unicode` read): a `SKILL.md`'s shell blocks as commands, a script it runs missing only when it is neither in the skill's folder nor at the root, and every script a skill bundles for `pipe-to-shell` (one that downloads and then checks a hash passes). Read whatever `exclude` says; static, nothing is fetched. Keyed by kind and what was found | Agent configuration is code that runs on every developer's machine |
 | `agent-instructions` | In the files agents load as instructions (the list `agent-config`, `doc-claims` and `hidden-unicode` read; `instructionFiles` replaces it), code spans and fenced code not read: an `@path` import, Claude Code's and Gemini CLI's syntax for pulling a file in, resolved from the importing file's folder, whose target the tree does not have (`dead-import`, keyed by the path; an email, a mention `@team`, a scope `@types/node`, a version `@1.2.3` and a home path are not imports); a line still holding a template's placeholder, angle-bracketed prose `<project name>` or `TODO`/`TBD` standing alone as its content (`placeholder`, low; an HTML tag, an autolink, `Vec<T>` and a `TODO` in a sentence pass); and the bytes a root file (`roots`: `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, at any depth) loads at start-up with everything it imports, five deep, each file once, over `maxBytes` (16384) (`size`, measured like `size`: over the limit it may only fall) | Every byte of an instruction file is paid on every agent turn, and a stale one misleads every run |
+| `mcp-tools` | The tool, prompt and resource descriptions an MCP server registers, which every agent that connects reads as instructions. SDKs read, in a file that imports one (tests not read): TypeScript/JavaScript `@modelcontextprotocol/sdk` and `fastmcp` (`server.tool(name, "description", …)`, `server.prompt(…)`, `registerTool`/`registerPrompt`/`registerResource` and `addTool`'s `description`, and a hand-listed `{ name, description, inputSchema }`); Python `mcp` and `fastmcp` (`@mcp.tool()`, `@mcp.prompt`, `@mcp.resource(…)` with `description=` or else the function's docstring, `add_tool(fn, description=…)`, `Tool(name=…, description=…)`). A description must not address the model (`imperative`, high, not recorded by `--accept-new`; keyed by tool and pattern): `override` — ignore, disregard, forget or override instructions, rules or prompts; `conceal` — do not tell, mention or reveal to the user, without telling, hide from the user; `precedence` — before using any other tool, always call this tool; `secrets` — a clause opening with read, open, send, pass, attach, upload, … and naming `~/.ssh`, `id_rsa`, `.env`, `~/.aws`, `.npmrc`, `.netrc`, `credentials.json` ("Reads the file at `path`" and "Loads a .env file" describe the tool and pass); `framing` — a tag such as `<IMPORTANT>` or `<system>`. Nor name a URL (`exfil`, keyed by tool and URL) unless `urls` lists its prefix, the tool's documented endpoint. Hidden characters are read as the model reads them (tag characters as the ASCII they spell), so an instruction hidden in them is `imperative` too; the characters themselves are `hidden-unicode`'s and not reported twice. A pattern waived more than one time in ten goes | Tool poisoning: a description is a prompt to every agent that connects |
 
 ## Tests
 
@@ -97,31 +98,32 @@ A check reads a file only if its language's pack offers what the check needs; a 
 | `env` | `text.env_reads` | yes | yes | yes | **no** | yes | yes |
 | `escape-hatches` | `text` | yes | yes | yes | yes | yes | yes |
 | `style-literals` | `styles` | yes | **no** | **no** | **no** | **no** | **no** |
-| `size` | `functions` | yes | yes | yes | **no** | yes | yes |
-| `complexity` | `functions`, `health` | yes | yes | yes | **no** | yes | yes |
+| `size` | `functions` | yes | yes | yes | yes | yes | yes |
+| `complexity` | `functions`, `health` | yes | yes | yes | yes | yes | yes |
 | `error-handling` | `text.handler` | yes | yes | yes | **no** | yes | yes |
 | `layers` | `modules` | yes | yes | yes | yes | yes | yes |
 | `calls` | `modules` | yes | yes | yes | yes | yes | yes |
-| `cycles` | `modules.module_id` | yes | yes | **no** | **no** | **no** | yes |
+| `cycles` | `modules.cycles` | yes | yes | yes | **no** | **no** | yes |
 | `deferred-imports` | `modules.local` | **no** | yes | **no** | **no** | **no** | **no** |
 | `dependencies` | `modules.packages` | yes | yes | yes | **no** | yes | yes |
 | `hidden-unicode` | — | yes | yes | yes | yes | yes | yes |
-| `test-count` | `testing` | yes | yes | yes | **no** | yes | yes |
-| `test-assertions` | `testing.asserts` | yes | yes | **no** | **no** | yes | yes |
+| `mcp-tools` | `mcp` | yes | yes | **no** | **no** | **no** | **no** |
+| `test-count` | `testing` | yes | yes | yes | yes | yes | yes |
+| `test-assertions` | `testing.asserts` | yes | yes | **no** | yes | yes | yes |
 | `test-mocks` | `testing.mocks`, `modules` | yes | yes | **no** | **no** | **no** | yes |
-| `stubs` | `health` | yes | yes | yes | **no** | yes | yes |
+| `stubs` | `health` | yes | yes | yes | yes | yes | yes |
 | `comment-narration` | — | yes | yes | yes | yes | yes | yes |
 | `source-pins` | `gates.reads` | yes | yes | yes | **no** | yes | yes |
 | `dark-tests` | `gates.skips` | yes | yes | yes | **no** | yes | yes |
-| `test-tautology` | `testing` | yes | yes | yes | **no** | yes | yes |
-| `test-mirror` | `testing` | yes | yes | yes | **no** | yes | yes |
-| `test-sleeps` | `testing` | yes | yes | yes | **no** | yes | yes |
+| `test-tautology` | `testing` | yes | yes | yes | yes | yes | yes |
+| `test-mirror` | `testing` | yes | yes | yes | yes | yes | yes |
+| `test-sleeps` | `testing` | yes | yes | yes | yes | yes | yes |
 | `property-runs` | `testing.runs` | yes | yes | **no** | **no** | yes | yes |
 | `test-only-code` | `gates.imports` | yes | yes | **no** | **no** | **no** | **no** |
 | `tag-dispatch` | `dispatch` | yes | yes | yes | **no** | yes | yes |
 | `single-implementation` | `seams` | yes | yes | yes | **no** | yes | yes |
 | `literals` | `literals` | yes | yes | **no** | **no** | yes | yes |
-| `duplication` | `functions` | yes | yes | yes | **no** | yes | yes |
+| `duplication` | `functions` | yes | yes | yes | yes | yes | yes |
 | `shapes` | `records` | yes | yes | yes | **no** | yes | yes |
 | `requirement-ids` | — | yes | yes | yes | yes | yes | yes |
 | `flags` | — | yes | yes | yes | yes | yes | yes |

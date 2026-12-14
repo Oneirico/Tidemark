@@ -277,9 +277,44 @@ on in a pull request of its own that runs `tidemark baseline` first.
 
 The baseline is written one entry per line, sorted, so two pull requests that
 each lower the mark usually touch different lines and merge cleanly. They
-conflict when both moved the same entry, or two neighbouring ones. Never
-resolve that by hand: the baseline is derived from the code, so derive it
-again from the merged code.
+conflict when both moved the same entry, or two neighbouring ones — an
+everyday event once agents work on parallel branches. Never resolve that by
+editing the JSON.
+
+**The merge driver.** `tidemark merge-baseline` merges the three versions of
+the file — the common ancestor, yours, theirs — entry by entry, without
+scanning a half-merged tree. Wire it up once: commit the first line, and run
+the second in each clone (and in CI, before any merge it does). `tidemark
+init` prints both; it does not write git config itself.
+
+```bash
+echo '.tidemark/baseline.json merge=tidemark' >> .gitattributes
+git config merge.tidemark.driver "tidemark merge-baseline %O %A %B"
+```
+
+Per entry it takes:
+
+| The two branches | Result |
+|---|---|
+| one changed it, the other did not | that branch's value — a lowering, a removal, an `--accept-new` |
+| both lowered it, or one removed it | the lower; removed if either removed it |
+| both added it, alike | that entry |
+| both raised it (two `--accept-new`) to different values, or one raised what the other lowered | **a conflict** |
+
+Floors run the other way: raised on both, the higher; a floor lowered on one
+branch and moved on the other conflicts. The result is never weaker than
+either branch. On a conflict the driver leaves conflict markers around the
+entries it would not choose between — each side of a hunk reads as a valid
+baseline — exits 1, and git reports the file as conflicted. That is two
+reviewed decisions meeting; resolve it with the recipe below.
+
+Where both branches lowered an entry, the merged code may hold fewer findings
+than either: the driver says so. Run `tidemark baseline` after the merge to
+lower the mark the rest of the way; in [strict mode](configuration.md#strict-mode)
+`tidemark check` fails until you do.
+
+**By hand.** Without the driver, or when it leaves a conflict, derive the
+baseline again from the merged code:
 
 ```bash
 git merge origin/main                        # or whatever your base branch is

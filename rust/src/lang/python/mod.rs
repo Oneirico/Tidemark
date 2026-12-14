@@ -9,6 +9,7 @@ mod functions;
 mod gates;
 mod health;
 mod literals;
+mod mcp;
 mod modules;
 mod mutation;
 mod packages;
@@ -24,6 +25,7 @@ pub static PYTHON: Pack = Pack {
     fences: &["py", "python", "python3", "py3", "pycon", "pyi"],
     grammar,
     comment,
+    prepare: super::as_written,
     caps: Caps {
         functions: functions::CAP,
         health: health::CAP,
@@ -38,6 +40,7 @@ pub static PYTHON: Pack = Pack {
         styles: None,
         literals: literals::CAP,
         classes: classes::CAP,
+        mcp: mcp::CAP,
     },
 };
 

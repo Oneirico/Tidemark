@@ -11,7 +11,8 @@
 //! Each path in code counts once per file: a later one written the same way
 //! as an earlier path, or as a `use` before it, is the same dependency.
 //!
-//! `mod x;` declares a module, it does not reach one: not an import. Neither
+//! `mod x;` declares a module, it does not reach one: not an import, but an
+//! edge of the change map (`declares.rs`). Neither
 //! is a visibility path (`pub(in crate::lang)`), nor an attribute's arguments
 //! (`#[allow(clippy::x)]`, `#[cfg(…)]`), which name lints and predicates.
 use tree_sitter::Node;
@@ -26,11 +27,15 @@ pub(in crate::lang) static CAP: Option<&Modules> = Some(&Modules {
     // Only `crate`, `self` and `super` name a file; any other first segment
     // is a crate or a name brought in by a `use`, which needs resolution.
     rooted: |_| None,
+    // A file is the module `rustc` makes of it: `a.rs` and `a/mod.rs` are `a`.
+    module_id: Some(module_of),
     // Modules of one crate may `use` each other in a loop: Rust compiles the
     // crate as one unit, so a crate-internal cycle is legal and common (a
     // module and its `tests` child, `use super::*` both ways). A cycle check
     // would report what the language intends.
-    module_id: None,
+    cycles: false,
+    items: true,
+    declares: Some(declares::declares),
     local: None,
     // A char literal is one token with no node inside it, so its quotes
     // could not stay code; one character cannot hold a call, so it stays.
@@ -291,5 +296,6 @@ fn module_of(from: &str) -> String {
     if matches!(name, "lib" | "main") && crate_root(from) == Some(dir) { dir.to_owned() } else { bare.to_owned() }
 }
 
+mod declares;
 #[cfg(test)]
 mod tests;

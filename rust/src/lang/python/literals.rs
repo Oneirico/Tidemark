@@ -55,7 +55,7 @@ fn reports(call: &Node, text: &str) -> bool {
 }
 
 /// A string's contents, its parts joined; none when it interpolates.
-fn contents(node: Node, text: &str) -> Option<String> {
+pub(super) fn contents(node: Node, text: &str) -> Option<String> {
     let parts = if node.kind() == "concatenated_string" { items(&node) } else { vec![node] };
     let mut out = String::new();
     for part in parts {
