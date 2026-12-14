@@ -10,6 +10,7 @@ use serde::{Serialize, Serializer};
 use crate::engine::health::number;
 use crate::engine::overview::{Band, ClassRow, FileMove, FileState, FunctionRow, Overview, Round};
 
+mod gate;
 mod style;
 mod svg;
 
@@ -319,12 +320,13 @@ pub fn overview_html(o: &Overview) -> String {
         "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n\
          <meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">\n\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
-         <title>Tidemark overview{span}</title>\n<style>{}</style>\n</head>\n<body>\n<main>\n{}\n{}\n{}\n{}\n{}\n{}\n\
+         <title>Tidemark overview{span}</title>\n<style>{}</style>\n</head>\n<body>\n<main>\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n\
          <footer>Drawn from <code>{}</code>, written by Tidemark {}: every number here is one \
          <code>--format json</code> gives (docs/overview.md).</footer>\n</main>\n</body>\n</html>\n",
         style::CSS,
         header(o),
         totals(o),
+        gate::section(o),
         findings(o),
         bands(o),
         ranked(o),

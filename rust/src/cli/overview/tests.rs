@@ -245,3 +245,64 @@ fn the_page_is_drawn_from_the_json_and_fetches_nothing() {
     assert!(page.contains("<tr><td><code>Handler</code></td><td>class</td><td>lib/util.py</td>"), "{page}");
     assert!(page.contains("<th scope=\"row\">Classes: class</th><td class=\"n\">0</td><td class=\"n\">1</td>"));
 }
+
+fn baseline_json(entries: &str) -> String {
+    format!("{{\n  \"version\": 2,\n  \"entries\": {{{entries}}}\n}}\n")
+}
+
+/// Three rounds (#97): a baseline recorded, then a waiver, then the mark raised.
+fn gate_fixture(name: &str) -> Repo {
+    let r = Repo::new(name);
+    let entry = |n: u32| format!("\"complexity|parameters|src/a.py|busy\": {{ \"n\": {n} }}");
+    r.commit(&[("src/a.py", BUSY), (".tidemark/baseline.json", &baseline_json(&entry(1)))], &[]);
+    r.git(&["tag", "one"]);
+    let waived = BUSY
+        .replace("def busy(", "def wide(")
+        .replace("def wide", "# tidemark: allow complexity kept wide by design\ndef wide");
+    r.commit(&[("src/b.py", &waived)], &[]);
+    r.git(&["tag", "two"]);
+    let raised = format!("{}, \"size|lines|src/b.py|src/b.py\": {{ \"n\": 1, \"m\": 500 }}", entry(2));
+    r.commit(&[(".tidemark/baseline.json", &baseline_json(&raised))], &[]);
+    r
+}
+
+#[test]
+fn each_round_says_how_the_gate_was_used() {
+    let r = gate_fixture("gate");
+    let o = overview_of(&r, "one=one,two=two,three=HEAD", 10);
+    let gate = |i: usize| o["rounds"][i]["gate"].clone();
+    // The first round: a baseline, nothing to compare it with, no waiver.
+    assert_eq!(gate(0)["waived"], 0);
+    assert_eq!(gate(0)["baseline"]["entries"], 1);
+    assert_eq!(gate(0)["baseline"]["sincePrevious"], Value::Null);
+    // The second: one waiver, the rule's rate beside its findings; the mark held.
+    assert_eq!(gate(1)["waived"], 1);
+    assert_eq!(
+        gate(1)["waiversByRule"]["complexity/parameters"],
+        serde_json::json!({ "findings": 1, "waived": 1, "waiverRate": 0.5 })
+    );
+    assert_eq!(gate(1)["baseline"]["sincePrevious"]["raised"], 0);
+    assert_eq!(gate(1)["baseline"]["sincePrevious"]["accepted"], serde_json::json!([]));
+    // The third: one entry raised, one added — debt accepted, not paid.
+    let since = &gate(2)["baseline"]["sincePrevious"];
+    assert_eq!(
+        (since["raised"].as_u64(), since["added"].as_u64(), since["lowered"].as_u64()),
+        (Some(1), Some(1), Some(0))
+    );
+    assert_eq!(since["accepted"][0]["key"], "complexity|parameters|src/a.py|busy");
+    assert_eq!(since["accepted"][0]["before"], serde_json::json!({ "n": 1 }));
+    assert_eq!(since["accepted"][0]["after"], serde_json::json!({ "n": 2 }));
+    assert_eq!(gate(2)["baseline"]["findings"], 3);
+    let text = run(&Args { format: Format::Text, ..args(&r.0, "one=one,two=two,three=HEAD", 10) }).unwrap();
+    assert!(text.lines().any(|l| l.split_whitespace().eq(["waived", "0", "1", "1"])), "{text}");
+    assert!(text.lines().any(|l| l.split_whitespace().eq(["entries", "raised", "–", "0", "2"])), "{text}");
+}
+
+#[test]
+fn a_round_without_a_readable_baseline_has_none_and_nothing_since() {
+    let r = gate_fixture("no-baseline");
+    r.commit(&[(".tidemark/baseline.json", "{ \"version\": 1, \"entries\": {} }\n")], &[]);
+    let o = overview_of(&r, "three=HEAD~1,old=HEAD", 10);
+    assert_eq!(o["rounds"][1]["gate"]["baseline"], Value::Null);
+    assert_eq!(o["rounds"][0]["gate"]["baseline"]["sincePrevious"], Value::Null);
+}

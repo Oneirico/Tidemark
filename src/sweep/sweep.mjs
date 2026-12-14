@@ -23,8 +23,18 @@ function refuseUnlessReadOnly(permissions, what) {
   if (extra.length) throw new SweepRefused(`${what} has more than read-only contents and metadata (${extra.join(", ")}); refusing to sweep`);
 }
 
+// A rule whose waiver rate passes this is likely wrong, not the code (ADR-0001 §5).
+export const WAIVER_RATE_LIMIT = 0.1;
+
+// How each repository uses the gate (#97), rolled up beside its totals: the
+// findings it waives, and the rules it waives past the limit. A report from a
+// binary without `rules` gives none.
+const overWaived = (rules = {}) =>
+  Object.entries(rules).filter(([, r]) => r.waiverRate > WAIVER_RATE_LIMIT).map(([id]) => id).sort();
+
 const summary = (r) => r.report
-  ? { repo: r.repo, sha: r.sha, adopted: r.adopted, exit: r.exit, files: r.report.files, totals: r.report.totals }
+  ? { repo: r.repo, sha: r.sha, adopted: r.adopted, exit: r.exit, files: r.report.files, totals: r.report.totals,
+      waived: r.report.waived ?? 0, overWaived: overWaived(r.report.rules) }
   : { repo: r.repo, sha: r.sha, adopted: r.adopted, error: r.error };
 
 function sweepOne(repo, token, { out, clone, scanRepo }) {

@@ -7,15 +7,18 @@
 //! repositories compare; changing one, or a field's meaning, bumps the format.
 use serde::{Serialize, Serializer};
 
+use crate::engine::baseline::Baseline;
 use crate::engine::health::{MODEL, number};
 use crate::engine::run::RunResult;
 
 mod classes;
 mod moves;
 mod round;
+mod usage;
 
 pub use classes::{ClassCounts, ClassRow};
 pub use moves::{FileMove, FileState, Moves};
+pub use usage::{Accepted, BaselineUse, Count, Since, Usage, WaiverRate};
 
 pub const FORMAT: &str = "tidemark/overview@1";
 
@@ -26,12 +29,14 @@ pub const COMPLEXITY_BANDS: [(u64, Option<u64>); 5] =
 pub const PARAMETER_BANDS: [(u64, Option<u64>); 4] = [(0, Some(2)), (3, Some(5)), (6, Some(8)), (9, None)];
 
 /// One round to measure: a name the user gave, the ref as given, the commit
-/// it resolved to, and today's config's run over that commit's tree.
+/// it resolved to, today's config's run over that commit's tree, and the
+/// baseline that tree commits (None with none, or one this Tidemark cannot read).
 pub struct RoundRun<'a> {
     pub name: &'a str,
     pub reference: &'a str,
     pub commit: &'a str,
     pub run: &'a RunResult,
+    pub baseline: Option<&'a Baseline>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -64,6 +69,8 @@ pub struct Round {
     pub most_complex: Vec<FunctionRow>,
     pub widest: Vec<FunctionRow>,
     pub largest_classes: Vec<ClassRow>,
+    /// How the gate was used (#97): waivers, and the baseline's moves.
+    pub gate: Usage,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -125,8 +132,14 @@ pub(crate) fn maybe<S: Serializer>(x: &Option<f64>, s: S) -> Result<S::Ok, S::Er
 
 /// The overview of `rounds`, at least two of them (the CLI refuses fewer).
 pub fn overview(rounds: &[RoundRun], version: &str, top: usize) -> Overview {
-    let measured: Vec<Round> =
-        rounds.iter().map(|r| round::measure(r, &classes::classes_of(&r.run.sources), top)).collect();
+    let measured: Vec<Round> = rounds
+        .iter()
+        .enumerate()
+        .map(|(i, r)| {
+            let previous = i.checked_sub(1).and_then(|p| rounds.get(p));
+            round::measure(r, previous, &classes::classes_of(&r.run.sources), top)
+        })
+        .collect();
     let files = match (rounds.first(), rounds.last()) {
         (Some(first), Some(last)) => moves::moves(first, last, top),
         _ => Moves::default(),

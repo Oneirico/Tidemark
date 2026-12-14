@@ -1,7 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::*;
-use crate::engine::overview::{ClassCounts, Findings, Moves, Totals};
+use crate::engine::overview::{
+    Accepted, BaselineUse, ClassCounts, Count, Findings, Moves, Since, Totals, Usage, WaiverRate,
+};
 use crate::report::overview_json;
 
 /// What a file name may hold: markup, both quotes, an ampersand, the end of
@@ -118,6 +120,24 @@ fn round(name: &str, commit: &str, code_lines: u64, health: Option<f64>, planted
             code_lines: 211,
             line: 8,
         }],
+        gate: gate(planted),
+    }
+}
+
+/// A round's gate (#97): a waived rule named by `planted`, and a baseline
+/// that took on one entry since the round before.
+fn gate(planted: &str) -> Usage {
+    let rate = WaiverRate { findings: 7, waived: 2, waiver_rate: 0.222 };
+    let accepted = Accepted {
+        key: format!("size|lines|src/{planted}.py|src/{planted}.py"),
+        before: Some(Count { n: 1, m: Some(420) }),
+        after: Count { n: 1, m: Some(455) },
+    };
+    let since = Since { added: 0, raised: 1, lowered: 3, removed: 2, floors_lowered: 0, accepted: vec![accepted] };
+    Usage {
+        waived: 2,
+        waivers_by_rule: [(format!("complexity/{planted}"), rate)].into(),
+        baseline: Some(BaselineUse { entries: 19, findings: 26, floors: 4, since_previous: Some(since) }),
     }
 }
 
@@ -167,6 +187,8 @@ fn what_a_file_or_function_name_holds_is_escaped_never_run() {
         format!("size/{PLANT}"),
         format!("round1{PLANT}"),
         format!("lib/{PLANT}.rs"),
+        format!("complexity/{PLANT}"),
+        format!("size|lines|src/{PLANT}.py|src/{PLANT}.py"),
     ] {
         assert!(text.contains(&shown), "{shown} does not read back as it was");
     }
@@ -222,6 +244,26 @@ fn a_null_is_a_dash_and_numbers_are_written_as_the_json_writes_them() {
     assert_eq!(num(7.0), "7");
     assert!(page.contains("<td class=\"n\">-45</td>"));
     assert!(page.contains("<span class=\"absent\">absent</span>"), "a file new in the last round");
+}
+
+#[test]
+fn the_gate_sits_beside_the_health_trend_with_its_rates_and_accepted_debt() {
+    let page = overview_html(&overview("plain"));
+    let gate = page.find("How the gate was used").unwrap();
+    assert!(page.find("<h2>Findings</h2>").unwrap() > gate, "right after the totals");
+    assert!(page[gate..].contains("<figcaption>Mean health</figcaption>"));
+    assert!(page.contains("<th scope=\"row\">Entries raised</th><td class=\"n\">1</td>"));
+    assert!(page.contains("<td class=\"n\">2 (0.222)</td>"), "waived, then the rate");
+    assert!(page.contains("1 (measure 420)") && page.contains("1 (measure 455)"));
+    // The nearest false positive: no waiver and no baseline is said, never drawn as 0.
+    let mut quiet = overview("plain");
+    for r in &mut quiet.rounds {
+        r.gate = Usage::default();
+    }
+    let page = overview_html(&quiet);
+    assert!(page.contains("Waivers by rule: none in any round."));
+    assert!(page.contains("<th scope=\"row\">Baseline entries</th><td class=\"n\">–</td><td class=\"n\">–</td>"));
+    assert!(!page.contains("debt accepted"));
 }
 
 #[test]
