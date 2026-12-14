@@ -55,6 +55,15 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -94,12 +103,21 @@
                   "minimum": 1,
                   "type": "integer"
                 },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
                 "roots": {
                   "description": "Globs of the instruction files loaded at start-up, whose size counts their imports. Replaces the default list (AGENTS.md, CLAUDE.md, GEMINI.md, .github/copilot-instructions.md, at any depth).",
                   "items": {
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -126,6 +144,10 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
                 },
                 "rules": {
                   "items": {
@@ -181,6 +203,11 @@
                     "type": "object"
                   },
                   "type": "array"
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -212,6 +239,15 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -275,9 +311,18 @@
                   "minimum": 1,
                   "type": "integer"
                 },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
                 "tests": {
                   "description": "Measure test files too (default false): for a repository that is mostly tests.",
                   "type": "boolean"
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -304,6 +349,15 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -338,12 +392,21 @@
                     "dir"
                   ]
                 },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
                 "pythonRoots": {
                   "description": "Directories absolute Python imports resolve against, e.g. \"src\".",
                   "items": {
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -377,6 +440,15 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -410,6 +482,15 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -444,12 +525,21 @@
                   },
                   "type": "array"
                 },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
                 "sections": {
                   "description": "Headings whose section is the decision, ignoring case and a leading number (default \"Decision\", \"Decision outcome\").",
                   "items": {
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -500,6 +590,10 @@
                   "minimum": 1,
                   "type": "integer"
                 },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
                 "proposedDays": {
                   "description": "With `--base`: days a record may stay Proposed before it is reported (default 30).",
                   "minimum": 1,
@@ -508,6 +602,11 @@
                 "unenforced": {
                   "description": "Report, never gating, each accepted record that no `layers` or `calls` rule names in its `decision` (default false).",
                   "type": "boolean"
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -558,6 +657,15 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -619,6 +727,15 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -659,6 +776,15 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -714,6 +840,15 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -740,6 +875,15 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -777,6 +921,15 @@
                 "images": {
                   "description": "Whether an image whose file is missing is a finding (default true). Off for a repository whose screenshots are kept out of git on purpose.",
                   "type": "boolean"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -848,6 +1001,10 @@
                   },
                   "type": "array"
                 },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
                 "orphanDays": {
                   "description": "Report an orphan only once no commit has touched it for this many days, judged from HEAD's commit time (default: none, every orphan; needs git).",
                   "minimum": 1,
@@ -866,6 +1023,11 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -905,6 +1067,15 @@
                   "description": "The fewest tokens the smaller body of a copy has to be reported.",
                   "minimum": 10,
                   "type": "integer"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -938,6 +1109,15 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -964,6 +1144,15 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -1027,6 +1216,15 @@
                     ]
                   },
                   "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -1061,8 +1259,17 @@
                   },
                   "type": "array"
                 },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
                 "read": {
                   "description": "A pattern over code (comments blanked) whose first group (or, with none, whole match) is a flag read, e.g. `isEnabled\\(\"([\\w.-]+)\"\\)`. Off until set, with `defined`.",
+                  "type": "string"
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
                   "type": "string"
                 }
               },
@@ -1097,6 +1304,15 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -1123,6 +1339,10 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
                 },
                 "rules": {
                   "items": {
@@ -1176,6 +1396,11 @@
                     "type": "object"
                   },
                   "type": "array"
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -1249,6 +1474,57 @@
                   "description": "The fewest words a string has to be counted.",
                   "minimum": 1,
                   "type": "integer"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
+        "mcp-tools": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch mcp-tools off."
+            },
+            {
+              "const": true,
+              "description": "Run mcp-tools with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "MCP tool descriptions describe the tool",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
+                },
+                "urls": {
+                  "description": "URL prefixes a description may name: a tool's documented endpoint (`https://api.example.com/`). Any other URL is `exfil`.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
                 }
               },
               "type": "object"
@@ -1275,6 +1551,10 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
                 },
                 "rules": {
                   "items": {
@@ -1388,6 +1668,11 @@
                     "type": "object"
                   },
                   "type": "array"
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -1414,6 +1699,15 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -1445,6 +1739,15 @@
                   "description": "The fewest runs a property may set as a number (default 100).",
                   "minimum": 1,
                   "type": "integer"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -1474,6 +1777,15 @@
                 },
                 "ids": {
                   "description": "A pattern a requirement id matches, e.g. `\\bREQ-\\d+\\b`. Off until set.",
+                  "type": "string"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
                   "type": "string"
                 }
               },
@@ -1519,11 +1831,20 @@
                   "minimum": 2,
                   "type": "integer"
                 },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
                 "overlap": {
                   "description": "The share of field names two records must have in common (shared over all) to be reported. Default 0.7.",
                   "exclusiveMinimum": 0,
                   "maximum": 1,
                   "type": "number"
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -1555,6 +1876,15 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -1591,6 +1921,15 @@
                   "description": "Code lines a function may have (default 80).",
                   "minimum": 1,
                   "type": "integer"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -1617,6 +1956,15 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -1650,10 +1998,19 @@
                   },
                   "type": "array"
                 },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
                 "staleDays": {
                   "description": "Report a live change no commit has touched for this many days, judged from HEAD's commit time (default: none; needs git).",
                   "minimum": 1,
                   "type": "integer"
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -1680,6 +2037,15 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -1729,6 +2095,10 @@
                   },
                   "type": "array"
                 },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
                 "percentages": {
                   "default": true,
                   "description": "Whether a percentage (`100%`, `50%`) is allowed as a size.",
@@ -1769,6 +2139,11 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -1881,6 +2256,15 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -1914,6 +2298,15 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -1940,6 +2333,15 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -1981,6 +2383,15 @@
                   "description": "Names and literals a test body needs before it is compared with the others (default 4).",
                   "minimum": 1,
                   "type": "integer"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -2019,6 +2430,15 @@
                   "description": "Mocks a test file may average per test (default 3).",
                   "minimum": 1,
                   "type": "integer"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -2052,6 +2472,15 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -2078,6 +2507,15 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -2104,6 +2542,15 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -2131,6 +2578,10 @@
                   },
                   "type": "array"
                 },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
                 "sources": {
                   "description": "Where the version is written: a file from the root and, optionally, a pattern whose first group is the version (its first match is read). With no pattern, a manifest's own version field. Off until set.",
                   "items": {
@@ -2149,6 +2600,11 @@
                     "type": "object"
                   },
                   "type": "array"
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
                 }
               },
               "type": "object"

@@ -178,10 +178,11 @@ fn relative(from: &str, path: &str) -> String {
 }
 
 // A mutant the language refuses to load was not caught by a test; it is not
-// counted. Rust's `error[E…]` is a mutant the compiler refused.
+// counted. Rust's `error[E…]` and Go's `[build failed]` are a mutant the
+// compiler refused.
 static INVALID: LazyLock<Option<Regex>> = LazyLock::new(|| {
     Regex::new(
-        r"SyntaxError|IndentationError|TabError|ParseError|Unexpected token|ERROR: LoadError: syntax|error\[E\d{4}\]",
+        r"SyntaxError|IndentationError|TabError|ParseError|Unexpected token|ERROR: LoadError: syntax|error\[E\d{4}\]|\[build failed\]",
     )
     .ok()
 });

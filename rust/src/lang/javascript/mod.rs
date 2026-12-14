@@ -11,6 +11,7 @@ mod functions;
 mod gates;
 mod health;
 mod literals;
+mod mcp;
 mod modules;
 mod mutation;
 mod packages;
@@ -28,6 +29,7 @@ pub static JAVASCRIPT: Pack = Pack {
     fences: &["js", "javascript", "ts", "typescript", "jsx", "tsx", "mjs", "cjs"],
     grammar,
     comment,
+    prepare: super::as_written,
     caps: Caps {
         functions: functions::CAP,
         health: health::CAP,
@@ -42,6 +44,7 @@ pub static JAVASCRIPT: Pack = Pack {
         styles: styles::CAP,
         literals: literals::CAP,
         classes: classes::CAP,
+        mcp: mcp::CAP,
     },
 };
 

@@ -128,7 +128,7 @@ fn dir_level_folds_files_into_directories() {
 }
 
 #[test]
-fn separate_loops_are_separate_findings_tests_and_unfollowed_languages_are_not_nodes() {
+fn separate_loops_are_separate_findings_tests_and_unfollowed_languages_are_not_nodes_and_a_julia_include_loop_is() {
     let files = [
         ("a.ts", "import './b';\n"),
         ("b.ts", "import './a';\n"),
@@ -141,7 +141,8 @@ fn separate_loops_are_separate_findings_tests_and_unfollowed_languages_are_not_n
         ("j/a.jl", "include(\"b.jl\")\n"),
         ("j/b.jl", "include(\"a.jl\")\n"),
     ];
-    assert_eq!(keys(json!({}), &files), vec!["a,b", "c,d"]);
+    // Two files that include each other never finish loading.
+    assert_eq!(keys(json!({}), &files), vec!["a,b", "c,d", "j/a,j/b"]);
 }
 
 #[test]

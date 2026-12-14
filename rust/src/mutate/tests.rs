@@ -72,6 +72,9 @@ fn the_survival_rate_leaves_out_invalid_mutants() {
 fn a_failure_the_language_refused_to_load_is_invalid_not_killed() {
     let outcome = |exit, output: &str| process::Outcome { exit, ms: 0, output: output.to_owned(), error: None };
     assert_eq!(fate(&outcome(process::Exit::Fail, "SyntaxError: Unexpected token")), Fate::Invalid);
+    let go = "./gate.go:9:1: missing return\nFAIL\tm/gate [build failed]";
+    assert_eq!(fate(&outcome(process::Exit::Fail, go)), Fate::Invalid);
+    assert_eq!(fate(&outcome(process::Exit::Fail, "--- FAIL: TestAllow\nFAIL\tm/gate\t0.01s")), Fate::Killed);
     assert_eq!(fate(&outcome(process::Exit::Fail, "AssertionError: denied")), Fate::Killed);
     assert_eq!(fate(&outcome(process::Exit::Timeout, "SyntaxError")), Fate::Killed);
     assert_eq!(fate(&outcome(process::Exit::Pass, "")), Fate::Survived);

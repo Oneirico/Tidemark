@@ -17,7 +17,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
-use super::{CONFIG_DIR, CONFIG_FILE, CheckSetting, Config, strings};
+use super::{CONFIG_DIR, CONFIG_FILE, CheckSetting, Config, report_only, strings};
 use crate::checks::Output;
 use crate::checks::context::SourceFile;
 use crate::checks::glob::matches_any;
@@ -284,7 +284,9 @@ fn package_checks(
             Value::Bool(true) => {}
             Value::Object(fields) => {
                 for (name, v) in fields {
-                    if name == "exclude" {
+                    if name == report_only::MODE || name == report_only::UNTIL {
+                        errors.push(format!("{at}.{name}: only the root config sets it"));
+                    } else if name == "exclude" {
                         exclude.extend(strings(v, &format!("{at}.exclude"), errors));
                     } else {
                         settings.insert(name.clone(), v.clone());

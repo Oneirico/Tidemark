@@ -32,6 +32,7 @@ pub mod instructions;
 pub mod layers;
 pub mod literals;
 pub mod manifests;
+pub mod mcp_tools;
 pub mod pairs;
 pub mod parallel;
 pub mod parse;
@@ -54,7 +55,15 @@ pub mod test_only_code;
 pub mod test_sleeps;
 pub mod test_tautology;
 #[cfg(test)]
+mod tests_bash;
+#[cfg(test)]
 mod tests_go;
+#[cfg(test)]
+mod tests_go_gates;
+#[cfg(test)]
+mod tests_go_records;
+#[cfg(test)]
+mod tests_go_testing;
 #[cfg(test)]
 mod tests_schema;
 pub mod versions;
@@ -180,6 +189,7 @@ pub fn all() -> &'static [&'static dyn Check] {
         &hidden_unicode::HiddenUnicode,
         &agent_config::AgentConfig,
         &agent_instructions::AgentInstructions,
+        &mcp_tools::McpTools,
         &test_count::TestCount,
         &test_assertions::TestAssertions,
         &test_mocks::TestMocks,
