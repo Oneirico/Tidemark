@@ -246,3 +246,18 @@ def test_only_the_door_constructs_a_cursor():
     let read = [files[0], files[1], files[2], ("tests/test_door.py", both.as_str())];
     assert_eq!(keys(&read), ["tests/test_door.py:pin:src/pkg/door.py=1"]);
 }
+
+#[test]
+fn rust_a_runtime_files_text_asserted_is_a_pin_and_a_fixture_or_a_ban_is_not() {
+    let test = "const GATE: &str = include_str!(\"../src/gate.rs\");\n\
+                #[test]\nfn gated() {\n    assert!(GATE.contains(\"assert_allowed(req)?\"));\n    assert!(!GATE.contains(\"unwrap()\"));\n\
+                let src = std::fs::read_to_string(\"src/other.rs\").unwrap();\n    assert!(src.contains(\"x = 1\"));\n\
+                assert_eq!(render(), include_str!(\"fixtures/expected.txt\"));\n\
+                assert!(parse(include_str!(\"../src/other.rs\")).is_ok());\n}\n";
+    let files = [
+        ("src/gate.rs", "pub fn lookup(req: Req) -> R { assert_allowed(req)?; find(req) }\n"),
+        ("src/other.rs", "pub const X: u8 = 1;\n"),
+        ("tests/gate.rs", test),
+    ];
+    assert_eq!(keys(&files), ["tests/gate.rs:pin:src/gate.rs=1", "tests/gate.rs:pin:src/other.rs=1"]);
+}

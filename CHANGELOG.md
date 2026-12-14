@@ -13,6 +13,17 @@ versions: [docs/releasing.md](docs/releasing.md).
   `pq`, in any manifests of one ecosystem. Fix the typo, or list a pair both
   meant under the check's `alike` with a `because`; or run `tidemark
   report`, then `tidemark baseline --accept-new`, and review the diff.
+- **Expect Rust findings from `dark-tests`, `source-pins` and `tag-dispatch`**
+  (#88). They now read Rust: a test that returns early when an environment
+  variable is unset, or a bare `#[ignore]` no CI file runs with `--ignored`
+  or `--include-ignored`; an assertion on the text `include_str!` or
+  `fs::read_to_string` reads from a runtime `.rs` file; and one vocabulary of
+  strings, or of enum variants past a catch-all arm, matched on across files.
+  A Rust repository sees these on its first run with this version. Fix them;
+  name a reasoned `#[ignore = "…"]`; list a sanctioned vocabulary in
+  `tag-dispatch`'s `allow`; or run `tidemark report`, then `tidemark baseline
+  --accept-new`, and review the diff. `test-only-code` still skips Rust, and
+  says why.
 - **Expect `duplication` findings in a repository with copied functions**
   (#40). It is on by default and new: a function body of 50 tokens or more
   whose runs of tokens another function holds 80 % of is a finding on the
@@ -191,6 +202,9 @@ versions: [docs/releasing.md](docs/releasing.md).
   ([adopting §5](docs/adopting.md#when-the-baseline-conflicts)).
 
 ### Fixed
+- **`dark-tests` no longer reports a gate that holds back no test** (#88):
+  a Julia `if haskey(ENV, …)` with no `@test` inside it, or a helper's early
+  return, was a finding of 0 tests; every test it could skip still runs.
 - **Imported SARIF and coverage written on Windows** (#45): a
   `file:///C:/…` URI, and a test report's `C:\…\x.py`, now name the file
   under the root instead of none.

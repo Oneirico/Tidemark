@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use super::*;
-use crate::lang::{BASH, JAVASCRIPT, JULIA, PYTHON, Pack, compile, pack_of, parse};
+use crate::lang::{BASH, JAVASCRIPT, JULIA, PYTHON, Pack, RUST, compile, pack_of, parse};
 
 /// Every query of a pack's `gates`, by name.
 fn queries(gates: &Gates) -> Vec<(&'static str, &'static str)> {
@@ -14,8 +14,8 @@ fn queries(gates: &Gates) -> Vec<(&'static str, &'static str)> {
 
 #[test]
 fn every_query_compiles_on_every_grammar_of_its_pack() {
-    let grammars: [(&Pack, &[&str]); 3] =
-        [(&JAVASCRIPT, &["a.js", "a.ts", "a.tsx"]), (&PYTHON, &["a.py"]), (&JULIA, &["a.jl"])];
+    let grammars: [(&Pack, &[&str]); 4] =
+        [(&JAVASCRIPT, &["a.js", "a.ts", "a.tsx"]), (&PYTHON, &["a.py"]), (&JULIA, &["a.jl"]), (&RUST, &["a.rs"])];
     for (pack, paths) in grammars {
         let gates = pack.caps.gates.unwrap();
         for (name, query) in queries(gates) {
