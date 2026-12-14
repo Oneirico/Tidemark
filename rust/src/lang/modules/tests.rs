@@ -144,7 +144,7 @@ fn a_relative_target_resolves_to_a_repository_path() {
     let jl = cap("a.jl");
     assert_eq!((jl.relative)("sub/x.jl", "src/A.jl").as_deref(), Some("src/sub/x"));
     assert_eq!((jl.relative)(".F", "src/A.jl"), None);
-    assert!(jl.module_id.is_none());
+    assert_eq!((jl.module_id.unwrap())("src/A.jl"), "src/A");
 
     let sh = cap("a.sh");
     assert_eq!((sh.relative)("./lib.sh", "bin/run.sh").as_deref(), Some("bin/lib"));

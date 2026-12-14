@@ -102,7 +102,7 @@ A check reads a file only if its language's pack offers what the check needs; a 
 | `error-handling` | `text.handler` | yes | yes | yes | **no** | yes | yes |
 | `layers` | `modules` | yes | yes | yes | yes | yes | yes |
 | `calls` | `modules` | yes | yes | yes | yes | yes | yes |
-| `cycles` | `modules.module_id` | yes | yes | **no** | **no** | **no** | yes |
+| `cycles` | `modules.cycles` | yes | yes | yes | **no** | **no** | yes |
 | `deferred-imports` | `modules.local` | **no** | yes | **no** | **no** | **no** | **no** |
 | `dependencies` | `modules.packages` | yes | yes | yes | **no** | yes | yes |
 | `hidden-unicode` | — | yes | yes | yes | yes | yes | yes |

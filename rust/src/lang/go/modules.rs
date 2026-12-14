@@ -19,6 +19,9 @@ pub(in crate::lang) static CAP: Option<&Modules> = Some(&Modules {
     rooted: |_| None,
     module_id: Some(super::gomod::module_id),
     // An import is a declaration at the top of a file: Go has no other kind.
+    cycles: true,
+    items: false,
+    declares: None,
     local: None,
     strings: r"[(interpreted_string_literal_content) (escape_sequence) (raw_string_literal_content)] @text",
     packages: Some(&super::gomod::PACKAGES),

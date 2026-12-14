@@ -18,6 +18,8 @@ mod tests;
 mod tests_aliases;
 #[cfg(test)]
 mod tests_blind;
+#[cfg(test)]
+mod tests_languages;
 
 /// The model the map is written in: `schema/impact.schema.json`.
 pub const SCHEMA: &str = "tidemark/impact@1";

@@ -137,7 +137,10 @@ fn crate_self_and_super_resolve_under_the_nearest_src() {
     assert_eq!(relative("crate::a", "build.rs"), None);
     assert_eq!(relative("std::process", "src/a.rs"), None);
     assert_eq!(relative("serde_json", "src/a.rs"), None);
-    assert!(RUST.caps.modules.unwrap().module_id.is_none());
+    let ids = RUST.caps.modules.unwrap().module_id.unwrap();
+    assert_eq!(ids("rust/src/checks/mod.rs"), "rust/src/checks");
+    assert_eq!(ids("rust/src/lib.rs"), "rust/src");
+    assert_eq!(ids("rust/src/checks/layers.rs"), "rust/src/checks/layers");
 }
 
 #[test]

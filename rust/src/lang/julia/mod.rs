@@ -11,6 +11,7 @@ mod health;
 mod modules;
 mod mutation;
 mod packages;
+mod project;
 mod records;
 mod seams;
 mod testing;
