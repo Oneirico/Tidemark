@@ -22,6 +22,7 @@ use crate::lang::gates::descendants;
 use crate::lang::seams::{Implements, Seams};
 use crate::lang::{Span, text_of};
 
+mod implicit;
 #[cfg(test)]
 mod tests;
 
@@ -113,6 +114,7 @@ fn tally<'a>(files: &'a [Parsed]) -> (Declared<'a>, BTreeMap<String, Vec<Impleme
             }
         }
     }
+    implicit::add(files, &declared, &mut implemented);
     (declared, implemented)
 }
 
@@ -256,10 +258,12 @@ fn binds(p: &Parsed, name: &str) -> bool {
     })
 }
 
-/// A value built in place: an object, array, list, dictionary, tuple or struct.
+/// A value built in place: an object, array, list, dictionary, tuple, struct
+/// or composite literal.
 fn compound(node: &Node) -> bool {
     let kind = node.kind();
-    kind == "list" || ["object", "array", "dictionary", "tuple", "struct", "vector"].iter().any(|k| kind.contains(k))
+    let built = ["object", "array", "dictionary", "tuple", "struct", "vector", "composite"];
+    kind == "list" || built.iter().any(|k| kind.contains(k))
 }
 
 /// The call a body consists of, if it is one statement that is one call with

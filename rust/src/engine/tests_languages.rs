@@ -36,6 +36,8 @@ const OPTIONAL: &[(&str, &str)] = &[
     ("test-assertions", "modules"),
     ("test-mocks", "functions"),
     ("test-mocks", "testing"),
+    // A string target is read where the pack reads strings; Go's mocks name none.
+    ("test-mocks", "gates"),
     // Tests are found by `testing`; functions only say what a test covers.
     ("test-mirror", "functions"),
     // Which function a pin sits in, where the pack has functions.
