@@ -34,7 +34,7 @@ names the round), a round name given twice, an item that is not
 The JSON is the whole overview, nothing derived elsewhere: a page or
 dashboard draws it as it is. The same commits and config give the same
 bytes — no time, no absolute path. Changing a field's meaning, a band, or an
-order bumps the version and goes in the changelog, as `tidemark/health@1`
+order bumps the version and goes in the changelog, as the health model
 does; adding a field does not.
 
 ### Top level
@@ -43,6 +43,7 @@ does; adding a field does not.
 |---|---|
 | `format` | `"tidemark/overview@1"` |
 | `tidemark` | The binary's version |
+| `healthModel` | The [health model](health.md#versions) every round's `health` is scored by, e.g. `"tidemark/health@2"`. One binary scores every round, so rounds within one overview always compare; compare `health` across two overviews only when this matches |
 | `top` | `--top` |
 | `rounds` | One [round](#a-round) per `--rounds` item, in the order given |
 | `files` | [The files that moved most](#files), first round to last |
@@ -74,7 +75,7 @@ does; adding a field does not.
 | `functions` | Every function the [health score](health.md) measured |
 | `methods` | Those with an `owner` (#69): a class's, `impl`'s or receiver's |
 | `classes` | The classes the JSON report's `inventory` lists (#71), counted by kind, every kind present: `record`, `exception`, `interface`, `enum`, `class`. Each kind is defined with the [`inventory`](adopting.md) field; a kind is read from the declaration, never by resolving an import — but in Rust and Go, where nothing marks a struct as only data, a struct's methods decide between `record` and `class` (#81) |
-| `health` | The repository's line-weighted mean health, as `tidemark/health@1` gives it; `null` when no function was measured |
+| `health` | The repository's line-weighted mean health, as `healthModel` gives it; `null` when no function was measured |
 
 ### Findings
 

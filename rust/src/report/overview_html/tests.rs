@@ -156,6 +156,7 @@ fn overview(planted: &str) -> Overview {
     Overview {
         format: crate::engine::overview::FORMAT,
         tidemark: "0.9.3".to_owned(),
+        health_model: crate::engine::health::MODEL,
         top: 10,
         rounds: vec![
             round("initial", "4b1e0c9d2a7f3e5b6c8d9e0f1a2b3c4d5e6f7a8b", 1234, None, planted),
