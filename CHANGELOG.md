@@ -258,6 +258,11 @@ versions: [docs/releasing.md](docs/releasing.md).
   ([adopting §5](docs/adopting.md#when-the-baseline-conflicts)).
 
 ### Fixed
+- **Two Bash misreads no longer pass as clean** (#96). `echo 16#` with
+  `$cmd` on the next line was read as one number, and `cat >f <<<` (or
+  `cat <<<`) took its word from the next line; each is now a `parse`
+  finding, as `bash -n` says. Over about 5,000 shell scripts, no other file
+  gained or lost an error.
 - **`dark-tests` no longer reports a gate that holds back no test** (#88):
   a Julia `if haskey(ENV, …)` with no `@test` inside it, or a helper's early
   return, was a finding of 0 tests; every test it could skip still runs.

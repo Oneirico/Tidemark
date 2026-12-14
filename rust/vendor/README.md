@@ -46,11 +46,11 @@ is meant for upstream.
 Two things a person opening these should know:
 
 - **Bash's PRs #373 and #377 were closed by their author** for defects a
-  review found. Each is a defect the released grammar already has in a
-  neighbouring form, which the patch carries to one more form; the vendored
-  patches have them too. The drafts say so with the released grammar's
-  trees, so the review starts from that, and `TIDEMARK.md` lists them as
-  known gaps.
+  review found. The vendored patches now guard against the two that matter
+  (a base value or a here-string's word taken across a blank or a line),
+  for the released grammar's own forms as well; the drafts say how. The
+  third, a heredoc ending at a line that starts with its delimiter, is the
+  released grammar's and stays a known gap in `TIDEMARK.md`.
 - **Upstream bash looks thinly maintained.** A reviewer on PR #369 pointed
   to a community fork that collects such fixes. Where to send the bash PRs
   is a person's call; the drafts fit either.
