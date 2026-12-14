@@ -65,6 +65,45 @@
       "n": 1,
       "m": 6
     },
+    "dependencies|new-dependency|rust/Cargo.toml|regex": {
+      "n": 1
+    },
+    "dependencies|new-dependency|rust/Cargo.toml|serde": {
+      "n": 1
+    },
+    "dependencies|new-dependency|rust/Cargo.toml|serde-json": {
+      "n": 1
+    },
+    "dependencies|new-dependency|rust/Cargo.toml|tree-sitter": {
+      "n": 1
+    },
+    "dependencies|new-dependency|rust/Cargo.toml|tree-sitter-bash": {
+      "n": 1
+    },
+    "dependencies|new-dependency|rust/Cargo.toml|tree-sitter-go": {
+      "n": 1
+    },
+    "dependencies|new-dependency|rust/Cargo.toml|tree-sitter-javascript": {
+      "n": 1
+    },
+    "dependencies|new-dependency|rust/Cargo.toml|tree-sitter-julia": {
+      "n": 1
+    },
+    "dependencies|new-dependency|rust/Cargo.toml|tree-sitter-python": {
+      "n": 1
+    },
+    "dependencies|new-dependency|rust/Cargo.toml|tree-sitter-rust": {
+      "n": 1
+    },
+    "dependencies|new-dependency|rust/Cargo.toml|tree-sitter-typescript": {
+      "n": 1
+    },
+    "dependencies|new-dependency|rust/fuzz/Cargo.toml|libfuzzer-sys": {
+      "n": 1
+    },
+    "dependencies|new-dependency|rust/fuzz/Cargo.toml|tidemark": {
+      "n": 1
+    },
     "escape-hatches|lint-allow-module|rust/src/lib.rs|lint-allow-module": {
       "n": 1
     },
