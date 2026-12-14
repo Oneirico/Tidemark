@@ -38,6 +38,7 @@ pub static RUST: Pack = Pack {
         styles: None,
         literals: literals::CAP,
         classes: classes::CAP,
+        mcp: None,
     },
 };
 

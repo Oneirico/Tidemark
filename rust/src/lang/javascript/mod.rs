@@ -11,6 +11,7 @@ mod functions;
 mod gates;
 mod health;
 mod literals;
+mod mcp;
 mod modules;
 mod mutation;
 mod packages;
@@ -43,6 +44,7 @@ pub static JAVASCRIPT: Pack = Pack {
         styles: styles::CAP,
         literals: literals::CAP,
         classes: classes::CAP,
+        mcp: mcp::CAP,
     },
 };
 

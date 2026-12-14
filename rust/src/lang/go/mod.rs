@@ -51,6 +51,7 @@ pub static GO: Pack = Pack {
         styles: None,
         literals: literals::CAP,
         classes: classes::CAP,
+        mcp: None,
     },
 };
 

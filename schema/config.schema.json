@@ -1489,6 +1489,48 @@
             }
           ]
         },
+        "mcp-tools": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch mcp-tools off."
+            },
+            {
+              "const": true,
+              "description": "Run mcp-tools with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "MCP tool descriptions describe the tool",
+              "properties": {
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
+                },
+                "urls": {
+                  "description": "URL prefixes a description may name: a tool's documented endpoint (`https://api.example.com/`). Any other URL is `exfil`.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "pairs": {
           "anyOf": [
             {
