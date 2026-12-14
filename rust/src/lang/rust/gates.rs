@@ -23,7 +23,7 @@
 use tree_sitter::Node;
 
 use crate::lang::functions::last_named;
-use crate::lang::gates::{Callee, Gates, Reads, Skips, Value, descendants, first_named, sole_part};
+use crate::lang::gates::{Callee, Gates, Reads, Skips, Value, binary, descendants, first_named, sole_part};
 use crate::lang::text_of;
 
 pub(in crate::lang) static CAP: Option<&Gates> = Some(&Gates {
@@ -70,7 +70,7 @@ fn value<'t, 's>(node: Node<'t>, text: &'s str) -> Value<'t, 's> {
             (Some("*"), Some(x)) => Value::Same(x),
             _ => Value::Other,
         },
-        "binary_expression" => binary(node, text),
+        "binary_expression" => binary(node, text, value),
         "call_expression" => call(node, text),
         // `option_env!("X")`: `None` when X was unset at build time.
         "macro_invocation" if macro_name(&node, text) == Some("option_env") => last_named(&node)
@@ -113,23 +113,6 @@ fn is_path_part(node: &Node) -> bool {
 fn is_bare_ignore(node: &Node, text: &str) -> bool {
     let Some(attribute) = first_named(node).filter(|_| node.kind() == "attribute_item") else { return false };
     attribute.named_child_count() == 1 && attribute.named_child(0).is_some_and(|i| text_of(&i, text) == "ignore")
-}
-
-fn binary<'t, 's>(node: Node<'t>, text: &'s str) -> Value<'t, 's> {
-    let field = |name: &str| node.child_by_field_name(name);
-    let (Some(left), Some(op), Some(right)) = (field("left"), field("operator"), field("right")) else {
-        return Value::Other;
-    };
-    let falsy = |n: Node| matches!(value(n, text), Value::Falsy);
-    let other = if falsy(right) { Some(left) } else { falsy(left).then_some(right) };
-    match op.kind() {
-        "&&" => Value::And(left, right),
-        "||" => Value::Or(left, right),
-        "+" => Value::Join(left, right),
-        "==" => other.map_or(Value::Other, Value::Missing),
-        "!=" => other.map_or(Value::Other, Value::Same),
-        _ => Value::Other,
-    }
 }
 
 /// `env::var("X")` reads X; `.is_err()` holds when what it asks is absent,

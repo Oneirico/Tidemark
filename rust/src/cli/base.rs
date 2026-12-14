@@ -218,6 +218,7 @@ pub(super) fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         // `--changed` reads every file but parses only the edited: listing
         // the rest would parse the whole tree on every edit.
         inventory: scope.changed.is_none().then_some(&run.sources[..]),
+        report_only: &run.report_only,
     };
     let body = render(args.format, &view);
     Ok((u8::from(view.failed()), Some(body)))

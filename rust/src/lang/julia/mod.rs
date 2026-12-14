@@ -11,6 +11,7 @@ mod health;
 mod modules;
 mod mutation;
 mod packages;
+mod project;
 mod records;
 mod seams;
 mod testing;
@@ -24,6 +25,7 @@ pub static JULIA: Pack = Pack {
     fences: &["jl", "julia", "jldoctest"],
     grammar,
     comment,
+    prepare: super::as_written,
     caps: Caps {
         functions: functions::CAP,
         health: health::CAP,

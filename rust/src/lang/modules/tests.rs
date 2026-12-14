@@ -144,11 +144,19 @@ fn a_relative_target_resolves_to_a_repository_path() {
     let jl = cap("a.jl");
     assert_eq!((jl.relative)("sub/x.jl", "src/A.jl").as_deref(), Some("src/sub/x"));
     assert_eq!((jl.relative)(".F", "src/A.jl"), None);
-    assert!(jl.module_id.is_none());
+    assert_eq!((jl.module_id.unwrap())("src/A.jl"), "src/A");
 
     let sh = cap("a.sh");
     assert_eq!((sh.relative)("./lib.sh", "bin/run.sh").as_deref(), Some("bin/lib"));
-    assert_eq!((sh.relative)("$DIR/lib.sh", "bin/run.sh"), None);
+    assert_eq!((sh.relative)("lib/x.bash", "bin/run.sh").as_deref(), Some("bin/lib/x"));
+    assert_eq!((sh.relative)("$(dirname $0)/lib.sh", "bin/run.sh").as_deref(), Some("bin/lib"));
+    assert_eq!((sh.relative)("${BASH_SOURCE%/*}/../lib.sh", "bin/run.sh").as_deref(), Some("lib"));
+    assert_eq!((sh.relative)("$BATS_TEST_DIRNAME/helper.bash", "test/a.bats").as_deref(), Some("test/helper"));
+    // Built when the script runs: a pattern, never a guess.
+    assert_eq!((sh.relative)("$DIR/lib.sh", "bin/run.sh").as_deref(), Some("**/lib"));
+    assert_eq!((sh.relative)("${ROOT}/lib/$(name).sh", "bin/run.sh").as_deref(), Some("**/lib/**"));
+    assert_eq!((sh.relative)("/etc/profile", "bin/run.sh"), None);
+    assert_eq!((sh.relative)("~/.bashrc", "bin/run.sh"), None);
 }
 
 #[test]

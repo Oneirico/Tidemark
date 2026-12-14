@@ -28,9 +28,10 @@ fn every_query_compiles_on_every_grammar_of_its_pack() {
 }
 
 #[test]
-fn shell_has_no_tests() {
-    assert!(BASH.caps.testing.is_none());
-    assert!(JAVASCRIPT.caps.testing.is_some() && PYTHON.caps.testing.is_some() && JULIA.caps.testing.is_some());
+fn every_pack_has_tests() {
+    for pack in [&BASH, &JAVASCRIPT, &PYTHON, &JULIA] {
+        assert!(pack.caps.testing.is_some(), "{}", pack.id);
+    }
 }
 
 fn tree(pack: &Pack, path: &str, text: &str) -> Tree {

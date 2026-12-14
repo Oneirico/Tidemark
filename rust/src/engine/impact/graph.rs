@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use super::Unresolved;
 use crate::checks::context::SourceFile;
+use crate::checks::glob::matches_any;
 use crate::checks::parallel;
 use crate::lang::aliases::{Alias, Texts, aliased, nearest};
 use crate::lang::modules::{Modules, dirname, imports_of};
@@ -36,10 +37,27 @@ struct Scoped {
     root: Option<Mount>,
 }
 
-/// Whether the map can follow `f`'s imports: its pack names a module for it.
-/// A file without (Julia, Bash, Rust) is a node no import reaches.
-pub(super) fn mapped(f: &SourceFile) -> bool {
-    module_cap(f).is_some()
+/// The files the map can say which tests reach: their pack names a module
+/// for them, and no import the map could not follow, built when the code
+/// runs (`source "$DIR/x.sh"`), may name them.
+pub(super) fn mapped<'f>(files: &'f [SourceFile], unresolved: &[Unresolved]) -> BTreeSet<&'f str> {
+    let by_rel: HashMap<&str, &SourceFile> = files.iter().map(|f| (f.rel.as_str(), f)).collect();
+    let built: Vec<(&Modules, String)> = unresolved
+        .iter()
+        .filter_map(|u| {
+            let cap = module_cap(by_rel.get(u.file.as_str())?)?;
+            Some((cap, (cap.relative)(&u.target, &u.file).filter(|p| p.contains("**"))?))
+        })
+        .collect();
+    let named = |f: &SourceFile, cap: &Modules, id: fn(&str) -> String| {
+        let id = id(&f.rel);
+        built.iter().any(|(c, p)| std::ptr::eq(*c, cap) && matches_any(&id, std::slice::from_ref(p)))
+    };
+    files
+        .iter()
+        .filter(|f| module_cap(f).is_some_and(|cap| cap.module_id.is_some_and(|id| !named(f, cap, id))))
+        .map(|f| f.rel.as_str())
+        .collect()
 }
 
 fn module_cap(f: &SourceFile) -> Option<&'static Modules> {
@@ -90,7 +108,7 @@ impl<'a> Index<'a> {
     ) -> Option<BTreeSet<String>> {
         let id = cap.module_id?;
         if let Some(path) = (cap.relative)(target, &from.rel) {
-            return Some(self.relative(from, path));
+            return Some(self.relative_items(from, cap, path));
         }
         let manifest = cap.manifest?;
         let spec = (manifest.bare)(target)?;
@@ -133,6 +151,22 @@ impl<'a> Index<'a> {
         let mut found: BTreeSet<String> = self.files(from, &path).into_iter().collect();
         if found.is_empty() && self.tree.contains(path.as_str()) {
             found.insert(path);
+        }
+        found
+    }
+
+    /// As `relative`, and where the language's paths go on into items
+    /// (`crate::a::f`), the nearest module above the path that a file is.
+    /// A path the code builds when it runs (`**`) is not guessed at.
+    fn relative_items(&self, from: &SourceFile, cap: &Modules, path: String) -> BTreeSet<String> {
+        if path.contains("**") {
+            return BTreeSet::new();
+        }
+        let mut found = self.relative(from, path.clone());
+        let mut at = path.as_str();
+        while cap.items && found.is_empty() && !at.is_empty() {
+            at = dirname(at);
+            found = self.files(from, at).into_iter().collect();
         }
         found
     }
@@ -188,12 +222,31 @@ fn aliases(manifests: &[(String, String)]) -> HashMap<&'static str, HashMap<Stri
     out
 }
 
+/// The edges `f` has without importing: to the other files of its module
+/// (a Go package's folder), and to the modules it declares (Rust's `mod x;`),
+/// a declared one with no file being unresolved.
+fn declared(index: &Index, f: &SourceFile, cap: &Modules, tree: &tree_sitter::Tree) -> (Vec<String>, Vec<Unresolved>) {
+    let mut out = cap.module_id.map(|id| index.files(f, &id(&f.rel))).unwrap_or_default();
+    let mut blind = Vec::new();
+    for (id, line) in cap.declares.map(|d| d(tree, &f.text, &f.rel)).unwrap_or_default() {
+        let found = index.files(f, &id);
+        if found.is_empty() {
+            blind.push(Unresolved { file: f.rel.clone(), line: line + 1, target: id });
+        }
+        out.extend(found);
+    }
+    (out, blind)
+}
+
 /// Each file's imports resolved: its edges, and what it could not follow.
 fn edges_of(index: &Index, f: &SourceFile) -> (BTreeSet<String>, Vec<Unresolved>) {
     let mut out = BTreeSet::new();
     let mut blind = Vec::new();
     let (Some(cap), Some(tree)) = (module_cap(f), f.parsed().tree.as_ref()) else { return (out, blind) };
     let scoped = index.governing(f, cap);
+    let (own, undeclared) = declared(index, f, cap, tree);
+    out.extend(own);
+    blind.extend(undeclared);
     for import in imports_of(f.pack, &f.rel, tree, &f.text) {
         // `from . import data` imports the module `data` where there is one,
         // as `cycles` reads it (#120); a name no module is comes from the package.

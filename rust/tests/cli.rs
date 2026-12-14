@@ -190,6 +190,62 @@ fn an_unknown_config_key_is_refused() {
     assert!(err.contains("chekcs"), "{err}");
 }
 
+/// A committed repository with a file over `size`'s limit, `size` set by
+/// `mode`: HEAD's commit time is the "today" an end date is weighed against.
+fn report_only(name: &str, mode: &str) -> Repo {
+    let r = Repo::new(name);
+    let config = format!("{{ \"checks\": {{ \"size\": {{ \"maxFileLines\": 5{mode} }} }} }}\n");
+    r.write(".tidemark/config.json", &config).write("src/long.js", &lines(8, "a"));
+    r.init_git();
+    r
+}
+
+#[test]
+fn a_report_only_check_shows_its_findings_and_never_fails_check() {
+    let r = report_only("report-only", ", \"mode\": \"report-only\", \"until\": \"2999-12-31\"");
+    let (code, out, err) = r.run(&["check"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("1 check report-only, never failing: size (") && out.contains("until 2999-12-31)"), "{out}");
+    let (_, json, _) = r.run(&["report", "--format", "json"]);
+    assert!(json.contains("\"advisory\": true") || json.contains("\"advisory\":true"), "{json}");
+    // Without an end date, too; and without the mode, the same file fails.
+    assert_eq!(report_only("report-only-undated", ", \"mode\": \"report-only\"").code(&["check"]), 0);
+    assert_eq!(report_only("report-only-none", "").code(&["check"]), 1);
+}
+
+#[test]
+fn after_its_end_date_a_report_only_check_enforces_and_says_so() {
+    let r = report_only("report-only-ended", ", \"mode\": \"report-only\", \"until\": \"2020-01-01\"");
+    let (code, out, _) = r.run(&["check"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("report-only ended, enforcing: size (until 2020-01-01)") && out.contains("FAIL"), "{out}");
+    let bad = report_only("report-only-bad", ", \"mode\": \"report-only\", \"until\": \"2027-02-30\"");
+    let (code, _, err) = bad.run(&["check"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("checks.size.until: must be a date"), "{err}");
+}
+
+#[test]
+fn a_check_that_reports_only_by_design_is_unaffected_by_the_mode_and_its_ceiling_still_applies() {
+    let repo = |name: &str, settings: &str| {
+        let r = Repo::new(name);
+        r.write(".tidemark/config.json", &format!("{{ \"checks\": {{ \"literals\": {{ {settings} }} }} }}\n"));
+        for (i, rel) in ["a.py", "b.py", "c.py"].iter().enumerate() {
+            r.write(rel, &format!("def f{i}(t):\n    if not t:\n        raise Refused('tenant is required here')\n"));
+        }
+        r.init_git();
+        r
+    };
+    let ended = "\"mode\": \"report-only\", \"until\": \"2020-01-01\"";
+    // An ended mode does not make advisory findings gate...
+    assert_eq!(repo("literals-ended", ended).code(&["check"]), 0);
+    // ...the ceiling does, as without the mode, and the mode while it lasts holds it.
+    assert_eq!(repo("literals-ceiling", &format!("{ended}, \"ceiling\": 2")).code(&["check"]), 1);
+    assert_eq!(repo("literals-no-mode", "\"ceiling\": 2").code(&["check"]), 1);
+    let lasting = "\"mode\": \"report-only\", \"until\": \"2999-12-31\", \"ceiling\": 2";
+    assert_eq!(repo("literals-lasting", lasting).code(&["check"]), 0);
+}
+
 #[test]
 fn reports_as_json_and_sarif_to_a_file() {
     let r = broken("formats");
@@ -343,11 +399,11 @@ fn the_report_names_once_the_languages_a_check_skipped_and_the_gate_does_not() {
     // JavaScript's pack has what test-mocks needs: nothing is skipped.
     let (code, out, _) = r.run(&["report", "--only", "test-mocks"]);
     assert!(code == 0 && !out.contains("not read"), "{out}");
-    r.write("b_test.go", "package b\n\nimport \"testing\"\n\nfunc TestB(t *testing.T) {}\n");
+    r.write("tests/b.rs", "#[test]\nfn b() {}\n");
     let (code, out, _) = r.run(&["report", "--only", "test-mocks"]);
     assert_eq!(code, 0, "{out}");
     assert_eq!(out.matches("not read").count(), 1, "{out}");
-    assert!(out.contains("  test-mocks: go\n"), "{out}");
+    assert!(out.contains("  test-mocks: rust\n"), "{out}");
     let (_, out, _) = r.run(&["check", "--only", "test-mocks"]);
     assert!(!out.contains("not read"), "{out}");
 }
