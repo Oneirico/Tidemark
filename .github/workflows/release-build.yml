@@ -48,7 +48,8 @@ jobs:
       - name: Install rustup
         run: |
           curl -fsSLo "rustup-init$EXE" "https://static.rust-lang.org/rustup/archive/1.28.2/$TARGET/rustup-init$EXE"
-          if command -v sha256sum > /dev/null; then sum="sha256sum"; else sum="shasum -a 256"; fi
+          # macOS has a sha256sum of its own, whose -c reads no list from a pipe (#123).
+          if [ "$RUNNER_OS" = macOS ]; then sum="shasum -a 256"; else sum="sha256sum"; fi
           echo "${{ matrix.rustup }}  rustup-init$EXE" | $sum -c
           chmod +x "rustup-init$EXE" && "./rustup-init$EXE" -y --no-modify-path --profile minimal --default-toolchain none && rm "rustup-init$EXE"
           echo "${USERPROFILE:-$HOME}/.cargo/bin" >> "$GITHUB_PATH"
