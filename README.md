@@ -120,6 +120,7 @@ Every check, and the ratchet's exceptions: [docs/checks.md](docs/checks.md).
 | Page | For |
 |---|---|
 | [Adopting Tidemark](docs/adopting.md) | Putting it in a repository, from first report to CI and agent hooks |
+| [Architecture](docs/architecture.md) | How a run works, the layers, and how many checks read each language |
 | [The checks](docs/checks.md) | What each check finds, and the practice it serves |
 | [The command line](docs/cli.md) | Commands, options, `--base` and `--changed`, exit codes |
 | [Configuration](docs/configuration.md) | `.tidemark/config.json`, documents, waivers, the baseline |

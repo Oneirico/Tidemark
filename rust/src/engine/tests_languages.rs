@@ -145,3 +145,42 @@ fn the_readme_counts_every_check() {
     let count: usize = said.captures(&readme).expect("README.md says \"N checks, in …\"")[1].parse().unwrap();
     assert_eq!(count, checks::all().len());
 }
+
+/// docs/architecture.md is where the website takes its numbers from: each is worked out here again.
+#[test]
+fn the_architecture_page_counts_the_checks_by_group_and_by_language() {
+    let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs");
+    let page = std::fs::read_to_string(docs.join("architecture.md")).unwrap();
+    let reference = std::fs::read_to_string(docs.join("checks.md")).unwrap();
+    let all = checks::all();
+    let code = all.iter().filter(|c| matches!(c.reads(), Reads::Code(_))).count();
+    let mut want = vec![
+        format!("runs {} checks over them", all.len()),
+        format!("checks[\"{} checks\"]", all.len()),
+        format!("\n{} checks, in five groups.", all.len()),
+        format!(
+            "Of the {}, {code} read source through a language pack. The other {} read",
+            all.len(),
+            all.len() - code
+        ),
+        format!("| Language | Of the {code} |"),
+    ];
+    for pack in lang::packs() {
+        let read = all.iter().filter(|c| reads(**c, pack) == Some(true)).count();
+        want.push(format!("(`{}`) | {read} |\n", pack.id));
+    }
+    // The groups are checks.md's headings, up to its table of languages; every check is in one.
+    let (groups, _) = reference.split_once("\n## Languages\n").unwrap();
+    let row = Regex::new(r"(?m)^\| `[a-z-]+` \|").unwrap();
+    let mut grouped = 0;
+    for group in groups.split("\n## ").skip(1) {
+        let rows = row.find_iter(group).count();
+        if rows > 0 {
+            grouped += rows;
+            want.push(format!("| {} | {rows} |\n", group.lines().next().unwrap()));
+        }
+    }
+    assert_eq!(grouped, all.len());
+    let missing: Vec<&String> = want.iter().filter(|w| !page.contains(w.as_str())).collect();
+    assert!(missing.is_empty(), "docs/architecture.md does not say: {missing:?}");
+}
