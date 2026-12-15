@@ -25,7 +25,7 @@ import { pathToFileURL } from "node:url";
 
 const HEREDOC = /<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1[\s\S]*?^\s*\2\s*$/gm;
 const TAG_READS = /^(-l|--list|-n\d*|--contains|--no-contains|--points-at|--merged|--no-merged|--sort|--format|-v|--verify|--column|--no-column)(=|$)/;
-const PUSHES_A_TAG = /(^|\s)(--tags|--follow-tags|--mirror|tag)(\s|$)|refs\/tags\/|(^|[\s:+])v?\d+\.\d+\.\d+(\s|:|$)/;
+const PUSHES_A_TAG = /(^|\s)(--tags|--follow-tags|--mirror|tag)(\s|$)|refs\/tags\/|(^|[\s:+])v?\d+\.\d+\.\d+(-rc\.\d+)?(\s|:|$)/;
 const GIT_VALUE_OPTIONS = /^(-C|-c|--git-dir|--work-tree|--namespace)$/;
 const RUNNERS = /^(node|bash|sh|zsh|env|exec|eval|sudo|time|nohup|command|xargs|timeout|nice|npx|npm)$/;
 const API_WRITE = /\s(-X|--method)[\s=]*(POST|PATCH|PUT|DELETE)|\s(-f|-F|--field|--raw-field|--input)(\s|=|$)/i;

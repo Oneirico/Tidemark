@@ -23,51 +23,60 @@ fix or waive it, and let the date turn it on — rather than `baseline
 
 ## Steps
 
-A person releases; an agent never does (`.claude/hooks/no-releases.mjs`).
+A release ships the binaries of a candidate that was tried first
+([ADR-0008](arch/adr-0008-release-candidates.md)). A person releases; an agent
+never does (`.claude/hooks/no-releases.mjs`).
 
 1. **The release PR.** It sets `version` in `rust/Cargo.toml`, moves the
-   changelog's `unreleased` heading to the date, and updates the pins in
-   `README.md`. It leaves `action.yml`'s `TIDEMARK_VERSION` and
-   `TIDEMARK_SHA256` empty: on `main` they always are. Merge it, and wait for
-   `ci` to pass on the merge commit.
-2. **The cut**, from a clean checkout with `gh` signed in:
+   changelog's `unreleased` entries under the version and its date, and updates
+   the pins in `README.md`. It leaves `action.yml`'s `TIDEMARK_VERSION` and
+   `TIDEMARK_SHA256` empty: on `main` they always are. Merge it.
+2. **The candidate**, from a checkout with `gh` signed in:
    ```bash
-   node scripts/release-cut.mjs X.Y.Z --dry-run
+   node scripts/release-cut.mjs X.Y.Z-rc.1
    ```
-   ```bash
-   node scripts/release-cut.mjs X.Y.Z
-   ```
-   It gates `origin/main`, reading only. The checks:
+   It gates `main`'s tip, reading only. The checks:
    - the version is `rust/Cargo.toml`'s;
-   - the changelog has its section;
+   - the changelog has its section, and nothing under `Unreleased`;
    - `action.yml` names no release;
-   - no tag `vX.Y.Z` exists;
-   - `ci` passed on the commit.
+   - the number is the next one, and `vX.Y.Z` is not released;
+   - `ci` passed on the commit (a run still going is waited for).
 
-   Then it builds, commits, and asks before it publishes:
+   Then it builds, commits and publishes:
    - **Build.** It dispatches `release-build` (`.github/workflows/release-build.yml`)
-     on GitHub's hosted runners and waits for it. The run attaches the binaries to a
-     **draft** release of `vX.Y.Z`, replacing any earlier draft. A draft makes
-     no tag, only people with write access can see it, and its assets do not
-     count against the Actions storage quota that every private repository
-     shares. The cut downloads the binary from the draft. It refuses a binary
-     unless its SHA-256 matches the one the run wrote and it says it is
-     `X.Y.Z`.
-   - **Commit.** It makes one commit on top of `origin/main` with git
+     on GitHub's hosted runners and waits for it. `main` may move on from here.
+     A job that got no runner is asked for again; one that failed stops the
+     cut. The run attaches the binaries to a **draft** release, replacing any
+     earlier draft: it makes no tag, and only people with write access see it.
+     The cut downloads them and refuses one unless its SHA-256 matches the one
+     the run wrote and, where it can run here, it says it is `X.Y.Z`.
+   - **Commit.** It makes one commit on top of the built commit with git
      plumbing. Only `action.yml` changes: `TIDEMARK_VERSION` and one
      `TIDEMARK_SHA256` line per binary are filled in. `main` does not move.
      That commit's only name is the tag.
-   - **Confirm.** It asks you to type the version.
-   - **Publish.** It tags the commit (annotated) and pushes only the tag.
-     Then it publishes the draft, with the changelog section as its notes and
-     the other binaries and `SHA256SUMS` added.
+   - **Publish.** It tags the commit `vX.Y.Z-rc.1` (annotated), pushes only the
+     tag, and publishes the draft as a **pre-release**, with `SHA256SUMS`.
 
-   `--dry-run` stops before the tag, so nothing is pushed or published; the
-   draft stays. It prints the commit and a folder holding the binaries and
-   notes. `--run <id>` uses the draft an earlier `release-build` run of the
-   same commit wrote, instead of dispatching a new one.
+   If it stops while it waits, take the same build up again with the
+   `--run <id>` it printed.
+3. **The trial.** A pilot pins `Oneirico/tidemark@vX.Y.Z-rc.1`, or installs it
+   with `install.sh --version X.Y.Z-rc.1`, and runs its CI. Its binary reports
+   `X.Y.Z`: it is the release's. A fix goes to `main` with its changelog line
+   under `X.Y.Z`, then into `-rc.2`.
+4. **The release**, by a person:
+   ```bash
+   node scripts/release-cut.mjs X.Y.Z
+   ```
+   It takes the newest candidate and builds nothing. It repeats the gate on the
+   candidate's commit, holds each binary to the SHA-256 committed at the
+   candidate's tag, and says how many later merges on `main` are not in it.
+   It asks you to type the version, then tags and publishes as above.
 
-`tidemark --version` from each asset must print `X.Y.Z`, and the Action
+`--dry-run` stops either command before the tag, so nothing is pushed or
+published. It prints the commit and a folder holding the binaries and notes. A
+candidate's dry run still builds, and leaves its draft; `--run <id>` reuses it.
+
+`tidemark --version` from each asset must print `X.Y.Z`, a candidate's too, and the Action
 refuses any asset whose SHA-256 is not the one committed at the tag.
 
 ## Platforms

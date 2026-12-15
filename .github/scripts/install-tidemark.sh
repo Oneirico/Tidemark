@@ -107,7 +107,8 @@ else
   mv "$bin/$asset" "$bin/tidemark$exe"
   chmod +x "$bin/tidemark$exe"
   ran=$("$bin/tidemark$exe" --version) || fail "tidemark --version failed"
-  [ "$ran" = "$version" ] || fail "the binary says it is $ran, the action names $version"
+  # A candidate's binaries are the release's (ADR-0008): v1.2.3-rc.1's say 1.2.3.
+  [ "$ran" = "${version%-rc.*}" ] || fail "the binary says it is $ran, the action names $version"
 fi
 
 echo "tidemark $("$bin/tidemark$exe" --version) at $bin/tidemark$exe"

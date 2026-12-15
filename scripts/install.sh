@@ -31,7 +31,7 @@ while [ $# -gt 0 ]; do
     *) fail "unknown argument $1 (see --help)" ;;
   esac
 done
-printf '%s\n' "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' || fail "say which release: --version X.Y.Z"
+printf '%s\n' "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?' || fail "say which release: --version X.Y.Z"
 [ -n "$dir" ] || fail "no --dir and no HOME"
 
 if [ -z "$target" ]; then
@@ -65,7 +65,8 @@ got=$(sha256_of "$tmp/$asset")
 [ "$got" = "$want" ] || fail "checksum mismatch for $asset v$version (got $got, action.yml at the tag says $want): refusing it"
 chmod +x "$tmp/$asset"
 ran=$("$tmp/$asset" --version) || fail "$asset --version failed"
-[ "$ran" = "$version" ] || fail "the binary says it is $ran, not $version"
+# A candidate's binaries are the release's (ADR-0008): v1.2.3-rc.1's say 1.2.3.
+[ "$ran" = "${version%-rc.*}" ] || fail "the binary says it is $ran, not $version"
 
 mkdir -p "$dir"
 mv "$tmp/$asset" "$dir/tidemark$exe"

@@ -88,8 +88,17 @@ test("Git Bash on Windows gets the .exe, under its own name", () => {
   assert.ok(existsSync(path.join(r.into, "tidemark.exe")));
 });
 
-test("a version must be named, and only as X.Y.Z; a target is a target", () => {
-  for (const args of [[], ["--version", "latest"], ["--version", "0.9"], ["--version", "0.9.0", "--target", "../../x"]]) {
+test("a candidate is installed from its own tag, and its binary says the version it is a candidate of", () => {
+  const r = install({ args: ["--version", "0.9.0-rc.2"] });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.urls.every((u) => u.includes("/v0.9.0-rc.2/")), r.urls.join(" "));
+  const other = install({ args: ["--version", "0.9.1-rc.1"] });
+  assert.equal(other.status, 2);
+  assert.match(other.stderr, /says it is 0\.9\.0, not 0\.9\.1-rc\.1/);
+});
+
+test("a version must be named, and only as X.Y.Z or X.Y.Z-rc.K; a target is a target", () => {
+  for (const args of [[], ["--version", "latest"], ["--version", "0.9"], ["--version", "0.9.0-beta.1"], ["--version", "0.9.0", "--target", "../../x"]]) {
     const r = install({ args });
     assert.equal(r.status, 2, args.join(" "));
     assert.equal(r.urls.length, 0, args.join(" "));
