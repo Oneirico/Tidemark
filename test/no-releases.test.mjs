@@ -10,6 +10,7 @@ const blocked = [
   "git -C . tag v0.5.0",
   "git push origin v0.5.0",
   "git push origin refs/tags/v0.5.0",
+  "git push origin v0.5.0-rc.1",
   "git push --tags",
   "git push --follow-tags origin main",
   "git update-ref refs/tags/v0.5.0 abc",

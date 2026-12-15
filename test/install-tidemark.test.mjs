@@ -52,6 +52,7 @@ function install({
   asset = BINARY,
   uname = ["Linux", "aarch64"],
   exe = "",
+  version = "0.5.1",
 }) {
   const dir = mkdtempSync(path.join(tmpdir(), "install-"));
   const stub = path.join(dir, "stub");
@@ -68,7 +69,7 @@ function install({
     STUB: stub,
     RUNNER_TEMP: path.join(dir, "runner"),
     GITHUB_OUTPUT: path.join(dir, "output"),
-    TIDEMARK_VERSION: "0.5.1",
+    TIDEMARK_VERSION: version,
     TIDEMARK_SHA256: sums ?? `${sha(BINARY)}  ${ASSET}\n`,
     REPOSITORY: "o/t",
     GITHUB_API_URL: "https://api.github.com",
@@ -97,6 +98,15 @@ test("without a token it is the public download URL, and no header", () => {
   const r = install({ token: "" });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.log, /^ARGS .* https:\/\/github\.com\/o\/t\/releases\/download\/v0\.5\.1\/tidemark-aarch64-unknown-linux-gnu\nSTDIN \n$/);
+});
+
+test("a candidate's tag runs the candidate's binary, which says the version it is a candidate of", () => {
+  const r = install({ token: "", version: "0.5.1-rc.3" });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.log, /\/releases\/download\/v0\.5\.1-rc\.3\//);
+  const other = install({ token: "", version: "0.5.2-rc.1" });
+  assert.equal(other.status, 2);
+  assert.match(other.stdout, /says it is 0\.5\.1, the action names 0\.5\.2-rc\.1/);
 });
 
 test("an asset whose SHA-256 is not the one action.yml names is refused and removed, token or not", () => {

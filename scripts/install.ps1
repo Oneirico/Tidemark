@@ -25,7 +25,7 @@ function Fail([string]$why) {
 }
 
 $Version = $Version -replace '^v', ''
-if ($Version -notmatch '^\d+\.\d+\.\d+$') { Fail 'say which release: -Version X.Y.Z' }
+if ($Version -notmatch '^\d+\.\d+\.\d+(-rc\.\d+)?$') { Fail 'say which release: -Version X.Y.Z' }
 if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { Fail "no released binary for $($env:PROCESSOR_ARCHITECTURE): build it from source (docs/adopting.md section 0)" }
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
@@ -46,7 +46,8 @@ try {
     if ($got -ne $want) { Fail "checksum mismatch for $asset v$Version (got $got, action.yml at the tag says $want): refusing it" }
 
     $ran = (& $exe --version | Out-String).Trim()
-    if ($ran -ne $Version) { Fail "the binary says it is $ran, not $Version" }
+    # A candidate's binaries are the release's (ADR-0008): v1.2.3-rc.1's say 1.2.3.
+    if ($ran -ne ($Version -replace '-rc\.\d+$', '')) { Fail "the binary says it is $ran, not $Version" }
 
     New-Item -ItemType Directory -Force -Path $Dir | Out-Null
     Move-Item -Force -Path $exe -Destination (Join-Path $Dir 'tidemark.exe')

@@ -7,6 +7,13 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+### Added
+- **Release candidates** (#128, [ADR-0008](docs/arch/adr-0008-release-candidates.md)).
+  From the next version, `vX.Y.Z-rc.K` is published as a GitHub pre-release
+  before `vX.Y.Z`, and the release ships the candidate's own binaries, which
+  report `X.Y.Z`. To try one, pin its tag, or pass `--version X.Y.Z-rc.K` to
+  `install.sh` (`-Version` to `install.ps1`). Nothing moves to one by itself.
+
 ## [0.9.0] — 2026-12-14
 
 Everything since v0.8.0. An earlier release PR dated this version 2026-12-13,

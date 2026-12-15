@@ -1,24 +1,28 @@
 #!/usr/bin/env node
-// The release command (#72). A person runs it; an agent never does
-// (.claude/hooks/no-releases.mjs).
+// The release command (#72, #128, ADR-0008): a candidate is built and tried,
+// and the release ships that candidate's binaries.
 //
-//   node scripts/release-cut.mjs X.Y.Z               # gate, build, commit, tag, release
-//   node scripts/release-cut.mjs X.Y.Z --dry-run     # everything up to the tag; writes nothing
-//   node scripts/release-cut.mjs X.Y.Z --run <id>    # use the draft that release-build run wrote
+//   node scripts/release-cut.mjs X.Y.Z-rc.K             # build, tag and pre-release a candidate
+//   node scripts/release-cut.mjs X.Y.Z-rc.K --run <id>  # use the build that release-build run made, of its commit
+//   node scripts/release-cut.mjs X.Y.Z                  # release the newest candidate; builds nothing
+//   … --dry-run                                         # everything up to the tag; tags and publishes nothing
 //
-// 1. Gates origin/main, reading only: rust/Cargo.toml says X.Y.Z, the changelog
-//    has its section, action.yml names no release yet, no tag vX.Y.Z exists, and
-//    ci.yml passed on that commit (waited for while it runs).
-// 2. Builds: dispatches release-build.yml (GitHub-hosted runners, one per
-//    platform) for that commit, waits, and downloads every binary it attached to
-//    the draft release of vX.Y.Z, each refused unless its SHA-256 matches the one
-//    the run wrote; one that can run here must say it is X.Y.Z. Nothing is built
-//    on the person's machine (#3, #7).
-// 3. Makes ONE commit on top of origin/main with git plumbing (no checkout, no
-//    branch): action.yml's TIDEMARK_VERSION and TIDEMARK_SHA256 filled, nothing
+// A release is a person's: it asks for the version to be typed, and
+// .claude/hooks/no-releases.mjs stops an agent.
+//
+// 1. Gates a commit of main, reading only: rust/Cargo.toml says X.Y.Z, the
+//    changelog has its section and nothing under Unreleased, action.yml names no
+//    release yet, and ci.yml passed on it (waited for while it runs).
+// 2. A candidate takes the binaries from release-build.yml (GitHub-hosted
+//    runners, one per platform), each refused unless its SHA-256 is the one the
+//    run wrote. A release takes them from its newest candidate, each refused
+//    unless its SHA-256 is the one committed at the candidate's tag. One that can
+//    run here must say it is X.Y.Z. Nothing is built on the person's machine (#3, #7).
+// 3. Makes ONE commit on top of the gated commit with git plumbing (no checkout,
+//    no branch): action.yml's TIDEMARK_VERSION and TIDEMARK_SHA256 filled, nothing
 //    else. main does not change; the tag is the only name the commit has.
-// 4. Tags it (annotated), pushes only the tag, then publishes the draft: the
-//    changelog section as notes, the other binaries and SHA256SUMS added.
+// 4. Tags it (annotated), pushes only the tag, then publishes: the changelog
+//    section as notes, the binaries and SHA256SUMS. A candidate is a pre-release.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -27,6 +31,8 @@ import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+
+import { awaitBuild, candidateRefusal, committedSums, parseName, tagsOf } from "./release-candidate.mjs";
 
 // What release-build.yml attaches to the draft (#125, #3), in its order.
 export const TARGETS = ["aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "x86_64-pc-windows-msvc"];
@@ -90,24 +96,24 @@ const git = (...args) => run("git", args);
 const gh = (...args) => run("gh", args);
 const show = (commit, file) => git("show", `${commit}:${file}`);
 
-/** Step 1: everything that must hold of origin/main before anything is built. */
-function gate(version) {
-  git("fetch", "--quiet", "origin", "main", "--tags");
-  const base = git("rev-parse", "origin/main");
+/** Step 1: everything that must hold of `base`, a commit of main, before `version` is cut from it; its notes. */
+function gate(version, base) {
+  const at = base.slice(0, 7);
+  if (spawnSync("git", ["merge-base", "--is-ancestor", base, "origin/main"]).status !== 0) fail(`${at} is not on main`);
   const cargo = cargoVersion(show(base, "rust/Cargo.toml"));
-  if (cargo !== version) fail(`rust/Cargo.toml at ${base.slice(0, 7)} says ${cargo}, not ${version}`);
-  const notes = changelogSection(show(base, "CHANGELOG.md"), version);
-  if (!notes) fail(`CHANGELOG.md at ${base.slice(0, 7)} has no "## [${version}]" section`);
+  if (cargo !== version) fail(`rust/Cargo.toml at ${at} says ${cargo}, not ${version}`);
+  const changelog = show(base, "CHANGELOG.md");
+  const notes = changelogSection(changelog, version);
+  if (!notes) fail(`CHANGELOG.md at ${at} has no "## [${version}]" section`);
+  if (changelogSection(changelog, "Unreleased")) fail(`CHANGELOG.md at ${at} has entries under Unreleased that ${version} would ship: move them to its section`);
   releaseActionYml(show(base, "action.yml"), version, `${"0".repeat(64)}  tidemark-check\n`);
-  if (git("tag", "--list", `v${version}`)) fail(`tag v${version} exists here`);
-  if (git("ls-remote", "--tags", "origin", `refs/tags/v${version}`)) fail(`tag v${version} exists on origin`);
   awaitCi(base, {
     list: () => JSON.parse(gh("run", "list", "--workflow", "ci.yml", "--commit", base, "--event", "push", "--json", "databaseId,status,conclusion")),
     // The exit status is not trusted: the run's conclusion is read again after.
     watch: (id) => spawnSync("gh", ["run", "watch", String(id), "--interval", "15"], { stdio: "inherit" }),
   });
-  console.log(`gate: origin/main ${base.slice(0, 7)} is ${version}, its CI passed`);
-  return { base, notes };
+  console.log(`gate: ${at} on main is ${version}, its CI passed`);
+  return notes;
 }
 
 /**
@@ -134,26 +140,42 @@ export function awaitCi(base, { list, watch }) {
   }
 }
 
-const buildRuns = (base) =>
-  JSON.parse(gh("run", "list", "--workflow", "release-build.yml", "--commit", base, "--json", "databaseId,status,conclusion,createdAt"));
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Step 2: the release-build run for `base`, dispatched and waited for unless `id` names one. */
-async function buildRun(base, id) {
-  if (id) return id;
+/** The commit of main that release-build run `id` built. */
+function builtCommit(repo, id) {
+  if (!/^\d+$/.test(id)) fail(`--run takes a run's number, not ${id}`);
+  const run = JSON.parse(gh("api", `repos/${repo}/actions/runs/${id}`));
+  if (run.path !== ".github/workflows/release-build.yml" || run.head_branch !== "main") fail(`run ${id} is ${run.path} on ${run.head_branch}, not release-build on main`);
+  return run.head_sha;
+}
+
+/** Step 2 of a candidate: a release-build run of `base`, main's tip, dispatched. */
+async function dispatchBuild(base) {
   const started = new Date();
   gh("workflow", "run", "release-build.yml", "--ref", "main");
   for (let i = 0; i < 60; i++) {
-    const found = buildRuns(base).find((r) => new Date(r.createdAt) >= new Date(started.getTime() - 60_000));
-    if (found) {
-      console.log(`build: release-build run ${found.databaseId} for ${base.slice(0, 7)}; waiting`);
-      spawnSync("gh", ["run", "watch", String(found.databaseId), "--exit-status", "--interval", "15"], { stdio: "inherit" });
-      const done = buildRuns(base).find((r) => r.databaseId === found.databaseId);
-      if (done?.conclusion !== "success") fail(`release-build run ${found.databaseId} did not pass`);
-      return String(found.databaseId);
-    }
-    await new Promise((r) => setTimeout(r, 5000));
+    const runs = JSON.parse(gh("run", "list", "--workflow", "release-build.yml", "--commit", base, "--json", "databaseId,createdAt"));
+    const found = runs.find((r) => new Date(r.createdAt) >= new Date(started.getTime() - 60_000));
+    if (found) return String(found.databaseId);
+    await pause(5000);
   }
   return fail(`no release-build run for ${base.slice(0, 7)} appeared: did main move? Re-run the cut`);
+}
+
+/** Waits for run `id`; a job that got no runner is asked for again. */
+async function built(id) {
+  console.log(`build: waiting for release-build run ${id}. If this stops, pass --run ${id} to take it up again`);
+  await awaitBuild(id, {
+    view: () => JSON.parse(gh("run", "view", id, "--json", "status,conclusion,attempt,jobs")),
+    watch: () => spawnSync("gh", ["run", "watch", id, "--interval", "15"], { stdio: "inherit" }),
+    rerun: (names) => {
+      console.log(`build: no runner came for ${names.join(", ")}; asking again`);
+      gh("run", "rerun", id, "--failed");
+    },
+    pause: () => pause(5000),
+  });
+  return id;
 }
 
 /** The draft release of `tag` that release-build run `runId` wrote for `base`, as its body says. */
@@ -170,21 +192,18 @@ export function draftSha(body, asset) {
   return lines.find((m) => m?.[2] === asset)?.[1] ?? null;
 }
 
-/** The binaries the draft run `runId` attached, each checked against the SHA-256 it wrote; the draft's id. */
-function fromDraft(repo, version, base, runId, assets) {
-  const releases = JSON.parse(gh("api", "--paginate", "--slurp", `repos/${repo}/releases?per_page=100`)).flat();
-  const draft = draftOf(releases, `v${version}`, runId, base);
+/** Download every binary of `release` into `dir`, each refused unless its SHA-256 is the one `shaOf` gives for it. */
+function download(repo, release, dir, shaOf) {
   for (const asset of TARGETS.map(assetOf)) {
-    const meta = draft.assets.find((a) => a.name === asset) ?? fail(`the draft has no ${asset}`);
+    const meta = release.assets.find((a) => a.name === asset) ?? fail(`release ${release.id} has no ${asset}`);
     const bytes = spawnSync("gh", ["api", "-H", "Accept: application/octet-stream", `repos/${repo}/releases/assets/${meta.id}`], { maxBuffer: 1 << 28 });
     if (bytes.status !== 0) fail(`downloading ${asset} failed:\n${bytes.stderr}`);
-    writeFileSync(path.join(assets, asset), bytes.stdout, { mode: 0o755 });
-    const want = draftSha(draft.body, asset);
-    const got = sha256sums(assets).split("\n").find((l) => l.endsWith(`  ${asset}`))?.split(" ")[0];
-    if (!want || got !== want) fail(`${asset}: the draft says ${want}, the download is ${got}`);
-    console.log(`build: ${asset} from draft release ${draft.id}, ${got}`);
+    writeFileSync(path.join(dir, asset), bytes.stdout, { mode: 0o755 });
+    const want = shaOf(asset);
+    const got = createHash("sha256").update(bytes.stdout).digest("hex");
+    if (!want || got !== want) fail(`${asset}: its SHA-256 should be ${want}, the download is ${got}`);
+    console.log(`binary: ${asset} from release ${release.id}, ${got}`);
   }
-  return draft.id;
 }
 
 /** Whether the binary for `target` runs on this `platform` and `arch` (node's names). */
@@ -219,26 +238,64 @@ export function releaseCommit(base, version, sums, work) {
   return commit;
 }
 
-/** Step 4: a person types the version; then the tag, and the draft is published as the release. */
-async function publish({ repo, version, commit, notesFile, assets, draftId }) {
+/** A release is a person's: they type its version. */
+async function confirm(version, commit) {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   const typed = await rl.question(`Tag v${version} at ${commit.slice(0, 7)}, push the tag and publish? Type ${version}: `);
   rl.close();
   if (typed.trim() !== version) fail("not confirmed; nothing was tagged");
-  const tag = `v${version}`;
+}
+
+/** Step 4: the tag, then the draft `draftId` (a new one without it) gets what it lacks of `assets` and is published. */
+function publish({ repo, name, commit, notesFile, assets, draftId, prerelease }) {
+  const tag = `v${name}`;
   git("tag", "-a", tag, "-m", `Tidemark ${tag}`, commit);
   git("push", "origin", `refs/tags/${tag}`);
   // The tag exists before the draft is published, so GitHub makes none of its own.
   const pushed = git("ls-remote", "origin", `refs/tags/${tag}^{}`).split(/\s+/)[0];
   if (pushed !== commit) fail(`origin's ${tag} is ${pushed}, not ${commit}; the draft is left unpublished`);
-  // The draft holds the binaries already; SHA256SUMS is added.
-  for (const f of readdirSync(assets).filter((f) => !TARGETS.some((t) => f === assetOf(t)))) {
-    const url = `https://uploads.github.com/repos/${repo}/releases/${draftId}/assets?name=${f}`;
+  const draft = draftId ?? JSON.parse(gh("api", "-X", "POST", `repos/${repo}/releases`, "-f", `tag_name=${tag}`, "-F", "draft=true")).id;
+  const held = JSON.parse(gh("api", `repos/${repo}/releases/${draft}`)).assets.map((a) => a.name);
+  for (const f of readdirSync(assets).filter((f) => !held.includes(f))) {
+    const url = `https://uploads.github.com/repos/${repo}/releases/${draft}/assets?name=${f}`;
     gh("api", "-X", "POST", "-H", "Content-Type: application/octet-stream", url, "--input", path.join(assets, f));
   }
-  gh("api", "-X", "PATCH", `repos/${repo}/releases/${draftId}`, "-f", `tag_name=${tag}`, "-f", `name=Tidemark ${tag}`,
-    "-F", `body=@${notesFile}`, "-F", "draft=false", "-f", "make_latest=true");
-  console.log(`released ${tag}: ${gh("release", "view", tag, "--json", "url", "-q", ".url")}`);
+  gh("api", "-X", "PATCH", `repos/${repo}/releases/${draft}`, "-f", `tag_name=${tag}`, "-f", `name=Tidemark ${tag}`,
+    "-F", `body=@${notesFile}`, "-F", "draft=false", "-F", `prerelease=${prerelease}`, "-f", `make_latest=${!prerelease}`);
+  console.log(`${prerelease ? "candidate" : "released"} ${tag}: ${gh("release", "view", tag, "--json", "url", "-q", ".url")}`);
+}
+
+/** Steps 1 and 2 of candidate `cut`: main's tip built, or the commit run `id` built. */
+async function candidate(cut, tags, repo, id, assets) {
+  const refusal = candidateRefusal(cut, tags);
+  if (refusal) fail(refusal);
+  const base = id ? builtCommit(repo, id) : git("rev-parse", "origin/main");
+  const notes = gate(cut.version, base);
+  const runId = await built(id ?? (await dispatchBuild(base)));
+  const releases = JSON.parse(gh("api", "--paginate", "--slurp", `repos/${repo}/releases?per_page=100`)).flat();
+  // release-build names its draft for the version; publishing renames it to the candidate's tag.
+  const draft = draftOf(releases, `v${cut.version}`, runId, base);
+  download(repo, draft, assets, (asset) => draftSha(draft.body, asset));
+  return { base, draftId: draft.id, notes: `Release candidate ${cut.rc} of ${cut.version}, to be tried before it is released.\n\n${notes}` };
+}
+
+/** Steps 1 and 2 of release `version`: its newest candidate, as it was published. */
+function fromCandidate(version, tags, repo, assets) {
+  if (tags.released) fail(`v${version} is already released`);
+  const newest = tags.candidates.at(-1) ?? fail(`${version} has no candidate: cut ${version}-rc.1 and try it first`);
+  const tag = `v${version}-rc.${newest.rc}`;
+  const base = git("rev-parse", `${newest.commit}^`);
+  const changed = git("diff", "--name-only", base, newest.commit);
+  if (changed !== "action.yml") fail(`${tag} changes ${changed || "nothing"}, not only action.yml`);
+  const notes = gate(version, base);
+  const release = JSON.parse(gh("api", `repos/${repo}/releases/tags/${tag}`));
+  if (!release.prerelease) fail(`${tag} is not a published pre-release`);
+  const sums = committedSums(show(newest.commit, "action.yml"));
+  download(repo, release, assets, (asset) => sums.find((l) => l.endsWith(`  ${asset}`))?.split(" ")[0]);
+  const later = git("rev-list", "--count", "--first-parent", `${base}..origin/main`);
+  console.log(`candidate: ${version} ships ${tag}, ${release.html_url}`);
+  if (later !== "0") console.log(`candidate: ${later} later merge(s) on main are NOT in it`);
+  return { base, notes };
 }
 
 async function main() {
@@ -246,23 +303,26 @@ async function main() {
     allowPositionals: true,
     options: { "dry-run": { type: "boolean" }, run: { type: "string" } },
   });
-  const version = positionals[0]?.replace(/^v/, "");
-  if (!version || !/^\d+\.\d+\.\d+$/.test(version) || positionals.length > 1) fail("usage: release-cut.mjs X.Y.Z [--dry-run] [--run <id>]");
-  const { base, notes } = gate(version);
-  const work = mkdtempSync(path.join(tmpdir(), `tidemark-release-${version}-`));
+  const cut = positionals.length === 1 ? parseName(positionals[0]) : null;
+  if (!cut || (values.run && !cut.rc)) fail("usage: release-cut.mjs X.Y.Z-rc.K [--dry-run] [--run <id>] | X.Y.Z [--dry-run]");
+  const { name, version, rc } = cut;
+  git("fetch", "--quiet", "origin", "main", "--tags");
+  const tags = tagsOf(git("ls-remote", "--tags", "origin", `refs/tags/v${version}*`), version);
+  const work = mkdtempSync(path.join(tmpdir(), `tidemark-release-${name}-`));
   const assets = path.join(work, "assets");
   mkdirSync(assets);
   const repo = gh("repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner");
-  const draftId = fromDraft(repo, version, base, await buildRun(base, values.run), assets);
+  const { base, notes, draftId } = rc ? await candidate(cut, tags, repo, values.run, assets) : fromCandidate(version, tags, repo, assets);
   checkAssets(assets, version);
   const sums = sha256sums(assets);
   writeFileSync(path.join(assets, "SHA256SUMS"), sums);
   const notesFile = path.join(work, "notes.md");
   writeFileSync(notesFile, notes);
-  const commit = releaseCommit(base, version, sums, work);
+  const commit = releaseCommit(base, name, sums, work);
   console.log(`commit: ${commit} on ${base.slice(0, 7)}\n\n${sums}\nassets and notes: ${work}`);
   if (values["dry-run"]) return console.log("dry run: nothing tagged, pushed or published");
-  await publish({ repo, version, commit, notesFile, assets, draftId });
+  if (!rc) await confirm(version, commit);
+  publish({ repo, name, commit, notesFile, assets, draftId, prerelease: Boolean(rc) });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
