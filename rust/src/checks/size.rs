@@ -29,7 +29,7 @@ impl Check for Size {
         "Modules and functions stay small"
     }
     fn description(&self) -> &'static str {
-        "Files over the line limit, and functions over the function limit, in Python, TS/JS and Julia. Growth of an over-limit one fails."
+        "Files over the line limit, and functions over the function limit, in every language Tidemark reads. Growth of an over-limit one fails."
     }
     fn reads(&self) -> super::Reads {
         super::Reads::Code(&[super::Need::FUNCTIONS])

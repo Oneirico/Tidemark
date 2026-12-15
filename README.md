@@ -103,7 +103,7 @@ What each hook does and how each agent hears it: [docs/adopting.md §7](docs/ado
 
 ## What it checks
 
-43 checks, in five groups. Each finding names the practice it breaks.
+47 checks, in five groups. Each finding names the practice it breaks.
 
 | Group | Checks for |
 |---|---|

@@ -136,3 +136,12 @@ fn the_table_has_a_row_per_check_that_reads_source_and_names_the_rest() {
         }
     }
 }
+
+/// README.md's front page says how many checks there are; it said 43 when there were 47.
+#[test]
+fn the_readme_counts_every_check() {
+    let readme = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../README.md")).unwrap();
+    let said = Regex::new(r"(?m)^(\d+) checks, in ").unwrap();
+    let count: usize = said.captures(&readme).expect("README.md says \"N checks, in …\"")[1].parse().unwrap();
+    assert_eq!(count, checks::all().len());
+}
