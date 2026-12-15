@@ -113,38 +113,9 @@ jobs:
       - run: ./test/install-ps1.ps1 -Exe rust/target/x86_64-pc-windows-msvc/release/tidemark.exe
         shell: pwsh
 
-  # The install routes outside the Action (#45), as an adopter takes them, from a folder outside this checkout:
-  # scripts/install.sh against a real release (its checksum read from action.yml at that tag), then pre-commit running
-  # .pre-commit-hooks.yaml with that binary, failing a planted finding and passing the clean commit.
+  # The install routes outside the Action (#45), on Linux. macOS is install.yml's own daily run: GitHub's macOS runners
+  # are too scarce for a pull request or main to wait for one (#121).
   install:
-    strategy:
-      matrix:
-        runner: [ubuntu-24.04, macos-15]
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          persist-credentials: false
-      - name: scripts/install.sh, a released binary
-        working-directory: ${{ runner.temp }}
-        run: |
-          sh "$GITHUB_WORKSPACE/scripts/install.sh" --version 0.8.0 --dir "$RUNNER_TEMP/bin"
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      - name: pre-commit, pinned
-        working-directory: ${{ runner.temp }}
-        run: |
-          python3 -m venv pre-commit-env
-          pre-commit-env/bin/pip install --quiet pre-commit==4.3.0
-          echo "$RUNNER_TEMP/pre-commit-env/bin" >> "$GITHUB_PATH"
-      - name: .pre-commit-hooks.yaml in an adopter's repository
-        working-directory: ${{ runner.temp }}
-        run: |
-          git init -q adopter && cd adopter
-          git config user.email ci@example.invalid && git config user.name ci
-          printf 'export function a(x) {\n  return x + 1;\n}\n' > a.js
-          tidemark baseline > /dev/null
-          git add -A && git commit -qm base
-          printf 'export function b(x) {\n  try { return JSON.parse(x); } catch (e) {}\n}\n' > b.js && git add b.js
-          if pre-commit try-repo "$GITHUB_WORKSPACE" tidemark; then echo "::error::the hook passed a planted empty catch"; exit 1; fi
-          printf 'export function b(x) {\n  return JSON.parse(x);\n}\n' > b.js && git add b.js
-          pre-commit try-repo "$GITHUB_WORKSPACE" tidemark
+    uses: ./.github/workflows/install.yml
+    with:
+      runner: ubuntu-24.04
