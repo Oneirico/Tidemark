@@ -41,6 +41,10 @@ The mark only falls: `tidemark baseline` lowers it, and raising it takes
 
 Each layer may use the ones below it, and never one above. Tidemark's own
 `layers` check holds this on every pull request ([`config.json`](../.tidemark/config.json)).
+An arrow goes to the nearest layer used: the command line may also call the engine
+directly. `git/` and `mutate/` sit beside the stack, reached only from the command
+line. `git/` ends there, because it uses nothing of Tidemark's; `mutate/` uses the
+engine and what is below it, to find the tests and the code they pin.
 
 ```mermaid
 flowchart TB
@@ -48,8 +52,9 @@ flowchart TB
   report --> engine["engine: config, baseline, waivers, the run, health score"]
   engine --> checks["checks: one module each"]
   checks --> lang["lang: one pack per language"]
-  cli --> git["git: reads history"]
+  cli --> git["git: reads history, uses no other layer"]
   cli --> mutate["mutate: plants bugs under tests"]
+  mutate --> engine
 ```
 
 | Layer | In `rust/src/` | Knows |
