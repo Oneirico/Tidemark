@@ -116,6 +116,6 @@ jobs:
   # The install routes outside the Action (#45), on Linux. macOS is install.yml's own daily run: GitHub's macOS runners
   # are too scarce for a pull request or main to wait for one (#121).
   install:
-    uses: ./.github/workflows/install.yml
+    uses: $/.github/workflows/install.yml
     with:
       runner: ubuntu-24.04
