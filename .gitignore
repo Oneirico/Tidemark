@@ -1,4 +1,6 @@
 node_modules/
 *.sarif
+# …but not the fuzz seeds, which are SARIF on purpose (#119).
+!rust/fuzz/seeds/sarif/*.sarif
 .tidemark/*.tmp
 .DS_Store
