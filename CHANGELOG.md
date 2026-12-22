@@ -8,6 +8,28 @@ versions: [docs/releasing.md](docs/releasing.md).
 ## [Unreleased]
 
 ### Adopters must
+- **Expect `env` and `error-handling` findings in shell scripts** (#135).
+  `env` now reads a shell fallback or demand (`${NAME:-value}`,
+  `${NAME:?}`) unless the script set `NAME` before it, and, in a script of
+  its own (one with a shebang: a file without one is taken to be sourced)
+  that sources nothing, a bare `$NAME` or `${NAME:-}` of a name it never
+  sets (no assignment, `local`, `read`, `for`, `printf -v`, …). The shell's
+  own variables (`HOME`, `PATH`, `BASH_*`, positional and special
+  parameters) are not reads. Declare what a script reads in its
+  `.env.example`. `error-handling` reports `|| true` (or `|| :`) after a
+  build, test, install or deploy step (`npm test`, `cargo build`,
+  `kubectl apply`, `git push`, `cd`, …), `set +e` left on after `set -e`,
+  and an `ERR` trap that only logs in a script without errexit. Probes and
+  cleanups (`command -v`, `grep -q`, `rm -f`, `kill`, `docker rm`),
+  conditions, `$(… || true)` and `|| exit 1` are not counted, nor is a
+  swallow with a comment on its line or the line above or below: write the
+  reason there, or let the step fail.
+- **Lower the mark if `env` reported a GitHub Actions variable** (#135).
+  `GITHUB_WORKSPACE`, `GITHUB_OUTPUT`, `RUNNER_TEMP` and the rest the runner
+  sets in every job are now the platform's, as `CI` already was, in every
+  language; `GITHUB_TOKEN`, which a workflow passes in, is still a read. A
+  baseline entry for one falls away: run `tidemark baseline`, which strict
+  mode requires.
 - **Expect Rust findings from `cycles` and `test-mocks`** (#133). `cycles`
   now follows Rust's `use` paths and paths written in code (`crate::a::f`
   lands on the module `a`): two modules that are not nested in one another

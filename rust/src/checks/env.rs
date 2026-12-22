@@ -7,8 +7,9 @@
 //!   system everywhere instead of in one place. Off until the repository
 //!   names its boundary.
 //!
-//! A read is a node (`process.env.X`, `os.environ["X"]`, `ENV["X"]`), so a
-//! comment or a string that mentions one is not one.
+//! A read is a node (`process.env.X`, `os.environ["X"]`, `ENV["X"]`, shell's
+//! `$X` where the script does not set `X`), so a comment or a string that
+//! mentions one is not one.
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
@@ -73,11 +74,59 @@ const WINDOWS: &[&str] = &[
     "PROCESSOR_ARCHITECTURE",
     "NUMBER_OF_PROCESSORS",
 ];
+// Set by GitHub Actions in every job (its documented defaults; never a
+// secret: `GITHUB_TOKEN` is passed in by a workflow, so it is not here).
+const ACTIONS: &[&str] = &[
+    "GITHUB_ACTION",
+    "GITHUB_ACTION_PATH",
+    "GITHUB_ACTION_REPOSITORY",
+    "GITHUB_ACTOR",
+    "GITHUB_ACTOR_ID",
+    "GITHUB_API_URL",
+    "GITHUB_BASE_REF",
+    "GITHUB_ENV",
+    "GITHUB_EVENT_NAME",
+    "GITHUB_EVENT_PATH",
+    "GITHUB_GRAPHQL_URL",
+    "GITHUB_HEAD_REF",
+    "GITHUB_JOB",
+    "GITHUB_OUTPUT",
+    "GITHUB_PATH",
+    "GITHUB_REF",
+    "GITHUB_REF_NAME",
+    "GITHUB_REF_PROTECTED",
+    "GITHUB_REF_TYPE",
+    "GITHUB_REPOSITORY",
+    "GITHUB_REPOSITORY_ID",
+    "GITHUB_REPOSITORY_OWNER",
+    "GITHUB_REPOSITORY_OWNER_ID",
+    "GITHUB_RETENTION_DAYS",
+    "GITHUB_RUN_ATTEMPT",
+    "GITHUB_RUN_ID",
+    "GITHUB_RUN_NUMBER",
+    "GITHUB_SERVER_URL",
+    "GITHUB_SHA",
+    "GITHUB_STEP_SUMMARY",
+    "GITHUB_TRIGGERING_ACTOR",
+    "GITHUB_WORKFLOW",
+    "GITHUB_WORKFLOW_REF",
+    "GITHUB_WORKFLOW_SHA",
+    "GITHUB_WORKSPACE",
+    "RUNNER_ARCH",
+    "RUNNER_DEBUG",
+    "RUNNER_ENVIRONMENT",
+    "RUNNER_NAME",
+    "RUNNER_OS",
+    "RUNNER_TEMP",
+    "RUNNER_TOOL_CACHE",
+];
 const EXAMPLE_NAMES: &[&str] = &[".env.example", ".env.sample", ".env.template"];
 
-/// Set by the platform, npm or Cargo for every process, script and build they run.
+/// Set by the platform, a CI runner, npm or Cargo for every process, script
+/// and build they run.
 fn is_platform(name: &str) -> bool {
     PLATFORM.contains(&name)
+        || ACTIONS.contains(&name)
         || WINDOWS.iter().any(|w| w.eq_ignore_ascii_case(name))
         || name.starts_with("npm_")
         || name.starts_with("CARGO_")
@@ -167,16 +216,48 @@ fn undeclared(name: &str, rel: &str, line: u32, example: Option<&str>) -> Findin
 }
 
 /// Every variable `file` reads, with its 1-based line, in source order.
+///
+/// A pack where every variable reads alike (shell's `$NAME`) captures more:
+/// `@local`, a name the file sets itself, in the statement `@sets` when
+/// there is one; `@sources`, the file runs another file's code in its scope,
+/// where any name may be set; `@script`, the file runs as a program of its
+/// own rather than inside its caller's scope; and `@bare`, a read that is the
+/// environment's only in a script that sources nothing and never sets it. A read with a fallback (`@name`) is the
+/// environment's unless the file set the name before it: `X="${X:-a}"` reads
+/// the environment, a later `${X:-b}` reads the file's `X`.
 pub(crate) fn reads(file: &SourceFile) -> Vec<(String, u32)> {
     let Some(query) = file.pack.caps.text.and_then(|t| t.env_reads) else { return Vec::new() };
     let Some(tree) = file.parsed().tree.as_ref() else { return Vec::new() };
-    let mut names: Vec<_> = captures(file.pack, &file.rel, tree, &file.text, query)
+    let matches = captures(file.pack, &file.rel, tree, &file.text, query);
+    let text = |n: &tree_sitter::Node| text_of(n, &file.text).to_owned();
+    // Each name the file sets, and where the first statement setting it ends.
+    let mut set: HashMap<String, usize> = HashMap::new();
+    for m in &matches {
+        if let Some(name) = m.get("local") {
+            let end = m.get("sets").unwrap_or(name).end_byte();
+            set.entry(text(&name)).and_modify(|e| *e = (*e).min(end)).or_insert(end);
+        }
+    }
+    let alone =
+        matches.iter().any(|m| m.get("script").is_some()) && !matches.iter().any(|m| m.get("sources").is_some());
+    let named: Vec<_> = matches
         .iter()
         .filter_map(|m| m.get("name"))
-        .map(|n| (n.start_byte(), text_of(&n, &file.text).to_owned(), n.start_position().row))
+        .filter(|n| set.get(&text(n)).is_none_or(|end| *end > n.start_byte()))
+        .collect();
+    let explicit: BTreeSet<usize> = matches.iter().filter_map(|m| m.get("name")).map(|n| n.start_byte()).collect();
+    let bare = matches
+        .iter()
+        .filter_map(|m| m.get("bare"))
+        .filter(|n| alone && !set.contains_key(&text(n)) && !explicit.contains(&n.start_byte()));
+    let mut names: Vec<_> = named
+        .into_iter()
+        .chain(bare)
+        .map(|n| (n.start_byte(), text(&n), n.start_position().row))
         .filter(|(_, name, _)| is_variable(name))
         .collect();
     names.sort();
+    names.dedup();
     names.into_iter().map(|(_, name, row)| (name, u32::try_from(row + 1).unwrap_or(u32::MAX))).collect()
 }
 
@@ -236,3 +317,5 @@ fn declares(line: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_shell;

@@ -102,3 +102,5 @@ fn documented(text: &str, comments: &[Span], (from, to): (usize, usize)) -> bool
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_shell;

@@ -64,7 +64,8 @@
     },
     "env": {
       "boundary": [
-        "rust/src/cli/**"
+        "rust/src/cli/**",
+        "rust/fuzz/run.sh"
       ]
     },
     "layers": {
