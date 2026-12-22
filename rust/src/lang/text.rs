@@ -84,7 +84,9 @@ pub struct Text {
     /// Comments only, as `@comment` (a Python docstring is prose, not a directive).
     pub comments: &'static str,
     pub hatches: &'static [Hatch],
-    /// Reads of an environment variable: its name as `@name`.
+    /// Reads of an environment variable: its name as `@name`. Where every
+    /// variable reads alike (shell), also `@bare`, `@local` and `@sources`:
+    /// see `checks/env.rs`, `reads`.
     pub env_reads: Option<&'static str>,
     /// Reads with a literal fallback: `@name`, and the fallback as `@value`.
     pub env_defaults: Option<&'static str>,

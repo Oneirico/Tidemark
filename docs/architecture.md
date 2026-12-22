@@ -99,7 +99,7 @@ policy files and agent settings, whatever the code is written in.
 | Go (`go`) | 30 |
 | Rust (`rust`) | 28 |
 | Julia (`julia`) | 26 |
-| Shell (`shell`) | 18 |
+| Shell (`shell`) | 20 |
 
 Some gaps are the language's own: Go has no style objects for `style-literals`
 to count. Others are work not done yet.

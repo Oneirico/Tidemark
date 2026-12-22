@@ -80,7 +80,6 @@ fn a_read_in_a_comment_or_a_string_and_platform_variables_are_not_reads() {
                 "// process.env.IN_COMMENT\nconst s = 'process.env.IN_STRING';\nprocess.env.NODE_ENV;\nprocess.env.npm_config_x;\nprocess.env.lower;\n",
             ),
             ("b.py", "# os.environ['IN_COMMENT']\ns = \"os.getenv('IN_STRING')\"\nsettings.get('NOT_ENV')\n"),
-            ("c.sh", "echo \"$UNDECLARED_IN_SHELL\"\n"),
             ("d.rs", "const V: &str = env!(\"CARGO_PKG_VERSION\");\n"),
         ],
         json!({}),
