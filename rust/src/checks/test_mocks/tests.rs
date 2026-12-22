@@ -164,11 +164,10 @@ fn a_file_over_its_mocks_per_test_is_reported_once() {
 
 #[test]
 fn a_language_without_mocks_is_skipped() {
-    // Rust's and Julia's tests do not mock by call; Bash has no tests at all.
-    let rs = "#[test]\nfn t() { let m = mock(); m.assert_called(); }\n";
+    // Julia's tests do not mock by call; Bash has no tests at all.
     let jl = "using Test\n@testset \"a\" begin\n  @test f() == 1\nend\n";
-    assert!(crate::lang::pack_of("a.rs").and_then(|p| p.caps.testing).is_some_and(|t| t.mocks.is_none()));
-    assert_eq!(found(&[("tests/a_test.rs", rs), ("test/a_test.jl", jl)]), Vec::<String>::new());
+    assert!(crate::lang::pack_of("a.jl").and_then(|p| p.caps.testing).is_some_and(|t| t.mocks.is_none()));
+    assert_eq!(found(&[("test/a_test.jl", jl)]), Vec::<String>::new());
 }
 
 #[test]

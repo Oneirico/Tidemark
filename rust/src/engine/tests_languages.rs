@@ -53,13 +53,20 @@ fn source(id: &str) -> String {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/checks");
     let name = id.replace('-', "_");
     let mut text = std::fs::read_to_string(dir.join(format!("{name}.rs"))).unwrap();
-    for entry in std::fs::read_dir(dir.join(&name)).into_iter().flatten().flatten() {
+    folder(&dir.join(&name), &mut text);
+    text
+}
+
+/// The files under `dir`, its tests left out, at any depth.
+fn folder(dir: &Path, text: &mut String) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let file = entry.file_name().to_string_lossy().into_owned();
-        if !file.starts_with("tests") {
+        if entry.path().is_dir() {
+            folder(&entry.path(), text);
+        } else if !file.starts_with("tests") {
             text.push_str(&std::fs::read_to_string(entry.path()).unwrap());
         }
     }
-    text
 }
 
 /// The capabilities, by `Caps` field, the source asks for.

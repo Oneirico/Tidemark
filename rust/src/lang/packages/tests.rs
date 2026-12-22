@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use super::*;
 use crate::lang::modules::packages_of;
 use crate::lang::{compile, pack_of, packs, parse};
 

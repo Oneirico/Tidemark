@@ -7,6 +7,26 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+### Adopters must
+- **Expect Rust findings from `cycles` and `test-mocks`** (#133). `cycles`
+  now follows Rust's `use` paths and paths written in code (`crate::a::f`
+  lands on the module `a`): two modules that are not nested in one another
+  and reach each other, directly or round a loop, are one medium finding.
+  A module and the modules nested in it are one unit (`use super::*` one
+  way, `pub use child::x` the other) and never a cycle; neither is an import
+  under `#[cfg(test)]`, nor a test file. Break a loop by moving what both
+  need into their parent, or by nesting the part in the whole. `test-mocks`
+  reads Rust test files: mockall's `MockX::new()` / `::default()` and faux's
+  `X::faux()` are mocks, so a test whose only assertions are a mockall
+  expectation's count (`.times(n)`, `.once()`, `.never()`, `.checkpoint()`)
+  is `only-mocks` (low), and a file averaging more than `maxPerTest` mocks a
+  test is `density` (low). A Rust mock is never judged as the test's
+  subject. The same counts are now assertions to `test-assertions`, so a
+  Rust test that only set one is no longer `none`, and one met by any
+  number of calls (`.times(..)`) is `trivial`. `test-only-code` still reads
+  no Rust: rustc's `dead_code` finds what only tests use, and a library's
+  `pub` items are its API.
+
 ### Added
 - **Release candidates** (#128, [ADR-0008](docs/arch/adr-0008-release-candidates.md)).
   From the next version, `vX.Y.Z-rc.K` is published as a GitHub pre-release
