@@ -22,6 +22,7 @@ pub mod documents;
 pub mod duplication;
 pub mod env;
 pub mod error_handling;
+pub mod error_reporting;
 pub mod escape_hatches;
 pub mod fields;
 pub mod finding;
@@ -218,6 +219,7 @@ pub fn all() -> &'static [&'static dyn Check] {
         &requirement_ids::RequirementIds,
         &dead_policy::DeadPolicy,
         &versions::Versions,
+        &error_reporting::ErrorReporting,
         &flags::Flags,
         &pairs::Pairs,
     ]

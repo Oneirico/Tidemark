@@ -103,7 +103,7 @@ What each hook does and how each agent hears it: [docs/adopting.md §7](docs/ado
 
 ## What it checks
 
-47 checks, in five groups. Each finding names the practice it breaks.
+48 checks, in five groups. Each finding names the practice it breaks.
 
 | Group | Checks for |
 |---|---|
@@ -111,7 +111,7 @@ What each hook does and how each agent hears it: [docs/adopting.md §7](docs/ado
 | [Code health](docs/checks.md#code-health) | File and function size, complexity, swallowed errors, suppressions, stubs, narrating comments, scattered tag switches, one-implementation abstractions, a rule's literal written in many files, two types for one role, hidden Unicode, agent settings that run or allow too much |
 | [Tests](docs/checks.md#tests) | Deleted tests, tests that assert nothing or cannot fail, tests that read source text, run nowhere, mock their subject or sleep |
 | [Documents](docs/checks.md#documents) | Markdown outside its homes, stale decision records, restated documents, paths and commands documents name that are gone, broken links, requirements no test names |
-| [Repository consistency](docs/checks.md#repository-consistency) | Dead `CODEOWNERS` paths, versions that disagree, flags defined but unread, names that must come in pairs |
+| [Repository consistency](docs/checks.md#repository-consistency) | Dead `CODEOWNERS` paths, versions that disagree, services that report no errors or leak a DSN, flags defined but unread, names that must come in pairs |
 
 Every check, and the ratchet's exceptions: [docs/checks.md](docs/checks.md).
 
