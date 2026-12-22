@@ -11,11 +11,17 @@
 //!   this one), which the text of the CI files cannot answer.
 //! - `source-pins`: `include_str!`, `include_bytes!` and `fs::read*` of a
 //!   literal path, asserted on with `assert!` and its family.
-//! - `test-only-code` reads no Rust (`imports: None`): every module is
-//!   reached by its parent's `mod`, a runtime file, whoever else uses it, so
-//!   a graph of modules never finds one only tests reach. What only tests use
-//!   in Rust is an item, and rustc's `dead_code` lint reports the
-//!   crate-private ones in every build without `cfg(test)`.
+//! - `test-only-code` reads no Rust (`imports: None`, #133). Every module is
+//!   reached by its parent's `mod`, a runtime file, so a graph of files
+//!   never finds one only tests reach; the question is which items only
+//!   tests use, and rustc answers it better than a reading of paths could.
+//!   An item private to its crate that only `#[cfg(test)]` code uses is
+//!   rustc's `dead_code` in every build without `cfg(test)`, and in a binary
+//!   crate so is a `pub` one. What is left is a library's `pub` item that
+//!   only its tests and `tests/` call: the crate's API, which `tests/` uses
+//!   as any user would. Whether another crate uses it is Cargo's to resolve
+//!   (a path dependency, a published version), and a finding on every
+//!   library's untested-elsewhere API would be wrong far more often than not.
 //!
 //! A macro's arguments are tokens, not expressions: inside `assert!(…)` a
 //! call is a name followed by a bracketed group, and a macro a name followed

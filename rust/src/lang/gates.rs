@@ -6,6 +6,7 @@
 use tree_sitter::{Node, Tree};
 
 use super::Pack;
+use super::mounts::Manifest;
 use super::query::text_of;
 
 pub struct Gates {
@@ -65,6 +66,20 @@ pub struct Imports {
     pub submodule: Option<fn(&str, &str) -> String>,
     /// The file that stands for its directory: `index`, `__init__`.
     pub index: &'static str,
+    /// Set where an import names a folder rather than a file (Go's package).
+    pub folders: Option<&'static Folders>,
+}
+
+/// A language whose import names a folder, every file in it one module, by
+/// a path only its manifest maps onto the repository (`go.mod`).
+pub struct Folders {
+    /// Where the repository's own imports land: an import no mount answers
+    /// is another repository's.
+    pub manifest: &'static Manifest,
+    /// Whether only the repository can import the folder at this path (Go's
+    /// `internal/`). Any other may be a library's API, imported where no
+    /// file here shows, so it is never judged.
+    pub private: fn(&str) -> bool,
 }
 
 /// A callee: its last name, and whether that name is reached through

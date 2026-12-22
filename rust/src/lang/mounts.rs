@@ -32,8 +32,8 @@ pub struct Manifest {
     /// Python's `pkg.mod` as `pkg/mod`. None for a relative target.
     pub bare: fn(&str) -> Option<String>,
     /// Configs that map bare imports for the files under their folder only
-    /// (TypeScript's `paths` and `baseUrl`): see aliases.rs.
-    pub aliases: Option<&'static crate::lang::aliases::Aliases>,
+    /// (TypeScript's `paths` and `baseUrl`): see mounts/aliases.rs.
+    pub aliases: Option<&'static aliases::Aliases>,
 }
 
 /// The repository paths `spec` (as `Manifest::bare` gives it) may be under
@@ -81,5 +81,6 @@ pub(in crate::lang) fn substituted(paths: &[String], rest: Option<&str>) -> Vec<
     paths.iter().map(|p| rest.map_or_else(|| p.clone(), |r| p.replacen('*', r, 1))).collect()
 }
 
+pub mod aliases;
 #[cfg(test)]
 mod tests;

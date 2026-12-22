@@ -15,7 +15,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::per_test::Ran;
+use super::Ran;
 use crate::checks::context::SourceFile;
 
 /// Every `*.json` directly in `dir`, in name order.

@@ -30,8 +30,48 @@ versions: [docs/releasing.md](docs/releasing.md).
   language; `GITHUB_TOKEN`, which a workflow passes in, is still a read. A
   baseline entry for one falls away: run `tidemark baseline`, which strict
   mode requires.
+- **Expect Rust findings from `cycles` and `test-mocks`** (#133). `cycles`
+  now follows Rust's `use` paths and paths written in code (`crate::a::f`
+  lands on the module `a`): two modules that are not nested in one another
+  and reach each other, directly or round a loop, are one medium finding.
+  A module and the modules nested in it are one unit (`use super::*` one
+  way, `pub use child::x` the other) and never a cycle; neither is an import
+  under `#[cfg(test)]`, nor a test file. Break a loop by moving what both
+  need into their parent, or by nesting the part in the whole. `test-mocks`
+  reads Rust test files: mockall's `MockX::new()` / `::default()` and faux's
+  `X::faux()` are mocks, so a test whose only assertions are a mockall
+  expectation's count (`.times(n)`, `.once()`, `.never()`, `.checkpoint()`)
+  is `only-mocks` (low), and a file averaging more than `maxPerTest` mocks a
+  test is `density` (low). A Rust mock is never judged as the test's
+  subject. The same counts are now assertions to `test-assertions`, so a
+  Rust test that only set one is no longer `none`, and one met by any
+  number of calls (`.times(..)`) is `trivial`. `test-only-code` still reads
+  no Rust: rustc's `dead_code` finds what only tests use, and a library's
+  `pub` items are its API.
+- **Expect `mcp-tools` and `test-only-code` findings in Go** (#134). Both
+  checks now read Go. `mcp-tools` reads the descriptions a server registers
+  with the official Go SDK (`github.com/modelcontextprotocol/go-sdk`: an
+  `mcp.Tool{Description: …}` literal and its kin) or with
+  `github.com/mark3labs/mcp-go` (`mcp.NewTool(name,
+  mcp.WithDescription(…))` and its kin); one that addresses the model is
+  `imperative` and is not recorded by `--accept-new`: reword it, or waive
+  it on its line saying why. `test-only-code` reports a package under
+  `internal/` that only `_test.go` files import, placed through `go.mod`:
+  delete it, wire it in, or list it in `entries`. Packages outside
+  `internal/` are not judged, as another module may import them.
 
 ### Added
+- **`error-reporting`** (#125), a new check, off until `entries` is written,
+  so nothing changes for a repository that does not set it. Each entry names
+  a service's `manifest`, the Sentry-protocol `sdk` it must list and the
+  `init` file that starts it; only those files are read. Turning it on
+  reports the SDK missing from the manifest (`sdk-missing`), an init file
+  that is gone or calls no `init(` (`init-missing`), a DSN written as a
+  literal rather than read from the environment (`dsn-literal`),
+  `sendDefaultPii: true` / `send_default_pii=True` (`pii`), and a trace
+  sample rate written above 0 (`traces`). `"entries": []` turns it on with
+  nothing adopted and reports `not-configured`. JavaScript, TypeScript and
+  Python alike: it reads the files as text, through no language pack.
 - **Release candidates** (#128, [ADR-0008](docs/arch/adr-0008-release-candidates.md)).
   From the next version, `vX.Y.Z-rc.K` is published as a GitHub pre-release
   before `vX.Y.Z`, and the release ships the candidate's own binaries, which

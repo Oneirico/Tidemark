@@ -25,6 +25,8 @@ use crate::lang::mcp::Described;
 mod rules;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_go;
 
 pub struct McpTools;
 

@@ -22,6 +22,7 @@ pub mod documents;
 pub mod duplication;
 pub mod env;
 pub mod error_handling;
+pub mod error_reporting;
 pub mod escape_hatches;
 pub mod fields;
 pub mod finding;
@@ -64,6 +65,8 @@ mod tests_go_gates;
 mod tests_go_records;
 #[cfg(test)]
 mod tests_go_testing;
+#[cfg(test)]
+mod tests_rust_testing;
 #[cfg(test)]
 mod tests_schema;
 pub mod versions;
@@ -218,6 +221,7 @@ pub fn all() -> &'static [&'static dyn Check] {
         &requirement_ids::RequirementIds,
         &dead_policy::DeadPolicy,
         &versions::Versions,
+        &error_reporting::ErrorReporting,
         &flags::Flags,
         &pairs::Pairs,
     ]

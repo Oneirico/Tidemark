@@ -64,11 +64,11 @@ fn rust_the_nearest_false_positive_a_sibling_no_mod_or_path_names_is_unreached()
 }
 
 #[test]
-fn rust_files_of_one_crate_that_use_each_other_are_no_cycle() {
+fn rust_a_module_and_its_child_that_use_each_other_are_no_cycle_where_the_change_map_follows_both() {
     use crate::checks::context::{Ctx, SourceFile};
     use crate::checks::finding::Scope;
     use crate::checks::{Check, Output, by_id};
-    let files: Vec<SourceFile> = [("src/a.rs", "use crate::b;\n"), ("src/b.rs", "use crate::a;\n")]
+    let files: Vec<SourceFile> = [("src/a.rs", "mod b;\npub use b::f;\n"), ("src/a/b.rs", "use super::G;\n")]
         .iter()
         .map(|(rel, text)| {
             let pack = crate::lang::pack_of(rel).unwrap();
@@ -78,7 +78,7 @@ fn rust_files_of_one_crate_that_use_each_other_are_no_cycle() {
     let cycles: &dyn Check = by_id("cycles").unwrap();
     let ctx = Ctx::new(std::path::Path::new("."), &files);
     let found = cycles.run(&ctx, &serde_json::Map::new());
-    assert!(!found.iter().any(|o| matches!(o, Output::Finding(_))), "Rust compiles a crate as one unit");
+    assert!(!found.iter().any(|o| matches!(o, Output::Finding(_))), "a module and its child are one unit");
 }
 
 const GO_MOD: &str = "module example.com/app\n\ngo 1.22\n";

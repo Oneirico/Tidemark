@@ -23,7 +23,7 @@
 //! A configured file that is missing, malformed, or names no file Tidemark
 //! reads is an error, never a pass: a collector that wrote nothing, or wrote
 //! another machine's paths, must not read as code no test needs.
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Component, Path};
 
 use serde::Serialize;
@@ -34,6 +34,11 @@ use crate::checks::glob::matches_any;
 use crate::engine::Error;
 use crate::engine::config::CoverageSettings;
 use crate::lang::functions::{ANONYMOUS, Function, functions_of};
+
+/// Per judged file, per line (1-based): the tests that ran it, by id as the
+/// collector wrote it. Read by `per_test`, written by the readers of each
+/// format (`v8`).
+type Ran = BTreeMap<String, BTreeMap<u32, BTreeSet<String>>>;
 
 mod lcov;
 mod padding;

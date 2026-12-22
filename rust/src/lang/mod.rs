@@ -5,7 +5,6 @@ use std::time::{Duration, Instant};
 
 use tree_sitter::{Language, Node, ParseOptions, ParseState, Parser, Tree};
 
-pub mod aliases;
 pub mod caps;
 pub mod classes;
 pub mod dispatch;

@@ -12,7 +12,7 @@ pub(in crate::lang) static CAP: Option<&Gates> = Some(&Gates {
     top: &["variable_declarator", "lexical_declaration", "variable_declaration", "export_statement"],
     skips: Some(&Skips { sites: SITES, runs_when_set: false, held }),
     reads: Some(&Reads { read, assertion, negated, loops: LOOPS }),
-    imports: Some(&Imports { query: IMPORTS, relative, tail, submodule: None, index: "index" }),
+    imports: Some(&Imports { query: IMPORTS, relative, tail, submodule: None, index: "index", folders: None }),
 });
 
 const ASSIGNMENTS: &str = r"

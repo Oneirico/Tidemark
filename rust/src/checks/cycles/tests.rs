@@ -146,6 +146,35 @@ fn separate_loops_are_separate_findings_tests_and_unfollowed_languages_are_not_n
 }
 
 #[test]
+fn rust_siblings_that_use_each_other_are_a_cycle_landing_on_the_module_of_the_item() {
+    let files = [
+        ("rust/src/lib.rs", "mod engine;\nmod report;\n"),
+        ("rust/src/engine/mod.rs", "mod run;\nmod config;\n"),
+        ("rust/src/engine/run.rs", "use super::config::Config;\npub fn run() {}\n"),
+        ("rust/src/engine/config.rs", "pub struct Config;\nfn f() { crate::engine::run::run() }\n"),
+        ("rust/src/report.rs", "use crate::engine::run;\n"),
+    ];
+    let fs = findings(json!({}), &files);
+    assert_eq!(
+        fs.iter().map(|f| f.key.as_str()).collect::<Vec<_>>(),
+        vec!["rust/src/engine/config,rust/src/engine/run"]
+    );
+    assert_eq!(fs[0].file, "rust/src/engine/config.rs");
+}
+
+#[test]
+fn rust_a_module_and_one_nested_in_it_are_one_unit_and_test_only_imports_are_no_edge() {
+    let files = [
+        ("src/lib.rs", "mod engine;\npub use engine::run;\npub struct Root;\n"),
+        ("src/engine/mod.rs", "mod run;\npub use self::run::run;\nuse crate::Root;\npub struct Ctx;\n"),
+        ("src/engine/run.rs", "use super::*;\nuse super::super::Root;\npub fn run(_: Ctx) {}\n"),
+        ("src/a.rs", "pub fn a() {}\n#[cfg(test)]\nmod tests {\n    use crate::b::b;\n}\n"),
+        ("src/b.rs", "use crate::a::a;\npub fn b() { a() }\n"),
+    ];
+    assert_eq!(keys(json!({}), &files), Vec::<String>::new());
+}
+
+#[test]
 fn tarjan_finds_a_loop_inside_a_larger_walk() {
     let mut g = Graph::new();
     for (v, ws) in [("a", vec!["b"]), ("b", vec!["c", "e"]), ("c", vec!["d"]), ("d", vec!["b"]), ("e", vec![])] {
