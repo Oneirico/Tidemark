@@ -7,6 +7,10 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+## [0.10.0] — 2026-12-22
+
+The first version released through a candidate (`v0.10.0-rc.1`).
+
 ### Adopters must
 - **Expect `env` and `error-handling` findings in shell scripts** (#135).
   `env` now reads a shell fallback or demand (`${NAME:-value}`,
@@ -73,10 +77,13 @@ versions: [docs/releasing.md](docs/releasing.md).
   nothing adopted and reports `not-configured`. JavaScript, TypeScript and
   Python alike: it reads the files as text, through no language pack.
 - **Release candidates** (#128, [ADR-0008](docs/arch/adr-0008-release-candidates.md)).
-  From the next version, `vX.Y.Z-rc.K` is published as a GitHub pre-release
+  From this version, `vX.Y.Z-rc.K` is published as a GitHub pre-release
   before `vX.Y.Z`, and the release ships the candidate's own binaries, which
   report `X.Y.Z`. To try one, pin its tag, or pass `--version X.Y.Z-rc.K` to
   `install.sh` (`-Version` to `install.ps1`). Nothing moves to one by itself.
+- **[docs/architecture.md](docs/architecture.md)** (#130): one run and the
+  layers as diagrams, and the checks counted by group and by language, held
+  to the code by a test.
 
 ## [0.9.0] — 2026-12-14
 
