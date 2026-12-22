@@ -77,12 +77,13 @@ Markdown that stays true and lives where it belongs: decision records, specs, ag
 
 ## Repository consistency
 
-Two places that must agree: a policy file and the tree, a version written in several files, flags defined and read, names declared in pairs. Most are off until you say what to compare.
+Two places that must agree: a policy file and the tree, a version written in several files, each service and its error reporting, flags defined and read, names declared in pairs. Most are off until you say what to compare.
 
 | Check | Finds | Practice |
 |---|---|---|
 | `dead-policy` | A path in `CODEOWNERS` (root, `.github/`, `docs/`), a `.gitattributes`, or an ignore list named in `files` that matches no file: an owner or rule left behind by a rename. Only a pattern with a `/` is judged; `*.png` or `dist` is policy for whatever comes. Negations, classes and submodules are not | Policy that still applies |
 | `versions` | With `sources` set (a file, and optionally a pattern whose first group is the version; without one, a manifest's own `version`): a source that disagrees with what most sources say (`disagrees`), or that reads nothing (`unread`). Off until set | One version, wherever written |
+| `error-reporting` | With `entries` set (each a `manifest`, the `sdk` it must list and the `init` file that starts it, from the root): the SDK missing from the manifest (`sdk-missing`; `package.json`'s dependency tables, or the name as a token in `pyproject.toml`, `requirements.txt` and the like), an init file that is gone or calls no `init(` (`init-missing`), a DSN written as a `https://<key>@<host>/<n>` literal rather than read from the environment (`dsn-literal`), `sendDefaultPii: true` or `send_default_pii=True` (`pii`), and `tracesSampleRate` or `traces_sample_rate` written above 0 (`traces`). Only the named files are read: a test that mocks the SDK with a fake DSN is not. Off until `entries` is written; `"entries": []` reports `not-configured`, so a project that has not adopted error reporting shows it | Errors are reported, without leaking keys or personal data |
 | `flags` | With `defined` (JSON files whose top-level keys are the flags) and `read` (a pattern over code, comments blanked, whose first group is a flag read): a flag no code reads (`unread`) and a flag read that no file defines (`undefined`). Off until both are set | Configuration as an interface |
 | `pairs` | With `rules` set (each a `name` and two sides, `a` and `b`, each `files` globs and a `names` pattern read from paths or text, optionally `within` one block, such as a YAML mapping's or a dict literal's keys): a name on side `a` that side `b` does not have (`unpaired`), keyed by rule and name; the paired count per rule is a floor that may not fall. Off until set | What comes in pairs stays paired |
 
@@ -128,7 +129,7 @@ A check reads a file only if its language's pack offers what the check needs; a 
 | `requirement-ids` | — | yes | yes | yes | yes | yes | yes |
 | `flags` | — | yes | yes | yes | yes | yes | yes |
 
-No source file through a language: `agent-config`, `agent-instructions`, `decision-records`, `doc-homes`, `doc-overlap`, `spec-folding`, `decision-claims`, `doc-claims`, `doc-links`, `doc-drift`, `dead-policy`, `versions`, `pairs`.
+No source file through a language: `agent-config`, `agent-instructions`, `decision-records`, `doc-homes`, `doc-overlap`, `spec-folding`, `decision-claims`, `doc-claims`, `doc-links`, `doc-drift`, `dead-policy`, `versions`, `error-reporting`, `pairs`.
 <!-- tidemark languages: end -->
 
 ## Severity and the ratchet

@@ -1159,6 +1159,65 @@
             }
           ]
         },
+        "error-reporting": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch error-reporting off."
+            },
+            {
+              "const": true,
+              "description": "Run error-reporting with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "Errors reported, and reported safely",
+              "properties": {
+                "entries": {
+                  "description": "Each service that reports its errors: its manifest (`package.json`, `pyproject.toml`, …), the SDK the manifest must list (`@sentry/node`, `sentry-sdk`) and the file that calls its `init(`, all from the root. Off until set; an empty list reports that nothing is configured.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "init": {
+                        "type": "string"
+                      },
+                      "manifest": {
+                        "type": "string"
+                      },
+                      "sdk": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "manifest",
+                      "sdk",
+                      "init"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "escape-hatches": {
           "anyOf": [
             {
