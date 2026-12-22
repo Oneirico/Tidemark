@@ -3,8 +3,10 @@
 //! name counts: a path has a `/`, a script is `npm run x`, a package is an
 //! install command, a scoped `@scope/name` or a registry link. A bare word in
 //! backticks could be anything, so it is never a claim.
-use super::{commands, mermaid};
 use crate::lang::markdown::Block;
+
+pub mod commands;
+pub mod mermaid;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Registry {

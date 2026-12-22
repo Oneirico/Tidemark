@@ -5,9 +5,9 @@ use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
-use crate::lang::aliases::{Alias, Aliases, Governed, Pattern, Texts};
 use crate::lang::jsonc::object;
 use crate::lang::modules::{dirname, join};
+use crate::lang::mounts::aliases::{Alias, Aliases, Governed, Pattern, Texts};
 
 pub(in crate::lang) static ALIASES: Aliases =
     Aliases { named, governing: &["tsconfig.json", "jsconfig.json"], refers, read };

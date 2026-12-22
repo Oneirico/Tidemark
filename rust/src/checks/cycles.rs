@@ -6,7 +6,15 @@
 //! `import type` is erased, a dynamic `import()` is lazy, and an import inside
 //! a function or under `if TYPE_CHECKING:` is the established way to break a
 //! cycle. A language whose pack names no module for a file is not followed,
-//! nor one that compiles its modules as one unit and lets them loop (Rust).
+//! nor one whose files may load each other in a loop by design (Bash).
+//!
+//! Where a file declares the modules nested in it (Rust's `mod x;`), an
+//! import between a module and one nested in it is no edge: the child sees
+//! its parent's private items, and the parent says which of its children's
+//! it shows (`pub use`), so the two are one unit. A loop between modules
+//! that do not nest — siblings, cousins — is a cycle like any other. A path
+//! that goes on into an item (`crate::a::f`) lands on the nearest module
+//! above it that a file is.
 //!
 //! Each strongly connected component is ONE finding, keyed by its sorted
 //! members, so the same cycle is the same finding however it is entered.
@@ -112,7 +120,8 @@ fn edges(file: &SourceFile, id: &str, roots: &[String], ids: &BTreeSet<&str>) ->
         let subs: Vec<String> = import.submodules.iter().filter_map(|s| node(cap, s, &file.rel, roots, ids)).collect();
         let whole = subs.len() < import.submodules.len() || subs.is_empty();
         let package = if whole { node(cap, &import.target, &file.rel, roots, ids) } else { None };
-        out.extend(subs.into_iter().chain(package).filter(|t| t != id));
+        let nested = |t: &String| cap.declares.is_some() && (within(t, id) || within(id, t));
+        out.extend(subs.into_iter().chain(package).filter(|t| t != id && !nested(t)));
     }
     out
 }
@@ -122,10 +131,22 @@ fn edges(file: &SourceFile, id: &str, roots: &[String], ids: &BTreeSet<&str>) ->
 /// and a package outside them is not a node.
 fn node(cap: &Modules, target: &str, rel: &str, roots: &[String], ids: &BTreeSet<&str>) -> Option<String> {
     match (cap.relative)(target, rel) {
+        Some(path) if cap.items && !path.contains("**") => {
+            let mut at = path.as_str();
+            while !ids.contains(at) && !at.is_empty() {
+                at = dirname(at);
+            }
+            (!at.is_empty()).then(|| at.to_owned())
+        }
         Some(path) => ids.contains(path.as_str()).then_some(path),
         None => (cap.rooted)(target)
             .and_then(|tail| roots.iter().map(|r| join(r, &tail)).find(|c| ids.contains(c.as_str()))),
     }
+}
+
+/// Whether module `inner` is nested in module `outer`.
+fn within(inner: &str, outer: &str) -> bool {
+    inner.strip_prefix(outer).is_some_and(|rest| rest.starts_with('/'))
 }
 
 /// Each node folded into its directory; an edge within one directory is dropped.

@@ -10,20 +10,16 @@
 //! What a layer names and Tidemark cannot use is an error, never a pass: a
 //! report without contexts, or whose tests none of the repository's are,
 //! would otherwise read as code no test pads.
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
 use super::padding::Index;
-use super::{rel_of, v8};
+use super::{Ran, rel_of, v8};
 use crate::checks::context::SourceFile;
 use crate::engine::Error;
 use crate::engine::config::{CoverageSettings, PerTest};
-
-/// Per judged file, per line (1-based): the tests that ran it, by id as the
-/// collector wrote it.
-pub type Ran = BTreeMap<String, BTreeMap<u32, BTreeSet<String>>>;
 
 /// Every layer's per-test coverage, merged: a test is a test whichever layer ran it.
 pub(super) fn read(
