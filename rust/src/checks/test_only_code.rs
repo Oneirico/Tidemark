@@ -11,6 +11,11 @@
 //! `__main__` …), files that run themselves (a shebang, `if __name__ ==
 //! "__main__"`), tooling, files a `package.json` script runs by path, and
 //! whatever the repository lists in `entries`.
+//!
+//! Where an import names a folder (Go's package), the folder is the module:
+//! its manifest (`go.mod`) says which folder an import lands in, one of its
+//! tests importing it counts, and it is reported once, at its first file.
+//! Only a folder the language keeps private to the repository is judged.
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use super::context::{Ctx, SourceFile};
@@ -19,12 +24,15 @@ use super::fields::list;
 use super::finding::{Finding, Scope, Severity};
 use super::glob::matches_any;
 use super::{Check, Output, parallel};
-use crate::lang::gates::Imports;
+use crate::lang::gates::{Folders, Imports, dirname};
+use crate::lang::mounts::{Mount, mounted};
 use crate::lang::{captures, text_of};
 
 mod scripts;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_go;
 
 pub struct TestOnlyCode;
 
@@ -89,14 +97,20 @@ impl Check for TestOnlyCode {
         let entries = settings.get("entries").and_then(strings).unwrap_or_default();
         let code: Vec<(&SourceFile, &Imports)> =
             ctx.files.iter().filter_map(|f| Some((f, f.pack.caps.gates?.imports?))).collect();
-        let graph = Graph::of(&code, ctx.workers);
+        let mounts = mounts(ctx, &code);
+        let graph = Graph::of(&code, &mounts, ctx.workers);
         let scripted = scripts::run_by_scripts(ctx);
+        let mut reported = HashSet::new();
         let mut out = Vec::new();
         for (file, imports) in &code {
-            if scripted.contains(&file.rel) || scripted.contains(&node_id(file, imports)) {
+            let id = node_id(file, imports);
+            if scripted.contains(&file.rel) || scripted.contains(&id) {
                 continue;
             }
             let Some(tests) = graph.only_tested(file, imports, &entries) else { continue };
+            if !reported.insert(id) {
+                continue;
+            }
             let shown: Vec<&str> = tests.iter().take(2).map(String::as_str).collect();
             let more = if tests.len() > 2 { ", …" } else { "" };
             let message = format!(
@@ -111,8 +125,24 @@ impl Check for TestOnlyCode {
     }
 }
 
+/// Where each manifest that `Folders` names maps imports, by its file name.
+fn mounts(ctx: &Ctx, code: &[(&SourceFile, &Imports)]) -> HashMap<&'static str, Vec<Mount>> {
+    let mut out = HashMap::new();
+    for folders in code.iter().filter_map(|(_, i)| i.folders) {
+        let manifest = folders.manifest;
+        out.entry(manifest.file).or_insert_with(|| {
+            let read = ctx.read_others(&[manifest.file.to_owned()]);
+            read.iter().flat_map(|(rel, text)| (manifest.read)(rel, text)).collect()
+        });
+    }
+    out
+}
+
 /// A module's id: its path without extension, a package by its directory.
 fn node_id(file: &SourceFile, imports: &Imports) -> String {
+    if imports.folders.is_some() {
+        return dirname(&file.rel).to_owned();
+    }
     let ext = file.pack.extensions.iter().find(|e| file.rel.ends_with(*e)).map_or(0, |e| e.len());
     let bare = file.rel.get(..file.rel.len().saturating_sub(ext)).unwrap_or(&file.rel);
     let index = format!("/{}", imports.index);
@@ -136,7 +166,7 @@ struct Graph {
 }
 
 impl Graph {
-    fn of(code: &[(&SourceFile, &Imports)], workers: usize) -> Graph {
+    fn of(code: &[(&SourceFile, &Imports)], mounts: &HashMap<&str, Vec<Mount>>, workers: usize) -> Graph {
         let ids: HashSet<String> = code.iter().map(|(f, i)| node_id(f, i)).collect();
         let mut by_tail: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
         for id in &ids {
@@ -147,13 +177,19 @@ impl Graph {
         let mut graph = Graph { used_by: HashMap::new(), mentioned: HashSet::new() };
         // What each file imports, resolved: one file at a time, so spread (#77).
         let resolve = |(file, imports): &(&SourceFile, &Imports)| -> Vec<(Option<String>, String)> {
-            specifiers(file, imports).iter().map(|spec| target(spec, file, imports, &ids, &by_tail)).collect()
+            let resolve = |spec: &String| match imports.folders {
+                Some(folders) => folder(spec, folders, mounts.get(folders.manifest.file), &ids),
+                None => target(spec, file, imports, &ids, &by_tail),
+            };
+            specifiers(file, imports).iter().map(resolve).collect()
         };
         for ((file, imports), targets) in code.iter().zip(parallel::map(code, 16, workers, resolve)) {
             let own = node_id(file, imports);
             for (id, tail) in targets {
-                // A module naming itself is no use of it, nor a mention.
-                if id.as_ref() == Some(&own) {
+                // A module naming itself is no use of it, nor a mention; but
+                // a folder's test may import the folder it sits in.
+                let own_test = file.is_test && imports.folders.is_some();
+                if id.as_ref() == Some(&own) && !own_test {
                     continue;
                 }
                 if !file.is_test {
@@ -178,6 +214,9 @@ impl Graph {
             return None;
         }
         let id = node_id(file, imports);
+        if imports.folders.is_some_and(|f| !(f.private)(&id)) {
+            return None;
+        }
         let used = self.used_by.get(&id).filter(|u| !u.runtime && !u.tests.is_empty())?;
         let name = last(&file.rel);
         let stem = name.rfind('.').and_then(|i| name.get(..i)).unwrap_or(name);
@@ -238,4 +277,18 @@ fn target(
         .max_by_key(|id| shared(id))
         .map(|id| (*id).to_owned());
     (best, name)
+}
+
+/// The folder the manifests map `spec` onto, where the run has it, and the
+/// last segment it names. An import no mount answers is another repository's.
+fn folder(
+    spec: &str,
+    folders: &Folders,
+    mounts: Option<&Vec<Mount>>,
+    ids: &HashSet<String>,
+) -> (Option<String>, String) {
+    let name = last(spec).to_owned();
+    let Some(bare) = (folders.manifest.bare)(spec) else { return (None, name) };
+    let mut paths = mounts.into_iter().flatten().filter_map(|m| mounted(m, &bare)).flatten();
+    (paths.find(|p| ids.contains(p)), name)
 }

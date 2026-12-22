@@ -1,4 +1,4 @@
-//! Go (#41, #92). Every capability but `styles`, which is for markup, and
+//! Go (#41, #92, #134). Every capability but `styles`, which is for markup, and
 //! what each leaves out is said in its file and ADR-0003 §8.
 use tree_sitter::{Language, Node};
 
@@ -11,6 +11,7 @@ mod gates;
 mod gomod;
 mod health;
 mod literals;
+mod mcp;
 mod modules;
 mod mutation;
 mod records;
@@ -51,7 +52,7 @@ pub static GO: Pack = Pack {
         styles: None,
         literals: literals::CAP,
         classes: classes::CAP,
-        mcp: None,
+        mcp: mcp::CAP,
     },
 };
 

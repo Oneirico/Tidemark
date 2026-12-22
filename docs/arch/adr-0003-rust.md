@@ -381,10 +381,16 @@ and so a change to this record.
     the check can only find more implementations, never fewer.
   - `gates` (a skip on an unset variable, a `//go:build` tag of the
     repository's own, a read of a `.go` file asserted on) and `dispatch`
-    (string tags in `switch`, `==` and `map` literals). Not `gates.imports`:
-    a Go import names a package, a folder, and a test sits inside the
-    package it tests, so `test-only-code` would see no test use of most
-    packages.
+    (string tags in `switch`, `==` and `map` literals). `gates.imports`
+    (#134) with `folders`: a Go import names a package, a folder, by a path
+    `go.mod` maps onto the repository, so `test-only-code` takes the folder
+    as the module and resolves through the manifest, never by a path's
+    ending. Only a package under `internal/` is judged: any other may be a
+    library's API, imported where no file of the repository shows.
+  - `mcp` (#134): the official SDK's `Tool`, `Prompt`, `Resource` and
+    `ResourceTemplate` literals and the community SDK's constructors with
+    their description options, read only through the name the file imports
+    the SDK under.
   - `mutation`, unlike Rust, because Go's refusals can be avoided from the
     tree: the `if false { … }` guard wraps only a statement that declares
     nothing (a call, an `=` or `op=` assignment, `++`, a send, `go`,

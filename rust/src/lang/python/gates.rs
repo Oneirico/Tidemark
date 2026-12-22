@@ -12,7 +12,14 @@ pub(in crate::lang) static CAP: Option<&Gates> = Some(&Gates {
     top: &["assignment", "expression_statement"],
     skips: Some(&Skips { sites: SITES, runs_when_set: false, held }),
     reads: Some(&Reads { read, assertion, negated, loops: LOOPS }),
-    imports: Some(&Imports { query: IMPORTS, relative, tail, submodule: Some(submodule), index: "__init__" }),
+    imports: Some(&Imports {
+        query: IMPORTS,
+        relative,
+        tail,
+        submodule: Some(submodule),
+        index: "__init__",
+        folders: None,
+    }),
 });
 
 // `skipif(cond, …)` however it is reached (a decorator, `pytestmark`, a named
