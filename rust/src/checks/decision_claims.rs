@@ -31,9 +31,8 @@ use claims::{Claim, What};
 use manifests::Known;
 
 pub(super) mod claims;
-pub(super) mod commands;
 pub(super) mod manifests;
-pub(super) mod mermaid;
+pub(super) use claims::{commands, mermaid};
 #[cfg(test)]
 mod tests;
 

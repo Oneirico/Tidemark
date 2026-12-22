@@ -1,7 +1,7 @@
 //! Paths a Mermaid diagram names (#154): a node's label, or a `click`'s
 //! target, written as a path (`src/engine/run.rs`). Architecture diagrams go
 //! stale first; a label that is free text (`Payment service`) is not a claim.
-use super::claims::{Claim, What, path};
+use super::{Claim, What, path};
 use crate::lang::markdown::{Block, Kind};
 
 pub fn is_mermaid(block: &Block) -> bool {

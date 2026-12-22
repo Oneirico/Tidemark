@@ -36,7 +36,7 @@ pub(super) fn tree(entries: &[(&str, &str)]) -> Tree {
     tree.sort();
     // As the CLI reads them: by name, then what an alias config extends.
     let text = |rel: &str| entries.iter().find(|(r, _)| *r == rel).map(|(_, t)| (*t).to_owned());
-    let manifests = crate::lang::aliases::configs(&tree, &mut |rel| text(rel));
+    let manifests = crate::lang::mounts::aliases::configs(&tree, &mut |rel| text(rel));
     Tree { files, tree, manifests }
 }
 

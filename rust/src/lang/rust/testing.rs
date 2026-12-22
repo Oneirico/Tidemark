@@ -6,9 +6,17 @@
 //! sides are found only when each is one token or one bracketed group
 //! (`assert_eq!(x, x)`, `assert_eq!(MAX, 4)`); `assert_eq!(f(x), f(x))` has
 //! no node for either side, and is not read rather than read wrongly.
+//!
+//! A mock is a value the test makes: mockall's `MockStore::new()` (from
+//! `#[automock]` or `mock!`), faux's `Store::faux()`. A mock's declaration is
+//! not one; it is made where a test uses it. `test-mocks` judges a Rust test
+//! on its assertions and its count, never on its subject: a mock names no
+//! module, and a `tests.rs` is named after none. A mockall expectation with
+//! a count (`.times(1)`, `.once()`, `.never()`) fails the test when unmet, on
+//! drop or at `.checkpoint()`, so it asserts; one without is a stub.
 use tree_sitter::Node;
 
-use crate::lang::testing::{Asserts, Golden, Test, Testing};
+use crate::lang::testing::{Asserts, Golden, Mocks, Test, Testing};
 use crate::lang::text_of;
 
 pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
@@ -18,7 +26,16 @@ pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
     golden: Golden { missing: MISSING, write: WRITE },
     sleeps: SLEEPS,
     snapshots: SNAPSHOTS,
-    mocks: None,
+    mocks: Some(&Mocks {
+        calls: CALLS,
+        callee: MOCKS,
+        on_mock: ON_MOCK,
+        bindings: BINDINGS,
+        member: None,
+        spies: None,
+        wraps: None,
+        restores: RESTORES,
+    }),
     runs: Some(RUNS),
 });
 
@@ -33,9 +50,31 @@ const ASSERTS: &str = r"
 /// `unreachable!` in a branch the test must not reach. `.unwrap()` and `?` are
 /// not here: a test that only unwraps proves that the code did not fail, which
 /// is what `none` reports in every language.
-const CALLEE: &str = r"(?:^|::|\.)(?:debug_)?assert\w*$|^(?:(?:std|core)::)?(?:panic|unreachable)$";
+/// A mockall expectation with a count, and `.checkpoint()`, which checks them.
+const CALLEE: &str = r"(?:^|::|\.)(?:debug_)?assert\w*$|^(?:(?:std|core)::)?(?:panic|unreachable)$|\.expect_\w+\(.*\)\.(?:times|once|never)$|^\w+\.checkpoint$";
 
-const TRIVIAL: &str = r"^(?:[\w:]*::)?(?:debug_)?assert! ?\( ?true ?(?:,.*)?\)$";
+/// `.times(..)` and `.times(0..)` are met by no call at all: a stub, not a check.
+const TRIVIAL: &str =
+    r"^(?:[\w:]*::)?(?:debug_)?assert! ?\( ?true ?(?:,.*)?\)$|\.expect_\w+\(.*\)\.times\( ?0? ?\.\. ?\)";
+
+/// Every call outside a macro's tokens, where a call is not a node.
+const CALLS: &str = "(call_expression function: (_) @callee arguments: (arguments) @args)";
+
+/// mockall's generated `MockStore::new()` and `::default()`, a path or
+/// generic arguments before it (`MockStore::<u8>::new()`); faux's
+/// `Store::faux()`. Not `Mockito`, nor a server some crate calls `MockServer`
+/// and starts: it serves requests, it replaces nothing in the code.
+const MOCKS: &str = r"^(?:\w+::)*Mock[A-Z0-9_]\w*(?:::<.*>)?::(?:new|default)$|^(?:\w+::)*[A-Z]\w*(?:::<.*>)?::faux$";
+
+/// An expectation on a mock, or the checkpoint that verifies them.
+const ON_MOCK: &str = r"\.expect_\w+\(|^\w+\.checkpoint\(\)";
+
+/// What a file imports. A Rust mock names no module, so this only finds what
+/// a test file is named after; nothing it mocks is ever matched against it.
+const BINDINGS: &str = "(use_declaration argument: (scoped_identifier) @module)";
+
+/// Nothing puts a Rust mock back: it was passed in, not patched over.
+const RESTORES: &str = r"^$";
 
 /// One side, as a regular expression inside a query string: a name, a number,
 /// a string or char literal, or one bracketed group. An anchor skips unnamed

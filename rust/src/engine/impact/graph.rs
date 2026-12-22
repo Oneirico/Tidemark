@@ -8,8 +8,8 @@ use super::Unresolved;
 use crate::checks::context::SourceFile;
 use crate::checks::glob::matches_any;
 use crate::checks::parallel;
-use crate::lang::aliases::{Alias, Texts, aliased, nearest};
 use crate::lang::modules::{Modules, dirname, imports_of};
+use crate::lang::mounts::aliases::{Alias, Texts, aliased, nearest};
 use crate::lang::mounts::{Mount, mounted};
 use crate::lang::packs;
 

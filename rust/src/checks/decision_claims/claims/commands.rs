@@ -2,7 +2,7 @@
 //! `cargo run --bin x`, a script run by path, in a code span or a fenced
 //! shell block. What runs them is read from the repository; a runner the
 //! repository has no file for (no Makefile, no justfile) is not judged.
-use super::claims::{Claim, What, path};
+use super::{Claim, What, path};
 use crate::lang::markdown::{Block, Kind};
 
 /// The info strings of a fenced block that holds shell commands.

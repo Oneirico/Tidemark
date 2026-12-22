@@ -38,7 +38,7 @@ use super::fields::{Object, Problems, list};
 use super::finding::{BaselineState, Finding, Severity};
 use super::glob::matches_any;
 use super::{Check, Output};
-use crate::lang::packages::packages_of;
+use crate::lang::modules::packages_of;
 
 mod index;
 mod near;

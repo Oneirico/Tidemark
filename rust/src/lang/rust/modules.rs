@@ -29,11 +29,12 @@ pub(in crate::lang) static CAP: Option<&Modules> = Some(&Modules {
     rooted: |_| None,
     // A file is the module `rustc` makes of it: `a.rs` and `a/mod.rs` are `a`.
     module_id: Some(module_of),
-    // Modules of one crate may `use` each other in a loop: Rust compiles the
-    // crate as one unit, so a crate-internal cycle is legal and common (a
-    // module and its `tests` child, `use super::*` both ways). A cycle check
-    // would report what the language intends.
-    cycles: false,
+    // Rust compiles a crate as one unit, so a loop is legal; between a
+    // module and one nested in it (`use super::*` one way, `pub use child::x`
+    // the other) it is how the language means modules to be written, and
+    // `cycles` skips it (`declares`). Between siblings it is the same tangle
+    // as anywhere: neither can be understood, moved or split out alone.
+    cycles: true,
     items: true,
     declares: Some(declares::declares),
     local: None,

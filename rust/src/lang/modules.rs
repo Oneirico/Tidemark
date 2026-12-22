@@ -2,10 +2,12 @@
 //! read from the tree, and how a relative one resolves to a repository path.
 //! Targets are read as written (ADR-0003 §2.2): nothing is resolved across
 //! files beyond joining a relative path to the importing file's directory.
+use std::collections::BTreeSet;
+
 use tree_sitter::{Node, Tree};
 
 use super::mounts::Manifest;
-use super::packages::Packages;
+use super::packages::{PackageImport, Packages};
 use super::{Captures, Pack, Span, captures, text_of};
 
 /// How an import binds: what the cycle graph keeps.
@@ -53,9 +55,8 @@ pub struct Modules {
     /// as a graph.
     pub module_id: Option<fn(&str) -> String>,
     /// Whether a loop among the files' imports is a defect (`cycles`): not
-    /// where the language compiles the files of a unit together and lets
-    /// them name one another (Rust's crate). The change map follows the
-    /// imports either way.
+    /// where files may load each other in a loop by design. The change map
+    /// follows the imports either way.
     pub cycles: bool,
     /// Whether a relative target may go on past its module into an item of
     /// it (Rust's `crate::a::f` is in `a`): the change map lands it on the
@@ -64,6 +65,8 @@ pub struct Modules {
     /// The modules a file declares in files of their own, which are not
     /// imports (Rust's `mod x;`): each as the module id of the file it is,
     /// with its 0-based line. The change map's edges, from the declaring file.
+    /// Where a file declares its nested modules, a module and one nested in
+    /// it are one unit, and `cycles` counts no import between them.
     pub declares: Option<Declares>,
     /// Whether a match of `query` is an import that runs when the function
     /// around it is called, not when the module loads (`deferred-imports`,
@@ -89,6 +92,38 @@ pub fn imports_of(pack: &Pack, path: &str, tree: &Tree, text: &str) -> Vec<Impor
         captures(pack, path, tree, text, cap.query).iter().filter_map(|m| (cap.read)(m, text)).collect();
     out.sort_by_key(|i| i.line);
     out
+}
+
+/// Every import in `tree` of a third-party package, in source order; none
+/// for a language whose pack does not say what a package is.
+pub fn packages_of(pack: &Pack, path: &str, tree: &Tree, text: &str) -> Vec<PackageImport> {
+    let Some(packages) = pack.caps.modules.and_then(|m| m.packages) else { return Vec::new() };
+    let mut bound = BTreeSet::new();
+    let mut guarded: Vec<Span> = Vec::new();
+    if let Some(query) = packages.local {
+        for m in captures(pack, path, tree, text, query) {
+            bound.extend(m.all("bound").map(|n| text_of(&n, text).to_owned()));
+            guarded.extend(m.all("guarded").map(|n| Span::of(&n)));
+        }
+    }
+    let within = |line: usize| guarded.iter().any(|s| s.start_line <= line && line <= s.end_line);
+    imports_of(pack, path, tree, text)
+        .into_iter()
+        .filter(|i| !within(i.line))
+        .filter_map(|i| {
+            let mut names = (packages.names)(&i.target);
+            // `from google.cloud import storage` may be `google-cloud-storage`'s.
+            for sub in &i.submodules {
+                for more in (packages.names)(sub).into_iter().skip(1) {
+                    if !names.contains(&more) {
+                        names.push(more);
+                    }
+                }
+            }
+            let own = names.first().is_none_or(|head| bound.contains(head));
+            (!own).then_some(PackageImport { target: i.target, names, line: i.line })
+        })
+        .collect()
 }
 
 /// The imports in `tree` that `Modules::local` keeps, in source order.

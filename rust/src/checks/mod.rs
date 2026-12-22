@@ -66,6 +66,8 @@ mod tests_go_records;
 #[cfg(test)]
 mod tests_go_testing;
 #[cfg(test)]
+mod tests_rust_testing;
+#[cfg(test)]
 mod tests_schema;
 pub mod versions;
 

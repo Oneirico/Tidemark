@@ -122,5 +122,5 @@ fn changed(
 /// configs extend: what says where bare imports land. One that cannot be
 /// read as text is left out, as a source file would be.
 fn manifests(root: &Path, tree: &[String]) -> Vec<(String, String)> {
-    crate::lang::aliases::configs(tree, &mut |rel| std::fs::read_to_string(root.join(rel)).ok())
+    crate::lang::mounts::aliases::configs(tree, &mut |rel| std::fs::read_to_string(root.join(rel)).ok())
 }
