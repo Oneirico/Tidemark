@@ -14,7 +14,7 @@ use crate::lang::text_of;
 
 pub(in crate::lang) static CAP: Option<&Literals> = Some(&Literals { found });
 
-const STRINGS: &[&str] = &["interpreted_string_literal", "raw_string_literal"];
+pub(super) const STRINGS: &[&str] = &["interpreted_string_literal", "raw_string_literal"];
 
 fn found(tree: &Tree, text: &str) -> Vec<Found> {
     walk(tree, text, judge)
@@ -63,7 +63,7 @@ fn formatted(node: &Node, text: &str) -> bool {
 }
 
 /// Between the quotes or the backquotes, escapes as written.
-fn contents(node: &Node, text: &str) -> Option<String> {
+pub(super) fn contents(node: &Node, text: &str) -> Option<String> {
     let (from, to) = inside(node, 1, 1)?;
     text.get(from..to).map(str::to_owned)
 }

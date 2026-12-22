@@ -16,13 +16,15 @@
 //! - `source-pins`: `os.ReadFile`, `ioutil.ReadFile` and `os.Open` of a
 //!   literal path, asserted on with testify (`assert.Contains`) or with an
 //!   `if` that fails the test (`if !strings.Contains(…) { t.Error(…) }`).
-//! - `test-only-code` reads no Go (`imports: None`): an import names a
-//!   package, a directory, where the check's graph is of files, and a Go test
-//!   sits in the package it tests and imports nothing of it, so the graph
-//!   would see no test use of most packages at all.
+//! - `test-only-code`: what each file imports, as written. An import names a
+//!   package, a folder, by a path `go.mod` maps onto the repository; only a
+//!   package under `internal/` is judged, as nothing outside the module can
+//!   import it, where any other may be a library's API (`Folders`).
 use tree_sitter::Node;
 
-use crate::lang::gates::{Callee, Gates, Reads, Skips, Value, binary, descendants, first_named, sole_part};
+use crate::lang::gates::{
+    Callee, Folders, Gates, Imports, Reads, Skips, Value, binary, descendants, first_named, sole_part,
+};
 use crate::lang::text_of;
 
 pub(in crate::lang) static CAP: Option<&Gates> = Some(&Gates {
@@ -33,8 +35,22 @@ pub(in crate::lang) static CAP: Option<&Gates> = Some(&Gates {
     top: &["expression_list", "var_spec", "var_spec_list", "var_declaration", "const_spec", "const_declaration"],
     skips: Some(&Skips { sites: SITES, runs_when_set: false, held }),
     reads: Some(&Reads { read, assertion, negated, loops: LOOPS }),
-    imports: None,
+    imports: Some(&Imports {
+        query: r"(import_spec path: (_ [(interpreted_string_literal_content) (raw_string_literal_content)] @module))",
+        // Only GOPATH mode allows `./x`; `go.mod` places every other path.
+        relative: |_, _| None,
+        tail: str::to_owned,
+        submodule: None,
+        // A package is its folder, every file in it: no file stands for it.
+        index: "",
+        folders: Some(&Folders { manifest: &super::gomod::MANIFEST, private }),
+    }),
 });
+
+/// Go refuses an import of `a/internal/b` from outside the tree rooted at `a`.
+fn private(folder: &str) -> bool {
+    folder.split('/').any(|segment| segment == "internal")
+}
 
 /// The first name of `a, err := f()` holds what `f` gives: the second is its
 /// error, which holds no text. `LookupEnv`'s second, `ok`, says whether the

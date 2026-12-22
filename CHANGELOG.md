@@ -7,6 +7,19 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+### Adopters must
+- **Expect `mcp-tools` and `test-only-code` findings in Go** (#134). Both
+  checks now read Go. `mcp-tools` reads the descriptions a server registers
+  with the official Go SDK (`github.com/modelcontextprotocol/go-sdk`: an
+  `mcp.Tool{Description: …}` literal and its kin) or with
+  `github.com/mark3labs/mcp-go` (`mcp.NewTool(name,
+  mcp.WithDescription(…))` and its kin); one that addresses the model is
+  `imperative` and is not recorded by `--accept-new`: reword it, or waive
+  it on its line saying why. `test-only-code` reports a package under
+  `internal/` that only `_test.go` files import, placed through `go.mod`:
+  delete it, wire it in, or list it in `entries`. Packages outside
+  `internal/` are not judged, as another module may import them.
+
 ### Added
 - **`error-reporting`** (#125), a new check, off until `entries` is written,
   so nothing changes for a repository that does not set it. Each entry names
