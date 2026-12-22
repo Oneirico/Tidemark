@@ -8,6 +8,17 @@ versions: [docs/releasing.md](docs/releasing.md).
 ## [Unreleased]
 
 ### Added
+- **`error-reporting`** (#125), a new check, off until `entries` is written,
+  so nothing changes for a repository that does not set it. Each entry names
+  a service's `manifest`, the Sentry-protocol `sdk` it must list and the
+  `init` file that starts it; only those files are read. Turning it on
+  reports the SDK missing from the manifest (`sdk-missing`), an init file
+  that is gone or calls no `init(` (`init-missing`), a DSN written as a
+  literal rather than read from the environment (`dsn-literal`),
+  `sendDefaultPii: true` / `send_default_pii=True` (`pii`), and a trace
+  sample rate written above 0 (`traces`). `"entries": []` turns it on with
+  nothing adopted and reports `not-configured`. JavaScript, TypeScript and
+  Python alike: it reads the files as text, through no language pack.
 - **Release candidates** (#128, [ADR-0008](docs/arch/adr-0008-release-candidates.md)).
   From the next version, `vX.Y.Z-rc.K` is published as a GitHub pre-release
   before `vX.Y.Z`, and the release ships the candidate's own binaries, which
