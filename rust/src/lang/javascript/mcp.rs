@@ -70,7 +70,13 @@ fn registered(call: Node, text: &str) -> Option<Described> {
             (pair, string(pair, text)?)
         }
     };
-    Some(Described { kind, name: name.unwrap_or_default(), description, row: node.start_position().row })
+    Some(Described {
+        kind,
+        name: name.unwrap_or_default(),
+        description,
+        row: node.start_position().row,
+        starred: false,
+    })
 }
 
 /// `{ name: "…", description: "…", inputSchema: … }`.
@@ -82,6 +88,7 @@ fn listed(object: Node, text: &str) -> Option<Described> {
         name: field(object, "name", text)?,
         description: string(node, text)?,
         row: node.start_position().row,
+        starred: false,
     })
 }
 

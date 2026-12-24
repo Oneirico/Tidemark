@@ -57,19 +57,38 @@ pub fn ids() -> Vec<&'static str> {
     PATTERNS.iter().map(|(id, _, _)| *id).collect()
 }
 
-/// `(id, what it does)` of every pattern `text` matches.
-pub fn imperatives(text: &str) -> Vec<(&'static str, &'static str)> {
+/// `(id, what it does)` of every pattern that matches `text`, as written or
+/// with its paragraphs `unwrapped`. As written too, since a line's start
+/// opens a clause for `secrets`, and unwrapping takes it away.
+pub fn imperatives(text: &str, unwrapped: &str) -> Vec<(&'static str, &'static str)> {
     COMPILED
         .iter()
-        .filter(|(_, re, _)| re.as_ref().is_some_and(|r| r.is_match(text)))
+        .filter(|(_, re, _)| re.as_ref().is_some_and(|r| r.is_match(text) || r.is_match(unwrapped)))
         .map(|(id, _, what)| (*id, *what))
         .collect()
 }
 
-/// Every URL in `text`, trailing punctuation left out.
+/// The domains reserved for examples (RFC 2606): a URL there shows a format, and
+/// reaches nobody an agent could send something to.
+const RESERVED: &[&str] = &["example.com", "example.net", "example.org"];
+
+/// Whether `url`'s host is a reserved domain or under one. What stands before
+/// an `@` is a user, not the host.
+fn reserved(url: &str) -> bool {
+    let after = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let authority = after.split(['/', '?', '#', '\\']).next().unwrap_or_default();
+    let host = authority.rsplit('@').next().unwrap_or_default().split(':').next().unwrap_or_default();
+    let host = host.to_ascii_lowercase();
+    RESERVED.iter().any(|r| host.strip_suffix(r).is_some_and(|before| before.is_empty() || before.ends_with('.')))
+}
+
+/// Every URL in `text` that leads somewhere, trailing punctuation left out.
 pub fn urls(text: &str) -> Vec<String> {
     let Some(re) = URL.as_ref() else { return Vec::new() };
-    re.find_iter(text).map(|m| m.as_str().trim_end_matches(['.', ',', ';', ':', '!', '?']).to_owned()).collect()
+    re.find_iter(text)
+        .map(|m| m.as_str().trim_end_matches(['.', ',', ';', ':', '!', '?']).to_owned())
+        .filter(|u| !reserved(u))
+        .collect()
 }
 
 /// `text` as a model reads it: tag characters (U+E0020–U+E007E) spelt as the

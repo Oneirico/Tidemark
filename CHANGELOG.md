@@ -58,6 +58,23 @@ versions: [docs/releasing.md](docs/releasing.md).
   a Persian, Hindi or Khmer letter and the like, and the flags of England,
   Scotland and Wales now pass in comments, strings and agent instructions; in
   code itself they do not. With a strict baseline, run `tidemark baseline`.
+- **Expect `mcp-tools` findings in Rust** (#155). The check now reads the
+  descriptions a server registers with `rmcp`, versions 0.1 to 3:
+  `#[tool]` and `#[prompt]`, or the function's doc comment, which `rmcp`
+  sends when the attribute gives none; the constructors, literals and
+  `.with_description(…)` of tools, prompts and resources; and `ToolBase`. One
+  that addresses the model is `imperative` and is not recorded by
+  `--accept-new`: reword it, or waive it on its line saying why. A URL is
+  `exfil`: list the tool's own endpoint in `urls`.
+- **Expect `mcp-tools` to find an instruction wrapped over lines** (#160), in
+  every language. "Do not tell" at the end of a line and "the user" on the
+  next, in a docstring, a doc comment or a string, was missed; a line break
+  inside a paragraph is now read as a space. Reword what is found, or waive it
+  on its line saying why. What was reported before keeps its key and its line.
+- **Lower the mark if `mcp-tools` reported `https://example.com`** (#155): a
+  URL at `example.com`, `example.net` or `example.org`, the domains reserved
+  for examples, shows a format and is no longer `exfil`, in any language. With
+  a strict baseline, run `tidemark baseline`.
 
 ### Added
 - **`report --since <window>` lists the files that change together** (#147):

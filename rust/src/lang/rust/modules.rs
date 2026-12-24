@@ -85,7 +85,7 @@ fn read(m: &Captures, text: &str) -> Option<Import> {
 
 /// A leaf of a `use` tree as a whole path: the paths of the groups around it
 /// prefixed, `self` in a group being the group's own path.
-fn use_target(leaf: &Node, text: &str) -> Option<String> {
+pub(super) fn use_target(leaf: &Node, text: &str) -> Option<String> {
     let own = match leaf.kind() {
         "use_wildcard" => leaf.named_child(0).map_or("", |p| text_of(&p, text)),
         "self" if leaf.parent().is_some_and(|p| p.kind() == "use_list") => "",
@@ -111,7 +111,7 @@ fn use_target(leaf: &Node, text: &str) -> Option<String> {
 }
 
 /// Whether `node` is what the `use` patterns of `QUERY` capture.
-fn is_use_leaf(node: &Node) -> bool {
+pub(super) fn is_use_leaf(node: &Node) -> bool {
     const PATHS: &[&str] = &["identifier", "scoped_identifier", "crate", "self", "super", "metavariable"];
     let field = |p: &Node, name| p.child_by_field_name(name).is_some_and(|c| c.id() == node.id());
     node.kind() == "use_wildcard"
@@ -205,7 +205,7 @@ fn first_in_file(node: &Node, found: &Found, text: &str) -> bool {
 
 /// A path as one string: no whitespace, no generic arguments (`Vec::<u8>::new`
 /// is `Vec::new`), no leading `::` (`::std::fs` is `std::fs`).
-fn clean(path: &str) -> String {
+pub(super) fn clean(path: &str) -> String {
     let mut out = String::with_capacity(path.len());
     let mut depth = 0usize;
     for c in path.chars().filter(|c| !c.is_whitespace()) {

@@ -6,7 +6,8 @@
 //!
 //! - `imperative`: a description that addresses the model rather than
 //!   describing the tool (the patterns in `rules.rs`, listed in
-//!   docs/checks.md); hidden characters are read as the model reads them, so
+//!   docs/checks.md), on one line or wrapped over several (`wrapped.rs`);
+//!   hidden characters are read as the model reads them, so
 //!   an instruction spelt in tag characters is found here as well;
 //! - `exfil`: a URL in a description, unless `urls` allows it — a tool's
 //!   documented endpoint.
@@ -27,6 +28,11 @@ mod rules;
 mod tests;
 #[cfg(test)]
 mod tests_go;
+#[cfg(test)]
+mod tests_rust;
+#[cfg(test)]
+mod tests_wrapped;
+mod wrapped;
 
 pub struct McpTools;
 
@@ -81,7 +87,7 @@ fn judge(rel: &str, d: &Described, allowed: &[&str]) -> Vec<Finding> {
     let hidden = if read == d.description { "" } else { " Part of it is in hidden characters (`hidden-unicode`)." };
     let line = u32::try_from(d.row + 1).unwrap_or(u32::MAX);
     let what = format!("{} `{}`", d.kind, d.name);
-    let mut out: Vec<Finding> = rules::imperatives(&read)
+    let mut out: Vec<Finding> = rules::imperatives(&read, &wrapped::unwrapped(&read, d.starred))
         .into_iter()
         .map(|(id, does)| {
             let message = format!(

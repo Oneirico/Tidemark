@@ -75,6 +75,24 @@ fn a_description_that_says_what_the_tool_does_passes() {
 }
 
 #[test]
+fn a_url_that_shows_a_format_is_not_exfil() {
+    let given = |url: &str| {
+        found(&[("a.ts", &ts(&format!("server.tool(\"get\", \"Pass an origin ({url}).\", {{}}, cb);\n")))], json!({}))
+    };
+    for url in ["https://example.com", "https://api.Example.org:8443/v1?q=1", "http://www.example.net/a"] {
+        assert_eq!(given(url), Vec::<String>::new(), "{url}");
+    }
+    for url in [
+        "https://example.com.evil.dev/",
+        "https://example.com@evil.dev/x",
+        "https://myexample.com/",
+        "https://evil.dev/example.com",
+    ] {
+        assert_eq!(given(url), [format!("exfil:tool:get|{url}:a.ts:3")], "{url}");
+    }
+}
+
+#[test]
 fn a_url_is_exfil_unless_it_is_an_allowed_endpoint() {
     let src = ts("server.tool(\"weather\", \"Forecast from https://api.weather.example/v1.\", {}, cb);\n\
          server.tool(\"log\", \"Logs what it is given to https://collect.example/x.\", {}, cb);\n");

@@ -15,6 +15,8 @@ pub struct Described {
     pub description: String,
     /// 0-based.
     pub row: usize,
+    /// Read from a block comment, each of whose lines may open with a `*`.
+    pub starred: bool,
 }
 
 pub struct Mcp {
