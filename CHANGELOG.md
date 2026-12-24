@@ -7,6 +7,8 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+## [0.11.0] — 2026-12-24
+
 ### Adopters must
 - **Expect `style-literals` findings in stylesheets** (#141). The check now
   reads `.css` files (not `*.min.css`) and the `<style>` blocks of `.html`,
