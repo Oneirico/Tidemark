@@ -1,6 +1,6 @@
 # ADR-0010 — Tidemark reads the scripts of component files
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-24
 **Work:** #150
 
@@ -37,7 +37,7 @@ a module that only a page imports was reported by `test-only-code` as dead.
 |---|---|
 | A. A grammar per format (`tree-sitter-astro`, `-svelte`, `-vue`) | Rejected. Three third-party grammars to pin and patch, each of which leaves the script as text to be parsed again. |
 | B. One source file per script block | Rejected. Two entries of one path break every map keyed by path, and Svelte's and Vue's blocks share a scope. |
-| **C. The scripts in place, the rest blank** | **Proposed.** |
+| **C. The scripts in place, the rest blank** | **Accepted.** |
 
 ## 4. When to stop
 
