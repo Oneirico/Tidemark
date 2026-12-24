@@ -1,6 +1,6 @@
 # ADR-0009 — Tidemark reads stylesheets with a reader of its own
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-24
 **Deciders:** The owner (Oneirico)
 **Work:** #141
@@ -32,7 +32,7 @@ in only by a decision; its §7 read Markdown by hand for the same reason.
 |---|---|
 | A. `tree-sitter-css`, with `tree-sitter-html` for the blocks (MIT) | Rejected. Two more grammars on the runtime's ABI, and Astro, Svelte and Vue would each need a third party's. |
 | B. `lightningcss` or `cssparser` | Rejected. MPL-2.0, which ADR-0003 §2.4 does not allow, and a parser of every property for a check that reads names and values. |
-| **C. A hand-written reader** | **Proposed.** About 350 lines of code, and it agreed with PostCSS on the stylesheets it was tried on. |
+| **C. A hand-written reader** | **Accepted.** About 350 lines of code, and it agreed with PostCSS on the stylesheets it was tried on. |
 
 ## 4. When to stop
 
