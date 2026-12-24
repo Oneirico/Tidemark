@@ -5,6 +5,10 @@ use serde::Serialize;
 use super::escape::escape;
 use super::{HotWindow, plural};
 
+mod rows;
+
+use rows::{Row, rows};
+
 /// What the window's commits say of files that change together.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -61,8 +65,10 @@ impl Coupled {
     }
 }
 
-/// How many pairs of each kind a person is shown; the JSON lists them all.
+/// How many rows of each kind a person is shown; the JSON lists every pair.
 const TOP: usize = 10;
+/// How many files a row names.
+const MAX_NAMES: usize = 6;
 
 /// The kinds shown, the hidden ones first. A pair an import joins is counted
 /// in a line of its own: the code already says that they belong together.
@@ -95,12 +101,53 @@ fn head(c: &Coupling, window: HotWindow) -> String {
     )
 }
 
-/// The pairs of one kind, strongest first, and how many are not shown.
-fn of_kind<'c>(c: &'c Coupling, link: &str) -> (Vec<&'c Pair>, usize) {
-    let mut pairs: Vec<&Pair> = c.pairs.iter().filter(|p| p.link == link).collect();
-    let more = pairs.len().saturating_sub(TOP);
-    pairs.truncate(TOP);
-    (pairs, more)
+/// The rows of one kind, strongest first, and how many are not shown.
+fn of_kind<'c>(c: &'c Coupling, link: &str) -> (Vec<Row<'c>>, usize) {
+    let pairs: Vec<&Pair> = c.pairs.iter().filter(|p| p.link == link).collect();
+    let mut rows = rows(&pairs);
+    let more = rows.len().saturating_sub(TOP);
+    rows.truncate(TOP);
+    (rows, more)
+}
+
+/// `names`, as many as a row has room for, and how many more there are.
+fn listed<'n>(names: impl ExactSizeIterator<Item = &'n str>, between: &str) -> String {
+    let more = names.len().saturating_sub(MAX_NAMES);
+    let shown: Vec<&str> = names.take(MAX_NAMES).collect();
+    let tail = if more > 0 { format!(" and {more} more") } else { String::new() };
+    shown.join(between) + &tail
+}
+
+fn through(row: &Row) -> Option<String> {
+    (!row.through.is_empty()).then(|| format!("through {}", listed(row.through.iter().copied(), ", ")))
+}
+
+fn text_row(row: &Row) -> String {
+    let via = through(row).map(|t| format!("  ({t})")).unwrap_or_default();
+    let names = listed(row.files.iter().copied(), " · ");
+    if row.files.len() > 2 {
+        let (n, share) = (row.files.len(), percent(row.share));
+        return format!("  {:>4}+ commits       {share:>5}+  any two of {n}: {names}{via}", row.commits);
+    }
+    let [a, b] = &row.first.files;
+    let (x, y) = (percent(a.share), percent(b.share));
+    format!("  {:>5} commits  {x:>5} {y:>5}  {names}{via}", row.commits)
+}
+
+fn markdown_row(row: &Row) -> String {
+    let via = through(row).map(|t| format!(", {}", escape(&t))).unwrap_or_default();
+    if row.files.len() > 2 {
+        let names = escape(&listed(row.files.iter().copied(), ", "));
+        return format!(
+            "| {}+ | any two of {} ({} or more) | {names}{via} |",
+            row.commits,
+            row.files.len(),
+            percent(row.share)
+        );
+    }
+    let [a, b] = &row.first.files;
+    let cell = |f: &Coupled| format!("{} ({})", escape(&f.file), percent(f.share));
+    format!("| {} | {} | {}{via} |", row.commits, cell(a), cell(b))
 }
 
 /// The pairs an import joins, as a count.
@@ -113,19 +160,14 @@ fn joined(c: &Coupling) -> Option<String> {
 pub(super) fn coupling_text(c: &Coupling, window: HotWindow) -> Vec<String> {
     let mut lines = vec![format!("\n{}", head(c, window))];
     for (link, title) in KINDS {
-        let (pairs, more) = of_kind(c, link);
-        if pairs.is_empty() {
+        let (shown, more) = of_kind(c, link);
+        if shown.is_empty() {
             continue;
         }
         lines.push(format!("  {title}"));
-        for p in pairs {
-            let [a, b] = &p.files;
-            let through = p.through.as_ref().map(|t| format!("  (through {t})")).unwrap_or_default();
-            let (x, y) = (percent(a.share), percent(b.share));
-            lines.push(format!("  {:>5} commits  {x:>5} {y:>5}  {} · {}{through}", p.commits, a.file, b.file));
-        }
+        lines.extend(shown.iter().map(text_row));
         if more > 0 {
-            lines.push(format!("        …and {more} more in --format json"));
+            lines.push(format!("        …and {more} more; every pair is in --format json"));
         }
     }
     lines.extend(joined(c).map(|j| format!("  {j}")));
@@ -135,20 +177,15 @@ pub(super) fn coupling_text(c: &Coupling, window: HotWindow) -> Vec<String> {
 pub(super) fn coupling_markdown(c: &Coupling, window: HotWindow) -> Vec<String> {
     let mut lines = vec![String::new(), format!("**Change coupling:** {}", escape(&head(c, window)))];
     for (link, title) in KINDS {
-        let (pairs, more) = of_kind(c, link);
-        if pairs.is_empty() {
+        let (shown, more) = of_kind(c, link);
+        if shown.is_empty() {
             continue;
         }
         lines.extend([String::new(), format!("{}:", escape(title)), String::new()]);
         lines.extend(["| Commits | File | Changes with |".to_owned(), "|---:|---|---|".to_owned()]);
-        for p in pairs {
-            let [a, b] = &p.files;
-            let cell = |f: &Coupled| format!("{} ({})", escape(&f.file), percent(f.share));
-            let through = p.through.as_ref().map(|t| format!(", through {}", escape(t))).unwrap_or_default();
-            lines.push(format!("| {} | {} | {}{through} |", p.commits, cell(a), cell(b)));
-        }
+        lines.extend(shown.iter().map(markdown_row));
         if more > 0 {
-            lines.push(format!("\n…and {more} more in `--format json`."));
+            lines.push(format!("\n…and {more} more; every pair is in `--format json`."));
         }
     }
     lines.extend(joined(c).into_iter().flat_map(|j| [String::new(), format!("{j}.")]));

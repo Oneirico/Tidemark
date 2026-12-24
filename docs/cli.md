@@ -61,32 +61,43 @@ are no finding: `check` does not know of them, no baseline holds them, and
 they change no exit code.
 
 ```text
-files that change together in 90d (since 2026-09-25T12:10:09Z) — 256 commits counted, 4 of more than 50 files left out; a pair has 4 commits or more, 50 % or more of each file's; report only
+files that change together in 90d (since 2026-09-25T12:34:35Z) — 257 commits counted, 4 of more than 50 files left out; a pair has 4 commits or more, 50 % or more of each file's; report only
   no import between them
-      6 commits   86 % 100 %  src/lang/javascript/testing.rs · src/lang/python/testing.rs
+     4+ commits        57 %+  any two of 4: src/lang/javascript/testing.rs · src/lang/python/testing.rs · src/lang/julia/testing.rs · src/lang/rust/testing.rs
+      4 commits   67 %  57 %  src/lang/javascript/text.rs · src/lang/python/text.rs
   joined only through a third file
-     11 commits   92 % 100 %  src/lang/julia/mod.rs · src/lang/python/mod.rs  (through src/lang/mod.rs)
+      6 commits  100 % 100 %  src/checks/calls.rs · src/checks/layers.rs  (through src/checks/mod.rs)
   import not known: Tidemark does not follow the imports of one of them, or cannot tell
       6 commits   75 %  75 %  .github/workflows/release-build.yml · scripts/release-cut.mjs
-  25 pairs that an import joins are listed only in `--format json`
+  27 pairs that an import joins are listed only in `--format json`
 ```
 
-The two shares are of each file's own commits: 86 % of the commits that
-changed the first file changed the second too.
+The two shares are of each file's own commits: 67 % of the commits that
+changed `javascript/text.rs` changed `python/text.rs` too. A row of three
+files or more says what holds of any two of them: they share 4 commits or
+more, and no share is under 57 %.
 
 **What is a pair.** 4 commits or more changed both files, and those are 50 %
 or more of the commits of *each*: a file that changes with everything (a
 router, a list of modules) is coupled to nothing in particular. The strongest
-is first: the commits together times the lower share. Text and Markdown show
-ten of each kind and say how many more there are; the JSON has every pair.
+is first: the commits together times the lower share.
+
+**What is a row.** In text and Markdown, files that all change with one
+another are one row. Every two of them are a pair of the same kind: a chain
+(`a` with `b`, `b` with `c`, but not `a` with `c`) stays two rows. The
+strongest pair in no row yet starts one, and each file that is a pair with
+every file already in the row joins it, the first file's strongest partner
+first. Two groups that overlap are a row each, so a pair can be in both. Ten
+rows of each kind are shown, with six files named in each, and how many more
+there are; the JSON's `pairs` has every pair, and no groups.
 
 The limits were chosen by reading the pairs of eight real histories (135 to
 4,700 commits in 90 days). At 3 commits most of what is added is one feature
 built in three steps; at 5 many of the copies kept in two languages are gone.
 A limit of 30 files a commit loses the lists kept in three languages, which
 change with their tests and documents; at 100, sweeps through every screen
-come in. Expect about half of the pairs to be worth acting on: the rest are
-parts of one feature that were built together.
+come in. Expect a little over half of the rows with no import to be worth
+knowing: most of the rest are parts of one feature that were built together.
 
 **What is not counted.**
 
