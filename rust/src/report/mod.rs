@@ -13,6 +13,8 @@ use crate::engine::config::ReportOnlyCheck;
 use crate::engine::coverage::Shares;
 use crate::engine::health::Health;
 
+mod coupling;
+mod escape;
 mod impact;
 mod json;
 mod markdown;
@@ -23,6 +25,7 @@ mod sarif;
 mod strict;
 mod text;
 
+pub use coupling::{Coupled, Coupling, Pair};
 pub use impact::{ImpactBase, impact_json};
 pub use json::json;
 pub use markdown::markdown;
@@ -56,6 +59,8 @@ pub struct View<'a> {
     pub hotspots: Option<&'a [Hotspot]>,
     /// `--since` (#72): the hotspots were counted over this window, not since `--base`.
     pub hotspots_window: Option<HotWindow<'a>>,
+    /// `--since`: the files that keep changing in the same commits (#147).
+    pub coupling: Option<&'a Coupling>,
     /// `--base`: the tests rewritten with their subject's every change (#94).
     pub follows: Option<&'a [Follows]>,
     /// `--base`: decision records git says have drifted (#87).
@@ -273,6 +278,7 @@ pub(crate) mod fixture {
             changed: None,
             hotspots: None,
             hotspots_window: None,
+            coupling: None,
             follows: None,
             records: None,
             health: None,

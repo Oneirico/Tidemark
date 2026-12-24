@@ -42,7 +42,7 @@ escaped so it cannot break the table or add markup. The Action appends it to
 | Option (`check`, `report`) | Judges |
 |---|---|
 | `--base <commit>` | Against the mark *as it stood at that commit* — Tidemark's findings on that tree, by today's config — not the baseline file. Catches what a feature adds a little per story: a file growing into a God Class, a copied helper, a new cycle. Imported tools are judged against the baseline file as committed then. `report` and the JSON also list the **hotspots**: the files changed in most commits since, with their size and complexity, and the **tests that follow the code**: assertion literals rewritten with nearly every change to their subject |
-| `--since <window>` (`report` only) | Nothing: ranks the **hotspots** by the commits in a window of time instead of since `--base` — `30d`, `12w`, or a date (`2026-01-31`, from its first second, UTC). The window ends at HEAD's commit and is counted back from its committer time, so the same commit ranks the same on any machine, any day; a commit is in it when its committer time is the window's first second or later. With `--base` too, `--base` judges the findings and `--since` ranks the hotspots. `check --since` and `baseline --since` are refused: a window has no old tree to judge against. A window that is none of these (`30`, `30x`), or a date after HEAD's commit, is refused with exit 2. The JSON adds `"hotspotsWindow": { "since": "30d", "from": "2025-10-09T00:00:00Z" }` |
+| `--since <window>` (`report` only) | Nothing: ranks the **hotspots** by the commits in a window of time instead of since `--base` — `30d`, `12w`, or a date (`2026-01-31`, from its first second, UTC). The window ends at HEAD's commit and is counted back from its committer time, so the same commit ranks the same on any machine, any day; a commit is in it when its committer time is the window's first second or later. With `--base` too, `--base` judges the findings and `--since` ranks the hotspots. `check --since` and `baseline --since` are refused: a window has no old tree to judge against. A window that is none of these (`30`, `30x`), or a date after HEAD's commit, is refused with exit 2. The JSON adds `"hotspotsWindow": { "since": "30d", "from": "2025-10-09T00:00:00Z" }`. From the same commits it lists the [files that change together](#files-that-change-together) |
 | `--changed` | Only the files that differ from `HEAD` (or from `--base`), tracked or new, with the checks that read one file at a time — fast enough for an edit hook. Short text: one line per thing to fix |
 
 Both read the repository's history with git's object reads only (nothing in
@@ -50,6 +50,90 @@ the working tree is diffed, so no filter or hook of the repository runs) and
 judge only what git tracks or would track: an ignored build output is not in
 any commit. The JSON says what was judged against: `"mark": { "kind": "commit", "commit", "ref" }`
 or `{ "kind": "baseline", "path" }`.
+
+### Files that change together
+
+`report --since <window>` also lists pairs of files that keep changing in the
+same commits, in text, Markdown and JSON. Two files that change together with
+no import between them share something the code does not say: a copied rule, a
+format, a list kept in step by hand. The pairs are for a person to read. They
+are no finding: `check` does not know of them, no baseline holds them, and
+they change no exit code.
+
+```text
+files that change together in 90d (since 2026-09-25T12:10:09Z) — 256 commits counted, 4 of more than 50 files left out; a pair has 4 commits or more, 50 % or more of each file's; report only
+  no import between them
+      6 commits   86 % 100 %  src/lang/javascript/testing.rs · src/lang/python/testing.rs
+  joined only through a third file
+     11 commits   92 % 100 %  src/lang/julia/mod.rs · src/lang/python/mod.rs  (through src/lang/mod.rs)
+  import not known: Tidemark does not follow the imports of one of them, or cannot tell
+      6 commits   75 %  75 %  .github/workflows/release-build.yml · scripts/release-cut.mjs
+  25 pairs that an import joins are listed only in `--format json`
+```
+
+The two shares are of each file's own commits: 86 % of the commits that
+changed the first file changed the second too.
+
+**What is a pair.** 4 commits or more changed both files, and those are 50 %
+or more of the commits of *each*: a file that changes with everything (a
+router, a list of modules) is coupled to nothing in particular. The strongest
+is first: the commits together times the lower share. Text and Markdown show
+ten of each kind and say how many more there are; the JSON has every pair.
+
+The limits were chosen by reading the pairs of eight real histories (135 to
+4,700 commits in 90 days). At 3 commits most of what is added is one feature
+built in three steps; at 5 many of the copies kept in two languages are gone.
+A limit of 30 files a commit loses the lists kept in three languages, which
+change with their tests and documents; at 100, sweeps through every screen
+come in. Expect about half of the pairs to be worth acting on: the rest are
+parts of one feature that were built together.
+
+**What is not counted.**
+
+- A commit that touched more than 50 files under the root (a format, a
+  rename, a release) says nothing of any two of them. The report says how many
+  were left out. On the histories this was tried on they are at most 5 % of the
+  commits. A move is two files, the old path and the new.
+- A merge: it repeats its parents' changes.
+- A move and a change of mode: the file's bytes are as they were. Git records
+  no rename, so a moved file's commits are counted from its new path on: too
+  few, never too many. One moved and edited in the same commit counts as
+  changed in it.
+- Test files (`tests` and `impact.tests`), which change with what they test;
+  Markdown; lockfiles, package manifests and changelogs; snapshots, minified
+  files and files whose name or first lines say they are generated;
+  `.tidemark/`; files `exclude` names, and files no longer there.
+- A shallow clone. Its oldest commits look as if they added every file, so
+  nothing is counted and the report says so (`notCounted` in the JSON): check
+  out with `fetch-depth: 0`.
+
+**What the link says.** The imports are the [change map](impact.md)'s, over
+the files the run reads.
+
+| `link` | Means |
+|---|---|
+| `none` | Both files' imports are followed, and neither reaches the other directly or through one file. Two languages that cannot import each other are `none`: that is known |
+| `indirect` | One imports the other `through` one file between them. Shown apart, not taken for an explanation: the file between is often a hub that imports everything, and a longer chain links nearly any two files. Two files that import the same third file are `none` |
+| `import` | One imports the other, or declares it (Rust's `mod x;`), or both are files of one Go package. The code says so already, so the text only counts them |
+| `unknown` | Tidemark cannot say: no language pack reads one of the files (YAML, SQL, CSS), or an import names the other file's module and could not be followed |
+
+A link that is no import, such as a `<script>` tag, a module loaded by its
+path or an HTTP call, is `none`.
+
+```json
+"changeCoupling": {
+  "commits": 256, "sweeps": 4, "maxFiles": 50, "minCommits": 4, "minShare": 0.5,
+  "pairs": [{
+    "commits": 6,
+    "files": [{ "file": "src/lang/javascript/testing.rs", "commits": 7, "share": 0.86 },
+              { "file": "src/lang/python/testing.rs", "commits": 6, "share": 1.0 }],
+    "link": "none"
+  }]
+}
+```
+
+`commits` and each file's `commits` are of those counted. With `--changed`,
+which parses only the edited files, there is no `changeCoupling`.
 
 How the three points of feedback fit together — after each edit, before an
 agent stops, on the pull request: [adopting §7](adopting.md#7-the-code-health-loop-an-agent-a-story-a-feature).

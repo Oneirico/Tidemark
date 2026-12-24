@@ -191,6 +191,7 @@ fn of_files(root: &Path, files: &BTreeSet<String>, only: Option<Vec<String>>, fo
         }),
         hotspots: None,
         hotspots_window: None,
+        coupling: None,
         follows: None,
         records: None,
         health: run.health.as_ref(),

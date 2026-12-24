@@ -1,6 +1,6 @@
 //! Read-only git, for judging against a commit (#51), the files an edit
-//! touched (#52) and how often a file changed since then (#53). Reached only
-//! from the CLI.
+//! touched (#52), how often a file changed since then (#53) and which files
+//! change together (#147). Reached only from the CLI.
 //!
 //! Only object reads — `rev-parse`, `ls-tree`, `cat-file`, `log`, `ls-files`,
 //! and `hash-object --no-filters` without `-w` — never a diff of the working
@@ -16,7 +16,7 @@ mod exec;
 mod history;
 
 use exec::git;
-pub use history::{Commit, Dated, Touch, blobs, dated_touches, file_times, touches_since};
+pub use history::{Commit, Dated, Touch, blobs, dated_touches, file_times, touches_in_window, touches_since};
 
 /// A git problem, said plainly: not a repository, not a commit, git missing.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -247,37 +247,19 @@ pub fn commits_per_file(root: &Path, commit: &str) -> Result<BTreeMap<String, u3
     Ok(parse_log(&text(git(root, &args, None)?)?))
 }
 
-/// How many commits whose committer time is `from` or later touched each file
-/// under root: a window of time rather than a range (#72). Exact to the second:
-/// the commits are picked here from each commit's time, not by `log --since`,
-/// which stops walking at the first older commit it meets and so misses one
-/// committed out of order. Only the window's commits are diffed.
-pub fn commits_per_file_since(root: &Path, from: i64) -> Result<BTreeMap<String, u32>, GitError> {
-    let listing = text(git(root, &["log", "--format=%H %ct", "HEAD", "--"], None)?)?;
-    let inside: String = parse_times_listing(&listing)
-        .into_iter()
-        .filter(|(_, time)| *time >= from)
-        .map(|(id, _)| format!("{id}\n"))
-        .collect();
-    if inside.is_empty() {
-        // `log --stdin` given nothing would walk HEAD.
-        return Ok(BTreeMap::new());
+/// How many of `commits` touched each file.
+pub fn per_file(commits: &[Commit]) -> BTreeMap<String, u32> {
+    let mut counts: BTreeMap<String, u32> = BTreeMap::new();
+    for path in commits.iter().flat_map(BTreeMap::keys) {
+        *counts.entry(path.clone()).or_default() += 1;
     }
-    let args = [
-        "log",
-        "--stdin",
-        "--no-walk",
-        "-z",
-        "--no-renames",
-        "--no-ext-diff",
-        "--no-textconv",
-        "--relative",
-        "--format=%x01",
-        "--name-only",
-        "--",
-        ".",
-    ];
-    Ok(parse_log(&text(git(root, &args, Some(inside.into_bytes()))?)?))
+    counts
+}
+
+/// Whether the clone was cut off at some depth: its oldest commits then
+/// stand without their parents, and each looks as if it added every file.
+pub fn is_shallow(root: &Path) -> Result<bool, GitError> {
+    Ok(text(git(root, &["rev-parse", "--is-shallow-repository"], None)?)?.trim() == "true")
 }
 
 /// `log --format=%H %ct`: each commit id with its committer time.

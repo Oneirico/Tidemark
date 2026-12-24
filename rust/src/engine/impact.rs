@@ -10,6 +10,7 @@ use crate::engine::config::ImpactSettings;
 use crate::lang::pack_of;
 
 mod graph;
+pub mod links;
 mod walk;
 
 #[cfg(test)]

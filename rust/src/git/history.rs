@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use super::exec::git;
-use super::{GitError, MAX_BYTES, text};
+use super::{GitError, MAX_BYTES, parse_times_listing, text};
 
 /// One file in one commit: its blob before and after. `None` where there is
 /// none — the commit added or deleted it.
@@ -120,6 +120,41 @@ pub fn touches_since(root: &Path, commit: &str) -> Result<Vec<Commit>, GitError>
         ".",
     ];
     Ok(parse_raw(&text(git(root, &args, None)?)?))
+}
+
+/// Every commit whose committer time is `from` or later that is not a merge,
+/// with the files under root it touched: a window of time rather than a range
+/// (#72). Exact to the second: the commits are picked here from each commit's
+/// time, not by `log --since`, which stops walking at the first older commit
+/// it meets and so misses one committed out of order. Only the window's
+/// commits are compared with their parents.
+pub fn touches_in_window(root: &Path, from: i64) -> Result<Vec<Commit>, GitError> {
+    let listing = text(git(root, &["log", "--no-merges", "--format=%H %ct", "HEAD", "--"], None)?)?;
+    let inside: String = parse_times_listing(&listing)
+        .into_iter()
+        .filter(|(_, time)| *time >= from)
+        .map(|(id, _)| format!("{id}\n"))
+        .collect();
+    if inside.is_empty() {
+        // `log --stdin` given nothing would walk HEAD.
+        return Ok(Vec::new());
+    }
+    let args = [
+        "log",
+        "--stdin",
+        "--no-walk",
+        "-z",
+        "--no-renames",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--relative",
+        "--raw",
+        "--no-abbrev",
+        "--format=%x01",
+        "--",
+        ".",
+    ];
+    Ok(parse_raw(&text(git(root, &args, Some(inside.into_bytes()))?)?))
 }
 
 /// `cat-file --batch` output: each `<oid> blob <size>\n<bytes>\n`, or
