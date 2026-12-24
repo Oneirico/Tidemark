@@ -20,7 +20,7 @@ fn with<R>(files: &[(&str, &str)], ask: impl FnOnce(&Index) -> R) -> R {
 /// The names of the tokens `rel` is told of; one another rule changes, with a `*`.
 fn told(files: &[(&str, &str)], rel: &str, property: &str, part: &str) -> Vec<String> {
     let name = |t: Token| format!("{}{}", t.name, if t.changes { "*" } else { "" });
-    with(files, |index| index.tokens_for(rel, property, part).into_iter().map(name).collect())
+    with(files, |index| index.tokens_for(rel, stylesheet::is_page(rel), property, part).into_iter().map(name).collect())
 }
 
 const NONE: [&str; 0] = [];
@@ -125,6 +125,24 @@ fn a_token_is_in_reach_of_the_package_that_defines_or_reads_it() {
     for rel in ["one/p.html", "two/a.css", "loose/a.css"] {
         assert_eq!(at(rel), NONE, "{rel}");
     }
+}
+
+#[test]
+fn a_token_defined_in_a_string_of_code_has_its_value_where_it_can_be_read() {
+    let global = "import { createGlobalStyle } from \"styled-components\";
+export const G = createGlobalStyle`:root { --ink: #111; --pad: ${space}px; }`;";
+    let own = "import { css } from \"lit\";
+export const a = css`:host { --own: #222 } p { color: var(--own) }`;";
+    let page = "export const p = `<style>:root { --bg: #333 }</style>`;";
+    let files = [("global.ts", global), ("own.ts", own), ("page.ts", page), ("a.css", ".a { left: 0 }")];
+    assert_eq!(told(&files, "a.css", "color", "#111"), ["--ink"]);
+    assert_eq!(told(&files, "own.ts", "color", "#222"), ["--own"]);
+    // A component's own, and a page's, are no other file's.
+    for value in ["#222", "#333"] {
+        assert_eq!(told(&files, "a.css", "color", value), NONE, "{value}");
+    }
+    let in_page = |value: &str| with(&files, |index| index.tokens_for("page.ts", true, "color", value).len());
+    assert_eq!((in_page("#333"), in_page("#111")), (1, 0));
 }
 
 #[test]

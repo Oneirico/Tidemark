@@ -11,7 +11,8 @@ use crate::lang::styles::{Literal, StyleValue, Styles, camel};
 use crate::lang::text::each_node;
 use crate::lang::text_of;
 
-pub(in crate::lang) static CAP: Option<&Styles> = Some(&Styles { values });
+pub(in crate::lang) static CAP: Option<&Styles> =
+    Some(&Styles { values, sheets: super::sheets::sheets, may_hold_sheets: super::sheets::may_hold });
 
 fn values(tree: &Tree, text: &str) -> Vec<StyleValue> {
     // By the literal's first byte: a style nested in another (a `*Style`

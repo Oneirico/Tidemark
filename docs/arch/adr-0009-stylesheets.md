@@ -57,3 +57,28 @@ rejected, for the reasons in §3: neither rule needs the cascade.
 
 §4 stands. A rule that has to know *where* a token applies needs selectors,
 and is not covered by this.
+
+## 6. Amendment 2 — CSS in strings of code (#151)
+
+**Status:** Accepted
+**Date:** 2026-12-24
+
+§2 names the files the reader reads. CSS is also written in the template
+strings of JavaScript and TypeScript, and three things had to be decided.
+
+- **The import says which tag is a style library's**, from a list in the
+  JavaScript pack, never the name `css` or `styled` alone. In the
+  local repositories every `` css` `` was the end of a file's name in backticks. A tag
+  a repository exports from its own module is missed; following it would need
+  every file's exports.
+- **A `${…}` makes the whole declaration it is in not typed by hand.** The
+  reader is given the string with each `${…}` blanked byte for byte, so rows
+  hold and no value is worked out.
+- **A `<style>` in a string of HTML is read, unless it is an e-mail's.** Of the
+  real cases, pages and reports are rendered by a browser, printed or not, where
+  `var()` works. Mail clients drop it. An e-mail is known by rules only one has
+  (`mso-`, `.ExternalClass`, `#outlook`).
+
+The pack finds the strings; the reader stays one pass, with no selector parsed.
+A library's template differs in two ways: it may declare outside a rule, and
+`//` begins a comment. §4 stands.

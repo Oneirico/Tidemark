@@ -20,6 +20,7 @@ mod mutation;
 mod packages;
 mod records;
 mod seams;
+mod sheets;
 mod styles;
 mod testing;
 mod text;

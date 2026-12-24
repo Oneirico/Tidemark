@@ -185,7 +185,8 @@ and the rule fails loudly rather than passing empty.
 ### Styles that take their values from tokens
 
 `style-literals` counts the sizes, colours and z-index values typed by hand
-into style objects and stylesheets (`.css` files and `<style>` blocks). Its first run records the debt; from then on a change
+into style objects, stylesheets (`.css` files and `<style>` blocks) and
+[CSS in template strings](checks.md#css-in-template-strings). Its first run records the debt; from then on a change
 may lower a file's count and never raise it, so new code takes its values
 from the tokens and old code moves to them as it is touched. Tell it which
 files define the tokens, since their literals are the scale itself, and

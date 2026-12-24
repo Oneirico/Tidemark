@@ -106,6 +106,7 @@ to count. Others are work not done yet. The scripts of `.astro`, `.svelte` and
 `.vue` files are the JavaScript pack's
 ([component files](checks.md#component-files)). Two kinds of file have a reader of their
 own and no pack: Markdown, for the document checks, and stylesheets, which
-`style-literals` reads beside style objects.
+`style-literals` reads beside style objects; the same reader takes the CSS in
+template strings that the JavaScript pack finds.
 [Which check reads which language](checks.md#languages) is the full table, and
 `tidemark report` names the checks that skipped a language it met.

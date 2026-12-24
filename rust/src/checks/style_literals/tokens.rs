@@ -16,6 +16,8 @@ const NAMED: usize = 2;
 /// A value typed by hand, in its parts, and where it is.
 pub struct Typed<'a> {
     pub rel: &'a str,
+    /// In a whole page, which has the tokens it defines and not its package's.
+    pub page: bool,
     pub property: &'a str,
     pub parts: &'a [&'a str],
 }
@@ -23,13 +25,13 @@ pub struct Typed<'a> {
 /// What to say of `found` instead, when a part of the value typed by hand is
 /// a token's: `this is `--ink``. None leaves the message as it is.
 pub fn named(index: &Index, rules: &Rules, value: &Typed, found: &Found) -> Option<String> {
-    let Typed { rel, property, parts } = *value;
+    let Typed { rel, page, property, parts } = *value;
     // `0` beside a length typed by hand is no choice, so it is no token's.
     let choice = |p: &str| is_colour(p) == (found.kind == "colour") && !rules.allowed(p) && !rules.allowed_zero(p);
     let mut seen = BTreeSet::new();
     let mut said = Vec::new();
     for part in parts.iter().filter(|p| choice(p) && seen.insert(**p)) {
-        let tokens = index.tokens_for(rel, property, part);
+        let tokens = index.tokens_for(rel, page, property, part);
         if !tokens.is_empty() {
             let subject = if parts.len() == 1 { "this".to_owned() } else { format!("`{part}`") };
             said.push(format!("{subject} is {}", either(&tokens)));

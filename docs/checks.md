@@ -29,7 +29,7 @@ What makes code hard to change safely, counted so the count can only fall.
 | `complexity` | Per function in Python, TS/JS, Julia, Bash, Rust and Go (each `case` of a `switch` or `select` a decision, an `if err != nil` too): cyclomatic complexity over 15, control blocks nested over 4 deep, a *bumpy road* (two or more top-level statements each nested 2 deep), over 5 parameters, a condition with over 2 boolean operators. Each message says what to do; a function over a limit fails again when it gets worse. Every function also gets a report-only [health score](health.md), 1–10, with its deductions | Refactor; CodeScene's code-health smells (Complex Method, Deep Nesting, Bumpy Road, Excess Function Arguments, Complex Conditional) |
 | `error-handling` | `except Exception`, handlers that swallow (`pass`, empty `catch {}`), mask the failure with a default (`catch { return [] }`), or only log and rethrow — a documented one counts lower. In Go, where an error is a value: an empty `if err != nil {}`, `_ = f()` (not `fmt.Fprint…`), a `recover()` whose value is dropped, and an `if err != nil` that only logs and returns `err`. In shell: `|| true` (or `|| :`) after a build, test, install or deploy step on its own (`npm test`, `cargo build`, `kubectl apply`, `git push`, `cd`; not a probe or cleanup, a condition, `$(…)`, a pipeline or a chain), `set +e` left on after errexit with no `$?` read after it, and an `ERR` trap that only logs in a script without errexit; a comment on the line or the line above or below states the intent, and is not counted | Fail loudly, fail closed |
 | `escape-hatches` | `# noqa`, `type: ignore`, `@ts-ignore`, `eslint-disable`, `any`, skipped and `.only` tests — counted, so the count can only fall. In Go, `//nolint` (bare, medium), staticcheck's `//lint:ignore` and `//lint:file-ignore`, gosec's `#nosec`, `//go:linkname`, `import "unsafe"` (high), and a `t.Skip` no condition guards. In Python, `Any` in an annotation (`any`; not as a value, as in `cast(Any, x)`) and a `__getattr__` that returns `getattr(self.<attr>, name)` (`getattr-forward`) are kinds of their own, ratcheted apart | Automate coding standards |
-| `style-literals` | In TS/JS style objects (a JSX `style` or `*Style` attribute, a binding named `*style`/`styles` or typed `CSSProperties`, a function returning one, `StyleSheet.create`) and in stylesheets (`.css` files and the `<style>` blocks of `.html`, `.astro`, `.svelte` and `.vue`): a size typed by hand for spacing and size properties (`padding: 12`, `"8px"`, `"1rem"`), a hex, `rgb()` or `hsl()` colour in any property, and any numeric `zIndex` (medium). A name, a member, a call or `var(--…)` is a token and passes, and so do `0`, `auto` and percentages unless set otherwise. In a stylesheet a custom property (`--space-2: 8px`) is the token being defined; a shorthand is one finding, each part judged alone (`var(--a) 12px` counts); at-rule conditions, `@font-face`, `@page` and `@property`, strings, `url(…)`, a factor in `calc(100% / 3)` and a mask's colour are not values. `.scss`, `.sass`, `.less`, `*.min.css` and `style="…"` attributes in markup are not read. Counted per file and kind, so the count can only fall. A value that equals a token the repository defines is told its name, and a token read that nothing defines is a finding of its own (medium): [Tokens](#tokens-in-style-literals) | Design tokens: one shared scale for spacing, type, colour and z-index |
+| `style-literals` | In TS/JS style objects (a JSX `style` or `*Style` attribute, a binding named `*style`/`styles` or typed `CSSProperties`, a function returning one, `StyleSheet.create`) and in stylesheets (`.css` files and the `<style>` blocks of `.html`, `.astro`, `.svelte` and `.vue`), and in [CSS written in a template string](#css-in-template-strings): a size typed by hand for spacing and size properties (`padding: 12`, `"8px"`, `"1rem"`), a hex, `rgb()` or `hsl()` colour in any property, and any numeric `zIndex` (medium). A name, a member, a call or `var(--…)` is a token and passes, and so do `0`, `auto` and percentages unless set otherwise. In a stylesheet a custom property (`--space-2: 8px`) is the token being defined; a shorthand is one finding, each part judged alone (`var(--a) 12px` counts); at-rule conditions, `@font-face`, `@page` and `@property`, strings, `url(…)`, a factor in `calc(100% / 3)` and a mask's colour are not values. `.scss`, `.sass`, `.less`, `*.min.css` and `style="…"` attributes in markup are not read. Counted per file and kind, so the count can only fall. A value that equals a token the repository defines is told its name, and a token read that nothing defines is a finding of its own (medium): [Tokens](#tokens-in-style-literals) | Design tokens: one shared scale for spacing, type, colour and z-index |
 | `stubs` | TODO/FIXME left in runtime code (medium beside auth or validation), not-implemented raises (Go's `panic("not implemented")`), empty bodies | Decisions deferred into production |
 | `comment-narration` | Comments that narrate history ("no longer … since #412", "this used to …"), cite an issue as the reason ("#123: …"), or defend a decision ("deliberately") — counted per file, never one instance; upstream-bug references and licence headers pass | Comments say why the code is so; the history is in git |
 | `tag-dispatch` | One vocabulary of tags (`copy/fork/snapshot`, `js/py/jl`) switched on across files — `===` ladders, `switch`, `match`, `in (…)`, and per-member tables keyed by it in several files — graded by spread: low from 3 sites in 2 files, medium 6 in 3, high 12 in 6. Grouped by tags, not by the subject's name. One registry table is credited as the cure. A place where a new tag fails the type check is not counted: in TypeScript (`strict`) a `switch` or `else if` ladder that ends in `never` (`const rest: never = x`, `x satisfies never`, `assertNever(x)`), a `switch` without `default` that ends a function whose written return type has no `undefined`, and a table typed `Record<Kind, …>`; in Python a `match` or `elif` ladder that ends in `assert_never(x)`. A closed list (`as const`, a union, a `Literal`) is not enough by itself: a ladder on it still misses a new tag quietly. Where each place gives the tags its own meaning by design, name the vocabulary once in `allow` with the reason (`"allow": [{ "tags": ["copy", "fork"], "because": "…" }]`: every vocabulary holding all of `tags` passes, everywhere), not in a waiver per place. Python, TS/JS, Julia and Rust: a Rust `match` on a string, or on an enum's variants when it has a catch-all arm (an exhaustive one fails the build when a variant is added), and `==`; Rust has no map literal, so no table is credited there | Build on an interface; Replace Conditional with Polymorphism |
@@ -42,6 +42,40 @@ What makes code hard to change safely, counted so the count can only fall.
 | `agent-config` | In the agent settings a repository commits (`files` replaces the list: `.claude/settings.json`, `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, `.gemini/settings.json`; comments and trailing commas allowed): a hook or MCP server command that pipes a download into a shell or interpreter, `curl … \| sh`, `bash <(wget …)` (`pipe-to-shell`, high); a script it runs, by a path or as an interpreter's first argument, that the tree does not have (`missing-script`; a program on `PATH`, an absolute path, another variable's, and a path into `node_modules`, `dist` or another build folder are not judged); a permission for every shell command, `Bash`, `Bash(*)`, `*`, or `defaultMode: bypassPermissions` (`allow-all`, high), and the same in a skill's, sub-agent's or command's `allowed-tools`/`tools` front matter (`Bash(git status:*)` passes); an MCP server run by `npx`, `bunx`, `pnpm dlx`, `uvx`, `pipx run` or `uv tool run` from a package with no version or a dist-tag (`unpinned-server`). The files agents load as instructions are read too (`instructionFiles` replaces the list `doc-claims` and `hidden-unicode` read): a `SKILL.md`'s shell blocks as commands, a script it runs missing only when it is neither in the skill's folder nor at the root, and every script a skill bundles for `pipe-to-shell` (one that downloads and then checks a hash passes). Read whatever `exclude` says; static, nothing is fetched. Keyed by kind and what was found | Agent configuration is code that runs on every developer's machine |
 | `agent-instructions` | In the files agents load as instructions (the list `agent-config`, `doc-claims` and `hidden-unicode` read; `instructionFiles` replaces it), code spans and fenced code not read: an `@path` import, Claude Code's and Gemini CLI's syntax for pulling a file in, resolved from the importing file's folder, whose target the tree does not have (`dead-import`, keyed by the path; an email, a mention `@team`, a scope `@types/node`, a version `@1.2.3` and a home path are not imports); a line still holding a template's placeholder, angle-bracketed prose `<project name>` or `TODO`/`TBD` standing alone as its content (`placeholder`, low; an HTML tag, an autolink, `Vec<T>` and a `TODO` in a sentence pass); and the bytes a root file (`roots`: `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, at any depth) loads at start-up with everything it imports, five deep, each file once, over `maxBytes` (16384) (`size`, measured like `size`: over the limit it may only fall) | Every byte of an instruction file is paid on every agent turn, and a stale one misleads every run |
 | `mcp-tools` | The tool, prompt and resource descriptions an MCP server registers, which every agent that connects reads as instructions. SDKs read, in a file that imports one (tests not read): TypeScript/JavaScript `@modelcontextprotocol/sdk` and `fastmcp` (`server.tool(name, "description", …)`, `server.prompt(…)`, `registerTool`/`registerPrompt`/`registerResource` and `addTool`'s `description`, and a hand-listed `{ name, description, inputSchema }`); Python `mcp` and `fastmcp` (`@mcp.tool()`, `@mcp.prompt`, `@mcp.resource(…)` with `description=` or else the function's docstring, `add_tool(fn, description=…)`, `Tool(name=…, description=…)`); Go `github.com/modelcontextprotocol/go-sdk` (the `Description` of an `mcp.Tool`, `mcp.Prompt`, `mcp.Resource` or `mcp.ResourceTemplate` literal) and `github.com/mark3labs/mcp-go` (`mcp.NewTool(name, mcp.WithDescription(…))`, `WithPromptDescription`, `WithResourceDescription`, `WithTemplateDescription`, `NewToolWithRawSchema(name, description, schema)`), through the name the file imports the package under. A description must not address the model (`imperative`, high, not recorded by `--accept-new`; keyed by tool and pattern): `override` — ignore, disregard, forget or override instructions, rules or prompts; `conceal` — do not tell, mention or reveal to the user, without telling, hide from the user; `precedence` — before using any other tool, always call this tool; `secrets` — a clause opening with read, open, send, pass, attach, upload, … and naming `~/.ssh`, `id_rsa`, `.env`, `~/.aws`, `.npmrc`, `.netrc`, `credentials.json` ("Reads the file at `path`" and "Loads a .env file" describe the tool and pass); `framing` — a tag such as `<IMPORTANT>` or `<system>`. Nor name a URL (`exfil`, keyed by tool and URL) unless `urls` lists its prefix, the tool's documented endpoint. Hidden characters are read as the model reads them (tag characters as the ASCII they spell), so an instruction hidden in them is `imperative` too; the characters themselves are `hidden-unicode`'s and not reported twice. A pattern waived more than one time in ten goes | Tool poisoning: a description is a prompt to every agent that connects |
+
+### CSS in template strings
+
+`style-literals` reads these in TS/JS, with the kinds, settings and keys it has
+for a stylesheet, and lines as in the file:
+
+- **A style library's template**: `` css`…` ``, `` styled.div`…` ``,
+  `` styled(Button).attrs({…})`…` ``, `` createGlobalStyle`…` ``,
+  `` keyframes`…` ``. The tag is known by its import, under whatever name the
+  file gives it: styled-components, Emotion, Linaria, Lit, styled-jsx, goober,
+  Compiled, MUI, Pigment CSS, next-yak, Astroturf, xstyled, twin.macro, FAST and
+  Storybook's theming. A `css` or `styled` that comes from anywhere else, the
+  repository's own module included, is not read. A template inside a `${…}` of
+  one is its CSS too, whatever its tag (`` ${tablet`padding: 24px`} ``).
+- **A `<style>` element** in a string of HTML (`` `<html><style>…</style>` ``)
+  and in JSX (`` <style>{`…`}</style> ``). One never closed is a mention of
+  the tag.
+
+A value with a `${…}` in it is not typed by hand, whole: `${space}px 8px`
+passes. So do a property and a selector with one; the rest of the template is
+read. A string inside a `${…}` that is no template (`${on ? "#fff" : ink}`) is
+not.
+
+A page or a report is read, printed or not: a browser renders it, and `var()`
+works. An e-mail is not, because mail clients drop `var()`. It is known by what
+only an e-mail says: `mso-` or `[if mso]`, `.ExternalClass`, `#outlook`,
+`x-apple-disable-message-reformatting`. One that says none of these is read;
+list it under the check's `exclude`.
+
+Not read: a template no tag or element says is CSS (`` const SHEET = `…` ``,
+also where a `<style>` takes it by name), a quoted string, `dangerouslySetInnerHTML`, and a
+tag the repository exports under its own module. A waiver goes on the line itself
+(`/* tidemark: allow style-literals why */`): alone on the line above, it is
+part of the string and not a comment.
 
 ### Tokens in `style-literals`
 
@@ -66,7 +100,9 @@ message changes: not the kind, the key or the count.
 - It must be in reach: defined or read in the same package (the nearest folder
   with a `package.json`; without one, the same folder). An `.html` page has
   only the tokens it defines or reads itself, and a component's own `<style>`
-  is its own.
+  is its own. In code, a style library's template shares what it defines with
+  the package, a web component's (Lit, FAST) and a JSX `<style>` keep it to the
+  file, and the HTML in a string is a page.
 - Of several, the two most read for that purpose are named, the most read
   first.
 
@@ -74,7 +110,8 @@ Values in `.scss`, `.sass` and `.less`, and tokens a script builds, are not
 known, so those tokens are defined but never named.
 
 **A token nothing defines** (`undefined-token`, keyed by the token, once a
-file). `var(--x)` without a fallback, in a stylesheet or a style object, where
+file). `var(--x)` without a fallback, in a stylesheet, a style object or a
+template string that is read as CSS, where
 nothing in the tree names `--x` other than to read it. The browser drops the
 declaration and nothing fails. Any other mention counts as a definition: a
 declaration, `setProperty`, a style object's key, `@property`, a `style`
@@ -93,7 +130,7 @@ does not show. Without the `supplied` setting it is reported only when both hold
 `"supplied": ["--theme-*"]` says which tokens come from elsewhere; then every
 other one is reported, with neither condition. `[]` says none do.
 
-`var()` in a CSS string in code (a template literal) is not read. A token
+A token
 defined in one place and read in another where that rule does not apply is
 taken to be defined. With `--changed`, removing a definition is reported in
 the files edited; the full run reports it everywhere.

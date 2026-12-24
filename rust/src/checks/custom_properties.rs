@@ -10,11 +10,13 @@ use std::sync::OnceLock;
 use super::documents::is_markdown;
 use super::glob::matches_any;
 use super::parallel;
-use super::reading::{MAX_BYTES, read_small};
-use crate::lang::styles::camel;
+use super::reading::{MAX_BYTES, PARSE_BUDGET, read_small};
+use crate::lang::styles::{Styles, camel};
+use crate::lang::stylesheet::embedded::{Embedded, Reach};
 use crate::lang::stylesheet::imports::imported;
 use crate::lang::stylesheet::names::{self, Names, tokens_read, uses};
 use crate::lang::stylesheet::{self, Declaration, parts};
+use crate::lang::{pack_of, parse};
 
 mod sheets;
 pub mod values;
@@ -71,8 +73,8 @@ impl<'a> Properties<'a> {
 struct Facts {
     rel: String,
     names: Names,
-    /// Its declarations of custom properties, when it is a stylesheet.
-    defined: Vec<Declaration>,
+    /// What its styles declare custom properties as, by where each can be read.
+    defined: BTreeMap<Reach, Vec<Declaration>>,
     /// Each token its styles read, by what the property is for.
     used: Vec<(String, Group)>,
     imports: Vec<String>,
@@ -120,15 +122,46 @@ impl Facts {
                 facts.used.extend(whole.filter_map(|p| Some((tokens_read(p).first()?.to_string(), group))));
             }
         };
+        // A component is a stylesheet and code: its scripts may hold CSS too.
+        let embedded = embedded(rel, &text, &facts.names);
         if stylesheet::is_stylesheet(rel) {
             let sheet = stylesheet::read(rel, &text);
-            sheet.declarations.iter().for_each(|d| use_of(&d.property, &d.value));
-            facts.defined = sheet.declarations.into_iter().filter(|d| d.property.starts_with("--")).collect();
+            let scripts = embedded.iter().flat_map(|e| &e.declarations);
+            sheet.declarations.iter().chain(scripts).for_each(|d| use_of(&d.property, &d.value));
+            facts.define(reach_of(rel), sheet.declarations);
         } else {
             uses(&text).into_iter().for_each(|(property, value)| use_of(property, value));
         }
+        embedded.into_iter().for_each(|e| facts.define(e.reach, e.declarations));
         facts
     }
+
+    fn define(&mut self, reach: Reach, declared: Vec<Declaration>) {
+        let properties = declared.into_iter().filter(|d| d.property.starts_with("--"));
+        self.defined.entry(reach).or_default().extend(properties);
+    }
+
+    fn defined(&self, reach: Reach) -> &[Declaration] {
+        self.defined.get(&reach).map_or(&[], Vec::as_slice)
+    }
+}
+
+/// Where what a stylesheet defines can be read.
+fn reach_of(rel: &str) -> Reach {
+    match (stylesheet::is_page(rel), stylesheet::is_markup(rel)) {
+        (true, _) => Reach::Page,
+        (false, true) => Reach::File,
+        (false, false) => Reach::Package,
+    }
+}
+
+/// The CSS in the strings of the code at `rel`, parsed again only where there
+/// may be a definition to find.
+fn embedded(rel: &str, text: &str, names: &Names) -> Vec<Embedded> {
+    let pack = pack_of(rel).and_then(|pack| Some((pack, pack.caps.styles?)));
+    let holds = |styles: &Styles| !names.named.is_empty() && (styles.may_hold_sheets)(text);
+    let Some((pack, styles)) = pack.filter(|(_, styles)| holds(styles)) else { return Vec::new() };
+    parse(pack, rel, text, PARSE_BUDGET).tree.map(|tree| (styles.sheets)(&tree, text)).unwrap_or_default()
 }
 
 /// A token a value could have come from.
@@ -155,8 +188,10 @@ pub struct Index {
     outside: bool,
     /// The folders with a `package.json`.
     packages: BTreeSet<String>,
-    /// Package, page or component → value → the tokens that have it.
-    scales: BTreeMap<String, BTreeMap<String, Vec<Token>>>,
+    /// Of each package, and of each component with tokens of its own.
+    scales: BTreeMap<String, Scale>,
+    /// Of each page: an `.html` file, or the HTML in a file of code.
+    pages: BTreeMap<String, Scale>,
     used: BTreeMap<String, BTreeMap<Group, usize>>,
 }
 
@@ -167,7 +202,7 @@ impl Index {
         index.outside = all.iter().any(|f| f.unread || f.imports.iter().any(|i| !sheets.hold(i)));
         let manifests = all.iter().filter(|f| f.package.is_some());
         index.packages = manifests.map(|f| folder(&f.rel).to_owned()).collect();
-        index.scales = index.scales_of(&all);
+        (index.scales, index.pages) = index.scales_of(&all);
         for facts in all {
             index.named.extend(facts.names.named);
             index.built.extend(facts.names.built);
@@ -207,10 +242,13 @@ impl Index {
 
     /// The tokens in reach of the file `rel` whose value is `part`, and that
     /// styles read for what `property` is for, the most read first. A colour
-    /// that nothing reads yet has only its value to go by.
-    pub fn tokens_for(&self, rel: &str, property: &str, part: &str) -> Vec<Token> {
+    /// that nothing reads yet has only its value to go by. A `page` has its own alone.
+    pub fn tokens_for(&self, rel: &str, page: bool, property: &str, part: &str) -> Vec<Token> {
         let (Some(value), Some(group)) = (normal(part), group(property)) else { return Vec::new() };
-        let scale = self.scales.get(rel).or_else(|| self.scales.get(self.package_of(rel)));
+        let scale = match page {
+            true => self.pages.get(rel),
+            false => self.scales.get(rel).or_else(|| self.scales.get(self.package_of(rel))),
+        };
         let Some(tokens) = scale.and_then(|s| s.get(&value)) else { return Vec::new() };
         let times = |t: &Token| self.used.get(&t.name).and_then(|g| g.get(&group)).copied().unwrap_or(0);
         let colour = value.starts_with(['#', 'h']);
@@ -237,38 +275,34 @@ impl Index {
         dir
     }
 
-    /// The tokens each package, page and component can take a value from:
-    /// those it defines, and those it reads that others define. One it does
-    /// neither with may not be there when it runs.
-    fn scales_of(&self, all: &[Facts]) -> BTreeMap<String, BTreeMap<String, Vec<Token>>> {
+    /// The tokens each package and component, and each page, can take a value
+    /// from: those it defines, and those it reads that others define. One it
+    /// does neither with may not be there when it runs.
+    fn scales_of(&self, all: &[Facts]) -> (BTreeMap<String, Scale>, BTreeMap<String, Scale>) {
         let mut shared = Definitions::new();
         let mut packages: BTreeMap<&str, Definitions> = BTreeMap::new();
         let mut reads: BTreeMap<&str, BTreeSet<&String>> = BTreeMap::new();
         for facts in all.iter().filter(|f| !stylesheet::is_page(&f.rel)) {
             let package = self.package_of(&facts.rel);
             reads.entry(package).or_default().extend(&facts.names.read);
-            // A component's own are in reach of nothing else.
-            if !stylesheet::is_markup(&facts.rel) {
-                define(&mut shared, &facts.defined);
-                define(packages.entry(package).or_default(), &facts.defined);
-            }
+            define(&mut shared, facts.defined(Reach::Package));
+            define(packages.entry(package).or_default(), facts.defined(Reach::Package));
         }
         reads.into_iter().for_each(|(package, read)| borrow(packages.entry(package).or_default(), &shared, read));
-        // A page has none of its package's, and a component has its own beside them.
-        let own = all.iter().filter(|f| stylesheet::is_markup(&f.rel));
-        let own = own.filter(|f| stylesheet::is_page(&f.rel) || !f.defined.is_empty());
-        let scale_of = |f: &Facts| {
-            let package = packages.get(self.package_of(&f.rel)).filter(|_| !stylesheet::is_page(&f.rel));
-            let mut mine = package.cloned().unwrap_or_default();
-            define(&mut mine, &f.defined);
-            borrow(&mut mine, &shared, &f.names.read);
-            (f.rel.clone(), scale(&mine))
-        };
-        let mut out: BTreeMap<_, _> = own.map(scale_of).collect();
-        out.extend(packages.into_iter().map(|(package, mine)| (package.to_owned(), scale(&mine))));
-        out
+        // A component has its own beside its package's, and a page has none of the package's.
+        let components = all.iter().filter(|f| !f.defined(Reach::File).is_empty());
+        let package = |f: &Facts| packages.get(self.package_of(&f.rel)).cloned().unwrap_or_default();
+        let mut scales: BTreeMap<_, _> =
+            components.map(|f| (f.rel.clone(), own(f, Reach::File, package(f), &shared))).collect();
+        let pages = all.iter().filter(|f| stylesheet::is_page(&f.rel) || !f.defined(Reach::Page).is_empty());
+        let pages = pages.map(|f| (f.rel.clone(), own(f, Reach::Page, Definitions::new(), &shared))).collect();
+        scales.extend(packages.iter().map(|(package, mine)| ((*package).to_owned(), scale(mine))));
+        (scales, pages)
     }
 }
+
+/// Value → the tokens that have it.
+type Scale = BTreeMap<String, Vec<Token>>;
 
 /// Token → each declaration of it.
 type Definitions<'d> = BTreeMap<&'d str, Vec<&'d Declaration>>;
@@ -289,8 +323,8 @@ fn borrow<'d>(to: &mut Definitions<'d>, shared: &Definitions<'d>, read: impl Int
 }
 
 /// Value → the tokens that have it before a theme or a component changes them.
-fn scale(definitions: &Definitions) -> BTreeMap<String, Vec<Token>> {
-    let mut out: BTreeMap<String, Vec<Token>> = BTreeMap::new();
+fn scale(definitions: &Definitions) -> Scale {
+    let mut out = Scale::new();
     for (name, declared) in definitions {
         let base: BTreeSet<Option<String>> =
             declared.iter().filter(|d| d.base).map(|d| resolved(&d.value, definitions)).collect();
@@ -300,6 +334,13 @@ fn scale(definitions: &Definitions) -> BTreeMap<String, Vec<Token>> {
         out.entry(value.clone()).or_default().push(Token { name: (*name).to_owned(), changes });
     }
     out
+}
+
+/// What one file's own styles can read: what it defines with that `reach`, over `mine`.
+fn own<'d>(file: &'d Facts, reach: Reach, mut mine: Definitions<'d>, shared: &Definitions<'d>) -> Scale {
+    define(&mut mine, file.defined(reach));
+    borrow(&mut mine, shared, &file.names.read);
+    scale(&mine)
 }
 
 /// How many names a token may go through to its value; one that goes on is a circle.

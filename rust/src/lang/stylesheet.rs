@@ -9,18 +9,26 @@
 //! string or a `url(…)` holds, selectors, an at-rule's own condition, and the
 //! descriptors of `@font-face` and its like, where `var()` does not work.
 //! Every text is a stylesheet: there is nothing to fail, and one pass over it.
+//! CSS in a string of code (#151) is `embedded`'s.
 //! `.scss`, `.sass` and `.less`, and a `<style lang="scss">`, are not read:
 //! their variables, maps and arithmetic are a language this does not know.
+use std::ops::Range;
 use std::sync::LazyLock;
 
 use regex::Regex;
 
 use crate::lang::Span;
-use crate::lang::markup::{Markup, blocks};
+use crate::lang::markup::{self, Markup};
+use css::Dialect;
 
 mod css;
+pub mod embedded;
 pub mod imports;
 pub mod names;
+
+/// What stands, a byte for a byte, for what a template string works out as the
+/// code runs (`${space}`): in a value, that it is not one typed by hand.
+pub const BUILT: char = '\u{1}';
 
 /// `padding: 4px 8px`, in a rule.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -73,18 +81,27 @@ pub fn read(path: &str, text: &str) -> Sheet {
     let mut sheet = Sheet::default();
     let ext = extension(path);
     if ext == "css" {
-        css::read(text, 0..text.len(), 0, &mut sheet);
+        css::read(text, 0..text.len(), 0, Dialect::Browser, &mut sheet);
         return sheet;
     }
-    let (mut at, mut row) = (0, 0);
-    let css = |attributes| text.get(attributes).is_some_and(is_css);
-    let found = blocks(text, Markup::of(&ext).unwrap_or(Markup::Page));
-    for block in found.into_iter().filter(|b| !b.script && css(b.attributes.clone())) {
-        row += newlines(text.get(at..block.body.start).unwrap_or_default());
-        at = block.body.start;
-        css::read(text, block.body, row, &mut sheet);
-    }
+    blocks(text, 0, style_blocks(text, Markup::of(&ext).unwrap_or(Markup::Page)), &mut sheet);
     sheet
+}
+
+/// What each `<style>` block of CSS in `text` holds.
+fn style_blocks(text: &str, markup: Markup) -> Vec<Range<usize>> {
+    let css = |b: &markup::Block| !b.script && text.get(b.attributes.clone()).is_some_and(is_css);
+    markup::blocks(text, markup).into_iter().filter(css).map(|b| b.body).collect()
+}
+
+/// Adds what `text`, whose first line is `row`, declares in each of `blocks`.
+fn blocks(text: &str, mut row: usize, blocks: Vec<Range<usize>>, sheet: &mut Sheet) {
+    let mut at = 0;
+    for block in blocks {
+        row += newlines(text.get(at..block.start).unwrap_or_default());
+        at = block.start;
+        css::read(text, block, row, Dialect::Browser, sheet);
+    }
 }
 
 /// CSS unless it says otherwise. PostCSS is CSS that a build step reads again.

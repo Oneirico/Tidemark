@@ -1,0 +1,9 @@
+import styled, { css } from "styled-components";
+const A = styled.div<P>`
+  ${mixin}
+  padding: ${x}px 8px; // it's
+  ${tablet`gap: 4px`}
+  &:hover { color: #333; background: url("${i}") }
+`;
+const B = () => <style>{`:root { --a: 1px }`}</style>;
+const C = `<style>p { top: var(--a) }</style>`;
