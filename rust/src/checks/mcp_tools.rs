@@ -27,6 +27,8 @@ mod rules;
 mod tests;
 #[cfg(test)]
 mod tests_go;
+#[cfg(test)]
+mod tests_rust;
 
 pub struct McpTools;
 
