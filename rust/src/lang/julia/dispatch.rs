@@ -7,8 +7,15 @@ use crate::lang::dispatch::{Dispatch, Entry, Shape, dotted, is_tag, plain_string
 use crate::lang::functions::last_named;
 use crate::lang::text_of;
 
-pub(in crate::lang) static CAP: Option<&Dispatch> =
-    Some(&Dispatch { branches: BRANCHES, tables: Some(TABLES), lookups: LOOKUPS, subject, tag, entries });
+pub(in crate::lang) static CAP: Option<&Dispatch> = Some(&Dispatch {
+    branches: BRANCHES,
+    tables: Some(TABLES),
+    lookups: LOOKUPS,
+    subject,
+    tag,
+    entries,
+    exhaustive: None,
+});
 
 const BRANCHES: &str = r#"
 ((binary_expression (_) @subject . (operator) @_op . (_) @tag) (#any-of? @_op "==" "===" "!=" "!=="))

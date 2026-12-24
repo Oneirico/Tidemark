@@ -18,6 +18,10 @@
 //!   Tables join branches, never each other, and count only when every key
 //!   is a tag a branch compares: a record whose fields share the tags' names
 //!   (`{ id, name, label }`) is not keyed by them (#111).
+//! - A place where a new tag fails the build (an exhaustive `switch`, a
+//!   `Record<Kind, …>`) is not a site: nothing there is missed quietly (#142).
+//!   It still says what the vocabulary is, so the places that would miss the
+//!   tag are found beside it. A closed list on its own exempts nothing.
 //! - Lookups (`PACKS[file.lang]`) are credited, never graded.
 //!
 //! What a language calls a comparison, a switch, a table and a lookup is its
@@ -39,6 +43,8 @@ use super::{Check, Output, parallel};
 mod sites;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_exhaustive;
 #[cfg(test)]
 mod tests_rust;
 
@@ -138,6 +144,11 @@ impl Rules {
     }
 }
 
+/// The way out for tags that are a closed list each place reads its own way:
+/// a table of handlers is no cure there, and a waiver per place says one
+/// thing many times over (#142).
+const CLOSED: &str = "If each place must give the tags its own meaning, make it exhaustive, so that a new tag fails the build (it is then not counted), or name the vocabulary once in this check's `allow`, with the reason";
+
 impl Check for TagDispatch {
     fn id(&self) -> &'static str {
         "tag-dispatch"
@@ -186,7 +197,7 @@ impl Check for TagDispatch {
             },
             "allow": {
                 "type": "array",
-                "description": "Vocabularies a convention here dispatches on by design (one exhaustive switch per owning component over its own event union): a vocabulary holding all of `tags` is not reported.",
+                "description": "Vocabularies dispatched on by design, each place giving a tag its own meaning: one holding all of `tags` is not reported, wherever it is branched on. One entry with its reason, in place of a waiver at every site.",
                 "items": {
                     "type": "object",
                     "properties": {
@@ -318,8 +329,11 @@ fn judge(group: &[&Site], all: &Found, rules: &Rules) -> Vec<Finding> {
     let compared: BTreeSet<&String> = branches.iter().chain(&joined).flat_map(|s| &s.values).collect();
     let mut keyed: Vec<&Site> = Vec::new();
     for t in group.iter().copied().filter(|s| s.form == Form::Table && s.values.iter().all(|v| compared.contains(v))) {
-        if !keyed.iter().any(|k| k.file == t.file) {
-            keyed.push(t);
+        match keyed.iter_mut().find(|k| k.file == t.file) {
+            // The one a new tag can miss speaks for its file.
+            Some(k) if k.exhaustive && !t.exhaustive => *k = t,
+            Some(_) => {}
+            None => keyed.push(t),
         }
     }
     let scattered = keyed.len() > 1;
@@ -352,17 +366,20 @@ fn key_of(here: &[&Site]) -> String {
     own.into_iter().take(3).collect::<Vec<_>>().join("|")
 }
 
-/// The findings for one vocabulary: one per file holding its sites.
-fn report(group: &[&Site], registry: Option<&Site>, lookups: usize, rules: &Rules) -> Vec<Finding> {
+/// The findings for one vocabulary: one per file holding a site a new tag
+/// can miss. The exhaustive ones still name their file's key, so making one
+/// `switch` exhaustive does not rename the finding on the rest (#142).
+fn report(all: &[&Site], registry: Option<&Site>, lookups: usize, rules: &Rules) -> Vec<Finding> {
+    let group: Vec<&Site> = all.iter().copied().filter(|s| !s.exhaustive).collect();
     let mut files: Vec<(&str, Vec<&Site>)> = Vec::new();
-    for s in group {
+    for s in group.iter().copied() {
         match files.iter_mut().find(|(f, _)| *f == s.file) {
             Some((_, here)) => here.push(s),
             None => files.push((&s.file, vec![s])),
         }
     }
     let Some(severity) = rules.grade(group.len(), files.len()) else { return Vec::new() };
-    let tags = tags_of(group);
+    let tags = tags_of(&group);
     let subjects: BTreeSet<&str> = group.iter().filter(|s| s.form == Form::Branch).map(|s| s.name.as_str()).collect();
     let subjects = subjects.into_iter().collect::<Vec<_>>();
     let shown = tags.iter().take(5).map(String::as_str).collect::<Vec<_>>().join(", ");
@@ -383,9 +400,10 @@ fn report(group: &[&Site], registry: Option<&Site>, lookups: usize, rules: &Rule
         .into_iter()
         .map(|(file, here)| {
             let line = here.iter().map(|s| s.line).min().unwrap_or(0);
-            let key = key_of(&here);
+            let own: Vec<&Site> = all.iter().copied().filter(|s| s.file == file).collect();
+            let key = key_of(&own);
             let message = format!(
-                "{{{shown}{more}}} is dispatched on in {total} places across {spread} files ({} here; by {by}{tables}) — {cure}",
+                "{{{shown}{more}}} is dispatched on in {total} places across {spread} files ({} here; by {by}{tables}) — {cure}. {CLOSED}",
                 here.len()
             );
             let mut f = Finding::new("tag-dispatch", "branch", severity, file, line, &key, &message);

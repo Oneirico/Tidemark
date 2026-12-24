@@ -11,6 +11,7 @@ pub(in crate::lang) static CAP: Option<&Dispatch> = Some(&Dispatch {
     subject,
     tag,
     entries,
+    exhaustive: Some(exhaustive),
 });
 
 // `match` cases: one literal, or each member of `case "a" | "b":`.
@@ -75,4 +76,57 @@ fn shape(value: Node, text: &str) -> Option<Shape> {
         "true" | "false" | "none" => Shape::Bool,
         _ => return None,
     })
+}
+
+/// Whether the `match` or `if … elif` ladder `node` is a tag of ends by
+/// handing its subject to `assert_never`: a type checker refuses that once a
+/// tag has no branch, and the call raises when it is reached. A `Literal` or
+/// an `Enum` alone does neither, nor does a `dict[Kind, …]`.
+fn exhaustive(node: Node, text: &str) -> bool {
+    let mut at = node.parent();
+    while let Some(n) = at {
+        match n.kind() {
+            "case_pattern"
+            | "union_pattern"
+            | "case_clause"
+            | "comparison_operator"
+            | "boolean_operator"
+            | "parenthesized_expression"
+            | "elif_clause"
+            | "tuple"
+            | "list"
+            | "set" => at = n.parent(),
+            // The cases' block; any other is a branch's body, not its test.
+            "block" => at = n.parent().filter(|p| p.kind() == "match_statement"),
+            "match_statement" => return match_ends_in_never(n, text),
+            "if_statement" => {
+                let mut cursor = n.walk();
+                let last = n.children_by_field_name("alternative", &mut cursor).last();
+                return last
+                    .filter(|e| e.kind() == "else_clause")
+                    .and_then(|e| e.child_by_field_name("body"))
+                    .is_some_and(|b| asserts_never(b, text));
+            }
+            _ => return false,
+        }
+    }
+    false
+}
+
+fn match_ends_in_never(node: Node, text: &str) -> bool {
+    let Some(body) = node.child_by_field_name("body") else { return false };
+    let mut cursor = body.walk();
+    let last = body.named_children(&mut cursor).filter(|c| c.kind() == "case_clause").last();
+    last.and_then(|c| c.child_by_field_name("consequence")).is_some_and(|b| asserts_never(b, text))
+}
+
+/// Whether a statement of `block` is `assert_never(name)`, returned or not,
+/// `typing.` before it or not.
+fn asserts_never(block: Node, text: &str) -> bool {
+    let mut cursor = block.walk();
+    block
+        .named_children(&mut cursor)
+        .filter_map(|statement| statement.named_child(0).filter(|c| c.kind() == "call"))
+        .filter_map(|call| call.child_by_field_name("function"))
+        .any(|f| text_of(&f, text).rsplit('.').next() == Some("assert_never"))
 }

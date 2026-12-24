@@ -25,6 +25,9 @@ pub struct Site {
     pub values: BTreeSet<String>,
     /// 1-based.
     pub line: u32,
+    /// A new tag fails the build here (`Dispatch::exhaustive`): the place is
+    /// part of the vocabulary, and none of its cost.
+    pub exhaustive: bool,
 }
 
 /// What one file holds.
@@ -73,6 +76,7 @@ pub fn sites_in(file: &SourceFile, d: &Dispatch, ignore: &BTreeSet<String>, arms
     let Some(tree) = file.parsed().tree.as_ref() else { return Found::default() };
     let (pack, text) = (file.pack, file.text.as_str());
     let scope_of = scopes(pack, tree, text);
+    let checked = |node: Node| d.exhaustive.is_some_and(|f| f(node, text));
     let mut by_scope: HashMap<(Option<usize>, String), Site> = HashMap::new();
     let mut order = Vec::new();
     for m in captures(pack, &file.rel, tree, text, d.branches) {
@@ -87,10 +91,19 @@ pub fn sites_in(file: &SourceFile, d: &Dispatch, ignore: &BTreeSet<String>, arms
         let line = line_of(&subject);
         let site = by_scope.entry(key.clone()).or_insert_with(|| {
             order.push(key);
-            Site { file: file.rel.clone(), name: name.to_owned(), form: Form::Branch, values: BTreeSet::new(), line }
+            Site {
+                file: file.rel.clone(),
+                name: name.to_owned(),
+                form: Form::Branch,
+                values: BTreeSet::new(),
+                line,
+                exhaustive: true,
+            }
         });
         site.values.insert(value);
         site.line = site.line.min(line);
+        // One comparison nothing checks is one that can miss the new tag.
+        site.exhaustive &= checked(tag);
     }
     let all: Vec<Site> = order.iter().filter_map(|k| by_scope.remove(k)).collect();
     let (sites, rest): (Vec<Site>, Vec<Site>) = all.into_iter().partition(|s| s.values.len() >= arms);
@@ -125,7 +138,8 @@ fn tables(file: &SourceFile, tree: &Tree, d: &Dispatch, arms: usize) -> Vec<Site
         let distinct = values.iter().collect::<BTreeSet<_>>().len() == values.len();
         if keys.len() >= arms && distinct && most.saturating_mul(3) >= keys.len().saturating_mul(2) {
             let (file, line) = (file.rel.clone(), line_of(&table));
-            out.push(Site { file, name: "table".to_owned(), form: Form::Table, values: keys, line });
+            let exhaustive = d.exhaustive.is_some_and(|f| f(table, text));
+            out.push(Site { file, name: "table".to_owned(), form: Form::Table, values: keys, line, exhaustive });
         }
     }
     out

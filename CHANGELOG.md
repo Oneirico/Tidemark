@@ -7,6 +7,25 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+### Adopters must
+- **Move a `tag-dispatch` waiver that stood on an exhaustive place** (#142).
+  A file's finding is now reported at its first place that a new tag can
+  miss. If the waiver above a `switch` or table the compiler checks also
+  covered such a place further down the file, that finding is reported there.
+
+### Changed
+- `tag-dispatch` no longer counts a place where a new tag fails the type
+  check (#142), as it already did not for Rust's exhaustive `match`. In
+  TypeScript: a `switch` or `else if` ladder that ends in `never`, a `switch`
+  without `default` that ends a function whose written return type has no
+  `undefined`, and a table typed `Record<Kind, …>` (not `Record<string, …>`,
+  a `Partial` or an `as`). In Python: a `match` or `elif` ladder that ends in
+  `assert_never`. These places still say what the vocabulary is, so
+  unchecked ones beside them are found, and keys do not change. A closed list
+  alone exempts nothing: the finding's message now says to make the place
+  exhaustive, or to name the vocabulary once in `allow` with its reason
+  rather than in a waiver per place.
+
 ## [0.10.0] — 2026-12-22
 
 The first version released through a candidate (`v0.10.0-rc.1`).

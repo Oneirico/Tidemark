@@ -16,7 +16,7 @@ use crate::lang::dispatch::{Dispatch, Entry, plain_string};
 use crate::lang::text_of;
 
 pub(in crate::lang) static CAP: Option<&Dispatch> =
-    Some(&Dispatch { branches: BRANCHES, tables: None, lookups: LOOKUPS, subject, tag, entries });
+    Some(&Dispatch { branches: BRANCHES, tables: None, lookups: LOOKUPS, subject, tag, entries, exhaustive: None });
 
 /// One arm's pattern, and each member of an or-pattern: `"a" | "b" | "c"`
 /// nests to the left, so each depth is a pattern of its own, up to seven
