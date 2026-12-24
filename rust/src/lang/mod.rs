@@ -7,6 +7,7 @@ use tree_sitter::{Language, Node, ParseOptions, ParseState, Parser, Tree};
 
 pub mod caps;
 pub mod classes;
+pub mod component;
 pub mod dispatch;
 pub mod functions;
 pub mod gates;
@@ -14,6 +15,7 @@ pub mod health;
 pub mod jsonc;
 pub mod literals;
 pub mod markdown;
+mod markup;
 pub mod mcp;
 pub mod modules;
 pub mod mounts;
@@ -142,7 +144,13 @@ pub fn pack_of_fence(info: &str) -> Option<&'static Pack> {
     packs().iter().copied().find(|p| p.fences.contains(&word.as_str()))
 }
 
-/// Parse `text` (the file at `path`, whose extension picks the grammar).
+/// `rel` without the extension an import may leave out: a component's stays,
+/// as a file beside it may have its name without it (`Card.astro`, `Card.ts`).
+pub fn without_extension<'p>(pack: &Pack, rel: &'p str) -> &'p str {
+    let own = pack.extensions.iter().filter(|_| !component::is_component(rel));
+    own.into_iter().find_map(|e| rel.strip_suffix(*e)).unwrap_or(rel)
+}
+
 /// The grammar `path` is parsed with: its extension's, or the pack's first.
 fn language_of(pack: &Pack, path: &str) -> Option<Language> {
     let ext = extension(path).unwrap_or_default();
@@ -152,6 +160,8 @@ fn language_of(pack: &Pack, path: &str) -> Option<Language> {
     (pack.grammar)(ext).or_else(|| (pack.grammar)(first))
 }
 
+/// Parse `text` (the file at `path`, whose extension picks the grammar; a
+/// component's scripts, in the one they are written in).
 pub fn parse(pack: &Pack, path: &str, text: &str, budget: Duration) -> Parsed {
     match parse_tree(pack, path, text, budget) {
         Outcome::Tree(tree) => {
@@ -175,6 +185,8 @@ enum Outcome {
 }
 
 fn parse_tree(pack: &Pack, path: &str, text: &str, budget: Duration) -> Outcome {
+    let scripts = component::scripts(path, text);
+    let (path, text) = scripts.as_ref().map_or((path, text), |s| (s.dialect, s.joined.as_str()));
     let Some(language) = language_of(pack, path) else {
         return Outcome::NoGrammar;
     };

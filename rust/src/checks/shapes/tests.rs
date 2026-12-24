@@ -204,3 +204,22 @@ fn a_stem_joins_spellings_of_one_word_and_nothing_more() {
     assert!(stem::lists_fields("INJECTED_ARGS") && stem::lists_fields("KEYS") && stem::lists_fields("rowKeys"));
     assert!(!stem::lists_fields("STATUSES") && !stem::lists_fields("TIERS"));
 }
+
+#[test]
+fn the_name_every_component_gives_its_properties_is_none_to_compare_by() {
+    let props = |name: &str, rest: &str| {
+        format!(
+            "<script lang=\"ts\">\ninterface {name} {{ id: string; label: string; open: boolean; {rest} }}\n</script>"
+        )
+    };
+    let files = |name: &str| [("src/A.svelte", props(name, "a: 1; b: 1")), ("src/B.svelte", props(name, "c: 1"))];
+    let found = |name: &str| {
+        let files = files(name);
+        keys(&files.iter().map(|(rel, text)| (*rel, text.as_str())).collect::<Vec<_>>())
+    };
+    assert_eq!(found("Item"), ["src/A.svelte:2:spelling:Item ~ Item (src/B.svelte)"]);
+    assert!(found("Props").is_empty());
+    // One set of fields in two components is still one.
+    let same = props("Props", "a: 1; b: 1");
+    assert_eq!(keys(&[("src/A.svelte", &same), ("src/B.svelte", &same)]).len(), 1);
+}

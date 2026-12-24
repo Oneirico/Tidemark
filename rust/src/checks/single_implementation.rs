@@ -178,6 +178,10 @@ fn one_caller_wrappers(files: &[Parsed]) -> Vec<Finding> {
         let own = |&&(at, byte, _): &&Mention| at == w.at && (w.own.0..w.own.1).contains(&byte);
         let uses: Vec<&Mention> = mentions.get(w.name.as_str()).into_iter().flatten().filter(|m| !own(m)).collect();
         let (&[&(caller, _, true)], Some(p)) = (uses.as_slice(), files.get(w.at)) else { continue };
+        // A component's markup calls it too: a use no tree here shows.
+        if files.iter().any(|p| p.file.markup_uses(&w.name)) {
+            continue;
+        }
         let by = files.get(caller).map_or("", |c| c.file.rel.as_str());
         let message = format!(
             "`{}` only calls `{}`, and one call site ({by}) calls it — call `{}` there",

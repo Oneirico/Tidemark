@@ -10,7 +10,8 @@
 //!
 //! A definition is a top-level key of a JSON file `defined` names. A read is
 //! matched on code with comments blanked, strings kept: `flag("x")` in a
-//! comment is not a read. Off until both are set.
+//! comment is not a read. A component's markup is read too: a flag is often
+//! read there and nowhere else. Off until both are set.
 use std::collections::{BTreeMap, BTreeSet};
 
 use regex::Regex;
@@ -73,7 +74,7 @@ impl Check for Flags {
         let defined = definitions(ctx, &defined_globs);
         let mut reads: BTreeMap<String, (String, u32)> = BTreeMap::new();
         for file in ctx.files.iter().filter(|f| !matches_any(&f.rel, &defined_globs)) {
-            for (i, line) in file.code().iter().enumerate() {
+            for (i, line) in file.code_and_markup().iter().enumerate() {
                 for name in read.captures_iter(line).filter_map(|c| c.get(1).or_else(|| c.get(0))) {
                     let at = (file.rel.clone(), u32::try_from(i + 1).unwrap_or(u32::MAX));
                     reads.entry(name.as_str().to_owned()).or_insert(at);

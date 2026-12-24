@@ -252,3 +252,17 @@ fn settings_are_checked() {
     assert!(SingleImplementation.validate(serde_json::json!({"ceiling": "3"}).as_object().unwrap()).is_err());
     assert!(SingleImplementation.validate(serde_json::json!({"limit": 3}).as_object().unwrap()).is_err());
 }
+
+#[test]
+fn a_wrapper_a_components_markup_calls_too_has_more_than_one_caller() {
+    let page = |markup: &str| {
+        format!("<script>\nconst shown = (id) => find(id);\nconst first = [shown(a), 1];\n</script>\n{markup}")
+    };
+    for markup in ["<p>{shown(b)}</p>", "<p on:click={shown} />"] {
+        assert!(keys(&[("src/A.svelte", &page(markup))]).is_empty(), "{markup}");
+    }
+    let one = ["src/A.svelte:2:one-caller:shown"];
+    for markup in ["<p>{first}</p>", "<p>{unshown} {shown_at} {$shown}</p>"] {
+        assert_eq!(keys(&[("src/A.svelte", &page(markup))]), one, "{markup}");
+    }
+}

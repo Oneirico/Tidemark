@@ -8,7 +8,7 @@ use tree_sitter::{Node, Tree};
 use crate::checks::context::SourceFile;
 use crate::lang::functions::{ANONYMOUS, functions_of};
 use crate::lang::gates::{Gates, descendants, dirname, join};
-use crate::lang::{captures, text_of};
+use crate::lang::{captures, text_of, without_extension};
 
 // A read under one of these walks a tree: the files it reads are the ones
 // the walk finds, so a literal beside it names a file left out (#116).
@@ -97,7 +97,7 @@ fn module_file<'a>(id: &str, index: &str, by_rel: &HashMap<&str, &'a SourceFile>
         .values()
         .copied()
         .filter(|f| {
-            let bare = f.pack.extensions.iter().find_map(|e| f.rel.strip_suffix(*e)).unwrap_or(&f.rel);
+            let bare = without_extension(f.pack, &f.rel);
             bare == id || bare == as_index
         })
         .collect();

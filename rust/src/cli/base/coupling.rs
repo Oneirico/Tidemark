@@ -114,7 +114,7 @@ fn by_name(path: &str, config: &Config) -> bool {
 /// at all. One no pack reads is read here, as few are left to ask about.
 fn by_hand(root: &Path, path: &str, sources: &HashMap<&str, &SourceFile>) -> bool {
     if let Some(f) = sources.get(path) {
-        return !generated(f.raw.iter().map(String::as_str));
+        return !f.generated();
     }
     let abs = root.join(path);
     let small = abs.symlink_metadata().is_ok_and(|m| m.is_file() && m.len() <= MAX_BYTES);

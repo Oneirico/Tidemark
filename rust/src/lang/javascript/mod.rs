@@ -1,6 +1,8 @@
 //! JavaScript and TypeScript: one pack, three grammars. TypeScript is not a
 //! superset at the grammar level (`<T>(x) => x` is a cast in `.ts`, JSX in
-//! `.tsx`), so the extension, not the content, picks the grammar.
+//! `.tsx`), so the extension, not the content, picks the grammar. Of a
+//! component file (`.astro`, `.svelte`, `.vue`) it reads the scripts, in the
+//! dialect they say they are in (../component.rs).
 use tree_sitter::{Language, Node};
 
 use super::{Caps, Pack};
@@ -26,7 +28,7 @@ mod workspace;
 
 pub static JAVASCRIPT: Pack = Pack {
     id: "javascript",
-    extensions: &[".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts"],
+    extensions: &[".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".astro", ".svelte", ".vue"],
     fences: &["js", "javascript", "ts", "typescript", "jsx", "tsx", "mjs", "cjs"],
     grammar,
     comment,
@@ -56,7 +58,11 @@ fn comment(node: &Node) -> bool {
 
 pub(super) fn grammar(ext: &str) -> Option<Language> {
     match ext {
-        ".ts" | ".mts" | ".cts" => Some(tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into()),
+        // A component's scripts are parsed in the dialect they are in; this is
+        // the grammar of its extension, before there is a text to ask.
+        ".ts" | ".mts" | ".cts" | ".astro" | ".svelte" | ".vue" => {
+            Some(tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into())
+        }
         ".tsx" => Some(tree_sitter_typescript::LANGUAGE_TSX.into()),
         ".js" | ".jsx" | ".mjs" | ".cjs" => Some(tree_sitter_javascript::LANGUAGE.into()),
         _ => None,
