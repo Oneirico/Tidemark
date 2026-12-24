@@ -129,11 +129,11 @@ impl File<'_> {
         let args = Source { text: &call, row: source.row.saturating_add(attribute.start_position().row) };
         let given = |key| argument(&tree, key, &call);
         let name = given("name").and_then(|n| self.consts.said(n, args)).map_or(own, |n| n.text);
-        let said = match given("description") {
-            Some(value) => self.consts.said(value, args)?,
-            None => docs::comment(function, source, &self.consts)?,
+        let (said, starred) = match given("description") {
+            Some(value) => (self.consts.said(value, args)?, false),
+            None => (docs::comment(function, source, &self.consts)?, docs::starred(function, source.text)),
         };
-        Some(Described { kind, name, description: said.text, row: said.row })
+        Some(Described { kind, name, description: said.text, row: said.row, starred })
     }
 
     /// `Tool::new("x", "…", schema)` and kin.
@@ -232,7 +232,7 @@ fn kind_of(item: &str) -> Option<&'static str> {
 
 fn registered(item: &str, name: Option<String>, said: Said) -> Described {
     let kind = kind_of(item).unwrap_or("tool");
-    Described { kind, name: name.unwrap_or_default(), description: said.text, row: said.row }
+    Described { kind, name: name.unwrap_or_default(), description: said.text, row: said.row, starred: false }
 }
 
 /// The value of `key = …` among the arguments of the call `tree` holds.
