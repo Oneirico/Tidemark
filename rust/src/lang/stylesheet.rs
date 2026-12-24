@@ -13,7 +13,9 @@
 use crate::lang::Span;
 
 mod css;
+pub mod imports;
 mod markup;
+pub mod names;
 
 /// `padding: 4px 8px`, in a rule.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -25,6 +27,10 @@ pub struct Declaration {
     pub value: String,
     /// 0-based: where the property is written.
     pub row: usize,
+    /// In a rule for the whole page (`:root`, `html`, `body`, `:host`, or
+    /// Tailwind's `@theme`) that no condition holds back: where a token has
+    /// the value it has before a theme or a component changes it.
+    pub base: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -36,6 +42,17 @@ pub struct Sheet {
 
 /// What a page or component may write a `<style>` block in.
 const MARKUP: &[&str] = &["html", "astro", "svelte", "vue"];
+
+/// Whether `path` is a page or component: a custom property in its `<style>`
+/// is its own.
+pub fn is_markup(path: &str) -> bool {
+    MARKUP.contains(&extension(path).as_str())
+}
+
+/// Whether `path` is a whole page, which has the styles it links and no other.
+pub fn is_page(path: &str) -> bool {
+    extension(path) == "html"
+}
 
 /// Whether `path` is one `read` reads. A minified sheet is written by a tool.
 pub fn is_stylesheet(path: &str) -> bool {
@@ -59,6 +76,21 @@ pub fn read(path: &str, text: &str) -> Sheet {
     sheet
 }
 
+/// The parts of a value: apart at each space, comma or `/` outside brackets,
+/// so a call (`calc(…)`, `rgb(…)`) is one part.
+pub fn parts(value: &str) -> Vec<&str> {
+    let mut depth = 0usize;
+    let apart = |c: char| {
+        match c {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        depth == 0 && (c.is_whitespace() || c == ',' || c == '/')
+    };
+    value.split(apart).filter(|p| !p.is_empty()).collect()
+}
+
 fn extension(path: &str) -> String {
     let name = path.rsplit('/').next().unwrap_or(path);
     name.rsplit_once('.').map(|(_, ext)| ext.to_ascii_lowercase()).unwrap_or_default()
@@ -70,3 +102,5 @@ fn newlines(text: &str) -> usize {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_names;

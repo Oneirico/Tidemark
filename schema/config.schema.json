@@ -2149,7 +2149,8 @@
                     "enum": [
                       "size",
                       "colour",
-                      "z-index"
+                      "z-index",
+                      "undefined-token"
                     ]
                   },
                   "type": "array"
@@ -2187,6 +2188,13 @@
                     "border*Radius"
                   ],
                   "description": "The properties whose numbers are sizes (`fontSize` or `font-size`; `*` matches any run of characters). Replaces the default list.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "supplied": {
+                  "description": "Custom properties a package or a host page defines (`--theme-*`; `*` matches any run of characters), so that reading one here is no mistake. Without this setting a token nothing defines is reported only where the repository defines the rest of its family and brings in no stylesheet it does not hold; with it, even empty, every one not listed is.",
                   "items": {
                     "type": "string"
                   },

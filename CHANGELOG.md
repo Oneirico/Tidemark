@@ -7,6 +7,18 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+### Adopters must
+- **Expect `style-literals` findings for tokens nothing defines** (#146). The
+  new kind `undefined-token` (medium, keyed by the token) is `var(--x)`
+  without a fallback, in a stylesheet or a style object, where nothing in the
+  repository defines `--x`. It is silent when the token may come from outside:
+  when a stylesheet is brought in that the repository does not hold, or the
+  repository does not define the rest of the token's family. Define the token,
+  correct its name or give it a fallback. The new setting `supplied`
+  (`["--theme-*"]`) lists the tokens a package or a host page defines, and
+  has every other one reported; `"ignore": ["undefined-token"]` leaves the
+  kind out.
+
 ### Added
 - **`report --since <window>` lists the files that change together** (#147):
   pairs that 4 or more commits changed both of, half or more of each file's
@@ -17,6 +29,12 @@ versions: [docs/releasing.md](docs/releasing.md).
   manifests and generated files are left out, and a shallow clone is not
   counted. In text, Markdown and the JSON (`changeCoupling`); report only, no
   gate and no baseline entry: [the command line](docs/cli.md#files-that-change-together).
+
+### Changed
+- `style-literals` names the token a hand-typed value equals (#146):
+  `` `color: #1a2b3c`: this is `--ink`; take it from the token ``. Existing
+  kinds, keys and counts do not change.
+  [How both are decided](docs/checks.md#tokens-in-style-literals).
 
 ## [0.11.0] — 2026-12-24
 

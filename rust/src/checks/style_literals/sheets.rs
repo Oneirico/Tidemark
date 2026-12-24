@@ -2,7 +2,7 @@
 //! settings as a style object's, over values CSS writes differently.
 use super::rules::{Found, Rules, is_colour, is_length, is_percentage};
 use crate::lang::styles::camel;
-use crate::lang::stylesheet::Declaration;
+use crate::lang::stylesheet::{Declaration, parts};
 
 /// How much of a value a message shows: a gradient can run to many lines.
 const SHOWN: usize = 60;
@@ -36,27 +36,6 @@ impl Rules {
             length || (!self.percentages && is_percentage(p) && !self.allowed(p))
         })
     }
-
-    /// `0px` where `0` is allowed: `env(…, 0px)` and `calc(…)` need the unit.
-    fn allowed_zero(&self, length: &str) -> bool {
-        let number = length.trim_end_matches(|c: char| c.is_ascii_alphabetic());
-        number.parse::<f64>() == Ok(0.0) && self.allowed("0")
-    }
-}
-
-/// The parts of a value: apart at each space, comma or `/` outside brackets,
-/// so a call (`calc(…)`, `rgb(…)`) is one part.
-fn parts(value: &str) -> Vec<&str> {
-    let mut depth = 0usize;
-    let apart = |c: char| {
-        match c {
-            '(' => depth += 1,
-            ')' => depth = depth.saturating_sub(1),
-            _ => {}
-        }
-        depth == 0 && (c.is_whitespace() || c == ',' || c == '/')
-    };
-    value.split(apart).filter(|p| !p.is_empty()).collect()
 }
 
 /// `var(--gap)`, and a call that works one out from a token:

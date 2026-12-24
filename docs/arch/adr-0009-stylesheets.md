@@ -38,3 +38,22 @@ in only by a decision; its §7 read Markdown by hand for the same reason.
 
 If a check needs selectors, the cascade or a preprocessor's values, or the
 reader passes 600 lines, this record is reopened and option A is weighed again.
+
+## 5. Amendment 1 — what a token is (#146)
+
+**Date:** 2026-12-24
+
+`style-literals` names the token a value equals, and finds one nothing defines.
+Both need more than §2's names and values, and §4 says a check that needs
+selectors reopens this record. Option A was weighed again and is still
+rejected, for the reasons in §3: neither rule needs the cascade.
+
+- The reader now says one thing of a rule's prelude: whether it is for the
+  whole page (`:root`, `html`, `body`, `:host`, `@theme`, outside any
+  condition). It matches those words and parses no selector.
+- Which names a file defines is asked of any text, `.scss` and server code
+  included, by a search for `--name` outside `var(…)`. It errs towards
+  "defined". No preprocessor's value is read.
+
+§4 stands. A rule that has to know *where* a token applies needs selectors,
+and is not covered by this.

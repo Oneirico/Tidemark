@@ -6,6 +6,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use crate::checks::context::{Ages, Ctx, DocFile, History, SourceFile, StyleFile};
+use crate::checks::custom_properties::Properties;
 use crate::checks::finding::{Finding, Scope};
 use crate::checks::glob::matches_any;
 use crate::checks::parallel;
@@ -97,6 +98,7 @@ pub fn run_checks(root: &Path, options: &RunOptions) -> Result<RunResult, Error>
 /// Run every check `config` enables over `tree`. A commit's tree is judged by
 /// today's config (#51), so the config is given, not read from the tree.
 pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -> Result<RunResult, Error> {
+    let memory = if let Tree::Memory(blobs) = tree { Some(blobs) } else { None };
     let Collected { files, mut others, mut markdown, mut stylesheets, tree, skipped } =
         read(root, &config, tree, options)?;
     let count = files.len();
@@ -110,6 +112,8 @@ pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -
     stylesheets.retain(|s| changed.is_none_or(|c| c.contains(&s.rel)));
     let workers = parallel::workers(options.threads);
     parse_all(&judged, workers);
+    let mut properties = Properties::new(root, &tree, memory, workers);
+    (properties.tests, properties.aside) = (&config.tests, [&config.exclude[..], &config.tooling]);
     let ctx = Ctx {
         root,
         files: &judged,
@@ -118,6 +122,7 @@ pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -
         skipped: &skipped,
         markdown: &markdown,
         stylesheets: &stylesheets,
+        properties: Some(&properties),
         documents: &config.documents,
         own_domains: &config.own_domains,
         workers,

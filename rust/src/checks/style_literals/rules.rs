@@ -33,7 +33,11 @@ pub const SIZES: &[&str] = &[
 /// Values that are no choice on a scale.
 pub const ALLOW: &[&str] = &["0", "auto"];
 
-pub const KINDS: &[&str] = &["size", "colour", "z-index"];
+/// A token read that nothing defines (#146): no value typed by hand, so it is
+/// `tokens`' to find.
+pub const UNDEFINED: &str = "undefined-token";
+
+pub const KINDS: &[&str] = &["size", "colour", "z-index", UNDEFINED];
 
 /// A length typed by hand: a bare number, or one in px, rem, em or pt.
 /// `vh`, `vw`, `fr`, `ch` are proportions of something else, not a scale's step.
@@ -52,10 +56,11 @@ pub struct Rules {
     pub ignore: Vec<String>,
 }
 
-/// One hand-typed value: its kind and what to say.
+/// One hand-typed value: its kind, the declaration as shown and what to say of it.
 pub struct Found {
     pub kind: &'static str,
-    pub message: String,
+    pub shown: String,
+    pub said: String,
 }
 
 impl Rules {
@@ -82,22 +87,14 @@ impl Rules {
     /// What to say of the value `shown`; a stacking order is no size as well.
     pub fn found(&self, shown: &str, order: bool, size: bool, colour: bool) -> Vec<Found> {
         let mut out = Vec::new();
+        let mut add = |kind, said: &str| out.push(Found { kind, shown: shown.to_owned(), said: said.to_owned() });
         if order {
-            out.push(Found {
-                kind: "z-index",
-                message: format!("{shown}: a stacking order chosen by hand; take it from one shared z-index scale"),
-            });
+            add("z-index", "a stacking order chosen by hand; take it from one shared z-index scale");
         } else if size {
-            out.push(Found {
-                kind: "size",
-                message: format!("{shown}: a size typed by hand; take it from the spacing and type scale (a token)"),
-            });
+            add("size", "a size typed by hand; take it from the spacing and type scale (a token)");
         }
         if colour {
-            out.push(Found {
-                kind: "colour",
-                message: format!("{shown}: a colour typed by hand; take it from the theme's colour tokens"),
-            });
+            add("colour", "a colour typed by hand; take it from the theme's colour tokens");
         }
         out.retain(|f| !self.ignore.iter().any(|k| k == f.kind));
         out
@@ -111,6 +108,12 @@ impl Rules {
         let same =
             |a: &String| a == part || a.parse::<f64>().ok().zip(part.parse::<f64>().ok()).is_some_and(|(x, y)| x == y);
         self.allow.iter().any(same)
+    }
+
+    /// `0px` where `0` is allowed: `env(…, 0px)` and `calc(…)` need the unit.
+    pub fn allowed_zero(&self, length: &str) -> bool {
+        let number = length.trim_end_matches(|c: char| c.is_ascii_alphabetic());
+        number.parse::<f64>() == Ok(0.0) && self.allowed("0")
     }
 
     fn hand_typed_size(&self, value: &Literal) -> bool {

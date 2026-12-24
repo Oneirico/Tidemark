@@ -35,8 +35,7 @@ struct Scan<'t, 's> {
     text: &'t str,
     at: usize,
     row: usize,
-    /// Each open block: whether it holds descriptors, or is inside one that does.
-    blocks: Vec<bool>,
+    blocks: Vec<Block>,
     /// What was read since the last `;`, `{` or `}`, cleaned.
     statement: String,
     /// The row the statement begins on.
@@ -47,6 +46,19 @@ struct Scan<'t, 's> {
     braces: usize,
     sheet: &'s mut Sheet,
 }
+
+/// What an open block is, with what the blocks around it are.
+#[derive(Clone, Copy)]
+struct Block {
+    /// It holds descriptors, or is inside one that does.
+    describes: bool,
+    /// Its declarations hold for the whole page: `Declaration::base`.
+    base: bool,
+    /// A rule inside it may be `base`: it is a layer, and so is all around it.
+    open: bool,
+}
+
+const TOP: Block = Block { describes: false, base: false, open: true };
 
 impl Scan<'_, '_> {
     /// Reads one character, or one comment, string or `url(…)`; false at the end.
@@ -89,8 +101,13 @@ impl Scan<'_, '_> {
             self.braces += 1;
             return self.keep(c);
         }
-        let inside = self.blocks.last().copied().unwrap_or(false);
-        self.blocks.push(inside || describes(&self.statement));
+        let inside = self.blocks.last().copied().unwrap_or(TOP);
+        let name = at_rule(&self.statement);
+        self.blocks.push(Block {
+            describes: inside.describes || name.is_some_and(|n| is_one_of(n, DESCRIPTORS)),
+            base: inside.open && whole_page(&self.statement, name),
+            open: inside.open && name.is_some_and(|n| is_one_of(n, &["layer"])),
+        });
         self.end(c);
     }
 
@@ -139,7 +156,9 @@ impl Scan<'_, '_> {
 
     /// Records the statement if it is a declaration in a rule.
     fn declare(&mut self) {
-        let (Some(row), Some(false)) = (self.begun, self.blocks.last()) else { return };
+        let (Some(row), Some(Block { describes: false, base, .. })) = (self.begun, self.blocks.last().copied()) else {
+            return;
+        };
         let Some((name, value)) = self.statement.split_once(':') else { return };
         let name = name.trim();
         // `*zoom`, `$size`, `@size`, a template's `{%`: not a property of CSS.
@@ -149,7 +168,7 @@ impl Scan<'_, '_> {
         }
         let property = if name.starts_with("--") { name.to_owned() } else { name.to_ascii_lowercase() };
         let value = value.split_whitespace().collect::<Vec<_>>().join(" ");
-        self.sheet.declarations.push(Declaration { property, value: unforced(&value).to_owned(), row });
+        self.sheet.declarations.push(Declaration { property, value: unforced(&value).to_owned(), row, base });
     }
 }
 
@@ -161,11 +180,22 @@ fn unforced(value: &str) -> &str {
     }
 }
 
-/// `@font-face`, `@page :first`: whether the block this opens holds descriptors.
-fn describes(prelude: &str) -> bool {
-    let Some(rule) = prelude.strip_prefix('@') else { return false };
-    let name = rule.split(|c: char| !c.is_ascii_alphanumeric() && c != '-').next().unwrap_or_default();
-    DESCRIPTORS.iter().any(|d| d.eq_ignore_ascii_case(name))
+/// The name of the at-rule a block's prelude is: `font-face`, `page`.
+fn at_rule(prelude: &str) -> Option<&str> {
+    prelude.strip_prefix('@')?.split(|c: char| !c.is_ascii_alphanumeric() && c != '-').next()
+}
+
+fn is_one_of(name: &str, names: &[&str]) -> bool {
+    names.iter().any(|n| n.eq_ignore_ascii_case(name))
+}
+
+/// Whether a block's prelude says it is for the whole page: one of its
+/// selectors is the page itself, with nothing added (`:root[data-theme]` is a theme).
+fn whole_page(prelude: &str, name: Option<&str>) -> bool {
+    match name {
+        Some(name) => is_one_of(name, &["theme"]),
+        None => prelude.split(',').any(|s| is_one_of(s.trim(), &[":root", "html", "body", ":host"])),
+    }
 }
 
 /// The length of the string `rest` opens with. One not closed on its line

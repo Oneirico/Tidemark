@@ -204,8 +204,14 @@ which values are no step on a scale:
 out while the colour tokens do not exist yet. In a stylesheet, custom
 properties are the tokens wherever they are defined, so `tokens` is only for a
 file whose rules are the scale too. Hidden text's `1px` box and `-1px` margin
-are counted unless `allow` holds them. The check cannot see the rendered page: a width that overflows at 320 px is a browser
-test's to find.
+are counted unless `allow` holds them.
+
+A finding names the token when the value equals one the repository defines, and
+`var(--x)` that nothing defines is a finding too
+([how each is decided](checks.md#tokens-in-style-literals)). If a package or a
+host page supplies tokens, list them, so every other missing one is reported:
+`"supplied": ["--theme-*"]`, or `[]` when nothing does. The check cannot see
+the rendered page: a width that overflows at 320 px is a browser test's to find.
 
 ## 3. Record the mark
 
