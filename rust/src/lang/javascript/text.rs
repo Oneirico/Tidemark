@@ -95,6 +95,8 @@ const TEST_ONLY: &str = r#"
   (#match? @_o "^(it|test|describe)$") (#eq? @_p "only"))
 "#;
 
+// What the bundler sets on `import.meta.env` itself (Vite's, and Astro's
+// `SITE` and `ASSETS_PREFIX`) is not configuration the app declares.
 const ENV_READS: &str = r#"
 (member_expression
   object: (member_expression object: (identifier) @_o property: (property_identifier) @_e)
@@ -107,7 +109,8 @@ const ENV_READS: &str = r#"
 (member_expression
   object: (member_expression object: (meta_property) property: (property_identifier) @_e)
   property: (property_identifier) @name
-  (#eq? @_e "env"))
+  (#eq? @_e "env")
+  (#not-match? @name "^(MODE|DEV|PROD|SSR|BASE_URL|SITE|ASSETS_PREFIX)$"))
 (variable_declarator
   name: (object_pattern (shorthand_property_identifier_pattern) @name)
   value: (member_expression object: (identifier) @_o property: (property_identifier) @_e)

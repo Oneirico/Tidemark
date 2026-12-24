@@ -8,7 +8,8 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use super::css::{self, Dialect};
-use super::{BUILT, Declaration, Sheet, blocks, markup};
+use super::{BUILT, Declaration, Sheet, blocks, style_blocks};
+use crate::lang::markup::Markup;
 
 /// Where a custom property defined in a string can be read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -78,7 +79,7 @@ impl Written {
     /// mention of the tag, not an element. An e-mail's are left out: a mail
     /// client drops `var()`, so there is no token its values could come from.
     pub fn page(&self) -> Option<Embedded> {
-        let mut found = markup::style_blocks(&self.text, false);
+        let mut found = style_blocks(&self.text, Markup::Page);
         found.retain(|b| self.text.get(b.end..).is_some_and(|rest| rest.starts_with("</")));
         if found.is_empty() || MAIL.as_ref().is_some_and(|m| m.is_match(&self.text)) {
             return None;

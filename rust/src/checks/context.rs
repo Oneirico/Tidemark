@@ -1,5 +1,6 @@
 //! What a check is given: the files of one run, each read once and parsed on
 //! first use. Built by the engine; a check is a pure function of it.
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -9,11 +10,12 @@ use crate::checks::custom_properties::Properties;
 use crate::checks::documents::{Documents, NO_DOCUMENTS};
 use crate::checks::finding::{Finding, Scope};
 use crate::checks::glob::matches_any;
+use crate::checks::machine_written::generated;
 use crate::checks::parallel;
 pub use crate::checks::reading::{MAX_BYTES, PARSE_BUDGET, read_small};
 use crate::lang::markdown::{self, Document};
 use crate::lang::stylesheet::{self, Sheet};
-use crate::lang::{self, Pack, Parsed};
+use crate::lang::{self, Pack, Parsed, Span, component};
 
 pub struct SourceFile {
     pub abs: PathBuf,
@@ -22,9 +24,13 @@ pub struct SourceFile {
     pub pack: &'static Pack,
     pub is_test: bool,
     pub scope: Scope,
+    /// Of a component file, its scripts, the rest blanked: what is not code
+    /// in the pack's language is not there for a check to misread.
     pub text: String,
     /// `text` split on `\n`.
     pub raw: Vec<String>,
+    /// A component file as written.
+    whole: Option<String>,
     parsed: OnceLock<Parsed>,
     code: OnceLock<Vec<String>>,
 }
@@ -38,13 +44,52 @@ impl SourceFile {
         scope: Scope,
         text: String,
     ) -> SourceFile {
+        let (text, whole) = match component::scripts(&rel, &text) {
+            Some(scripts) => (scripts.text, Some(text)),
+            None => (text, None),
+        };
         let raw = text.split('\n').map(str::to_owned).collect();
-        SourceFile { abs, rel, pack, is_test, scope, text, raw, parsed: OnceLock::new(), code: OnceLock::new() }
+        SourceFile { abs, rel, pack, is_test, scope, text, raw, whole, parsed: OnceLock::new(), code: OnceLock::new() }
     }
 
     /// The syntax tree, parsed on first use.
     pub fn parsed(&self) -> &Parsed {
-        self.parsed.get_or_init(|| lang::parse(self.pack, &self.rel, &self.text, PARSE_BUDGET))
+        self.parsed.get_or_init(|| lang::parse(self.pack, &self.rel, self.written(), PARSE_BUDGET))
+    }
+
+    /// The file as written: with a component's markup, where `text` is its scripts.
+    pub fn written(&self) -> &str {
+        self.whole.as_deref().unwrap_or(&self.text)
+    }
+
+    /// `code`, with a component's markup: where a name may be used that no
+    /// script uses.
+    pub fn code_and_markup(&self) -> Cow<'_, [String]> {
+        match &self.whole {
+            Some(whole) => {
+                let lines: Vec<String> = whole.split('\n').map(str::to_owned).collect();
+                Cow::Owned(lang::blank_comments(&lines, &self.parsed().comments))
+            }
+            None => Cow::Borrowed(self.code()),
+        }
+    }
+
+    /// Whether a component's markup uses `name`: `on:click={name}`, `{name(x)}`.
+    pub fn markup_uses(&self, name: &str) -> bool {
+        let part = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+        self.whole.as_ref().is_some_and(|whole| {
+            whole.match_indices(name).any(|(at, _)| {
+                let end = at + name.len();
+                let (before, after) = (whole.get(..at).unwrap_or_default(), whole.get(end..).unwrap_or_default());
+                // A script is in both texts, at one place.
+                !before.ends_with(part) && !after.starts_with(part) && self.text.get(at..end) != Some(name)
+            })
+        })
+    }
+
+    /// Whether the file says, at its top, that a program wrote it.
+    pub fn generated(&self) -> bool {
+        generated(self.written().lines())
     }
 
     /// `raw` with every comment blanked to spaces: what is code on each line.
@@ -83,8 +128,8 @@ impl DocFile {
     }
 }
 
-/// A stylesheet, or a page or component with `<style>` blocks (#141): no pack
-/// reads one, so it is in `others` too, and in no count of source files.
+/// A stylesheet, or a page or component with `<style>` blocks (#141): in no
+/// count of source files, and in `others` unless a pack reads it too (#150).
 pub struct StyleFile {
     /// Repository-relative, forward slashes.
     pub rel: String,
@@ -103,11 +148,13 @@ impl StyleFile {
         self.read.get_or_init(|| stylesheet::read(&self.rel, &self.text))
     }
 
-    /// The lines as written, and with the styles' comments blanked: what a
-    /// waiver is read from.
-    pub fn lines(&self) -> (Vec<String>, Vec<String>) {
+    /// The lines as written, and with its comments blanked, the styles' and
+    /// those of its `scripts`: what a waiver is read from.
+    pub fn lines(&self, scripts: &[Span]) -> (Vec<String>, Vec<String>) {
         let raw: Vec<String> = self.text.split('\n').map(str::to_owned).collect();
-        let code = lang::blank_comments(&raw, &self.sheet().comments);
+        let mut comments = [&self.sheet().comments, scripts].concat();
+        comments.sort_by_key(|c| c.start_byte);
+        let code = lang::blank_comments(&raw, &comments);
         (raw, code)
     }
 }

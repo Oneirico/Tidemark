@@ -10,7 +10,8 @@
 //! points are used by definition: framework files (`page`, `route`, `main`,
 //! `__main__` …), files that run themselves (a shebang, `if __name__ ==
 //! "__main__"`), tooling, files a `package.json` script runs by path, and
-//! whatever the repository lists in `entries`.
+//! whatever the repository lists in `entries`. A component file (`.astro`,
+//! `.svelte`, `.vue`) uses what its scripts import and is never reported.
 //!
 //! Where an import names a folder (Go's package), the folder is the module:
 //! its manifest (`go.mod`) says which folder an import lands in, one of its
@@ -24,9 +25,10 @@ use super::fields::list;
 use super::finding::{Finding, Scope, Severity};
 use super::glob::matches_any;
 use super::{Check, Output, parallel};
+use crate::lang::component::is_component;
 use crate::lang::gates::{Folders, Imports, dirname};
 use crate::lang::mounts::{Mount, mounted};
-use crate::lang::{captures, text_of};
+use crate::lang::{captures, text_of, without_extension};
 
 mod scripts;
 #[cfg(test)]
@@ -143,8 +145,7 @@ fn node_id(file: &SourceFile, imports: &Imports) -> String {
     if imports.folders.is_some() {
         return dirname(&file.rel).to_owned();
     }
-    let ext = file.pack.extensions.iter().find(|e| file.rel.ends_with(*e)).map_or(0, |e| e.len());
-    let bare = file.rel.get(..file.rel.len().saturating_sub(ext)).unwrap_or(&file.rel);
+    let bare = without_extension(file.pack, &file.rel);
     let index = format!("/{}", imports.index);
     bare.strip_suffix(&index).unwrap_or(bare).to_owned()
 }
@@ -211,6 +212,10 @@ impl Graph {
     /// entry point, not run by name, not running itself.
     fn only_tested(&self, file: &SourceFile, imports: &Imports, entries: &[String]) -> Option<&BTreeSet<String>> {
         if file.is_test || file.scope == Scope::Tooling || matches_any(&file.rel, entries) {
+            return None;
+        }
+        // A router serves a component, and markup names one no script imports.
+        if is_component(&file.rel) {
             return None;
         }
         let id = node_id(file, imports);

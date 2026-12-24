@@ -222,3 +222,28 @@ const b = `<style>p { color: #1a2b3c }</style>`;
     ];
     assert_eq!(messages(&[("src/a.ts", text), TOKENS]), want);
 }
+
+/// A component's script is code (#150), so CSS in its strings is read, once,
+/// on the file's lines, beside what its `<style>` block holds.
+#[test]
+fn a_template_in_a_components_script_is_read() {
+    let astro = "---\nimport { css } from \"@emotion/css\";\nconst a = css`padding: 12px;`;\n---\n<p class={a}>x</p>\n<style>p { margin: 4px }</style>\n";
+    assert_eq!(at("src/a.astro", astro), ["3 size padding: 12px"]);
+    let mut both = messages(&[("src/a.astro", astro)]);
+    both.sort();
+    assert_eq!(both.len(), 2, "{both:?}");
+    assert!(both.iter().zip(["`margin: 4px`", "`padding: 12px`"]).all(|(m, start)| m.starts_with(start)), "{both:?}");
+    let markup = "<p>{\"css`padding: 12px`\"}</p>\n";
+    assert_eq!(at("src/a.svelte", markup), NONE);
+}
+
+#[test]
+fn a_token_a_components_script_defines_is_known_by_its_value() {
+    let script = "import { createGlobalStyle } from \"styled-components\";\nconst G = createGlobalStyle`:root { --c-ink: #1a2b3c } a { color: var(--c-ink) }`;";
+    let vue = format!("<template><p/></template>\n<script>\n{script}\n</script>\n");
+    let css = "b { color: #1a2b3c }";
+    assert_eq!(
+        messages(&[("src/a.vue", &vue), ("src/b.css", css)]),
+        ["`color: #1a2b3c`: this is `--c-ink`; take it from the token"]
+    );
+}

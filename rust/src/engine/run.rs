@@ -20,6 +20,7 @@ use crate::engine::files::{self, Collected};
 use crate::engine::health::{Copied, Health, Measured, health_of};
 use crate::engine::sarif::import_sarif;
 use crate::engine::waivers::apply_waivers;
+use crate::lang;
 
 #[derive(Clone, Debug, Default)]
 pub struct RunOptions {
@@ -79,8 +80,8 @@ pub struct RunResult {
     pub others: Vec<String>,
     /// The Markdown files read, sorted by `rel`.
     pub markdown: Vec<DocFile>,
-    /// How many stylesheets a check that ran was given: never in `files`,
-    /// which counts source, but an edited one is a changed file (#141).
+    /// How many stylesheets a check that ran was given: those no pack
+    /// reads: never in `files`, which counts source, but an edited one is a changed file (#141).
     pub stylesheets: usize,
     /// Every function's score (#59); `None` when `complexity` did not run.
     pub health: Option<Health>,
@@ -159,6 +160,8 @@ pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -
     sources.extend(rest);
     sources.sort_by(|a, b| a.rel.cmp(&b.rel));
     let read = acc.ran.iter().filter_map(|id| checks::by_id(id)).any(Check::stylesheets);
+    // A component is counted in `files`.
+    let only_styles = stylesheets.iter().filter(|s| lang::pack_of(&s.rel).is_none()).count();
     let health = health_of(acc.measured, &acc.copied, &config);
     Ok(RunResult {
         files: count,
@@ -171,7 +174,7 @@ pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -
         sources,
         others,
         markdown,
-        stylesheets: if read { stylesheets.len() } else { 0 },
+        stylesheets: if read { only_styles } else { 0 },
         health,
         coverage: shares,
         report_only,

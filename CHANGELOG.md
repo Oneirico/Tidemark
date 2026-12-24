@@ -28,6 +28,22 @@ versions: [docs/releasing.md](docs/releasing.md).
   `tidemark baseline --accept-new` in a reviewed change, or list files that are
   not yours to change under the check's `exclude`.
   [What is read](docs/checks.md#css-in-template-strings).
+- **Expect findings in the scripts of `.astro`, `.svelte` and `.vue` files**
+  (#150). Every check of JavaScript and TypeScript now reads them: Astro's
+  frontmatter and `<script>` blocks, and the `<script>` blocks of the others.
+  Most will be `escape-hatches`, `duplication`, `stubs`, `error-handling` and
+  `complexity`. `size` counts the lines of the scripts, not of the markup.
+  A `tag-dispatch`, `literals` or `duplication` finding in another file may
+  change where a component holds one more place of the same. Record today's
+  count with `tidemark baseline --accept-new` in a reviewed change, or list
+  files that are not yours to change under `exclude`. These files now count as
+  source files, in the health score and the change map too.
+  [What is read](docs/checks.md#component-files).
+- **Lower the mark if `test-only-code` or `env` reported one of these** (#150):
+  a module that only a component imports is used, and what a bundler sets on
+  `import.meta.env` (`DEV`, `PROD`, `SSR`, `MODE`, `BASE_URL`, `SITE`,
+  `ASSETS_PREFIX`) is not the app's to declare. With a strict baseline, run
+  `tidemark baseline`.
 
 ### Added
 - **`report --since <window>` lists the files that change together** (#147):
@@ -47,6 +63,11 @@ versions: [docs/releasing.md](docs/releasing.md).
   [How both are decided](docs/checks.md#tokens-in-style-literals).
 - A token defined in a template string is known by its value, and one read there
   that nothing defines is an `undefined-token` (#151).
+- A `<style>` in a Vue `<template>`, or quoted in the code of Astro's or
+  Svelte's markup, is no longer read as the component's (#150).
+- `shapes` compares the `Props` of two component files by their fields alone,
+  and `single-implementation` and `flags` search a component's markup for the
+  name (#150).
 
 ## [0.11.0] — 2026-12-24
 

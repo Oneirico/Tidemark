@@ -211,3 +211,22 @@ fn bats_a_leaf_reaches_the_bats_test_that_loads_or_sources_it_from_its_own_folde
     let found: Vec<(&str, &str)> = m.unresolved.iter().map(|u| (u.file.as_str(), u.target.as_str())).collect();
     assert_eq!(found, [("test/app.bats", "missing")]);
 }
+
+#[test]
+fn a_component_carries_a_change_to_the_test_that_imports_it() {
+    let t = tree(&[
+        ("src/rate.ts", "export const rate = 1;\n"),
+        (
+            "src/Price.vue",
+            "<script setup>\nimport { rate } from './rate'\n</script>\n<template>{{ rate }}</template>\n",
+        ),
+        ("src/Price.ts", "export const other = 1;\n"),
+        ("test/price.test.ts", "import Price from '../src/Price.vue';\ntest('p', () => Price);\n"),
+    ]);
+    let m = draw(&t, &modified(&["src/rate.ts"]), &settings(Vec::new()));
+    let way = vec![owned(&["test/price.test.ts", "src/Price.vue", "src/rate.ts"])];
+    assert_eq!(paths(&m), [("test/price.test.ts".to_owned(), way)]);
+    // The module beside it, of the same name, is another file.
+    let m = draw(&t, &modified(&["src/Price.ts"]), &settings(Vec::new()));
+    assert!(paths(&m).is_empty());
+}

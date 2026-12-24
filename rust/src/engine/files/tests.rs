@@ -285,7 +285,7 @@ fn enter_reaches_a_skipped_folder_through_another_and_a_bare_name_anywhere() {
 }
 
 #[test]
-fn a_stylesheet_is_read_and_stays_among_the_files_no_pack_reads() {
+fn a_stylesheet_is_read_and_stays_among_the_files_no_pack_reads_but_for_a_component() {
     let root = Path::new("/nowhere");
     let config = load_config(root).unwrap();
     let blobs: BTreeMap<String, Vec<u8>> = ["src/b.css", "src/a.vue", "docs/x.css", "src/c.scss"]
@@ -295,6 +295,7 @@ fn a_stylesheet_is_read_and_stays_among_the_files_no_pack_reads() {
     let got = collect_blobs(root, &blobs, &config);
     let sheets: Vec<&str> = got.stylesheets.iter().map(|s| s.rel.as_str()).collect();
     assert_eq!(sheets, ["src/a.vue", "src/b.css"]);
-    assert_eq!(got.others, ["src/a.vue", "src/b.css", "src/c.scss"]);
-    assert!(got.files.is_empty());
+    assert_eq!(got.others, ["src/b.css", "src/c.scss"]);
+    let files: Vec<&str> = got.files.iter().map(|f| f.rel.as_str()).collect();
+    assert_eq!(files, ["src/a.vue"]);
 }

@@ -24,7 +24,6 @@ use serde_json::{Map, Value};
 use super::context::{Ctx, SourceFile};
 use super::fields::{Problems, integer};
 use super::finding::{Finding, Severity};
-use super::machine_written::generated;
 use super::shingles::{self, Index, Shingles, fnv1a};
 use super::size::line_of;
 use super::{Check, Output};
@@ -103,11 +102,8 @@ impl Check for Duplication {
     }
     fn run(&self, ctx: &Ctx, settings: &Map<String, Value>) -> Vec<Output> {
         let Ok(s) = read(settings) else { return Vec::new() };
-        let read: Vec<&SourceFile> = ctx
-            .files
-            .iter()
-            .filter(|f| !f.is_test && f.pack.caps.functions.is_some() && !generated(f.raw.iter().map(String::as_str)))
-            .collect();
+        let read: Vec<&SourceFile> =
+            ctx.files.iter().filter(|f| !f.is_test && f.pack.caps.functions.is_some() && !f.generated()).collect();
         let bodies: Vec<Body> = ctx.each(&read, |f| bodies(f, s.min_tokens)).into_iter().flatten().collect();
         let mut out = Vec::new();
         for (a, b, _, share) in copies(&bodies, &s) {

@@ -122,14 +122,17 @@ impl Facts {
                 facts.used.extend(whole.filter_map(|p| Some((tokens_read(p).first()?.to_string(), group))));
             }
         };
+        // A component is a stylesheet and code: its scripts may hold CSS too.
+        let embedded = embedded(rel, &text, &facts.names);
         if stylesheet::is_stylesheet(rel) {
             let sheet = stylesheet::read(rel, &text);
-            sheet.declarations.iter().for_each(|d| use_of(&d.property, &d.value));
+            let scripts = embedded.iter().flat_map(|e| &e.declarations);
+            sheet.declarations.iter().chain(scripts).for_each(|d| use_of(&d.property, &d.value));
             facts.define(reach_of(rel), sheet.declarations);
         } else {
             uses(&text).into_iter().for_each(|(property, value)| use_of(property, value));
-            embedded(rel, &text, &facts.names).into_iter().for_each(|e| facts.define(e.reach, e.declarations));
         }
+        embedded.into_iter().for_each(|e| facts.define(e.reach, e.declarations));
         facts
     }
 

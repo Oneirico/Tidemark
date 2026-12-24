@@ -39,6 +39,7 @@ use super::context::{Ctx, SourceFile};
 use super::fields::ceiling;
 use super::finding::{Finding, Severity};
 use super::{Check, Output};
+use crate::lang::component::is_own_props;
 use crate::lang::records::Record;
 
 mod stem;
@@ -221,10 +222,11 @@ fn share(shared: usize, a: &Decl, b: &Decl) -> f64 {
 /// The pairs of one stem in different files that share `SPELLING_SHARED`
 /// fields. Two of one name in two modules is how many languages scope a
 /// name (`Target` in each command that reads one), so those must also
-/// overlap by half of `overlap`.
+/// overlap by half of `overlap`; and one that every component must give its
+/// own (`Props`) is no name to compare by.
 fn respelt(decls: &[Decl], rules: &Rules) -> Vec<(usize, usize, usize)> {
     let mut by_stem: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
-    for (i, d) in decls.iter().enumerate() {
+    for (i, d) in decls.iter().enumerate().filter(|(_, d)| !is_own_props(&d.file.rel, &d.record.name)) {
         by_stem.entry(&d.stem).or_default().push(i);
     }
     let mut out = Vec::new();

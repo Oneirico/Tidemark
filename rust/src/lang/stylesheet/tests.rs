@@ -77,7 +77,9 @@ fn a_blocks_comments_are_where_they_are_in_the_file() {
 fn only_stylesheets_and_pages_are_read() {
     for path in ["a.css", "x/a.module.css", "A.CSS", "a.html", "a.astro", "a.svelte", "a.vue"] {
         assert!(is_stylesheet(path), "{path}");
-        assert!(crate::lang::pack_of(path).is_none(), "{path} is no pack's");
+        // A component's scripts are a pack's (#150); its styles are not.
+        let component = crate::lang::component::is_component(path);
+        assert_eq!(crate::lang::pack_of(path).is_some(), component, "{path}");
     }
     for path in ["a.scss", "a.sass", "a.less", "a.min.css", "a.tsx", "css", "a.css/b", "a.md"] {
         assert!(!is_stylesheet(path), "{path}");
