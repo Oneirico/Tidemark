@@ -26,7 +26,7 @@ binary. Paths below are under `rust/src/`.
 | Path | Role |
 |---|---|
 | `main.rs` | Entry point; nothing else |
-| `cli/` | Arguments, commands, exit codes — the shell; `base.rs` (`--base`, `--changed`, hotspots, change coupling), `impact.rs` (`tidemark impact`), `hook.rs` (Claude Code's hooks), `mutate.rs`, `schema.rs` |
+| `cli/` | Arguments, commands, exit codes — the shell; `base.rs` (`--base`, `--changed`, hotspots, change coupling), `impact.rs` (`tidemark impact`), `hook.rs` (Claude Code's hooks), `explain.rs`, `mutate.rs`, `schema.rs` |
 | `report/` | text / JSON / SARIF |
 | `engine/` | Files, config, baseline and floors, waivers, imported SARIF, the run, the health score (`tidemark/health@1`), the change map (`impact.rs`, `tidemark/impact@1`, ADR-0006), the config schema |
 | `checks/` | One module per check, a `Check` with `id`, `title`, `description`, `per_file`, `validate`, `settings` (the JSON Schema of its config) and `run` |

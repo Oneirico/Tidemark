@@ -2,6 +2,13 @@
 
 `tidemark <command> [options]`. With no command, `check`.
 
+`--help` or `-h`, alone or after a command, prints the usage and exits 0; a
+command with a usage of its own (`explain`, `mutate`, `impact`, `overview`,
+`hook`, `merge-baseline`, `mcp`) prints that one. `--version`, `-V` and
+`version` print the version. An unknown command or option exits 2 and names
+the nearest real one, when one is near enough; `hook` exits 1 there, because
+an agent takes its exit 2 for findings.
+
 ## Commands
 
 | Command | Does |
@@ -12,6 +19,7 @@
 | `init` | Writes a starter `.tidemark/config.json` naming every check, records the first baseline, suggests your own domains. `--own-domain a.com,b.com`; `--force` to start over |
 | `merge-baseline <ancestor> <ours> <theirs>` | git's merge driver for `.tidemark/baseline.json` (#90): merges the three versions entry by entry and writes the result over `<ours>`. Exit 1 leaves conflict markers where both sides moved an entry in ways that cannot both hold. `init` prints the two lines that wire it up: [adopting § When the baseline conflicts](adopting.md#when-the-baseline-conflicts) |
 | `checks` | Lists the checks and the practice each serves ([the checks](checks.md)) |
+| `explain <check>` | What one check finds, the languages it reads, its settings with their defaults, how to waive a finding, and whether `--accept-new` may record one: [below](#explain-a-check) |
 | `hook edit` / `hook stop` / `hook write` | Claude Code's hooks: the changed files after each edit, the full check before the agent stops, and new Markdown outside `documents.homes` refused before it is written; exit 2 hands the findings to the agent. `init --agent-hooks` writes them into `.claude/settings.json`: [adopting §7](adopting.md#7-the-code-health-loop-an-agent-a-story-a-feature) |
 | `schema` | Prints the config's JSON Schema (also at `schema/config.schema.json`) |
 | `languages` | Prints which languages each check reads, from what it needs and what each pack offers (also in [checks](checks.md#languages)) |
@@ -22,6 +30,33 @@
 The fleet sweep — every repository a GitHub App can see, read-only, one JSON
 report each — is not a command of the binary but a script around it in this
 repository, `node src/sweep/main.mjs --org <org>`: [sweep](sweep.md).
+
+### Explain a check
+
+`tidemark explain <check>` takes an id that `tidemark checks` lists, or a
+finding's `check/rule`:
+
+```text
+$ tidemark explain size/function
+size — Modules and functions stay small
+Files over the line limit, and functions over the function limit, in every language Tidemark reads. Growth of an over-limit one fails.
+
+Reads: javascript, python, julia, shell, rust, go.
+
+Settings, under `checks.size` in .tidemark/config.json:
+  maxFileLines (whole number, at least 1): Code lines a file may have (default 400).
+  maxFunctionLines (whole number, at least 1): Code lines a function may have (default 80).
+  …
+```
+
+It also answers for the findings that come from no check in that list:
+`coverage`, `mutation`, `waivers`, and `sarif:<tool>` for an imported tool,
+whose rules only that tool's documentation explains. It says what the binary
+holds and reads no repository, so the defaults are Tidemark's, not what your
+config sets; a setting whose default the config's schema does not state is
+shown without one. The rule after the `/` is not checked. Text only: the
+settings as JSON are in `tidemark schema`, and an agent can ask the same of
+[the MCP server](adopting.md#any-agent-the-mcp-server).
 
 ## Options
 

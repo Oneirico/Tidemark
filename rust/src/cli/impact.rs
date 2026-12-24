@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use super::help::unknown_option;
 use crate::checks::parallel;
 use crate::engine::Error;
 use crate::engine::config::{Config, load_config};
@@ -29,6 +30,9 @@ tidemark impact --base <commit> [--root <dir>] [--output <file>]
 Exit: 0 the map was written · 2 usage, config or git error. Never 1.
 ";
 
+/// Every option `parse` takes, for the nearest to a mistyped one.
+const OPTIONS: &[&str] = &["--root", "--base", "--output", "--help"];
+
 #[derive(Debug, PartialEq)]
 pub(super) struct Args {
     root: PathBuf,
@@ -49,8 +53,11 @@ pub(super) fn parse(argv: &[String], cwd: &Path) -> Result<Args, String> {
             "--root" => a.root = cwd.join(value()?),
             "--base" => a.base = Some(value()?),
             "--output" => a.output = Some(cwd.join(value()?)),
-            "--help" | "-h" => a.help = true,
-            other => return Err(format!("unknown option \"{other}\"")),
+            "--help" | "-h" => {
+                a.help = true;
+                return Ok(a);
+            }
+            other => return Err(unknown_option(other, OPTIONS, "tidemark impact --help")),
         }
     }
     if a.base.is_none() && !a.help {

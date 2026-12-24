@@ -225,3 +225,11 @@ fn every_agents_malformed_input_is_no_input() {
         assert_eq!(parse_input(none), Input::default(), "{none:?}");
     }
 }
+
+#[test]
+fn a_mistyped_event_or_option_names_the_nearest() {
+    let args = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    assert!(parse_hook_args(&args(&["edti"])).unwrap_err().ends_with("; did you mean edit?"));
+    assert!(!parse_hook_args(&args(&["bogus"])).unwrap_err().contains("did you mean"));
+    assert!(parse_hook_args(&args(&["edit", "--agnet", "codex"])).unwrap_err().contains("did you mean --agent?"));
+}

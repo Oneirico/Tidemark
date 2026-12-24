@@ -105,6 +105,9 @@ fn explain_says_what_a_check_wants_and_what_it_finds_in_a_file() {
     assert!(!is_error && text.starts_with("parse — Files that do not parse\n"), "{text}");
     let (text, _) = text_of(&call(&d, 2, "explain", json!({ "check": "parse", "file": "bad.js" })));
     assert!(text.contains("bad.js") && text.contains("[parse/syntax]"), "{text}");
+    assert!(text_of(&call(&d, 4, "explain", json!({ "check": "size" }))).0.contains("(default 400)"));
+    let (text, is_error) = text_of(&call(&d, 5, "explain", json!({ "check": "sarif:ruff/F401", "file": "ok.js" })));
+    assert!(!is_error && text.contains("not a check this server runs on one file"), "{text}");
     let whole = crate::checks::all().iter().find(|c| !c.per_file()).map(|c| c.id()).unwrap();
     let (text, _) = text_of(&call(&d, 3, "explain", json!({ "check": whole, "file": "ok.js" })));
     assert!(text.contains("reads the whole repository"), "{text}");

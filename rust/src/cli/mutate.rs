@@ -21,6 +21,7 @@ use std::process::ExitCode;
 
 use serde::Serialize;
 
+use super::help::unknown_option;
 use crate::checks::finding::{BaselineState, Finding};
 use crate::engine::Error;
 use crate::engine::baseline::{Baseline, compare, next_entries, read_baseline, write_baseline};
@@ -47,6 +48,10 @@ tidemark mutate [--root <dir>] [--tests <glob,glob>] [--max <n>]
 
 Exit: 0 no new survivor · 1 a new survivor · 2 usage, config, or a file that would not restore.
 ";
+
+/// Every option `parse` takes, for the nearest to a mistyped one.
+const OPTIONS: &[&str] =
+    &["--root", "--tests", "--max", "--plan", "--record", "--accept-new", "--format", "--output", "--help"];
 
 #[derive(Debug, PartialEq)]
 pub(super) struct Args {
@@ -95,8 +100,11 @@ pub(super) fn parse(argv: &[String], cwd: &Path) -> Result<Args, String> {
                 _ => return Err("--format must be text or json".to_owned()),
             },
             "--output" => a.output = Some(cwd.join(value()?)),
-            "--help" | "-h" => a.help = true,
-            other => return Err(format!("unknown option \"{other}\"")),
+            "--help" | "-h" => {
+                a.help = true;
+                return Ok(a);
+            }
+            other => return Err(unknown_option(other, OPTIONS, "tidemark mutate --help")),
         }
     }
     Ok(a)
@@ -108,8 +116,7 @@ pub(super) fn main(argv: &[String], cwd: &Path) -> ExitCode {
         Err(e) => return fail(&e),
     };
     if args.help {
-        print!("{USAGE}");
-        return ExitCode::SUCCESS;
+        return super::said(USAGE);
     }
     match run(&args) {
         Ok(code) => ExitCode::from(code),

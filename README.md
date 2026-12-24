@@ -60,6 +60,8 @@ More, including what a run reads: [adopting §0](docs/adopting.md#0-install-it).
 tidemark report            # everything, never fails — look before you record
 tidemark init              # adopt: starter config + today's debt in .tidemark/
 tidemark check             # the gate: exit 1 on anything above the mark
+tidemark explain size      # what a check finds, its settings, how to waive
+tidemark --help            # every command and option
 ```
 
 In a monorepo, a package can keep its own limits and layers in its own
@@ -114,7 +116,9 @@ What each hook does and how each agent hears it: [docs/adopting.md §7](docs/ado
 | [Documents](docs/checks.md#documents) | Markdown outside its homes, stale decision records, restated documents, paths and commands documents name that are gone, broken links, requirements no test names |
 | [Repository consistency](docs/checks.md#repository-consistency) | Dead `CODEOWNERS` paths, versions that disagree, services that report no errors or leak a DSN, flags defined but unread, names that must come in pairs |
 
-Every check, and the ratchet's exceptions: [docs/checks.md](docs/checks.md).
+`tidemark explain <check>` says what one finds, its settings and how to waive
+a finding. Every check, and the ratchet's exceptions:
+[docs/checks.md](docs/checks.md).
 
 ## Documentation
 
