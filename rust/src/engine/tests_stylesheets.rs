@@ -123,3 +123,31 @@ fn a_package_sets_the_check_for_its_own_stylesheets() {
         assert_eq!(got, ["pkg/s.tsx", "a.css", "pkg/a.css", "z.css"], "{threads} threads");
     }
 }
+
+const TOKENS: &[u8] = b":root { --t-a: #123456; --t-b: 1; --t-c: 1; --t-d: 1 }
+.x { color: var(--t-a); order: var(--t-b); flex: var(--t-c); opacity: var(--t-d) }\n";
+
+/// `file key message` of what `style-literals` finds.
+fn told(run: &RunResult) -> Vec<String> {
+    let mine = run.findings.iter().filter(|f| f.check == "style-literals");
+    mine.map(|f| format!("{} {} {}", f.file, f.key, f.message.split(';').next().unwrap_or_default())).collect()
+}
+
+#[test]
+fn a_token_is_defined_wherever_the_run_does_not_look() {
+    // Each file that defines `--t-e` is excluded, a test's, or not among those edited (#146).
+    let reads: (&str, &[u8]) = ("src/a.css", b"a { order: var(--t-e); color: #123456 }");
+    let named = "src/a.css colour `color: #123456`: this is `--t-a`";
+    let missing = "src/a.css --t-e `var(--t-e)`: nothing in the repository defines `--t-e` and there is no fallback, so the declaration has no effect";
+    let edited = RunOptions { changed: Some(BTreeSet::from(["src/a.css".to_owned()])), ..RunOptions::default() };
+    for options in [RunOptions::default(), edited] {
+        for threads in [1, 4] {
+            let options = RunOptions { threads: NonZeroUsize::new(threads), ..options.clone() };
+            assert_eq!(told(&run(&[reads, ("src/t.css", TOKENS)], &options)), [missing, named]);
+            for defines in ["docs/b.css", "src/fixtures/b.css", "src/b.min.css", "src/b.css", "src/b.less"] {
+                let files = [reads, ("src/t.css", TOKENS), (defines, b":root { --t-e: 2 }")];
+                assert_eq!(told(&run(&files, &options)), [named], "{defines}");
+            }
+        }
+    }
+}

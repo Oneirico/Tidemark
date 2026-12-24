@@ -6,6 +6,7 @@ pub mod comment_narration;
 pub mod complexity;
 pub mod config_in_code;
 pub mod context;
+pub mod custom_properties;
 pub mod cycles;
 pub mod dark_tests;
 pub mod dead_policy;
@@ -38,6 +39,7 @@ pub mod pairs;
 pub mod parallel;
 pub mod parse;
 pub mod property_runs;
+pub mod reading;
 pub mod requirement_ids;
 pub mod shapes;
 pub mod shingles;
@@ -161,8 +163,9 @@ pub trait Check: Sync {
     fn per_file(&self) -> bool;
     /// Its output over files `a` then `b` is its output over `a` followed by
     /// its output over `b`, and it reads nothing of `Ctx` but `files`,
-    /// `stylesheets` (after `files`) and `own_domains`: nothing carried from one file to the next, nothing from
-    /// `others`. The engine may then run it on chunks of the files at once
+    /// `stylesheets` (after `files`), `own_domains` and `properties` (the same
+    /// for every chunk): nothing carried from one file to the next, nothing
+    /// from `others`. The engine may then run it on chunks of the files at once
     /// (#77). Off unless a check says so: a wrong yes changes the output.
     fn by_chunk(&self) -> bool {
         false

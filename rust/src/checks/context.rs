@@ -6,10 +6,12 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use crate::checks::Output;
+use crate::checks::custom_properties::Properties;
 use crate::checks::documents::{Documents, NO_DOCUMENTS};
 use crate::checks::finding::{Finding, Scope};
 use crate::checks::glob::matches_any;
 use crate::checks::parallel;
+pub use crate::checks::reading::{MAX_BYTES, read_small};
 use crate::lang::markdown::{self, Document};
 use crate::lang::stylesheet::{self, Sheet};
 use crate::lang::{self, Pack, Parsed};
@@ -114,10 +116,6 @@ impl StyleFile {
     }
 }
 
-/// A file larger than this is generated or bundled, not maintained by hand:
-/// neither the engine nor a check reads it.
-pub const MAX_BYTES: u64 = 1024 * 1024;
-
 pub struct Ctx<'a> {
     pub root: &'a Path,
     pub files: &'a [SourceFile],
@@ -138,6 +136,9 @@ pub struct Ctx<'a> {
     pub markdown: &'a [DocFile],
     /// The stylesheets, sorted by `rel`, under the same exclusions as `files`.
     pub stylesheets: &'a [StyleFile],
+    /// The custom properties of the whole tree, whatever `files` and
+    /// `stylesheets` were narrowed to; none in a run over files alone.
+    pub properties: Option<&'a Properties<'a>>,
     /// The config's `documents`: which Markdown is which, and where it may live.
     pub documents: &'a Documents,
     /// The config's `ownDomains`: hosts that are the repository's own.
@@ -214,6 +215,7 @@ impl<'a> Ctx<'a> {
             skipped,
             markdown: &[],
             stylesheets: &[],
+            properties: None,
             documents,
             own_domains,
             workers: 1,
@@ -265,12 +267,4 @@ impl<'a> Ctx<'a> {
     pub fn runtime_findings(&self, f: impl Fn(&SourceFile) -> Vec<Finding>) -> Vec<Output> {
         self.files.iter().filter(|file| !file.is_test).flat_map(f).map(Output::Finding).collect()
     }
-}
-
-/// The text of the file at `rel` under `root`; none when it cannot be read,
-/// is not UTF-8, or is over `MAX_BYTES`.
-pub fn read_small(root: &Path, rel: &str) -> Option<String> {
-    let path = root.join(rel);
-    let small = std::fs::metadata(&path).is_ok_and(|m| m.len() <= MAX_BYTES);
-    small.then(|| std::fs::read_to_string(&path).ok()).flatten()
 }

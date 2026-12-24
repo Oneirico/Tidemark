@@ -160,7 +160,7 @@ fn a_misspelt_or_mistyped_setting_is_refused() {
     assert_eq!(refused(json!({"percentages": "yes"})), Err("percentages: expected true or false".into()));
     assert_eq!(
         refused(json!({"ignore": ["sizes"]})),
-        Err("ignore: sizes is not a kind (size, colour, z-index)".into())
+        Err("ignore: sizes is not a kind (size, colour, z-index, undefined-token)".into())
     );
 }
 
