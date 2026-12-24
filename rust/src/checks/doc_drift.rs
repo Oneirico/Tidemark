@@ -24,7 +24,7 @@ use serde_json::{Map, Value};
 
 use super::context::{Ctx, History};
 use super::decision_claims::claims::{self, Claim, What};
-use super::decision_claims::{disowned, removes};
+use super::decision_claims::{before, disowned, removes};
 use super::doc_claims::{ROOT_README, is_read, prose};
 use super::documents::{Documents, is_markdown};
 use super::fields::{Problems, ceiling, integer, list};
@@ -164,7 +164,7 @@ fn file_of(claim: &Claim, files: &BTreeSet<String>) -> Option<String> {
 const EXAMPLE: [&str; 6] = ["e.g.", "eg", "for example", "for instance", "such as", "like"];
 
 fn example(block: &Block, claim: &Claim) -> bool {
-    let before = block.text.get(..claim.at).unwrap_or_default().to_lowercase();
+    let before = before(block, claim).to_lowercase();
     let before = before.trim_end_matches(['`', '[', ' ', '(', ',', ':']);
     let whole = |w: &&str| {
         let head = before.strip_suffix(*w);

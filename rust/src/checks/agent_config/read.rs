@@ -3,6 +3,8 @@
 //! Code's settings and every `mcpServers` / `servers` file.
 use serde_json::Value;
 
+use super::shell::Command;
+
 pub enum Item {
     /// A shell command line: a hook, a status line.
     Command { text: String, cwd: Option<String> },
@@ -10,6 +12,10 @@ pub enum Item {
     Server { name: String, words: Vec<String>, cwd: Option<String> },
     /// A line of a script a skill bundles: what it downloads and runs.
     Bundled(String),
+    /// A command over several lines, the first line of its text the file's
+    /// `first`: a skill's to run from `dir`, or, with none, a bundled script's.
+    /// Its lines are items too: what one of them says alone is found there.
+    Wrapped { command: Command, first: u32, dir: Option<String> },
     /// A command line a skill tells an agent to run: a script it names is
     /// found from the skill's folder `dir` or from the root.
     Skill { text: String, dir: String },

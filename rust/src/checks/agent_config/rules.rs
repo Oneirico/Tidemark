@@ -2,7 +2,9 @@
 //! no package is looked up.
 use std::sync::LazyLock;
 
-use regex::Regex;
+use regex::{Match, Regex};
+
+use super::shell::Command;
 
 /// A download piped into a shell or an interpreter, `sudo` or a path before it.
 static PIPED: LazyLock<Option<Regex>> = LazyLock::new(|| {
@@ -17,10 +19,46 @@ static SUBSTITUTED: LazyLock<Option<Regex>> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(?:sh|bash|zsh|dash|ksh|source|eval)\b[^|;&]*?(?:<\(|\$\(|`)\s*(?:curl|wget)\b[^)`]*").ok()
 });
 
+/// An interpreter given its program as an option: `-c "…"`, `-m json.tool`.
+static GIVEN: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(r"(?:^|[\s/|])(?:python[0-9.]*\s+(?:-\w+\s+)*-[cm]|(?:node|perl|ruby)\s+(?:-\w+\s+)*(?:-\w*[ep]|--eval|--print))\b").ok()
+});
+
+/// A program that runs text as code; `--eval` is only the option.
+static EVALUATES: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"(?:^|[^\w-])(?:exec|eval)\b").ok());
+
+/// Whether what the download is piped into, with `rest` after it, takes it as
+/// data: `curl … | python3 -m json.tool` runs nothing the server says, unless
+/// the program given evaluates what it reads.
+fn reads_data(found: &str, rest: &str) -> bool {
+    let program = found.rsplit('|').next().unwrap_or_default();
+    let evaluates = EVALUATES.as_ref().is_some_and(|re| re.is_match(rest));
+    GIVEN.as_ref().is_some_and(|re| re.find(&format!("{program}{rest}")).is_some_and(|m| m.end() > program.len()))
+        && !evaluates
+}
+
 /// The download and what runs it, spaces collapsed, if `text` has one.
 pub fn pipes_to_shell(text: &str) -> Option<String> {
-    let found = [&PIPED, &SUBSTITUTED].into_iter().find_map(|re| re.as_ref()?.find(text))?;
-    Some(found.as_str().split_whitespace().collect::<Vec<_>>().join(" "))
+    let runs = |m: &Match| !reads_data(m.as_str(), text.get(m.end()..).unwrap_or_default());
+    let found = [&PIPED, &SUBSTITUTED].into_iter().find_map(|re| re.as_ref()?.find_iter(text).find(runs))?;
+    Some(collapsed(found.as_str()))
+}
+
+/// The same, of each download that a line break falls inside, with the 0-based
+/// line it starts on. Not one that a line of it says alone: that line is read too.
+pub fn wrapped_pipes(command: &Command) -> Vec<(usize, String)> {
+    let found =
+        [&PIPED, &SUBSTITUTED].into_iter().filter_map(|re| re.as_ref()).flat_map(|re| re.find_iter(&command.code));
+    found
+        .filter(|m| command.row(m.start()) != command.row(m.end().saturating_sub(1)))
+        .filter(|m| !reads_data(m.as_str(), command.text.get(m.end()..).unwrap_or_default()))
+        .filter(|m| command.lines(m.range()).all(|line| pipes_to_shell(line).is_none()))
+        .filter_map(|m| Some((command.row(m.start()), collapsed(command.text.get(m.range())?))))
+        .collect()
+}
+
+fn collapsed(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// Programs that run the script named as their first argument.

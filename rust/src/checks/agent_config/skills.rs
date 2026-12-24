@@ -5,6 +5,7 @@
 use std::collections::BTreeSet;
 
 use super::read::Item;
+use super::shell::{self, Dialect};
 use crate::checks::decision_claims::commands::is_shell;
 use crate::lang::markdown::{self, Kind};
 
@@ -25,8 +26,24 @@ pub fn items(rel: &str, text: &str, skills: &BTreeSet<String>) -> Vec<Item> {
     if !bundled {
         return Vec::new();
     }
-    // A script is read line by line: a command a script runs is one line.
-    text.lines().map(|line| Item::Bundled(line.to_owned())).collect()
+    let mut out: Vec<Item> = text.lines().map(|line| Item::Bundled(line.to_owned())).collect();
+    let wrapped = shell::dialect(rel, text).map(|dialect| shell::commands(text, dialect)).unwrap_or_default();
+    out.extend(wrapped.into_iter().map(|command| Item::Wrapped { command, first: 1, dir: None }));
+    out
+}
+
+/// A shell block's commands, `first` its first line's number: each line one,
+/// and each that runs over several, whose lines name no script by themselves.
+fn block_items(text: &str, first: u32, dir: &str) -> Vec<Item> {
+    let wrapped = shell::commands(text, Dialect::Posix);
+    let within: BTreeSet<usize> = wrapped.iter().flat_map(|c| c.rows.iter().copied()).collect();
+    let line = |(row, line): (usize, &str)| match within.contains(&row) {
+        true => Item::Bundled(line.to_owned()),
+        false => Item::Skill { text: line.to_owned(), dir: dir.to_owned() },
+    };
+    let mut out: Vec<Item> = text.lines().enumerate().map(line).collect();
+    out.extend(wrapped.into_iter().map(|command| Item::Wrapped { command, first, dir: Some(dir.to_owned()) }));
+    out
 }
 
 /// The folders holding a `SKILL.md` among `rels`.
@@ -55,7 +72,7 @@ fn document(rel: &str, text: &str) -> Vec<Item> {
     // A skill's commands name its scripts from its own folder, or from the
     // repository's root: a script is missing only when it is at neither.
     for block in doc.blocks.iter().filter(|b| matches!(b.kind, Kind::Code { .. }) && is_shell(b)) {
-        out.extend(block.text.lines().map(|line| Item::Skill { text: line.to_owned(), dir: dir.to_owned() }));
+        out.extend(block_items(&block.text, block.lines.start.saturating_add(1), dir));
     }
     out
 }

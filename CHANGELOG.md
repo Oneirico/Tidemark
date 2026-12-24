@@ -71,6 +71,21 @@ versions: [docs/releasing.md](docs/releasing.md).
   next, in a docstring, a doc comment or a string, was missed; a line break
   inside a paragraph is now read as a space. Reword what is found, or waive it
   on its line saying why. What was reported before keeps its key and its line.
+- **Expect `agent-config` to find a download piped into a shell over several
+  lines** (#162), in a skill's shell blocks, shell and PowerShell scripts and
+  Dockerfiles. A `\` at a line's end, or a `|`, `&&` or `||`, continues the
+  command. It is `pipe-to-shell`, high, at the line the download starts on:
+  download a pinned file and check its hash, or waive it saying why.
+- **Expect a few more findings where a phrase is wrapped over lines** (#162):
+  "Superseded by ADR-2" and "supersedes ADR-2" (`decision-records`),
+  `<project name>` (`agent-instructions`) and "lorem ipsum" (`stubs`).
+- **Lower the mark if `agent-config`, `decision-claims`, `doc-claims` or
+  `doc-drift` reported one of these** (#162): a download an interpreter takes
+  as data (`curl … | python3 -m json.tool`), which is no longer
+  `pipe-to-shell`; an argument on a later line of a command (`git add \`, then
+  a path), which is no longer a `missing-script`; and a name whose "there is
+  no" or "such as" stands at the end of the line above. With a strict
+  baseline, run `tidemark baseline`.
 - **Lower the mark if `mcp-tools` reported `https://example.com`** (#155): a
   URL at `example.com`, `example.net` or `example.org`, the domains reserved
   for examples, shows a format and is no longer `exfil`, in any language. With

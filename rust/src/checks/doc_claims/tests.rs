@@ -163,3 +163,20 @@ fn a_diagram_naming_a_path_that_is_gone_fails() {
     // The nearest miss: the same labels in a block that is not a diagram.
     assert_eq!(keys(&[("AGENTS.md", &doc.replace("mermaid", "text"))]), Vec::<String>::new());
 }
+
+#[test]
+fn a_name_said_to_be_absent_on_the_line_above_passes() {
+    for absent in
+        ["There is no\n`src/gone.ts` here.", "It is every product's\n[guide](x) or, without\n`src/gone.ts`, none."]
+    {
+        assert!(!keys(&[("AGENTS.md", absent)]).contains(&"missing-path:src/gone.ts".to_owned()), "{absent}");
+    }
+    for named in [
+        "Is it slow? No.\n`src/gone.ts` is fast.",
+        "- no\n- `src/gone.ts`",
+        "| no |\n| `src/gone.ts` |",
+        "Fast: no  \n`src/gone.ts`",
+    ] {
+        assert_eq!(keys(&[("AGENTS.md", named)]), ["missing-path:src/gone.ts"], "{named}");
+    }
+}

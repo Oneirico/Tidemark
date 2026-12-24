@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use crate::checks::documents::{Decisions, Status};
+use crate::checks::wrapped;
 use crate::lang::markdown::{Block, Document, Kind};
 
 /// What a sentence claims.
@@ -87,20 +88,42 @@ fn block_claims(block: &Block, from: &str, decisions: &Decisions, index: &Index)
     let links = block.links.iter().filter(|l| !l.image).map(|l| (l.text.as_str(), path_names(from, &l.target)));
     let mut placed = place(plain, links);
     placed.extend(place(plain, block.code.iter().map(|c| (c.text.as_str(), code_names(from, &c.text)))));
-    let mut out = Vec::new();
-    for (start, end) in sentences(plain) {
-        let Some(sentence) = plain.get(start..end) else { continue };
-        let Some(claim) = claim_of(sentence, decisions, opens_with_code(sentence, block)) else { continue };
+    // What `text` claims in `start..end`, naming records from `after` the sentence's start on.
+    let said = |text: &str, (start, end): (usize, usize), after: &dyn Fn(&str, Claim) -> usize| -> Option<Said> {
+        let sentence = text.get(start..end)?;
+        let claim = claim_of(sentence, decisions, opens_with_code(sentence, block))?;
+        let after = after(sentence, claim);
+        let within = start + after..end;
         let mut names: Vec<String> =
-            placed.iter().filter(|(at, _)| (start..end).contains(at)).flat_map(|(_, n)| n.iter().cloned()).collect();
-        names.extend(numbered(sentence, index, true));
+            placed.iter().filter(|(at, _)| within.contains(at)).flat_map(|(_, n)| n.iter().cloned()).collect();
+        names.extend(numbered(sentence.get(after..)?, index, true));
         names.retain(|n| index.paths.contains(&n.as_str()) && n != from);
         names.sort();
         names.dedup();
         let text = sentence.trim().to_owned();
-        out.push(Said { claim, line: block.lines.start, text, names });
+        Some(Said { claim, line: block.lines.start, text, names })
+    };
+    let lines = sentences(plain).into_iter();
+    let mut out: Vec<Said> = lines.filter_map(|range| said(plain, range, &|_, _| 0)).collect();
+    // A sentence wrapped over lines, after what one of its lines says: the first
+    // to say a thing is the one reported. Long ones name more than they supersede, so only a record after the verb counts.
+    let flowed = wrapped::flowed(plain);
+    for (start, end) in sentences(&flowed) {
+        let Some(written) = plain.get(start..end).filter(|s| s.trim().contains('\n')) else { continue };
+        let Some(mut found) = said(&flowed, (start, end), &opening) else { continue };
+        if !found.names.is_empty() {
+            found.line = wrapped::line_at(plain, start + opening(written, found.claim), block.lines.start);
+            out.push(found);
+        }
     }
     out
+}
+
+/// Where in `sentence` its claim opens: at its first word, or at the verb.
+fn opening(sentence: &str, claim: Claim) -> usize {
+    let first = sentence.find(char::is_alphanumeric).unwrap_or(0);
+    let verb = || sentence.to_ascii_lowercase().find("supersed");
+    if claim == Claim::Supersedes { verb().unwrap_or(first) } else { first }
 }
 
 /// Where each item's text sits in `plain`: the items are in document order,
