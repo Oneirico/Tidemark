@@ -18,6 +18,8 @@ pub mod waivers;
 #[cfg(test)]
 mod tests_components;
 #[cfg(test)]
+mod tests_hidden_unicode;
+#[cfg(test)]
 mod tests_stylesheets;
 
 use std::fmt;

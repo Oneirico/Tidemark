@@ -1348,7 +1348,7 @@
             },
             {
               "additionalProperties": false,
-              "description": "No hidden characters in code or agent instructions",
+              "description": "No hidden characters in code, agent instructions or any other text file",
               "properties": {
                 "exclude": {
                   "description": "Paths this check does not govern.",

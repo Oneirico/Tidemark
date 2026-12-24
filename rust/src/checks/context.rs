@@ -148,13 +148,18 @@ impl StyleFile {
         self.read.get_or_init(|| stylesheet::read(&self.rel, &self.text))
     }
 
-    /// The lines as written, and with its comments blanked, the styles' and
-    /// those of its `scripts`: what a waiver is read from.
+    /// The lines as written, and with its comments blanked, the styles',
+    /// those of its `scripts` and a page's own (`<!-- … -->`, alone on its
+    /// line): what a waiver is read from.
     pub fn lines(&self, scripts: &[Span]) -> (Vec<String>, Vec<String>) {
         let raw: Vec<String> = self.text.split('\n').map(str::to_owned).collect();
         let mut comments = [&self.sheet().comments, scripts].concat();
         comments.sort_by_key(|c| c.start_byte);
-        let code = lang::blank_comments(&raw, &comments);
+        let mut code = lang::blank_comments(&raw, &comments);
+        if stylesheet::is_markup(&self.rel) {
+            let comment = |l: &str| l.starts_with("<!--") && l.find("-->").is_some_and(|end| end + 3 == l.len());
+            code.iter_mut().filter(|l| comment(l.trim())).for_each(String::clear);
+        }
         (raw, code)
     }
 }

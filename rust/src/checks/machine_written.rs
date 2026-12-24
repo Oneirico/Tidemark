@@ -1,6 +1,6 @@
 //! Files a program writes, or that every release or dependency touches: what
 //! their changes say is not about the code. Shared by `doc-drift`,
-//! `duplication` and the report's change coupling (#147).
+//! `duplication`, `hidden-unicode` and the report's change coupling (#147).
 use super::glob::matches_any;
 
 /// A package manager's lockfile, by the names the managers give them: it
@@ -25,8 +25,7 @@ pub fn generated<'a>(lines: impl Iterator<Item = &'a str>) -> bool {
 }
 
 /// Files that change with every dependency or release: a package's manifest,
-/// and the list of what changed. Then files only a program writes, by the
-/// names the programs give them.
+/// and the list of what changed.
 const UPKEEP: &[&str] = &[
     "package.json",
     "Cargo.toml",
@@ -44,19 +43,26 @@ const UPKEEP: &[&str] = &[
     "CHANGES*",
     "HISTORY*",
     "NEWS*",
-    "*.min.*",
-    "*.map",
-    "*.snap",
-    "*.gen.*",
-    "*.generated.*",
-    "**/generated/**",
-    "**/__generated__/**",
 ];
+
+/// Files only a program writes, by the names the programs give them.
+const WRITTEN: &[&str] =
+    &["*.min.*", "*.map", "*.snap", "*.gen.*", "*.generated.*", "**/generated/**", "**/__generated__/**"];
+
+fn named(path: &str, globs: &[&str]) -> bool {
+    globs.iter().any(|g| matches_any(path, &[(*g).to_owned()]))
+}
+
+/// Whether `path`'s name says a program writes it: a lockfile, a bundle, a
+/// source map, a snapshot.
+pub fn by_program(path: &str) -> bool {
+    lockfile(path) || named(path, WRITTEN)
+}
 
 /// Whether `path`'s name says it changes for upkeep, or that a program
 /// writes it: a lockfile, a manifest, a changelog, a snapshot.
 pub fn upkeep(path: &str) -> bool {
-    lockfile(path) || UPKEEP.iter().any(|g| matches_any(path, &[(*g).to_owned()]))
+    by_program(path) || named(path, UPKEEP)
 }
 
 #[cfg(test)]

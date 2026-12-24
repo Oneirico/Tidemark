@@ -44,3 +44,21 @@ a module that only a page imports was reported by `test-only-code` as dead.
 If a check needs what the markup says (which component it renders, what an
 expression reads), or two scripts of one file must be told apart (Astro's
 server and browser code in `layers`), this record is reopened.
+
+## 5. Amendment 1 — one check reads the markup (#154)
+
+**Status:** Accepted
+**Date:** 2026-12-24
+
+§2 says markup is not read. `hidden-unicode` now reads the whole file: it asks
+which characters are there, not what the markup says, so it needs no reader of
+markup, and a character hidden in a template is as hidden as one in a script.
+Which part of the file a character is in decides only its severity.
+
+The same check now reads every text file, not a list of names. Tried on 20
+public repositories, a list of the names in #154 would have missed what was
+found in Kotlin, Ruby and PHP, which no pack reads; the cost of reading the
+rest is in the pull request.
+
+An HTML comment alone on its line waives the line below it. §4 stands: a check
+that needs what the markup *means* reopens this record.

@@ -10,22 +10,39 @@
 //!   see in a file an agent reads as instructions.
 //!
 //! What is about text stays text (ADR-0003 §2.2): this reads characters, in
-//! every source file and in the files agents load as instructions (the list
-//! `doc-claims` and `agent-config` read too, #83) and their settings. The tree
-//! answers one question only: inside a string literal a zero-width joiner is
-//! usually an emoji, so `invisible` there is low. `bidi` and `tag` are high
-//! everywhere — a comment is exactly where Trojan Source hides them.
+//! three places (#154).
+//!
+//! - **Code**: every source file. The tree answers one question only: inside a
+//!   string literal an invisible character is mostly typography, so `invisible`
+//!   there is low.
+//! - **What an agent is told**: the files agents load as instructions (the list
+//!   `doc-claims` and `agent-config` read too, #83) and their settings.
+//! - **Every other text file**, and a component's markup: a workflow, a
+//!   manifest, a stylesheet, a translation, a language no pack reads. Any text
+//!   file, not a list of names: a list is what an attacker reads first, and
+//!   what a file is called does not say who runs it. `invisible` is low.
+//!
+//! `bidi` and `tag` are high everywhere — a comment is exactly where Trojan
+//! Source hides them. What is part of something a reader sees passes
+//! (`drawn.rs`): the joiner in an emoji. No language has an exception: text
+//! that needs such a character is excluded or waived by its repository.
 //!
 //! `--accept-new` does not record a high one (`no_accept`): a hidden character
 //! is cleared by removing it, or by a waiver on its line saying why it is there.
+use std::borrow::Cow;
+use std::collections::BTreeSet;
+
 use serde_json::{Map, Value};
 
 use super::context::{Ctx, SourceFile};
 use super::fields::list;
 use super::finding::{Finding, Severity};
-use super::instructions;
-use super::{Check, Output};
+use super::machine_written::{by_program, generated};
+use super::reading::read_text;
+use super::{Check, Output, instructions, parallel};
 use crate::lang::text::literals;
+
+mod drawn;
 
 pub struct HiddenUnicode;
 
@@ -36,10 +53,10 @@ impl Check for HiddenUnicode {
         ID
     }
     fn title(&self) -> &'static str {
-        "No hidden characters in code or agent instructions"
+        "No hidden characters in code, agent instructions or any other text file"
     }
     fn description(&self) -> &'static str {
-        "Bidirectional overrides, Unicode tag characters and zero-width characters — in source and in agent instruction files."
+        "Bidirectional overrides, Unicode tag characters and zero-width characters — in source, in agent instruction files and in every other text file."
     }
     fn reads(&self) -> super::Reads {
         super::Reads::Code(&[])
@@ -66,10 +83,16 @@ impl Check for HiddenUnicode {
     fn run(&self, ctx: &Ctx, settings: &Map<String, Value>) -> Vec<Output> {
         let default: Vec<&str> = instructions::FILES.iter().chain(&instructions::SETTINGS).copied().collect();
         let globs = instructions::globs(settings, "instructionFiles", &default);
-        let mut out: Vec<Finding> = ctx.files.iter().flat_map(scan_source).collect();
+        let sources: Vec<&SourceFile> = ctx.files.iter().collect();
+        let mut out: Vec<Finding> = ctx.each(&sources, scan_source).into_iter().flatten().collect();
+        let mut told = BTreeSet::new();
         for (rel, text) in instructions::read(ctx, &globs) {
-            out.extend(scan(&rel, &text, &[]));
+            out.extend(scan(&rel, &text, |_| Place::Plain));
+            told.insert(rel);
         }
+        let rest: Vec<&String> =
+            ctx.others.iter().filter(|rel| !told.contains(*rel) && !by_program(rel) && !is_mark(rel)).collect();
+        out.extend(parallel::map(&rest, 16, ctx.workers, |rel| scan_shown(ctx, rel)).into_iter().flatten());
         out.into_iter().map(Output::Finding).collect()
     }
 }
@@ -105,9 +128,32 @@ impl Kind {
     }
 }
 
+/// Where a character is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Place {
+    /// Code, its comments, or a file an agent loads.
+    Plain,
+    /// A string literal of code.
+    Quoted,
+    /// Text no pack reads: a data file, a page, a component's markup.
+    Shown,
+}
+
+/// Whether `text` may hold a hidden character: most files do not, and this
+/// reads bytes. Each begins with one of these in UTF-8.
+fn suspect(text: &str) -> bool {
+    text.bytes().any(|b| matches!(b, 0xe1 | 0xe2 | 0xef | 0xf3)) && text.chars().any(|c| Kind::of(c).is_some())
+}
+
+/// Tidemark's own mark quotes what its findings are about.
+fn is_mark(rel: &str) -> bool {
+    rel == ".tidemark/baseline.json"
+}
+
 fn scan_source(file: &SourceFile) -> Vec<Finding> {
-    // Most files hold none of these: the tree is walked only for one that does.
-    if !file.text.chars().any(|c| Kind::of(c).is_some()) {
+    let text = file.written();
+    // The tree is walked only for a file that holds one.
+    if !suspect(text) {
         return Vec::new();
     }
     let parsed = file.parsed();
@@ -117,16 +163,47 @@ fn scan_source(file: &SourceFile) -> Vec<Finding> {
     };
     // A docstring is prose, as a comment is: the pack lists it with the comments.
     strings.retain(|(from, to)| !parsed.comments.iter().any(|c| c.start_byte <= *from && *to <= c.end_byte));
-    scan(&file.rel, &file.text, &strings)
+    scan(&file.rel, text, |at| {
+        // A component's markup is blank in `text`, a byte for a byte.
+        if file.text.as_bytes().get(at) != text.as_bytes().get(at) {
+            Place::Shown
+        } else if strings.iter().any(|(from, to)| *from <= at && at < *to) {
+            Place::Quoted
+        } else {
+            Place::Plain
+        }
+    })
+}
+
+/// A file no pack reads and no agent loads, from what the run already holds
+/// of it, else from the disk.
+fn scan_shown(ctx: &Ctx, rel: &str) -> Vec<Finding> {
+    let sheet = || {
+        let at = ctx.stylesheets.binary_search_by(|s| s.rel.as_str().cmp(rel)).ok()?;
+        ctx.stylesheets.get(at).map(|s| s.text.as_str())
+    };
+    let held = ctx.markdown_at(rel).map(|d| d.text.as_str()).or_else(sheet);
+    let Some(text) = held.map(Cow::Borrowed).or_else(|| read_text(ctx.root, rel).map(Cow::Owned)) else {
+        return Vec::new();
+    };
+    if !suspect(&text) {
+        return Vec::new();
+    }
+    let mut out = scan(rel, &text, |_| Place::Shown);
+    // What a generator wrote is its typography. Anyone can write "do not
+    // edit" on a file, so that excuses nothing that is high.
+    if generated(text.lines()) {
+        out.retain(|f| f.no_accept);
+    }
+    out
 }
 
 fn hex(cp: u32) -> String {
     format!("U+{cp:04X}")
 }
 
-/// Every hidden character in `text`; `strings` are the byte ranges of its
-/// string literals' contents.
-fn scan(rel: &str, text: &str, strings: &[(usize, usize)]) -> Vec<Finding> {
+/// Every hidden character in `text`, given what is at each byte.
+fn scan(rel: &str, text: &str, place: impl Fn(usize) -> Place) -> Vec<Finding> {
     let mut out = Vec::new();
     let mut line_start = 0usize;
     for (i, line) in text.split('\n').enumerate() {
@@ -134,14 +211,15 @@ fn scan(rel: &str, text: &str, strings: &[(usize, usize)]) -> Vec<Finding> {
         let mut col = 0usize;
         for (at, c) in line.char_indices() {
             let byte = line_start + at;
-            match Kind::of(c) {
-                // A byte-order mark opening the file is an encoding marker, not hidden text.
-                Some(Kind::Invisible) if byte == 0 && c == '\u{feff}' => {}
-                Some(kind) => {
-                    let quoted = strings.iter().any(|(from, to)| *from <= byte && byte < *to);
-                    out.push(finding(rel, i, col, c, kind, quoted));
+            if let Some(kind) = Kind::of(c) {
+                let drawn = match kind {
+                    Kind::Invisible => drawn::joins_or_marks(text, byte, c),
+                    Kind::Tag => drawn::in_flag(text, byte),
+                    Kind::Bidi => false,
+                };
+                if !drawn {
+                    out.push(finding(rel, i, col, c, kind, place(byte)));
                 }
-                None => {}
             }
             col += c.len_utf16();
         }
@@ -150,9 +228,10 @@ fn scan(rel: &str, text: &str, strings: &[(usize, usize)]) -> Vec<Finding> {
     out
 }
 
-fn finding(rel: &str, row: usize, col: usize, c: char, kind: Kind, quoted: bool) -> Finding {
+fn finding(rel: &str, row: usize, col: usize, c: char, kind: Kind, place: Place) -> Finding {
     let cp = u32::from(c);
-    let severity = if quoted && kind == Kind::Invisible { Severity::Low } else { kind.severity() };
+    let quiet = matches!(place, Place::Quoted | Place::Shown);
+    let severity = if quiet && kind == Kind::Invisible { Severity::Low } else { kind.severity() };
     let what = if kind == Kind::Bidi {
         "text may display differently from how it runs"
     } else {
@@ -160,7 +239,7 @@ fn finding(rel: &str, row: usize, col: usize, c: char, kind: Kind, quoted: bool)
     };
     // A sanitiser legitimately names these characters — as escapes. Written
     // literally they still reorder what a reviewer sees around them.
-    let fix = if quoted {
+    let fix = if place == Place::Quoted {
         let escape = if cp <= 0xffff { format!("\\u{cp:04X}") } else { format!("\\u{{{cp:X}}}") };
         format!(" — if it is meant, write it as an escape ({escape})")
     } else {

@@ -41,7 +41,7 @@ pub fn table() -> String {
     let sheets: Vec<String> =
         checks::all().iter().filter(|c| c.stylesheets()).map(|c| format!("`{}`", c.id())).collect();
     lines.push(format!(
-        "The scripts of `.astro`, `.svelte` and `.vue` files are read as `javascript`; their markup is not ([Component files](#component-files)). Stylesheets (`.css`, and the `<style>` blocks of those files and of `.html`) are no pack's, so they are in no column: only {} reads their styles.",
+        "The scripts of `.astro`, `.svelte` and `.vue` files are read as `javascript`; their markup, only by `hidden-unicode`, as text ([Component files](#component-files)). Stylesheets (`.css`, and the `<style>` blocks of those files and of `.html`) are no pack's, so they are in no column: only {} reads their styles.",
         sheets.join(", ")
     ));
     lines.push(String::new());
