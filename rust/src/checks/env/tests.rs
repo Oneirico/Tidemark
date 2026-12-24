@@ -123,3 +123,13 @@ fn windows_variables_are_the_platform_s_an_app_s_own_beside_them_is_not() {
     let bounded = found(&files, json!({"boundary": ["src/config.py"]}));
     assert_eq!(bounded, ["outside-boundary:APPDATA_DIR:src/m.py:8", "undeclared:APPDATA_DIR:.env.example:0"]);
 }
+
+#[test]
+fn what_the_bundler_sets_on_import_meta_env_is_not_the_apps_to_declare() {
+    let own = "if (import.meta.env.DEV || import.meta.env.SSR) go(import.meta.env.BASE_URL, import.meta.env.SITE);\n";
+    assert!(found(&[("a.ts", own)], json!({})).is_empty());
+    // Elsewhere the same names are the app's.
+    let app = "go(process.env.BASE_URL, import.meta.env.VITE_DEV);\n";
+    let got = found(&[("a.ts", app)], json!({}));
+    assert_eq!(got, ["undeclared:BASE_URL:a.ts:1", "undeclared:VITE_DEV:a.ts:1"]);
+}

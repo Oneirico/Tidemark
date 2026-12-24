@@ -13,8 +13,9 @@ above it. The mark may only fall.
 
 It checks what most linters do not: configuration written into code, escape
 hatches counted, layers kept apart, errors that fail loudly, tests that cannot
-fail, documents that no longer tell the truth. It reads TypeScript/JavaScript,
-Python, Julia, Bash, Rust and Go, and is one binary with no runtime to install.
+fail, documents that no longer tell the truth. It reads TypeScript/JavaScript
+(the scripts of `.astro`, `.svelte` and `.vue` files too), Python, Julia, Bash,
+Rust and Go, and is one binary with no runtime to install.
 
 Why it exists: [ADR-0001](docs/arch/adr-0001-tidemark.md). What changed:
 [CHANGELOG.md](CHANGELOG.md). What comes next: the

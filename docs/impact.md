@@ -189,5 +189,7 @@ suite runs is the consumer's to define. A rule needs a `name`, `when`, and
 - An absolute Python import in a project with no `pyproject.toml` and no
   `impact.roots`: nothing says where its source root is, so it is not
   followed.
+- A component used without an import (Nuxt and other auto-importers): only an
+  import in its scripts links an `.astro`, `.svelte` or `.vue` file.
 - A symbol: the map links files. A change to one function affects every test
   that imports its file (ADR-0006 §2.6).

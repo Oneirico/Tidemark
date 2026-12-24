@@ -169,11 +169,14 @@ pub fn apply_waivers(
         // A finding about the whole file has no line to waive it on.
         let w = if f.line == 0 {
             None
+        } else if let Some(sheet) = styles.get(f.file.as_str()) {
+            // A component is source too: a waiver may be a comment of its scripts.
+            let scripts = by_rel.get(f.file.as_str()).map(|sf| sf.parsed().comments.as_slice());
+            let lines = || sheet.lines(scripts.unwrap_or_default());
+            let (raw, code) = sheet_lines.entry(sheet.rel.as_str()).or_insert_with(lines);
+            waiver_at(raw, Some(code), f.line)
         } else if let Some(sf) = by_rel.get(f.file.as_str()) {
             waiver_at(&sf.raw, Some(sf.code()), f.line)
-        } else if let Some(sheet) = styles.get(f.file.as_str()) {
-            let (raw, code) = sheet_lines.entry(sheet.rel.as_str()).or_insert_with(|| sheet.lines());
-            waiver_at(raw, Some(code), f.line)
         } else {
             let raw = outside.entry(f.file.clone()).or_insert_with(|| read_outside(root, &f.file));
             raw.as_deref().and_then(|raw| waiver_at(raw, None, f.line))

@@ -2,7 +2,8 @@
 //! a `.css` file, or of the `<style>` blocks of a page or component (`.html`,
 //! `.astro`, `.svelte`, `.vue`). A hand-written reader beside the packs, as
 //! `markdown.rs` is (ADR-0009): no functions, imports or tests to ask for,
-//! so no code check sees one, and a file no pack reads stays one.
+//! so no code check sees one. A component's scripts are the JavaScript
+//! pack's, beside this (`component.rs`).
 //!
 //! What a browser would not read as a style is left out: comments, what a
 //! string or a `url(…)` holds, selectors, an at-rule's own condition, and the
@@ -10,11 +11,15 @@
 //! Every text is a stylesheet: there is nothing to fail, and one pass over it.
 //! `.scss`, `.sass` and `.less`, and a `<style lang="scss">`, are not read:
 //! their variables, maps and arithmetic are a language this does not know.
+use std::sync::LazyLock;
+
+use regex::Regex;
+
 use crate::lang::Span;
+use crate::lang::markup::{Markup, blocks};
 
 mod css;
 pub mod imports;
-mod markup;
 pub mod names;
 
 /// `padding: 4px 8px`, in a rule.
@@ -43,6 +48,10 @@ pub struct Sheet {
 /// What a page or component may write a `<style>` block in.
 const MARKUP: &[&str] = &["html", "astro", "svelte", "vue"];
 
+/// The attributes that say a block is in another language.
+static LANGUAGE: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r#"(?i)(?:^|\s)(?:lang|type)\s*=\s*["']?([\w/+.-]*)"#).ok());
+
 /// Whether `path` is a page or component: a custom property in its `<style>`
 /// is its own.
 pub fn is_markup(path: &str) -> bool {
@@ -68,12 +77,23 @@ pub fn read(path: &str, text: &str) -> Sheet {
         return sheet;
     }
     let (mut at, mut row) = (0, 0);
-    for block in markup::style_blocks(text, ext == "astro") {
-        row += newlines(text.get(at..block.start).unwrap_or_default());
-        at = block.start;
-        css::read(text, block, row, &mut sheet);
+    let css = |attributes| text.get(attributes).is_some_and(is_css);
+    let found = blocks(text, Markup::of(&ext).unwrap_or(Markup::Page));
+    for block in found.into_iter().filter(|b| !b.script && css(b.attributes.clone())) {
+        row += newlines(text.get(at..block.body.start).unwrap_or_default());
+        at = block.body.start;
+        css::read(text, block.body, row, &mut sheet);
     }
     sheet
+}
+
+/// CSS unless it says otherwise. PostCSS is CSS that a build step reads again.
+fn is_css(attributes: &str) -> bool {
+    let Some(language) = LANGUAGE.as_ref() else { return true };
+    language
+        .captures_iter(attributes)
+        .filter_map(|c| c.get(1))
+        .all(|l| ["", "css", "postcss", "text/css"].iter().any(|css| css.eq_ignore_ascii_case(l.as_str())))
 }
 
 /// The parts of a value: apart at each space, comma or `/` outside brackets,

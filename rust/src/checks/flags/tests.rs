@@ -16,6 +16,10 @@ impl Drop for Repo {
 const SETTINGS: &str = r#"{ "defined": ["config/flags.json"], "read": "flag\\(\"([\\w.-]+)\"\\)" }"#;
 
 fn findings(code: &str, settings: &str) -> Vec<String> {
+    findings_in("src/app.ts", code, settings)
+}
+
+fn findings_in(rel: &str, code: &str, settings: &str) -> Vec<String> {
     static N: AtomicU32 = AtomicU32::new(0);
     let n = N.fetch_add(1, Ordering::SeqCst);
     let repo = Repo(std::env::temp_dir().join(format!("tidemark-flags-{}-{n}", std::process::id())));
@@ -23,7 +27,7 @@ fn findings(code: &str, settings: &str) -> Vec<String> {
     let config = format!(r#"{{ "checks": {{ "{ID}": {settings} }} }}"#);
     let files = [
         ("config/flags.json", r#"{ "$schema": "x", "a": true, "b": false }"#),
-        ("src/app.ts", code),
+        (rel, code),
         (".tidemark/config.json", config.as_str()),
     ];
     for (rel, text) in files {
@@ -54,4 +58,10 @@ fn a_misspelt_setting_is_refused() {
     for settings in [serde_json::json!({ "reads": "x" }), serde_json::json!({ "read": "(" })] {
         assert!(Flags.validate(settings.as_object().unwrap()).is_err(), "{settings}");
     }
+}
+
+#[test]
+fn a_flag_only_a_components_markup_reads_is_read() {
+    let page = "---\n// flag(\"b\")\n---\n{flag(\"a\") && <p />}\n";
+    assert_eq!(findings_in("src/page.astro", page, SETTINGS), ["config/flags.json:0 unread:b"]);
 }

@@ -92,7 +92,8 @@ pub struct Collected {
     /// its defaults hold `docs/**`), sorted by `rel`. One that is too large
     /// or not UTF-8 is left out, as a source file would be.
     pub markdown: Vec<DocFile>,
-    /// The stylesheets among `others`, read, sorted by `rel`.
+    /// The stylesheets, read, sorted by `rel`: among `others`, but for the
+    /// components, which are among `files`.
     pub stylesheets: Vec<StyleFile>,
     /// Every file found, excluded or not, by `rel`, sorted: what is in the
     /// tree, for a check that asks whether a path a document names exists.
@@ -212,9 +213,12 @@ impl<'a> Sorter<'a> {
         let config = self.config;
         let is_test = matches_any(&rel, &config.tests);
         let scope = if matches_any(&rel, &config.tooling) { Scope::Tooling } else { Scope::Runtime };
-        match lang::pack_of(&rel) {
-            Some(pack) => self.files.push(SourceFile::new(abs, rel, pack, is_test, scope, text)),
-            None => self.stylesheets.push(StyleFile::new(rel, is_test, scope, text)),
+        // A component is both: its scripts are source, its styles a stylesheet.
+        if is_stylesheet(&rel) {
+            self.stylesheets.push(StyleFile::new(rel.clone(), is_test, scope, text.clone()));
+        }
+        if let Some(pack) = lang::pack_of(&rel) {
+            self.files.push(SourceFile::new(abs, rel, pack, is_test, scope, text));
         }
     }
 
