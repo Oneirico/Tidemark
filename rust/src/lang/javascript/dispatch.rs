@@ -4,8 +4,15 @@ use tree_sitter::Node;
 use crate::lang::dispatch::{Dispatch, Entry, Shape, dotted, is_constant, is_tag, plain_string};
 use crate::lang::text_of;
 
-pub(in crate::lang) static CAP: Option<&Dispatch> =
-    Some(&Dispatch { branches: BRANCHES, tables: Some("(object) @table"), lookups: LOOKUPS, subject, tag, entries });
+pub(in crate::lang) static CAP: Option<&Dispatch> = Some(&Dispatch {
+    branches: BRANCHES,
+    tables: Some("(object) @table"),
+    lookups: LOOKUPS,
+    subject,
+    tag,
+    entries,
+    exhaustive: Some(super::exhaustive::exhaustive),
+});
 
 const BRANCHES: &str = r#"
 (binary_expression left: (_) @subject operator: ["===" "==" "!==" "!="] right: (_) @tag)

@@ -11,8 +11,15 @@ use tree_sitter::Node;
 use crate::lang::dispatch::{Dispatch, Entry, Shape, plain_string};
 use crate::lang::text_of;
 
-pub(in crate::lang) static CAP: Option<&Dispatch> =
-    Some(&Dispatch { branches: BRANCHES, tables: Some(TABLES), lookups: LOOKUPS, subject, tag, entries });
+pub(in crate::lang) static CAP: Option<&Dispatch> = Some(&Dispatch {
+    branches: BRANCHES,
+    tables: Some(TABLES),
+    lookups: LOOKUPS,
+    subject,
+    tag,
+    entries,
+    exhaustive: None,
+});
 
 /// Every value of every case: `case "a", "b":` is two.
 pub(super) const BRANCHES: &str = r#"

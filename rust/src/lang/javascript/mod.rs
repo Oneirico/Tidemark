@@ -7,6 +7,7 @@ use super::{Caps, Pack};
 
 mod classes;
 mod dispatch;
+mod exhaustive;
 mod functions;
 mod gates;
 mod health;

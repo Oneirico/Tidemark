@@ -2224,7 +2224,7 @@
               "description": "Build on an interface, not on a tag",
               "properties": {
                 "allow": {
-                  "description": "Vocabularies a convention here dispatches on by design (one exhaustive switch per owning component over its own event union): a vocabulary holding all of `tags` is not reported.",
+                  "description": "Vocabularies dispatched on by design, each place giving a tag its own meaning: one holding all of `tags` is not reported, wherever it is branched on. One entry with its reason, in place of a waiver at every site.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {

@@ -24,6 +24,11 @@ pub struct Dispatch {
     pub tag: fn(Node, &str) -> Option<String>,
     /// A table's entries: each key that is a tag, with its value's shape.
     pub entries: fn(Node, &str) -> Vec<Entry>,
+    /// Whether adding a tag fails at the place `node` (a `@tag` or a
+    /// `@table`) stands in, rather than passing it by: read from what the
+    /// source says of itself, since a pack has no types. `None` when the
+    /// language has no such form, or `tag` leaves those places out already.
+    pub exhaustive: Option<fn(Node, &str) -> bool>,
 }
 
 /// A table's key, with the shape of its value when it has one of note.
