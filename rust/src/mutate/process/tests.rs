@@ -27,11 +27,22 @@ fn sh(script: &str, cwd: &Path, timeout: Duration) -> Outcome {
     run(&["sh".to_owned(), "-c".to_owned(), script.to_owned()], cwd, timeout, true)
 }
 
-/// Whether `pid` still runs: a zombie waiting for its new parent to reap it does not.
+/// Whether `pid` still runs. A zombie waiting for its new parent to reap it
+/// does not; one that is killed takes a moment to go on a busy machine (macOS
+/// shows it as exiting), and one that was not has most of its 30 s left.
 fn alive(pid: &str) -> bool {
-    let out = Command::new("ps").args(["-o", "stat=", "-p", pid.trim()]).output().unwrap();
-    let stat = String::from_utf8_lossy(&out.stdout).trim().to_owned();
-    !stat.is_empty() && !stat.starts_with('Z')
+    let runs = || {
+        let out = Command::new("ps").args(["-o", "stat=", "-p", pid.trim()]).output().unwrap();
+        let stat = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+        !stat.is_empty() && !stat.starts_with('Z')
+    };
+    let end = Instant::now() + Duration::from_secs(2);
+    while runs() {
+        if Instant::now() >= end {
+            return true;
+        }
+    }
+    false
 }
 
 // The grandchild is `sleep 30` started in the background; its pid is written
