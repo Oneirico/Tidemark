@@ -8,14 +8,23 @@
 //! string or a `url(…)` holds, selectors, an at-rule's own condition, and the
 //! descriptors of `@font-face` and its like, where `var()` does not work.
 //! Every text is a stylesheet: there is nothing to fail, and one pass over it.
+//! CSS in a string of code (#151) is `embedded`'s.
 //! `.scss`, `.sass` and `.less`, and a `<style lang="scss">`, are not read:
 //! their variables, maps and arithmetic are a language this does not know.
+use std::ops::Range;
+
 use crate::lang::Span;
+use css::Dialect;
 
 mod css;
+pub mod embedded;
 pub mod imports;
 mod markup;
 pub mod names;
+
+/// What stands, a byte for a byte, for what a template string works out as the
+/// code runs (`${space}`): in a value, that it is not one typed by hand.
+pub const BUILT: char = '\u{1}';
 
 /// `padding: 4px 8px`, in a rule.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -64,16 +73,21 @@ pub fn read(path: &str, text: &str) -> Sheet {
     let mut sheet = Sheet::default();
     let ext = extension(path);
     if ext == "css" {
-        css::read(text, 0..text.len(), 0, &mut sheet);
+        css::read(text, 0..text.len(), 0, Dialect::Browser, &mut sheet);
         return sheet;
     }
-    let (mut at, mut row) = (0, 0);
-    for block in markup::style_blocks(text, ext == "astro") {
+    blocks(text, 0, markup::style_blocks(text, ext == "astro"), &mut sheet);
+    sheet
+}
+
+/// Adds what `text`, whose first line is `row`, declares in each of `blocks`.
+fn blocks(text: &str, mut row: usize, blocks: Vec<Range<usize>>, sheet: &mut Sheet) {
+    let mut at = 0;
+    for block in blocks {
         row += newlines(text.get(at..block.start).unwrap_or_default());
         at = block.start;
-        css::read(text, block, row, &mut sheet);
+        css::read(text, block, row, Dialect::Browser, sheet);
     }
-    sheet
 }
 
 /// The parts of a value: apart at each space, comma or `/` outside brackets,

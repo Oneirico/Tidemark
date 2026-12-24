@@ -3,7 +3,7 @@
 //! a selector (`a:hover {`) and from what a string says.
 use std::ops::Range;
 
-use super::{Declaration, Sheet, newlines};
+use super::{BUILT, Declaration, Sheet, newlines};
 use crate::lang::Span;
 
 /// At-rules whose block describes something other than an element's style: a
@@ -12,13 +12,22 @@ use crate::lang::Span;
 const DESCRIPTORS: &[&str] =
     &["font-face", "font-feature-values", "font-palette-values", "counter-style", "color-profile", "page", "property"];
 
+/// Whose CSS it is. A style library's template is a rule's body, so it may
+/// declare outside any block, and the library takes `//` for a comment.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Dialect {
+    Browser,
+    Library,
+}
+
 /// Adds what `text` declares in `range`, whose first line is `row`.
-pub(super) fn read(text: &str, range: Range<usize>, row: usize, sheet: &mut Sheet) {
+pub(super) fn read(text: &str, range: Range<usize>, row: usize, dialect: Dialect, sheet: &mut Sheet) {
     let text = text.get(..range.end).unwrap_or(text);
     let mut scan = Scan {
         text,
         at: range.start,
         row,
+        dialect,
         blocks: Vec::new(),
         statement: String::new(),
         begun: None,
@@ -35,6 +44,7 @@ struct Scan<'t, 's> {
     text: &'t str,
     at: usize,
     row: usize,
+    dialect: Dialect,
     blocks: Vec<Block>,
     /// What was read since the last `;`, `{` or `}`, cleaned.
     statement: String,
@@ -66,29 +76,61 @@ impl Scan<'_, '_> {
         let rest = self.text.get(self.at..).unwrap_or_default();
         let Some(c) = rest.chars().next() else { return false };
         match c {
-            '/' if rest.starts_with("/*") => {
-                let len = rest.get(2..).and_then(|r| r.find("*/")).map_or(rest.len(), |i| i + 4);
-                let (start_byte, start_line) = (self.at, self.row);
-                self.take(len, " ");
-                self.sheet.comments.push(Span { start_byte, end_byte: self.at, start_line, end_line: self.row });
-            }
-            '"' | '\'' => self.take(string(rest, c), "\"\""),
+            '/' if self.comment(rest) => {}
+            // `${mixin}` alone, with no `;` after it: the next line is a statement of its own.
+            BUILT if self.begun.is_none() && stands_alone(rest) => self.keep(' '),
+            '"' | '\'' => self.emptied(string(rest, c), "\"\""),
             // An escape is one character of a name: `.p-\[8px\]`, `.sm\:p`.
             '\\' => {
                 let len = 1 + rest.chars().nth(1).map_or(0, char::len_utf8);
                 self.take(len, rest.get(..len).unwrap_or_default());
             }
-            '(' if self.after_url() && !quoted(rest) => self.take(url(rest), "()"),
-            '(' | '[' | ')' | ']' => self.bracket(c),
+            '(' if self.after_url() && !quoted(rest) => self.emptied(url(rest), "()"),
+            '(' | '[' | ')' | ']' | '{' | '}' | ';' => self.mark(c),
+            _ => self.keep(c),
+        }
+        true
+    }
+
+    /// Past the comment `rest` opens with; false when it opens with none.
+    fn comment(&mut self, rest: &str) -> bool {
+        if rest.starts_with("/*") {
+            let len = rest.get(2..).and_then(|r| r.find("*/")).map_or(rest.len(), |i| i + 4);
+            let (start_byte, start_line) = (self.at, self.row);
+            self.take(len, " ");
+            self.sheet.comments.push(Span { start_byte, end_byte: self.at, start_line, end_line: self.row });
+            return true;
+        }
+        // Only before a statement: inside one, `//` may be an address's.
+        let line = self.dialect == Dialect::Library && self.begun.is_none() && rest.starts_with("//");
+        if line {
+            self.take(rest.find('\n').unwrap_or(rest.len()), " ");
+        }
+        line
+    }
+
+    /// A bracket, a brace or a `;`.
+    fn mark(&mut self, c: char) {
+        match c {
             '{' => self.open(c),
             '}' => self.close(c),
             ';' if self.parens == 0 && self.braces == 0 => {
                 self.declare();
                 self.end(c);
             }
-            _ => self.keep(c),
+            ';' => self.keep(c),
+            _ => self.bracket(c),
         }
-        true
+    }
+
+    /// Past a string or a `url(…)`, which holds no value of the style; one
+    /// built as the code runs still makes the value it is in one that is.
+    fn emptied(&mut self, len: usize, shown: &str) {
+        let built = self.text.get(self.at..self.at + len).is_some_and(|t| t.contains(BUILT));
+        self.take(len, shown);
+        if built {
+            self.statement.push(BUILT);
+        }
     }
 
     fn bracket(&mut self, c: char) {
@@ -156,7 +198,9 @@ impl Scan<'_, '_> {
 
     /// Records the statement if it is a declaration in a rule.
     fn declare(&mut self) {
-        let (Some(row), Some(Block { describes: false, base, .. })) = (self.begun, self.blocks.last().copied()) else {
+        let bare = (self.dialect == Dialect::Library).then_some(TOP);
+        let block = self.blocks.last().copied().or(bare);
+        let (Some(row), Some(Block { describes: false, base, .. })) = (self.begun, block) else {
             return;
         };
         let Some((name, value)) = self.statement.split_once(':') else { return };
@@ -196,6 +240,11 @@ fn whole_page(prelude: &str, name: Option<&str>) -> bool {
         Some(name) => is_one_of(name, &["theme"]),
         None => prelude.split(',').any(|s| is_one_of(s.trim(), &[":root", "html", "body", ":host"])),
     }
+}
+
+/// Whether whitespace, or nothing, follows the `BUILT` that `rest` opens with.
+fn stands_alone(rest: &str) -> bool {
+    rest.trim_start_matches(BUILT).chars().next().is_none_or(char::is_whitespace)
 }
 
 /// The length of the string `rest` opens with. One not closed on its line

@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
-use std::time::Duration;
 
 use crate::checks::Output;
 use crate::checks::custom_properties::Properties;
@@ -11,13 +10,10 @@ use crate::checks::documents::{Documents, NO_DOCUMENTS};
 use crate::checks::finding::{Finding, Scope};
 use crate::checks::glob::matches_any;
 use crate::checks::parallel;
-pub use crate::checks::reading::{MAX_BYTES, read_small};
+pub use crate::checks::reading::{MAX_BYTES, PARSE_BUDGET, read_small};
 use crate::lang::markdown::{self, Document};
 use crate::lang::stylesheet::{self, Sheet};
 use crate::lang::{self, Pack, Parsed};
-
-/// How long one file may take to parse before it is reported, not trusted.
-pub const PARSE_BUDGET: Duration = Duration::from_millis(2_000);
 
 pub struct SourceFile {
     pub abs: PathBuf,

@@ -18,6 +18,16 @@ versions: [docs/releasing.md](docs/releasing.md).
   (`["--theme-*"]`) lists the tokens a package or a host page defines, and
   has every other one reported; `"ignore": ["undefined-token"]` leaves the
   kind out.
+- **Expect `style-literals` findings in template strings** (#151). The check
+  now reads CSS written in TypeScript and JavaScript: a template tagged with
+  what a style library exports (`` css`…` ``, `` styled.div`…` ``,
+  `` createGlobalStyle`…` ``, `` keyframes`…` ``, known by the import), and a
+  `<style>` element in a string of HTML or in JSX. Kinds, settings and keys are
+  the stylesheets'. A value with a `${…}` in it passes, and an e-mail's
+  `<style>` is not read. Record today's count with
+  `tidemark baseline --accept-new` in a reviewed change, or list files that are
+  not yours to change under the check's `exclude`.
+  [What is read](docs/checks.md#css-in-template-strings).
 
 ### Added
 - **`report --since <window>` lists the files that change together** (#147):
@@ -35,6 +45,8 @@ versions: [docs/releasing.md](docs/releasing.md).
   `` `color: #1a2b3c`: this is `--ink`; take it from the token ``. Existing
   kinds, keys and counts do not change.
   [How both are decided](docs/checks.md#tokens-in-style-literals).
+- A token defined in a template string is known by its value, and one read there
+  that nothing defines is an `undefined-token` (#151).
 
 ## [0.11.0] — 2026-12-24
 

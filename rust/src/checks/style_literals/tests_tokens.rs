@@ -37,12 +37,12 @@ fn run(settings: Value, files: &[(&str, &str)], tokens: bool) -> Vec<Finding> {
     StyleLiterals.run(&ctx, &settings).into_iter().filter_map(finding).collect()
 }
 
-fn messages(files: &[(&str, &str)]) -> Vec<String> {
+pub(super) fn messages(files: &[(&str, &str)]) -> Vec<String> {
     run(json!({}), files, true).into_iter().map(|f| f.message).collect()
 }
 
 /// `file:line token` of each token nothing defines.
-fn undefined(settings: Value, files: &[(&str, &str)]) -> Vec<String> {
+pub(super) fn undefined(settings: Value, files: &[(&str, &str)]) -> Vec<String> {
     let all = run(settings, files, true).into_iter().filter(|f| f.rule == "undefined-token");
     all.map(|f| format!("{}:{} {}", f.file, f.line, f.key)).collect()
 }
@@ -50,7 +50,7 @@ fn undefined(settings: Value, files: &[(&str, &str)]) -> Vec<String> {
 const NONE: [&str; 0] = [];
 
 /// A repository that defines its own `--t-*` family, and reads it.
-const TOKENS: (&str, &str) = (
+pub(super) const TOKENS: (&str, &str) = (
     "src/tokens.css",
     ":root { --t-ink: #1a2b3c; --t-line: #ccc; --t-gap: 8px; --t-top: 10 }
 .x { color: var(--t-ink); border-color: var(--t-line); padding: var(--t-gap) var(--t-gap); z-index: var(--t-top) }\n",

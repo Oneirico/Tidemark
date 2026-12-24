@@ -1,6 +1,7 @@
 //! `style-literals`: sizes, colours and stacking orders typed by hand into
 //! style objects (`style={{ padding: 12, color: "#333", zIndex: 1000 }}`) and
-//! stylesheets (`padding: 12px`, in a `.css` file or a `<style>` block).
+//! stylesheets (`padding: 12px`, in a `.css` file, a `<style>` block or a
+//! string of code that holds CSS).
 //! A design system gives each one from a token, one shared scale for spacing,
 //! type, colour and z-index; a value typed beside it drifts from the scale,
 //! and is where overflow, theme and overlay bugs come from. Counted per file
@@ -27,7 +28,8 @@ mod sheets;
 mod tokens;
 
 use crate::lang::styles::camel;
-use crate::lang::stylesheet::parts;
+use crate::lang::stylesheet::embedded::Reach;
+use crate::lang::stylesheet::{Declaration, is_page, parts};
 use rules::{ALLOW, Found, KINDS, Rules, SIZES, UNDEFINED};
 use tokens::Undefined;
 
@@ -157,15 +159,18 @@ impl Run<'_> {
             place.typed(v.row, &v.property, &parts, || self.rules.judge(&v));
             place.read(v.row, v.value.as_str());
         }
+        let sheets = if (cap.may_hold_sheets)(&file.text) { (cap.sheets)(tree, &file.text) } else { Vec::new() };
+        for sheet in sheets {
+            place.page = sheet.reach == Reach::Page;
+            sheet.declarations.iter().for_each(|d| place.declared(d));
+        }
         place.out
     }
 
     fn scan_sheet(&self, file: &StyleFile) -> Vec<Finding> {
         let mut place = Place::new(self, &file.rel);
-        for d in &file.sheet().declarations {
-            place.typed(d.row, &camel(&d.property), &parts(&d.value), || self.rules.judge_declaration(d));
-            place.read(d.row, &d.value);
-        }
+        place.page = is_page(&file.rel);
+        file.sheet().declarations.iter().for_each(|d| place.declared(d));
         place.out
     }
 }
@@ -176,6 +181,8 @@ struct Place<'r> {
     rel: &'r str,
     /// A file that defines the tokens: its literals are the scale.
     scale: bool,
+    /// What is read now is a whole page's: `tokens::Typed::page`.
+    page: bool,
     undefined: Option<Undefined<'r>>,
     out: Vec<Finding>,
 }
@@ -185,7 +192,14 @@ impl<'r> Place<'r> {
         let ignored = run.rules.ignore.iter().any(|k| k == UNDEFINED);
         let properties = run.properties.filter(|_| !ignored);
         let undefined = properties.map(|p| Undefined::new(p, run.supplied.as_deref()));
-        Place { run, rel, scale: matches_any(rel, &run.tokens), undefined, out: Vec::new() }
+        Place { run, rel, scale: matches_any(rel, &run.tokens), page: false, undefined, out: Vec::new() }
+    }
+
+    /// The findings of one declaration, in a stylesheet or in a string of code.
+    fn declared(&mut self, d: &Declaration) {
+        let rules = &self.run.rules;
+        self.typed(d.row, &camel(&d.property), &parts(&d.value), || rules.judge_declaration(d));
+        self.read(d.row, &d.value);
     }
 
     /// The findings of one value typed by hand. Keyed by kind alone: the
@@ -196,7 +210,7 @@ impl<'r> Place<'r> {
             return;
         }
         for found in judge() {
-            let value = tokens::Typed { rel: self.rel, property, parts };
+            let value = tokens::Typed { rel: self.rel, page: self.page, property, parts };
             let named = self.run.properties.and_then(|p| tokens::named(p.index(), &self.run.rules, &value, &found));
             let message = format!("{}: {}", found.shown, named.as_deref().unwrap_or(&found.said));
             let severity = if found.kind == "z-index" { Severity::Medium } else { Severity::Low };
@@ -219,6 +233,8 @@ fn line(row: usize) -> u32 {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_embedded;
 #[cfg(test)]
 mod tests_sheets;
 #[cfg(test)]

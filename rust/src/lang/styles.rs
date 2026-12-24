@@ -4,6 +4,8 @@
 //! size, colour or stacking order.
 use tree_sitter::Tree;
 
+use crate::lang::stylesheet::embedded::Embedded;
+
 /// A literal written as a style property's value.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StyleValue {
@@ -37,6 +39,10 @@ impl Literal {
 pub struct Styles {
     /// Every literal value of every style object in the file, once each, in order.
     pub values: fn(&Tree, &str) -> Vec<StyleValue>,
+    /// The CSS written in the file's strings (#151), in order.
+    pub sheets: fn(&Tree, &str) -> Vec<Embedded>,
+    /// Whether a text can hold any: false for most, without parsing it.
+    pub may_hold_sheets: fn(&str) -> bool,
 }
 
 /// `padding-top` → `paddingTop`; a custom property (`--gap`) is left as written.

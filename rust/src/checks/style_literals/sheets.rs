@@ -2,7 +2,7 @@
 //! settings as a style object's, over values CSS writes differently.
 use super::rules::{Found, Rules, is_colour, is_length, is_percentage};
 use crate::lang::styles::camel;
-use crate::lang::stylesheet::{Declaration, parts};
+use crate::lang::stylesheet::{BUILT, Declaration, parts};
 
 /// How much of a value a message shows: a gradient can run to many lines.
 const SHOWN: usize = 60;
@@ -13,6 +13,10 @@ impl Rules {
     pub fn judge_declaration(&self, d: &Declaration) -> Vec<Found> {
         // `--space-2: 8px` is the token being defined.
         if d.property.starts_with("--") {
+            return Vec::new();
+        }
+        // `${space}px 8px`: worked out as the code runs, from what is not known here.
+        if d.value.contains(BUILT) {
             return Vec::new();
         }
         let property = camel(&d.property);
