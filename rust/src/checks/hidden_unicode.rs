@@ -23,10 +23,9 @@
 //!   what a file is called does not say who runs it. `invisible` is low.
 //!
 //! `bidi` and `tag` are high everywhere — a comment is exactly where Trojan
-//! Source hides them. A character its writing needs is not hidden
-//! (`writing.rs`): the joiner in an emoji, a Persian non-joiner. Except in
-//! code itself, outside comments and strings: two names that look alike and
-//! differ by one are what this is for.
+//! Source hides them. What is part of something a reader sees passes
+//! (`drawn.rs`): the joiner in an emoji. No language has an exception: text
+//! that needs such a character is excluded or waived by its repository.
 //!
 //! `--accept-new` does not record a high one (`no_accept`): a hidden character
 //! is cleared by removing it, or by a waiver on its line saying why it is there.
@@ -43,8 +42,7 @@ use super::reading::read_text;
 use super::{Check, Output, instructions, parallel};
 use crate::lang::text::literals;
 
-mod spans;
-mod writing;
+mod drawn;
 
 pub struct HiddenUnicode;
 
@@ -89,7 +87,7 @@ impl Check for HiddenUnicode {
         let mut out: Vec<Finding> = ctx.each(&sources, scan_source).into_iter().flatten().collect();
         let mut told = BTreeSet::new();
         for (rel, text) in instructions::read(ctx, &globs) {
-            out.extend(scan(&rel, &text, |_| Place::Told));
+            out.extend(scan(&rel, &text, |_| Place::Plain));
             told.insert(rel);
         }
         let rest: Vec<&String> =
@@ -133,15 +131,10 @@ impl Kind {
 /// Where a character is.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Place {
-    /// Neither a string nor a comment, or in one of a tree with errors.
-    Code,
-    Comment,
+    /// Code, its comments, or a file an agent loads.
+    Plain,
     /// A string literal of code.
     Quoted,
-    /// A string of a tree with errors, or a name in one: `${name}`.
-    QuotedCode,
-    /// A file an agent loads.
-    Told,
     /// Text no pack reads: a data file, a page, a component's markup.
     Shown,
 }
@@ -169,27 +162,15 @@ fn scan_source(file: &SourceFile) -> Vec<Finding> {
         _ => Vec::new(),
     };
     // A docstring is prose, as a comment is: the pack lists it with the comments.
-    let comment = |at: usize| {
-        let next = parsed.comments.partition_point(|c| c.start_byte <= at);
-        next.checked_sub(1).and_then(|i| parsed.comments.get(i)).is_some_and(|c| at < c.end_byte)
-    };
     strings.retain(|(from, to)| !parsed.comments.iter().any(|c| c.start_byte <= *from && *to <= c.end_byte));
-    // A tree with errors is a guess: what it calls a string may be code.
-    let sound = parsed.issues.is_empty() && parsed.tree.is_some();
-    let name = |at: usize| {
-        let node = parsed.tree.as_ref().and_then(|t| t.root_node().descendant_for_byte_range(at, at + 1));
-        node.is_some_and(|n| n.kind().contains("identifier"))
-    };
     scan(&file.rel, text, |at| {
         // A component's markup is blank in `text`, a byte for a byte.
         if file.text.as_bytes().get(at) != text.as_bytes().get(at) {
             Place::Shown
         } else if strings.iter().any(|(from, to)| *from <= at && at < *to) {
-            if sound && !name(at) { Place::Quoted } else { Place::QuotedCode }
-        } else if sound && comment(at) {
-            Place::Comment
+            Place::Quoted
         } else {
-            Place::Code
+            Place::Plain
         }
     })
 }
@@ -225,30 +206,19 @@ fn hex(cp: u32) -> String {
 fn scan(rel: &str, text: &str, place: impl Fn(usize) -> Place) -> Vec<Finding> {
     let mut out = Vec::new();
     let mut line_start = 0usize;
-    let mut rtl = None;
     for (i, line) in text.split('\n').enumerate() {
         // Columns count UTF-16 units, as editors do.
         let mut col = 0usize;
-        let mut placing = None;
         for (at, c) in line.char_indices() {
             let byte = line_start + at;
             if let Some(kind) = Kind::of(c) {
-                let place = place(byte);
-                let written = match (kind, place) {
-                    // A byte-order mark opening the file is an encoding marker, not hidden text.
-                    (Kind::Invisible, _) if byte == 0 && c == '\u{feff}' => true,
-                    (Kind::Invisible | Kind::Tag, Place::Code | Place::QuotedCode) => false,
-                    (Kind::Invisible, Place::Told) => writing::needs(text, byte, c, writing::STRICT),
-                    (Kind::Invisible, _) => writing::needs(text, byte, c, writing::LOOSE),
-                    (Kind::Tag, _) => writing::in_flag(text, byte),
-                    (Kind::Bidi, Place::Shown) => {
-                        *rtl.get_or_insert_with(|| writing::right_to_left(text))
-                            && placing.get_or_insert_with(|| spans::placing(line)).contains(&at)
-                    }
-                    (Kind::Bidi, _) => false,
+                let drawn = match kind {
+                    Kind::Invisible => drawn::joins_or_marks(text, byte, c),
+                    Kind::Tag => drawn::in_flag(text, byte),
+                    Kind::Bidi => false,
                 };
-                if !written {
-                    out.push(finding(rel, i, col, c, kind, place));
+                if !drawn {
+                    out.push(finding(rel, i, col, c, kind, place(byte)));
                 }
             }
             col += c.len_utf16();
@@ -260,8 +230,7 @@ fn scan(rel: &str, text: &str, place: impl Fn(usize) -> Place) -> Vec<Finding> {
 
 fn finding(rel: &str, row: usize, col: usize, c: char, kind: Kind, place: Place) -> Finding {
     let cp = u32::from(c);
-    let quoted = matches!(place, Place::Quoted | Place::QuotedCode);
-    let quiet = quoted || place == Place::Shown;
+    let quiet = matches!(place, Place::Quoted | Place::Shown);
     let severity = if quiet && kind == Kind::Invisible { Severity::Low } else { kind.severity() };
     let what = if kind == Kind::Bidi {
         "text may display differently from how it runs"
@@ -270,7 +239,7 @@ fn finding(rel: &str, row: usize, col: usize, c: char, kind: Kind, place: Place)
     };
     // A sanitiser legitimately names these characters — as escapes. Written
     // literally they still reorder what a reviewer sees around them.
-    let fix = if quoted {
+    let fix = if place == Place::Quoted {
         let escape = if cp <= 0xffff { format!("\\u{cp:04X}") } else { format!("\\u{{{cp:X}}}") };
         format!(" — if it is meant, write it as an escape ({escape})")
     } else {
@@ -286,5 +255,3 @@ fn finding(rel: &str, row: usize, col: usize, c: char, kind: Kind, place: Place)
 
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-mod tests_evasions;
