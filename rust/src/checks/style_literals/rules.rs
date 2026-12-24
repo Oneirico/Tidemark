@@ -69,21 +69,31 @@ impl Rules {
         if v.property.starts_with("--") || v.value.as_str().contains("var(--") {
             return Vec::new();
         }
+        // An attribute's colour only: see `StyleValue::attribute`.
+        let judged = !v.attribute;
+        self.found(
+            &shown,
+            judged && v.property == "zIndex" && numeric(&v.value),
+            judged && self.is_size(&v.property) && self.hand_typed_size(&v.value),
+            matches!(v.value, Literal::String(_)) && is_colour(v.value.as_str()),
+        )
+    }
+
+    /// What to say of the value `shown`; a stacking order is no size as well.
+    pub fn found(&self, shown: &str, order: bool, size: bool, colour: bool) -> Vec<Found> {
         let mut out = Vec::new();
-        if v.attribute {
-            // Only its colour: see `StyleValue::attribute`.
-        } else if v.property == "zIndex" && numeric(&v.value) {
+        if order {
             out.push(Found {
                 kind: "z-index",
                 message: format!("{shown}: a stacking order chosen by hand; take it from one shared z-index scale"),
             });
-        } else if self.is_size(&v.property) && self.hand_typed_size(&v.value) {
+        } else if size {
             out.push(Found {
                 kind: "size",
                 message: format!("{shown}: a size typed by hand; take it from the spacing and type scale (a token)"),
             });
         }
-        if matches!(v.value, Literal::String(_)) && matches(&COLOUR, v.value.as_str()) {
+        if colour {
             out.push(Found {
                 kind: "colour",
                 message: format!("{shown}: a colour typed by hand; take it from the theme's colour tokens"),
@@ -93,11 +103,11 @@ impl Rules {
         out
     }
 
-    fn is_size(&self, property: &str) -> bool {
+    pub fn is_size(&self, property: &str) -> bool {
         self.sizes.iter().any(|p| wildcard(p, property))
     }
 
-    fn allowed(&self, part: &str) -> bool {
+    pub fn allowed(&self, part: &str) -> bool {
         let same =
             |a: &String| a == part || a.parse::<f64>().ok().zip(part.parse::<f64>().ok()).is_some_and(|(x, y)| x == y);
         self.allow.iter().any(same)
@@ -112,11 +122,23 @@ impl Rules {
             Literal::Number(_) => true,
             // `"8px 12px"`, `"calc(100% - 24px)"`: any part that is a length off the scale.
             Literal::String(s) => s.split(|c: char| c.is_whitespace() || ",()/*".contains(c)).any(|part| {
-                let length = matches(&LENGTH, part) && !self.allowed(part);
-                length || (!self.percentages && matches(&PERCENT, part))
+                let length = is_length(part) && !self.allowed(part);
+                length || (!self.percentages && is_percentage(part))
             }),
         }
     }
+}
+
+pub fn is_colour(value: &str) -> bool {
+    matches(&COLOUR, value)
+}
+
+pub fn is_length(part: &str) -> bool {
+    matches(&LENGTH, part)
+}
+
+pub fn is_percentage(part: &str) -> bool {
+    matches(&PERCENT, part)
 }
 
 fn numeric(value: &Literal) -> bool {

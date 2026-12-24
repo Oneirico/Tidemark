@@ -1,0 +1,5 @@
+---
+const a = "<style>";
+---
+<!-- <style> --><script>"<style>"</script>
+<style lang="postcss" define:vars={{ a: 1 > 0 }}>b { gap: 8px }</style><style src="x" />

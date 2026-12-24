@@ -10,7 +10,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::checks::context::SourceFile;
+use crate::checks::context::{SourceFile, StyleFile};
 use crate::checks::finding::{Finding, Severity};
 
 pub struct Waived {
@@ -146,11 +146,19 @@ fn read_outside(root: &Path, rel: &str) -> Option<Vec<String>> {
 }
 
 /// Drop the findings a reasoned waiver covers; add a `waivers/no-reason`
-/// finding for each waiver without a reason. `files` are the run's; a finding
-/// in another file (an imported tool's, in a YAML) is read from `root`.
+/// finding for each waiver without a reason. `files` and `sheets` are the
+/// run's; a finding in another file (an imported tool's, in a YAML) is read from `root`.
 /// `now` dates the run, for waivers with an expiry.
-pub fn apply_waivers(root: &Path, findings: Vec<Finding>, files: &[SourceFile], now: Option<i64>) -> Waived {
+pub fn apply_waivers(
+    root: &Path,
+    findings: Vec<Finding>,
+    files: &[SourceFile],
+    sheets: &[StyleFile],
+    now: Option<i64>,
+) -> Waived {
     let by_rel: HashMap<&str, &SourceFile> = files.iter().map(|f| (f.rel.as_str(), f)).collect();
+    let styles: HashMap<&str, &StyleFile> = sheets.iter().map(|s| (s.rel.as_str(), s)).collect();
+    let mut sheet_lines: HashMap<&str, (Vec<String>, Vec<String>)> = HashMap::new();
     let mut outside: HashMap<String, Option<Vec<String>>> = HashMap::new();
     let mut kept = Vec::new();
     let mut waived = BTreeMap::new();
@@ -163,6 +171,9 @@ pub fn apply_waivers(root: &Path, findings: Vec<Finding>, files: &[SourceFile], 
             None
         } else if let Some(sf) = by_rel.get(f.file.as_str()) {
             waiver_at(&sf.raw, Some(sf.code()), f.line)
+        } else if let Some(sheet) = styles.get(f.file.as_str()) {
+            let (raw, code) = sheet_lines.entry(sheet.rel.as_str()).or_insert_with(|| sheet.lines());
+            waiver_at(raw, Some(code), f.line)
         } else {
             let raw = outside.entry(f.file.clone()).or_insert_with(|| read_outside(root, &f.file));
             raw.as_deref().and_then(|raw| waiver_at(raw, None, f.line))
@@ -226,8 +237,13 @@ mod tests {
     fn a_reasoned_waiver_waives_its_check_a_bare_one_is_itself_a_finding() {
         let file =
             source("a.ts", &["const a = x; // tidemark: allow c local-only CLI", "const b = x; // tidemark: allow c"]);
-        let w =
-            apply_waivers(&nowhere(), vec![at("c", "a.ts", 1), at("c", "a.ts", 2), at("c", "a.ts", 2)], &[file], None);
+        let w = apply_waivers(
+            &nowhere(),
+            vec![at("c", "a.ts", 1), at("c", "a.ts", 2), at("c", "a.ts", 2)],
+            &[file],
+            &[],
+            None,
+        );
         assert_eq!(w.waived, BTreeMap::from([("c/r".to_owned(), 1)]));
         assert_eq!(ids(&w), ["c/r@2", "c/r@2", "waivers/no-reason@2"]);
         let nr = w.kept.last().unwrap();
@@ -243,7 +259,7 @@ mod tests {
             "a.ts",
             &["const a = x; // tidemark: allow other a reason", "const b = x; // tidemark: allow other"],
         );
-        let w = apply_waivers(&nowhere(), vec![at("c", "a.ts", 1), at("c", "a.ts", 2)], &[file], None);
+        let w = apply_waivers(&nowhere(), vec![at("c", "a.ts", 1), at("c", "a.ts", 2)], &[file], &[], None);
         assert!(w.waived.is_empty());
         assert_eq!(ids(&w), ["c/r@1", "c/r@2"]);
     }
@@ -252,7 +268,7 @@ mod tests {
     fn a_waiver_alone_on_the_line_above_waives_the_next_line() {
         let file =
             source("a.ts", &["// tidemark: allow c a reason", "const a = x;", "// tidemark: allow c", "const b = x;"]);
-        let w = apply_waivers(&nowhere(), vec![at("c", "a.ts", 2), at("c", "a.ts", 4)], &[file], None);
+        let w = apply_waivers(&nowhere(), vec![at("c", "a.ts", 2), at("c", "a.ts", 4)], &[file], &[], None);
         assert_eq!(w.waived.get("c/r"), Some(&1));
         assert_eq!(ids(&w), ["c/r@4", "waivers/no-reason@3"]);
     }
@@ -260,7 +276,7 @@ mod tests {
     #[test]
     fn a_waiver_trailing_a_line_of_code_does_not_cover_the_next_line() {
         let file = source("a.ts", &["const a = x; // tidemark: allow c a reason", "const b = x;"]);
-        let w = apply_waivers(&nowhere(), vec![at("c", "a.ts", 2)], &[file], None);
+        let w = apply_waivers(&nowhere(), vec![at("c", "a.ts", 2)], &[file], &[], None);
         assert!(w.waived.is_empty());
         assert_eq!(ids(&w), ["c/r@2"]);
     }
@@ -268,7 +284,7 @@ mod tests {
     #[test]
     fn a_finding_about_the_whole_file_is_never_waived() {
         let file = source("a.ts", &["// tidemark: allow c a reason"]);
-        let w = apply_waivers(&nowhere(), vec![at("c", "a.ts", 0), at("c", "a.ts", 1)], &[file], None);
+        let w = apply_waivers(&nowhere(), vec![at("c", "a.ts", 0), at("c", "a.ts", 1)], &[file], &[], None);
         assert_eq!(ids(&w), ["c/r@0"]);
     }
 
@@ -298,7 +314,7 @@ mod tests {
             at("sarif:x", "ci/missing.yml", 1),
             at("sarif:x", "../a.yml", 1),
         ];
-        let w = apply_waivers(&root, findings, &[], None);
+        let w = apply_waivers(&root, findings, &[], &[], None);
         std::fs::remove_dir_all(&root).unwrap();
         assert_eq!(w.waived.get("sarif:x/r"), Some(&2));
         assert_eq!(ids(&w), ["sarif:x/r@5", "sarif:x/r@1", "sarif:x/r@1", "waivers/no-reason@4"]);
@@ -312,7 +328,7 @@ mod tests {
     #[test]
     fn an_expired_waiver_waives_nothing_and_says_so() {
         let file = source("a.ts", &["x(); // tidemark: allow c until 2027-03-01 the cache is optional"]);
-        let w = apply_waivers(&nowhere(), vec![at("c", "a.ts", 1)], &[file], noon("2027-03-02"));
+        let w = apply_waivers(&nowhere(), vec![at("c", "a.ts", 1)], &[file], &[], noon("2027-03-02"));
         assert!(w.waived.is_empty());
         assert_eq!(ids(&w), ["c/r@1"]);
         let f = w.kept.first().unwrap();
@@ -324,7 +340,7 @@ mod tests {
     fn a_dated_waiver_waives_through_its_day_and_when_the_run_has_no_date() {
         for now in [noon("2027-03-01").map(|t| t + DAY / 2 - 1), noon("2026-12-12"), None] {
             let file = source("a.ts", &["x(); // tidemark: allow c until 2027-03-01 the cache is optional"]);
-            let w = apply_waivers(&nowhere(), vec![at("c", "a.ts", 1)], &[file], now);
+            let w = apply_waivers(&nowhere(), vec![at("c", "a.ts", 1)], &[file], &[], now);
             assert_eq!(w.waived.get("c/r"), Some(&1), "at {now:?}");
             assert!(w.kept.is_empty());
         }
@@ -342,7 +358,7 @@ mod tests {
             ],
         );
         let findings = (1..=4).map(|l| at("c", "a.ts", l)).collect();
-        let w = apply_waivers(&nowhere(), findings, &[file], noon("2099-01-01"));
+        let w = apply_waivers(&nowhere(), findings, &[file], &[], noon("2099-01-01"));
         assert_eq!(w.waived.get("c/r"), Some(&4));
         assert!(w.kept.is_empty());
     }
@@ -353,7 +369,7 @@ mod tests {
             "a.ts",
             &["x(); // tidemark: allow c until 2027-03-01", "x(); // tidemark: allow c until 2027-02-30 why"],
         );
-        let w = apply_waivers(&nowhere(), vec![at("c", "a.ts", 1), at("c", "a.ts", 2)], &[file], None);
+        let w = apply_waivers(&nowhere(), vec![at("c", "a.ts", 1), at("c", "a.ts", 2)], &[file], &[], None);
         assert!(w.waived.is_empty());
         assert_eq!(ids(&w), ["c/r@1", "c/r@2", "waivers/no-reason@1"]);
         assert_eq!(w.kept.get(1).unwrap().message, "m (the waiver waives nothing: 2027-02-30 is not a date)");

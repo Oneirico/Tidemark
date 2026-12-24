@@ -2186,7 +2186,7 @@
                     "borderRadius",
                     "border*Radius"
                   ],
-                  "description": "The properties whose numbers are sizes (camelCase; `*` matches any run of characters). Replaces the default list.",
+                  "description": "The properties whose numbers are sizes (`fontSize` or `font-size`; `*` matches any run of characters). Replaces the default list.",
                   "items": {
                     "type": "string"
                   },

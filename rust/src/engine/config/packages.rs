@@ -19,7 +19,6 @@ use serde_json::{Map, Value};
 
 use super::{CONFIG_DIR, CONFIG_FILE, CheckSetting, Config, report_only, strings};
 use crate::checks::Output;
-use crate::checks::context::SourceFile;
 use crate::checks::glob::matches_any;
 use crate::engine::Error;
 use crate::engine::files::walked;
@@ -77,10 +76,17 @@ impl Config {
     }
 }
 
+/// Which of a run's files: places in `Ctx::files` and in `Ctx::stylesheets`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Reach {
+    pub files: Range<usize>,
+    pub sheets: Range<usize>,
+}
+
 /// A run of consecutive files that share one setting of a check.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Part {
-    pub files: Range<usize>,
+    pub reach: Reach,
     pub exclude: Vec<String>,
     pub settings: Map<String, Value>,
 }
@@ -97,16 +103,23 @@ impl Part {
     }
 }
 
-/// How check `id` runs over `files` (sorted by `rel`) when a package sets it:
-/// one part per run of files with one owner, leaving out those it is off for.
-/// `None` when no package names the check, which then runs as it always did.
-pub fn parts(config: &Config, id: &str, files: &[SourceFile]) -> Option<Vec<Part>> {
+/// How check `id` runs over `files`, then `sheets` (paths, each sorted), when
+/// a package sets it: one part per run of files with one owner, leaving out
+/// those it is off for. `None` when no package names the check, which then
+/// runs as it always did.
+pub fn parts(config: &Config, id: &str, files: &[&str], sheets: &[&str]) -> Option<Vec<Part>> {
     if !config.packages.iter().any(|p| p.checks.contains_key(id)) {
         return None;
     }
+    let mut out = runs(config, id, files, |files| Reach { files, sheets: 0..0 });
+    out.extend(runs(config, id, sheets, |sheets| Reach { files: 0..0, sheets }));
+    Some(out)
+}
+
+fn runs(config: &Config, id: &str, files: &[&str], reach: impl Fn(Range<usize>) -> Reach) -> Vec<Part> {
     // A folder's files are consecutive in sorted order, so a package's files
     // are one run, or a few around the nested packages it holds.
-    let owner = |i: usize| files.get(i).and_then(|f| config.package_of(&f.rel)).map(|p| p.dir.as_str());
+    let owner = |i: usize| files.get(i).and_then(|f| config.package_of(f)).map(|p| p.dir.as_str());
     let mut out = Vec::new();
     let mut start = 0;
     for i in 1..=files.len() {
@@ -114,15 +127,15 @@ pub fn parts(config: &Config, id: &str, files: &[SourceFile]) -> Option<Vec<Part
             continue;
         }
         let setting = match files.get(start) {
-            Some(f) => config.check_at(id, &f.rel),
+            Some(f) => config.check_at(id, f),
             None => CheckSetting::Off,
         };
         if let CheckSetting::On { exclude, settings } = setting {
-            out.push(Part { files: start..i, exclude, settings });
+            out.push(Part { reach: reach(start..i), exclude, settings });
         }
         start = i;
     }
-    Some(out)
+    out
 }
 
 /// Read every package config the root's `packages` names. Every problem, in

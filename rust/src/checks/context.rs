@@ -11,6 +11,7 @@ use crate::checks::finding::{Finding, Scope};
 use crate::checks::glob::matches_any;
 use crate::checks::parallel;
 use crate::lang::markdown::{self, Document};
+use crate::lang::stylesheet::{self, Sheet};
 use crate::lang::{self, Pack, Parsed};
 
 /// How long one file may take to parse before it is reported, not trusted.
@@ -84,6 +85,35 @@ impl DocFile {
     }
 }
 
+/// A stylesheet, or a page or component with `<style>` blocks (#141): no pack
+/// reads one, so it is in `others` too, and in no count of source files.
+pub struct StyleFile {
+    /// Repository-relative, forward slashes.
+    pub rel: String,
+    pub is_test: bool,
+    pub scope: Scope,
+    pub text: String,
+    read: OnceLock<Sheet>,
+}
+
+impl StyleFile {
+    pub fn new(rel: String, is_test: bool, scope: Scope, text: String) -> StyleFile {
+        StyleFile { rel, is_test, scope, text, read: OnceLock::new() }
+    }
+
+    pub fn sheet(&self) -> &Sheet {
+        self.read.get_or_init(|| stylesheet::read(&self.rel, &self.text))
+    }
+
+    /// The lines as written, and with the styles' comments blanked: what a
+    /// waiver is read from.
+    pub fn lines(&self) -> (Vec<String>, Vec<String>) {
+        let raw: Vec<String> = self.text.split('\n').map(str::to_owned).collect();
+        let code = lang::blank_comments(&raw, &self.sheet().comments);
+        (raw, code)
+    }
+}
+
 /// A file larger than this is generated or bundled, not maintained by hand:
 /// neither the engine nor a check reads it.
 pub const MAX_BYTES: u64 = 1024 * 1024;
@@ -106,6 +136,8 @@ pub struct Ctx<'a> {
     /// (ADR-0003 §7.2: its defaults hold `docs/**`): the document checks
     /// choose among them by `documents`.
     pub markdown: &'a [DocFile],
+    /// The stylesheets, sorted by `rel`, under the same exclusions as `files`.
+    pub stylesheets: &'a [StyleFile],
     /// The config's `documents`: which Markdown is which, and where it may live.
     pub documents: &'a Documents,
     /// The config's `ownDomains`: hosts that are the repository's own.
@@ -172,7 +204,7 @@ pub struct Edit {
 impl<'a> Ctx<'a> {
     /// A run over `files` alone, with no other files, documents or own domains.
     pub fn new(root: &'a Path, files: &'a [SourceFile]) -> Ctx<'a> {
-        let (others, tree, skipped, markdown, own_domains) = (&[][..], &[][..], &[][..], &[][..], &[][..]);
+        let (others, tree, skipped, own_domains) = (&[][..], &[][..], &[][..], &[][..]);
         let documents = &NO_DOCUMENTS;
         Ctx {
             root,
@@ -180,7 +212,8 @@ impl<'a> Ctx<'a> {
             others,
             tree,
             skipped,
-            markdown,
+            markdown: &[],
+            stylesheets: &[],
             documents,
             own_domains,
             workers: 1,

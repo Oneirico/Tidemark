@@ -28,6 +28,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "stylesheets"
+path = "fuzz_targets/stylesheets.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "config"
 path = "fuzz_targets/config.rs"
 test = false

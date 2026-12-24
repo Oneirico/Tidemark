@@ -24,6 +24,7 @@ pub mod records;
 pub mod seams;
 pub mod shape;
 pub mod styles;
+pub mod stylesheet;
 pub mod testing;
 pub mod text;
 

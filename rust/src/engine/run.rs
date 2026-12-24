@@ -5,13 +5,15 @@ use std::num::NonZeroUsize;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-use crate::checks::context::{Ages, Ctx, DocFile, History, SourceFile};
+use crate::checks::context::{Ages, Ctx, DocFile, History, SourceFile, StyleFile};
 use crate::checks::finding::{Finding, Scope};
 use crate::checks::glob::matches_any;
 use crate::checks::parallel;
 use crate::checks::{self, Check, Output};
 use crate::engine::Error;
-use crate::engine::config::{CheckSetting, Config, Part, ReportOnlyCheck, apply_report_only, load_config, parts};
+use crate::engine::config::{
+    CheckSetting, Config, Part, Reach, ReportOnlyCheck, apply_report_only, load_config, parts,
+};
 use crate::engine::coverage::{self, Shares, import_coverage};
 use crate::engine::files::{self, Collected};
 use crate::engine::health::{Copied, Health, Measured, health_of};
@@ -74,6 +76,9 @@ pub struct RunResult {
     pub sources: Vec<SourceFile>,
     /// The Markdown files read, sorted by `rel`.
     pub markdown: Vec<DocFile>,
+    /// How many stylesheets a check that ran was given: never in `files`,
+    /// which counts source, but an edited one is a changed file (#141).
+    pub stylesheets: usize,
     /// Every function's score (#59); `None` when `complexity` did not run.
     pub health: Option<Health>,
     /// With `coverage`: per module, the share of lines each layer ran.
@@ -90,7 +95,8 @@ pub fn run_checks(root: &Path, options: &RunOptions) -> Result<RunResult, Error>
 /// Run every check `config` enables over `tree`. A commit's tree is judged by
 /// today's config (#51), so the config is given, not read from the tree.
 pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -> Result<RunResult, Error> {
-    let Collected { files, mut others, mut markdown, tree, skipped } = read(root, &config, tree, options)?;
+    let Collected { files, mut others, mut markdown, mut stylesheets, tree, skipped } =
+        read(root, &config, tree, options)?;
     let count = files.len();
     // Partitioned rather than filtered: the files outside `changed` are still
     // the run's (hotspots read them), only not the checks'.
@@ -99,6 +105,7 @@ pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -
         files.into_iter().partition(|f| changed.is_none_or(|c| c.contains(&f.rel)));
     others.retain(|rel| changed.is_none_or(|c| c.contains(rel)));
     markdown.retain(|d| changed.is_none_or(|c| c.contains(&d.rel)));
+    stylesheets.retain(|s| changed.is_none_or(|c| c.contains(&s.rel)));
     let workers = parallel::workers(options.threads);
     parse_all(&judged, workers);
     let ctx = Ctx {
@@ -108,6 +115,7 @@ pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -
         tree: &tree,
         skipped: &skipped,
         markdown: &markdown,
+        stylesheets: &stylesheets,
         documents: &config.documents,
         own_domains: &config.own_domains,
         workers,
@@ -136,13 +144,14 @@ pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -
     } else {
         None
     };
-    let mut waived = apply_waivers(root, acc.findings, &judged, options.now);
+    let mut waived = apply_waivers(root, acc.findings, &judged, &stylesheets, options.now);
     let report_only = apply_report_only(&mut waived.kept, &config.report_only, &acc.ran, options.now);
     // The engine's own rule: always runs, so its baseline entries are always judged.
     acc.ran.push("waivers".to_owned());
     let mut sources = judged;
     sources.extend(rest);
     sources.sort_by(|a, b| a.rel.cmp(&b.rel));
+    let read = acc.ran.iter().filter_map(|id| checks::by_id(id)).any(Check::stylesheets);
     let health = health_of(acc.measured, &acc.copied, &config);
     Ok(RunResult {
         files: count,
@@ -154,6 +163,7 @@ pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -
         skipped: acc.skipped,
         sources,
         markdown,
+        stylesheets: if read { stylesheets.len() } else { 0 },
         health,
         coverage: shares,
         report_only,
@@ -178,6 +188,7 @@ fn read(root: &Path, config: &Config, tree: Tree, options: &RunOptions) -> Resul
         collected.files.retain(|f| within.contains(&f.rel));
         collected.others.retain(|rel| within.contains(rel));
         collected.markdown.retain(|d| within.contains(&d.rel));
+        collected.stylesheets.retain(|s| within.contains(&s.rel));
         collected.tree.retain(|rel| within.contains(rel));
     }
     Ok(collected)
@@ -186,7 +197,9 @@ fn read(root: &Path, config: &Config, tree: Tree, options: &RunOptions) -> Resul
 /// Every check the config enables and `--only` names; with `changed`, only
 /// those that read one file at a time.
 fn run_each(ctx: &Ctx, config: &Config, options: &RunOptions, acc: &mut Acc) {
-    let by_rel: HashMap<&str, &SourceFile> = ctx.files.iter().map(|f| (f.rel.as_str(), f)).collect();
+    let sheets = ctx.stylesheets.iter().map(|s| (s.rel.as_str(), s.scope));
+    let scopes: HashMap<&str, Scope> = ctx.files.iter().map(|f| (f.rel.as_str(), f.scope)).chain(sheets).collect();
+    let files: Vec<&str> = ctx.files.iter().map(|f| f.rel.as_str()).collect();
     let changed = options.changed.as_ref();
     let named = |id: &str| options.only.as_ref().is_none_or(|only| only.iter().any(|o| o == id));
     let mut enabled = Vec::new();
@@ -200,7 +213,8 @@ fn run_each(ctx: &Ctx, config: &Config, options: &RunOptions, acc: &mut Acc) {
         }
         acc.ran.push(check.id().to_owned());
         // A check a package sets runs part by part, each with its own settings (#42).
-        let parts = parts(config, check.id(), ctx.files);
+        let sheets: Vec<&str> = sheets_of(check, ctx).iter().map(|s| s.rel.as_str()).collect();
+        let parts = parts(config, check.id(), &files, &sheets);
         let (exclude, settings) = match config.check(check.id()) {
             CheckSetting::On { exclude, settings } if parts.is_none() => (exclude, settings),
             _ => (Vec::new(), serde_json::Map::new()),
@@ -209,8 +223,13 @@ fn run_each(ctx: &Ctx, config: &Config, options: &RunOptions, acc: &mut Acc) {
     }
     let outs = run_all(ctx, &enabled);
     for (on, out) in enabled.iter().zip(outs) {
-        collect(on.check, out, &on.exclude, &by_rel, changed, acc);
+        collect(on.check, out, &on.exclude, &scopes, changed, acc);
     }
+}
+
+/// The stylesheets `check` is given: none unless it reads them.
+fn sheets_of<'a>(check: &dyn Check, ctx: &Ctx<'a>) -> &'a [StyleFile] {
+    if check.stylesheets() { ctx.stylesheets } else { &[] }
 }
 
 struct Enabled {
@@ -231,11 +250,15 @@ const CHECK_CHUNK: usize = 64;
 /// equivalence test compares the chunked run with.
 fn run_all(ctx: &Ctx, enabled: &[Enabled]) -> Vec<Vec<Output>> {
     let workers = ctx.workers;
-    let jobs = jobs_of(enabled, workers, ctx.files.len());
+    let jobs = jobs_of(enabled, workers, ctx);
     let done = parallel::ordered(jobs.len(), workers, |job| {
-        let Some((i, files, part)) = jobs.get(job) else { return Vec::new() };
-        let (Some(on), Some(files)) = (enabled.get(*i), ctx.files.get(files.clone())) else { return Vec::new() };
-        let ctx = Ctx { files, ..*ctx };
+        let Some((i, reach, part)) = jobs.get(job) else { return Vec::new() };
+        let files = ctx.files.get(reach.files.clone());
+        let stylesheets = ctx.stylesheets.get(reach.sheets.clone());
+        let (Some(on), Some(files), Some(stylesheets)) = (enabled.get(*i), files, stylesheets) else {
+            return Vec::new();
+        };
+        let ctx = Ctx { files, stylesheets, ..*ctx };
         match part.and_then(|p| on.parts.as_ref()?.get(p)) {
             Some(part) => on.check.run(&ctx, &part.settings).into_iter().filter(|o| !part.excludes(o)).collect(),
             None => on.check.run(&ctx, &on.settings),
@@ -251,29 +274,39 @@ fn run_all(ctx: &Ctx, enabled: &[Enabled]) -> Vec<Vec<Output>> {
     outs
 }
 
-/// (check, files, part): the checks that run whole first, as the longest
+/// (check, its files, part): the checks that run whole first, as the longest
 /// jobs should start before the short ones that can fill in around them.
-fn jobs_of(enabled: &[Enabled], workers: usize, n: usize) -> Vec<(usize, Range<usize>, Option<usize>)> {
-    let chunked = |on: &Enabled| workers > 1 && n > 0 && on.check.by_chunk();
-    let split = |r: Range<usize>| -> Vec<Range<usize>> {
-        if workers == 1 {
-            return vec![r];
-        }
-        r.clone().step_by(CHECK_CHUNK).map(|start| start..r.end.min(start + CHECK_CHUNK)).collect()
-    };
-    let mut jobs: Vec<(usize, Range<usize>, Option<usize>)> = Vec::new();
+fn jobs_of(enabled: &[Enabled], workers: usize, ctx: &Ctx) -> Vec<(usize, Reach, Option<usize>)> {
+    let all = |on: &Enabled| Reach { files: 0..ctx.files.len(), sheets: 0..sheets_of(on.check, ctx).len() };
+    let chunked = |on: &Enabled| workers > 1 && on.check.by_chunk();
+    let mut jobs: Vec<(usize, Reach, Option<usize>)> = Vec::new();
     let whole = enabled.iter().enumerate().filter(|(_, on)| !chunked(on) && on.parts.is_none());
-    jobs.extend(whole.map(|(i, _)| (i, 0..n, None)));
+    jobs.extend(whole.map(|(i, on)| (i, all(on), None)));
     for (i, on) in enabled.iter().enumerate() {
         // Only a `by_chunk` check has parts (#42): running it a part at a
         // time is running it whole, with each part's own settings.
-        let parts = on.parts.iter().flatten().enumerate();
-        jobs.extend(parts.flat_map(|(p, part)| split(part.files.clone()).into_iter().map(move |r| (i, r, Some(p)))));
+        for (p, part) in on.parts.iter().flatten().enumerate() {
+            jobs.extend(split(&part.reach, workers).into_iter().map(|r| (i, r, Some(p))));
+        }
         if on.parts.is_none() && chunked(on) {
-            jobs.extend(split(0..n).into_iter().map(|r| (i, r, None)));
+            jobs.extend(split(&all(on), workers).into_iter().map(|r| (i, r, None)));
         }
     }
     jobs
+}
+
+/// `reach` a chunk at a time, its stylesheets after its files, as a check
+/// run on both reads them.
+fn split(reach: &Reach, workers: usize) -> Vec<Reach> {
+    if workers == 1 {
+        return vec![reach.clone()];
+    }
+    let chunks = |r: &Range<usize>| {
+        let end = r.end;
+        r.clone().step_by(CHECK_CHUNK).map(move |start| start..end.min(start + CHECK_CHUNK))
+    };
+    let files = chunks(&reach.files).map(|files| Reach { files, sheets: 0..0 });
+    files.chain(chunks(&reach.sheets).map(|sheets| Reach { files: 0..0, sheets })).collect()
 }
 
 /// What the checks hand back, gathered.
@@ -296,7 +329,7 @@ fn collect(
     check: &dyn Check,
     out: Vec<Output>,
     exclude: &[String],
-    by_rel: &HashMap<&str, &SourceFile>,
+    scopes: &HashMap<&str, Scope>,
     changed: Option<&BTreeSet<String>>,
     acc: &mut Acc,
 ) {
@@ -328,8 +361,8 @@ fn collect(
                 if f.check.is_empty() {
                     check.id().clone_into(&mut f.check);
                 }
-                if let Some(file) = by_rel.get(f.file.as_str()) {
-                    f.scope = file.scope;
+                if let Some(scope) = scopes.get(f.file.as_str()) {
+                    f.scope = *scope;
                 }
                 if f.scope == Scope::Tooling {
                     f.severity = f.severity.down();

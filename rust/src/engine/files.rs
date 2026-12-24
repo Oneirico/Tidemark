@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use crate::checks::context::{DocFile, MAX_BYTES, SourceFile};
+use crate::checks::context::{DocFile, MAX_BYTES, SourceFile, StyleFile};
 use crate::checks::documents::is_markdown;
 use crate::checks::finding::Scope;
 use crate::checks::glob::matches_any;
@@ -11,6 +11,7 @@ use crate::checks::parallel;
 use crate::engine::Error;
 use crate::engine::config::Config;
 use crate::lang;
+use crate::lang::stylesheet::is_stylesheet;
 
 // Never authored source: dependencies, build output, caches, virtualenvs.
 const ALWAYS_SKIPPED_DIRS: &[&str] = &[
@@ -91,6 +92,8 @@ pub struct Collected {
     /// its defaults hold `docs/**`), sorted by `rel`. One that is too large
     /// or not UTF-8 is left out, as a source file would be.
     pub markdown: Vec<DocFile>,
+    /// The stylesheets among `others`, read, sorted by `rel`.
+    pub stylesheets: Vec<StyleFile>,
     /// Every file found, excluded or not, by `rel`, sorted: what is in the
     /// tree, for a check that asks whether a path a document names exists.
     pub tree: Vec<String>,
@@ -165,16 +168,24 @@ struct Sorter<'a> {
     files: Vec<SourceFile>,
     others: Vec<String>,
     markdown: Vec<DocFile>,
+    stylesheets: Vec<StyleFile>,
     tree: Vec<String>,
 }
 
 impl<'a> Sorter<'a> {
     fn new(config: &'a Config) -> Sorter<'a> {
-        Sorter { config, files: Vec::new(), others: Vec::new(), markdown: Vec::new(), tree: Vec::new() }
+        Sorter {
+            config,
+            files: Vec::new(),
+            others: Vec::new(),
+            markdown: Vec::new(),
+            stylesheets: Vec::new(),
+            tree: Vec::new(),
+        }
     }
 
-    /// A source file the config does not exclude, or any Markdown file: its
-    /// text is wanted. Any other file it does not exclude is kept by path.
+    /// A source file or stylesheet the config does not exclude, or any
+    /// Markdown file: its text is wanted. Any other file it does not exclude is kept by path.
     fn wants(&mut self, rel: &str) -> bool {
         // `exclude` holds `docs/**` by default: it is about code, not documents.
         self.tree.push(rel.to_owned());
@@ -184,7 +195,7 @@ impl<'a> Sorter<'a> {
         }
         if lang::pack_of(rel).is_none() {
             self.others.push(rel.to_owned());
-            return doc;
+            return doc || is_stylesheet(rel);
         }
         true
     }
@@ -197,11 +208,14 @@ impl<'a> Sorter<'a> {
             }
             return;
         }
-        let (Some(pack), Some(text)) = (lang::pack_of(&rel), text) else { return };
+        let Some(text) = text else { return };
         let config = self.config;
         let is_test = matches_any(&rel, &config.tests);
         let scope = if matches_any(&rel, &config.tooling) { Scope::Tooling } else { Scope::Runtime };
-        self.files.push(SourceFile::new(abs, rel, pack, is_test, scope, text));
+        match lang::pack_of(&rel) {
+            Some(pack) => self.files.push(SourceFile::new(abs, rel, pack, is_test, scope, text)),
+            None => self.stylesheets.push(StyleFile::new(rel, is_test, scope, text)),
+        }
     }
 
     fn done(mut self) -> Collected {
@@ -210,11 +224,13 @@ impl<'a> Sorter<'a> {
         self.files.sort_by(|a, b| a.rel.cmp(&b.rel));
         self.others.sort();
         self.markdown.sort_by(|a, b| a.rel.cmp(&b.rel));
+        self.stylesheets.sort_by(|a, b| a.rel.cmp(&b.rel));
         self.tree.sort();
         Collected {
             files: self.files,
             others: self.others,
             markdown: self.markdown,
+            stylesheets: self.stylesheets,
             tree: self.tree,
             skipped: Vec::new(),
         }
