@@ -1,6 +1,7 @@
 //! The text report, and the one-sentence summary the JSON carries.
 use std::collections::BTreeMap;
 
+use super::coupling::coupling_text;
 use super::report_only::report_only_text;
 use super::strict::stale_text;
 use super::{
@@ -233,6 +234,8 @@ pub fn text(view: &View) -> String {
     }
     if !view.gating {
         lines.extend(hotspot_text(view.hotspots.unwrap_or_default(), view.mark, view.hotspots_window));
+        let coupled = view.coupling.zip(view.hotspots_window);
+        lines.extend(coupled.map(|(c, window)| coupling_text(c, window)).unwrap_or_default());
         lines.extend(follows_text(view.follows.unwrap_or_default(), view.mark));
         lines.extend(view.records.map(|r| records_text(r, view.mark)).unwrap_or_default());
         lines.extend(view.health.map(health_text).unwrap_or_default());

@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use super::{Changed, Counts, Follows, HotWindow, Hotspot, Mark, Records, View, counts, sorted, summary, total_waived};
+use super::{
+    Changed, Counts, Coupling, Follows, HotWindow, Hotspot, Mark, Records, View, counts, sorted, summary, total_waived,
+};
 use crate::checks::dependencies::{NewDependency, new_dependencies_of};
 use crate::checks::finding::Finding;
 use crate::engine::baseline::Fell;
@@ -79,6 +81,8 @@ struct Scorecard<'a> {
     hotspots: Option<&'a [Hotspot]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     hotspots_window: Option<HotWindow<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    change_coupling: Option<&'a Coupling>,
     #[serde(skip_serializing_if = "Option::is_none")]
     test_follows_code: Option<&'a [Follows]>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -155,6 +159,7 @@ pub fn json(view: &View) -> String {
         changed: view.changed,
         hotspots: view.hotspots,
         hotspots_window: view.hotspots_window,
+        change_coupling: view.coupling,
         test_follows_code: view.follows,
         decision_records: view.records,
         checks: InRunOrder(checks),

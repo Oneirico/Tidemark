@@ -95,7 +95,9 @@ Options: --root <dir> (default: cwd) · --format text|json|sarif|markdown ·
          --changed (check, report): only the files that differ from HEAD (or
            from --base); short text, for an agent's edit hook ·
          --since 30d|12w|<YYYY-MM-DD> (report): rank the hotspots by commits
-           in that window, up to HEAD's commit, instead of since --base
+           in that window, up to HEAD's commit, instead of since --base, and
+           list the files that keep changing together, with or without an
+           import between them (#147)
 
 The sweep, which reads every repository a GitHub App can see, is a script
 around this binary, not part of it (ADR-0003 §2.3).
@@ -276,6 +278,7 @@ fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         changed: None,
         hotspots: None,
         hotspots_window: None,
+        coupling: None,
         follows: None,
         records: None,
         health: run.health.as_ref(),
