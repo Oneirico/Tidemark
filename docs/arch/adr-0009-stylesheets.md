@@ -60,7 +60,7 @@ and is not covered by this.
 
 ## 6. Amendment 2 — CSS in strings of code (#151)
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-24
 
 §2 names the files the reader reads. CSS is also written in the template
