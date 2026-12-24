@@ -153,11 +153,15 @@ pub trait Check: Sync {
     /// present that a check skipped. Declare every capability `run` gives up
     /// on a file without; `tests_languages` holds this to the source.
     fn reads(&self) -> Reads;
+    /// Whether it reads `Ctx::stylesheets`, which no pack does (#141).
+    fn stylesheets(&self) -> bool {
+        false
+    }
     /// Reads one file at a time, so it can run on only the changed files.
     fn per_file(&self) -> bool;
     /// Its output over files `a` then `b` is its output over `a` followed by
-    /// its output over `b`, and it reads nothing of `Ctx` but `files` and
-    /// `own_domains`: nothing carried from one file to the next, nothing from
+    /// its output over `b`, and it reads nothing of `Ctx` but `files`,
+    /// `stylesheets` (after `files`) and `own_domains`: nothing carried from one file to the next, nothing from
     /// `others`. The engine may then run it on chunks of the files at once
     /// (#77). Off unless a check says so: a wrong yes changes the output.
     fn by_chunk(&self) -> bool {

@@ -14,6 +14,9 @@ pub mod schema;
 pub mod uri;
 pub mod waivers;
 
+#[cfg(test)]
+mod tests_stylesheets;
+
 use std::fmt;
 
 /// Every way the engine refuses to answer. Each says which file, and why.

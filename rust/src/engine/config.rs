@@ -25,7 +25,7 @@ use impact::read_impact;
 pub use impact::{DEFAULT_IMPACT_TESTS, ImpactRule, ImpactSettings};
 use mutate::read_mutate;
 pub use mutate::{MutateCommand, MutateSettings, mutate_settings};
-pub use packages::{Package, Part, inside, parts};
+pub use packages::{Package, Part, Reach, inside, parts};
 use paths::{DEFAULT_EXCLUDE, DEFAULT_TESTS, DEFAULT_TOOLING, merge_list, owned, read_paths, strings};
 use report_only::take_report_only;
 pub use report_only::{ReportOnly, ReportOnlyCheck, apply_report_only, report_only_schema};

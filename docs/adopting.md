@@ -185,7 +185,7 @@ and the rule fails loudly rather than passing empty.
 ### Styles that take their values from tokens
 
 `style-literals` counts the sizes, colours and z-index values typed by hand
-into style objects. Its first run records the debt; from then on a change
+into style objects and stylesheets (`.css` files and `<style>` blocks). Its first run records the debt; from then on a change
 may lower a file's count and never raise it, so new code takes its values
 from the tokens and old code moves to them as it is touched. Tell it which
 files define the tokens, since their literals are the scale itself, and
@@ -201,8 +201,10 @@ which values are no step on a scale:
 
 `sizes` and `allow` replace their defaults (`tidemark schema` shows them);
 `percentages: false` counts `50%` too, and `ignore: ["colour"]` leaves a kind
-out while the colour tokens do not exist yet. It reads style objects only, and
-cannot see the rendered page: a width that overflows at 320 px is a browser
+out while the colour tokens do not exist yet. In a stylesheet, custom
+properties are the tokens wherever they are defined, so `tokens` is only for a
+file whose rules are the scale too. Hidden text's `1px` box and `-1px` margin
+are counted unless `allow` holds them. The check cannot see the rendered page: a width that overflows at 320 px is a browser
 test's to find.
 
 ## 3. Record the mark
