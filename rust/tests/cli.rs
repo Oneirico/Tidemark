@@ -515,6 +515,19 @@ fn changed_names_new_debt_in_the_touched_files_only_and_untracked_files_count() 
 }
 
 #[test]
+fn an_edited_stylesheet_is_judged_with_changed_and_against_a_base() {
+    let (r, start) = git_repo("sheet", &[("src/a.css", "a { gap: 8px }\n")]);
+    r.write("src/a.css", "a { gap: 8px; top: 9px }\n");
+    let (code, out, _) = r.run(&["check", "--changed"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains(" to fix in 1 changed file, against the baseline:\n") && out.contains("src/a.css:1"), "{out}");
+    assert_eq!(r.code(&["check", "--base", &start]), 1);
+    // The nearest pass: another value in place of the one that was there.
+    r.write("src/a.css", "a { gap: 10px }\n");
+    assert_eq!(r.code(&["check", "--base", &start]), 0);
+}
+
+#[test]
 fn changed_an_edit_that_grows_an_over_file_fails_one_that_does_not_passes() {
     let (r, _) = git_repo("changed-grow", &[("src/old.ts", &lines(9, "o"))]);
     assert_eq!(r.code(&["baseline"]), 0);

@@ -91,13 +91,15 @@ fn findings_across_many_chunks_come_back_once_and_in_order() {
             i % 5
         );
         tree.insert(format!("test/f{i}.test.ts"), test.into_bytes());
+        // Read after every source file, on one thread as on many (#141).
+        tree.insert(format!("src/m{:03}/f{i}.css", i % 13), format!("a {{ gap: {}px }}", i + 1).into_bytes());
     }
     let root = Path::new("/tidemark-threads-test-nowhere");
     let rules = same_on_one_thread_and_many(root, Tree::Memory(&tree));
     assert!(rules > 600, "{rules} findings: the tree should plant more than it does");
     let (json, ..) = on(root, Tree::Memory(&tree), None);
     assert_eq!(json.matches("SHARED_KEY is read").count(), 1, "{json}");
-    for check in ["source-pins", "tag-dispatch", "cycles", "dark-tests"] {
+    for check in ["source-pins", "tag-dispatch", "cycles", "dark-tests", "style-literals"] {
         assert!(json.contains(&format!("\"check\": \"{check}\"")), "{check} found nothing: {json}");
     }
 }

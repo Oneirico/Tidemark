@@ -186,7 +186,7 @@ fn of_files(root: &Path, files: &BTreeSet<String>, only: Option<Vec<String>>, fo
         mark: Mark::Baseline,
         changed: Some(Changed {
             against: "HEAD",
-            files: run.sources.iter().filter(|f| files.contains(&f.rel)).count(),
+            files: run.sources.iter().filter(|f| files.contains(&f.rel)).count() + run.stylesheets,
             skipped: &run.skipped,
         }),
         hotspots: None,

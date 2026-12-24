@@ -190,7 +190,7 @@ pub(super) fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
     findings.extend(health_fell(&args.root, &scope, run.health.as_ref(), old_health.as_ref(), &run.config)?);
     let changed = scope.changed.as_ref().map(|c| Changed {
         against: &scope.commit,
-        files: run.sources.iter().filter(|f| c.contains(&f.rel)).count(),
+        files: run.sources.iter().filter(|f| c.contains(&f.rel)).count() + run.stylesheets,
         skipped: &run.skipped,
     });
     let root = args.root.display().to_string();

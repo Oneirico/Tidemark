@@ -38,6 +38,13 @@ pub fn table() -> String {
         lines.push(format!("| `{}` | {needs} | {} |", check.id(), cells.join(" | ")));
     }
     lines.push(String::new());
+    let sheets: Vec<String> =
+        checks::all().iter().filter(|c| c.stylesheets()).map(|c| format!("`{}`", c.id())).collect();
+    lines.push(format!(
+        "Stylesheets (`.css`, and the `<style>` blocks of `.html`, `.astro`, `.svelte` and `.vue` files) are no pack's, so they are in no column: only {} reads their styles.",
+        sheets.join(", ")
+    ));
+    lines.push(String::new());
     lines.push(format!("No source file through a language: {}.", none.join(", ")));
     lines.push(String::new());
     lines.join("\n")

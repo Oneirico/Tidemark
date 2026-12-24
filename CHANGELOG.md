@@ -7,6 +7,16 @@ versions: [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+### Adopters must
+- **Expect `style-literals` findings in stylesheets** (#141). The check now
+  reads `.css` files (not `*.min.css`) and the `<style>` blocks of `.html`,
+  `.astro`, `.svelte` and `.vue` files, with the kinds and settings it has for
+  style objects, whose counts do not change. `var(--…)` and a custom
+  property's own value pass. Record today's count with
+  `tidemark baseline --accept-new` in a reviewed change; or list files that
+  are not yours to change under the check's `exclude`. `.scss`, `.sass` and
+  `.less` are not read. `sizes` may be written `font-size` or `fontSize`.
+
 ## [0.10.0] — 2026-12-22
 
 The first version released through a candidate (`v0.10.0-rc.1`).

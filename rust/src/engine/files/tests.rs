@@ -283,3 +283,18 @@ fn enter_reaches_a_skipped_folder_through_another_and_a_bare_name_anywhere() {
     assert!(!entered("a/coveragex", &e(&["a/coverage"])));
     assert!(!entered("b/coverage", &e(&["a/coverage/**"])));
 }
+
+#[test]
+fn a_stylesheet_is_read_and_stays_among_the_files_no_pack_reads() {
+    let root = Path::new("/nowhere");
+    let config = load_config(root).unwrap();
+    let blobs: BTreeMap<String, Vec<u8>> = ["src/b.css", "src/a.vue", "docs/x.css", "src/c.scss"]
+        .into_iter()
+        .map(|rel| (rel.to_owned(), b"a{}".to_vec()))
+        .collect();
+    let got = collect_blobs(root, &blobs, &config);
+    let sheets: Vec<&str> = got.stylesheets.iter().map(|s| s.rel.as_str()).collect();
+    assert_eq!(sheets, ["src/a.vue", "src/b.css"]);
+    assert_eq!(got.others, ["src/a.vue", "src/b.css", "src/c.scss"]);
+    assert!(got.files.is_empty());
+}
