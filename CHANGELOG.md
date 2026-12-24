@@ -69,6 +69,14 @@ versions: [docs/releasing.md](docs/releasing.md).
   manifests and generated files are left out, and a shallow clone is not
   counted. In text, Markdown and the JSON (`changeCoupling`); report only, no
   gate and no baseline entry: [the command line](docs/cli.md#files-that-change-together).
+- **`tidemark explain <check>`** (#156) prints what a check finds, the
+  languages it reads, its settings with their defaults, how to waive a finding
+  and whether `--accept-new` may record one. The MCP server's `explain` gives
+  the same text, and the hint a failing `check` prints names the command. JSON
+  and SARIF do not change: [the command line](docs/cli.md#explain-a-check).
+- **`--help` and `-h` work alone and after every command** (#156), as do `-V`
+  and `tidemark version`. An unknown command or option names the nearest real
+  one. A usage or list cut short by `| head` is no error.
 
 ### Changed
 - `style-literals` names the token a hand-typed value equals (#146):

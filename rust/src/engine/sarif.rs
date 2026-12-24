@@ -34,6 +34,12 @@ pub struct Imported {
 // baselined secret is still a leaked secret. Cleared by removal or a waiver.
 const SECRET_SCANNERS: [&str; 3] = ["gitleaks", "trufflehog", "detect-secrets"];
 
+/// Whether `--accept-new` leaves a tool's findings out unless the config says
+/// otherwise (`sarif.<driver>.noAccept`).
+pub(crate) fn secret_scanner(driver: &str) -> bool {
+    SECRET_SCANNERS.iter().any(|s| driver.contains(s))
+}
+
 /// Read each `--import` file as findings relative to `root`.
 pub fn import_sarif(root: &Path, paths: &[PathBuf], config: &Config) -> Result<Imported, Error> {
     let root = std::path::absolute(root).map_err(|e| Error::Io(format!("{}: {e}", root.display())))?;
@@ -87,7 +93,7 @@ fn text_of(v: &Value, pointer: &str) -> Option<String> {
 
 /// One run's results.
 mod read {
-    use super::{Finding, Path, SECRET_SCANNERS, SarifSettings, Severity, Value, stable_rule_id, text_of};
+    use super::{Finding, Path, SarifSettings, Severity, Value, stable_rule_id, text_of};
     use std::collections::BTreeMap;
 
     pub(super) type Lines = BTreeMap<String, Vec<String>>;
@@ -101,7 +107,7 @@ mod read {
     ) -> Result<Vec<Finding>, String> {
         let rules = rule_index(run);
         let bases = run.get("originalUriBaseIds");
-        let no_accept = settings.no_accept.unwrap_or_else(|| SECRET_SCANNERS.iter().any(|s| driver.contains(s)));
+        let no_accept = settings.no_accept.unwrap_or_else(|| super::secret_scanner(driver));
         let mut out = Vec::new();
         for (i, r) in run.get("results").and_then(Value::as_array).into_iter().flatten().enumerate() {
             let at = |m: String| format!("result {i}: {m}");

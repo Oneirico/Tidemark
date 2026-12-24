@@ -67,7 +67,7 @@ fn footer(view: &View, fresh: usize) -> Vec<String> {
     }
     if view.gating && fresh > 0 {
         lines.push(format!(
-            "  FAIL: {fresh} new finding{}. Fix each, or waive one with `tidemark: allow <check> <reason>`.",
+            "  FAIL: {fresh} new finding{}. Fix each, or waive one with `tidemark: allow <check> <reason>`; `tidemark explain <check>` says what a check wants.",
             plural(fresh)
         ));
     }
@@ -93,7 +93,7 @@ fn changed_text(view: &View, changed: &Changed) -> String {
     }
     if view.gating {
         lines.push(
-            "Fix these before going on; a deliberate exception takes `tidemark: allow <check> <reason>` on the line."
+            "Fix these before going on; a deliberate exception takes `tidemark: allow <check> <reason>` on the line. `tidemark explain <check>` says what a check wants."
                 .to_owned(),
         );
     }
@@ -347,7 +347,7 @@ mod tests {
         let fs = [finding(Severity::High, "a.js", 3, true), finding(Severity::Low, "old.js", 1, false)];
         let mut v = view(&fs, &ran, &waived, true);
         v.changed = Some(Changed { against: COMMIT, files: 1, skipped: &skipped });
-        let want = "tidemark: 1 to fix in 1 changed file, against the baseline:\n  a.js:3  does not parse  [parse/syntax]\nFix these before going on; a deliberate exception takes `tidemark: allow <check> <reason>` on the line.\n(cycles, tag-dispatch run in the full check)\n";
+        let want = "tidemark: 1 to fix in 1 changed file, against the baseline:\n  a.js:3  does not parse  [parse/syntax]\nFix these before going on; a deliberate exception takes `tidemark: allow <check> <reason>` on the line. `tidemark explain <check>` says what a check wants.\n(cycles, tag-dispatch run in the full check)\n";
         assert_eq!(text(&v), want);
         let old = [finding(Severity::Low, "old.js", 1, false)];
         let mut v = view(&old, &ran, &waived, true);

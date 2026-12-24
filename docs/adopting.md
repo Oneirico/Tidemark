@@ -448,7 +448,7 @@ a local command, from the repository's root or with `--root <dir>`:
 | Tool | Arguments | Answers |
 |---|---|---|
 | `check` | `files` (paths from the root), or `base` (a commit), or neither; `format`: `text` or `json` | With `files`: those files and the checks that read one file at a time, against the baseline, like `check --changed`. Without: the full `check`, or `check --base` |
-| `explain` | `check` (`size`, or a finding's `complexity/cyclomatic`), optionally `file` | What the check looks for, and with `file`, what it finds there now |
+| `explain` | `check` (`size`, or a finding's `complexity/cyclomatic`), optionally `file` | What [`tidemark explain`](cli.md#explain-a-check) prints, and with `file`, what the check finds there now |
 
 Findings above the mark come back as an ordinary result, and the report says
 what to fix. A broken config is a result with `isError` set. A malformed

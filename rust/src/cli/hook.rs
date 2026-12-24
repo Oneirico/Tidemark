@@ -23,7 +23,9 @@ use std::io::{IsTerminal, Read};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use super::{error_text, judged, parse_args};
+use super::help::{asks_help, unknown_option};
+use super::nearest::{did_you_mean, nearest};
+use super::{error_text, judged, parse_args, said, say};
 
 mod agent;
 mod settings;
@@ -31,6 +33,27 @@ mod write;
 
 pub(super) use agent::{Agent, NAMES};
 pub(super) use settings::{RUNNER, write_agent_hooks};
+
+const USAGE: &str = "\
+tidemark hook edit|stop|write [--agent claude|gemini|codex|copilot]
+
+  Run by a coding agent, which describes its own event on stdin.
+
+  edit      after an edit: the files that differ from HEAD, by the checks that
+            read one file at a time
+  stop      before the agent says it is done: the full check, and the check
+            against $TIDEMARK_BASE when that is set
+  write     before a file is written: a new Markdown file outside
+            documents.homes is refused
+  --agent   whose events and answers to speak (default: claude)
+
+`tidemark init --agent-hooks` writes the hooks where each agent reads them.
+
+Exit, for claude: 0 nothing to fix · 2 findings, on stderr, for the agent ·
+1 Tidemark could not run, for the person.
+";
+
+const KINDS: &[&str] = &["edit", "stop", "write"];
 
 /// What the agent says on stdin that the hook reads: every agent here names
 /// these two fields alike.
@@ -98,6 +121,9 @@ fn parse_hook_args(argv: &[String]) -> Result<(&str, Agent), String> {
     let usage = || format!("tidemark hook: say edit, stop or write, then optionally --agent <{NAMES}>");
     let kind = match argv.first().map(String::as_str) {
         Some(kind @ ("edit" | "stop" | "write")) => kind,
+        Some(other) if !nearest(other, KINDS).is_empty() => {
+            return Err(usage() + &did_you_mean(&nearest(other, KINDS)));
+        }
         _ => return Err(usage()),
     };
     match argv.get(1..).unwrap_or_default() {
@@ -105,6 +131,9 @@ fn parse_hook_args(argv: &[String]) -> Result<(&str, Agent), String> {
         [flag, name] if flag == "--agent" => Agent::named(name)
             .map(|a| (kind, a))
             .ok_or_else(|| format!("tidemark hook: unknown agent \"{name}\" (say {NAMES})")),
+        [flag, ..] if flag.starts_with('-') && flag != "--agent" => {
+            Err(format!("tidemark: {}", unknown_option(flag, &["--agent", "--help"], "tidemark hook --help")))
+        }
         _ => Err(usage()),
     }
 }
@@ -139,6 +168,10 @@ fn var(name: &str) -> Option<String> {
 }
 
 pub(super) fn main(argv: &[String], cwd: &Path) -> ExitCode {
+    // Before stdin is read: a person asking for help sends none.
+    if asks_help(argv, "--agent") {
+        return said(USAGE);
+    }
     let (kind, agent) = match parse_hook_args(argv) {
         Ok(v) => v,
         Err(e) => {
@@ -160,7 +193,10 @@ pub(super) fn main(argv: &[String], cwd: &Path) -> ExitCode {
     let runs = plan(kind, base.as_deref()).into_iter().map(|run| run_one(run, &root, cwd)).collect();
     let (code, report) = verdict(kind, runs, input.stop_hook_active);
     let reply = agent.answer(kind, code, &report);
-    print!("{}", reply.out);
+    // The exit code is the answer, whether or not anyone still reads.
+    if let Err(e) = say(&reply.out) {
+        eprintln!("{}", error_text(&e));
+    }
     eprint!("{}", reply.err);
     ExitCode::from(reply.code)
 }

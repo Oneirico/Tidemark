@@ -34,9 +34,8 @@ pub const WIRING: &str = "\
     git config merge.tidemark.driver \"tidemark merge-baseline %O %A %B\"";
 
 pub fn main(argv: &[String]) -> ExitCode {
-    if argv.iter().any(|a| a == "--help" || a == "-h") {
-        print!("{USAGE}");
-        return ExitCode::SUCCESS;
+    if argv.iter().any(|a| super::help::is_help(a)) {
+        return super::said(USAGE);
     }
     let [o, a, b] = argv else {
         eprintln!("tidemark: merge-baseline takes three files: <ancestor> <ours> <theirs>");

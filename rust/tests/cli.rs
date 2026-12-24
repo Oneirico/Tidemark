@@ -7,6 +7,9 @@ use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[path = "cli/help.rs"]
+mod help;
+
 struct Repo {
     dir: PathBuf,
 }

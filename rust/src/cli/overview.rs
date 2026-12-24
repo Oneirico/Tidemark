@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use super::base::scratch::Scratch;
+use super::help::unknown_option;
 use crate::engine::Error;
 use crate::engine::baseline::{Baseline, read_baseline};
 use crate::engine::config::{Config, load_config};
@@ -43,6 +44,9 @@ pub(super) enum Format {
     /// One self-contained page (#74), drawn from the JSON's value.
     Html,
 }
+
+/// Every option `parse` takes, for the nearest to a mistyped one.
+const OPTIONS: &[&str] = &["--root", "--rounds", "--output", "--format", "--top", "--help"];
 
 #[derive(Debug, PartialEq)]
 pub(super) struct Args {
@@ -107,8 +111,11 @@ pub(super) fn parse(argv: &[String], cwd: &Path) -> Result<Args, String> {
             "--top" => {
                 a.top = value()?.parse().ok().filter(|n| *n > 0).ok_or("--top must be a whole number above 0")?;
             }
-            "--help" | "-h" => a.help = true,
-            other => return Err(format!("unknown option \"{other}\"")),
+            "--help" | "-h" => {
+                a.help = true;
+                return Ok(a);
+            }
+            other => return Err(unknown_option(other, OPTIONS, "tidemark overview --help")),
         }
     }
     if a.rounds.is_empty() && !a.help {

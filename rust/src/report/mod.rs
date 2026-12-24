@@ -15,6 +15,7 @@ use crate::engine::health::Health;
 
 mod coupling;
 mod escape;
+mod explain;
 mod impact;
 mod json;
 mod markdown;
@@ -26,6 +27,7 @@ mod strict;
 mod text;
 
 pub use coupling::{Coupled, Coupling, Pair};
+pub use explain::explained_text;
 pub use impact::{ImpactBase, impact_json};
 pub use json::json;
 pub use markdown::markdown;

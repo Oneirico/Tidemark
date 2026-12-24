@@ -306,3 +306,18 @@ fn a_round_without_a_readable_baseline_has_none_and_nothing_since() {
     assert_eq!(o["rounds"][1]["gate"]["baseline"], Value::Null);
     assert_eq!(o["rounds"][0]["gate"]["baseline"]["sincePrevious"], Value::Null);
 }
+
+fn parsed(words: &[&str]) -> Result<Args, String> {
+    parse(&words.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>(), Path::new("/work"))
+}
+
+#[test]
+fn every_option_listed_is_taken_and_a_mistyped_one_names_the_nearest() {
+    for option in OPTIONS {
+        assert!(parsed(&[option]).err().is_none_or(|e| !e.contains("unknown")), "{option}");
+    }
+    let e = parsed(&["--rot", "x"]).unwrap_err();
+    assert_eq!(e, "unknown option \"--rot\"; did you mean --root? `tidemark overview --help` lists the options");
+    assert!(parsed(&["--help", "--rot"]).unwrap().help);
+    assert!(parsed(&["--root", "--help"]).unwrap_err().contains("needs a value"));
+}
