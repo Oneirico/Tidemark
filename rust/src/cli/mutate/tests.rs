@@ -17,7 +17,10 @@ fn options_parse_and_a_bad_one_is_a_usage_error() {
     assert_eq!(args(&["--max", "1.5"]).unwrap_err(), "--max must be a positive integer");
     assert_eq!(args(&["--format", "sarif"]).unwrap_err(), "--format must be text or json");
     assert_eq!(args(&["--tests", "--plan"]).unwrap_err(), "--tests needs a value");
-    assert_eq!(args(&["--only", "x"]).unwrap_err(), "unknown option \"--only\"");
+    assert_eq!(
+        args(&["--only", "x"]).unwrap_err(),
+        "unknown option \"--only\"; `tidemark mutate --help` lists the options"
+    );
 }
 
 fn entry(n: u32) -> Entry {
@@ -51,4 +54,15 @@ fn recording_follows_this_run_for_mutants_it_ran_and_keeps_the_rest() {
     let accepted = recorded(Some(&was), &fresh, &executed, true);
     assert!(accepted.entries.contains_key("mutation|survived|t.js|new one"));
     assert!(!accepted.entries.contains_key("mutation|survived|t.js|killed now"));
+}
+
+#[test]
+fn every_option_listed_is_taken_and_a_mistyped_one_names_the_nearest() {
+    for option in OPTIONS {
+        assert!(args(&[option]).err().is_none_or(|e| !e.contains("unknown")), "{option}");
+    }
+    let e = args(&["--rot", "x"]).unwrap_err();
+    assert_eq!(e, "unknown option \"--rot\"; did you mean --root? `tidemark mutate --help` lists the options");
+    assert!(args(&["--help", "--rot"]).unwrap().help);
+    assert!(args(&["--root", "--help"]).unwrap_err().contains("needs a value"));
 }

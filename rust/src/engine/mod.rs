@@ -2,6 +2,7 @@
 pub mod baseline;
 pub mod config;
 pub mod coverage;
+pub mod explain;
 pub mod files;
 pub mod health;
 pub mod impact;

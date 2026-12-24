@@ -21,102 +21,43 @@ mod ages;
 mod args;
 mod base;
 mod drift;
+mod explain;
+mod help;
 mod hook;
 mod impact;
 mod init;
 mod mcp;
 mod merge;
 mod mutate;
+mod nearest;
 mod overview;
 mod schema;
 mod since;
 
 pub use args::{Args, Command, Format, parse_args};
+use help::say;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-const HELP: &str = "\
-tidemark <command> [options]
-
-  check      Gate: fail (exit 1) on any finding above the mark — new since
-             the baseline, or a measured one that grew. The default command.
-  report     The same run, never failing: every finding, new ones tagged.
-  baseline   Lower the mark to what is left. Shrink-only; `--accept-new`
-             raises it, which the baseline's diff shows a reviewer.
-             With no baseline yet, records everything (adoption).
-  checks     List the checks.
-  schema     Print the JSON Schema of .tidemark/config.json.
-  languages  Print which languages each check reads, from what it needs
-             and what each language's pack offers (docs/checks.md, #89).
-  init       Write a starter .tidemark/config.json and the first baseline.
-             `--own-domain a.com,b.com` names the organisation's domains;
-             `--force` overwrites an existing config; `--agent-hooks` writes
-             Claude Code's hooks into .claude/settings.json, or with
-             `--agent gemini,codex,copilot` those agents' (#44).
-  mutate     Plant a bug under each test that pins source text, run that
-             test file alone, ratchet the survivors (#42): `tidemark mutate
-             --help`. Runs the repository's own test commands.
-  impact     The change map of one change (#54): `tidemark impact --base
-             <commit>` writes tidemark/impact@1 JSON — the test files that
-             reach each changed file through imports, the changed source no
-             test reaches, and where the graph is blind. Report only.
-  overview   Rounds side by side (#73): `tidemark overview --rounds
-             initial=<ref>,round1=<ref>` measures each commit's tree by
-             today's config — totals, findings per rule and directory,
-             complexity and parameter bands, the most complex functions,
-             the files that moved most. `--format json` writes
-             tidemark/overview@1. Report only: `tidemark overview --help`.
-  hook       `hook edit` / `hook stop` / `hook write`: Claude Code's hooks
-             (#54, #88) — the changed files after an edit, the full check
-             before stopping, and a new Markdown file outside
-             documents.homes refused before it is written; exit 2 hands
-             the findings to the agent. `--agent <name>` answers Gemini
-             CLI, Codex or Copilot in their own terms (#44).
-  merge-baseline <ancestor> <ours> <theirs>
-             git's merge driver for the baseline (#90): merges three
-             versions entry by entry, never weaker than either side; two
-             moves that cannot both hold are left as conflict markers,
-             exit 1. `tidemark merge-baseline --help` says how to wire it.
-  mcp        An MCP server on stdin/stdout for any agent (#44): tools
-             `check` (these files, or the whole tree) and `explain`.
-             `--root <dir>`; no network.
-
-Options: --root <dir> (default: cwd) · --format text|json|sarif|markdown ·
-         --output <file> · --only <id,id> · --accept-new ·
-         --strict (check): fail while an entry that fell is still recorded
-           at its old value — `tidemark baseline` lowers it (#87) ·
-         --own-domain <a.com,b.com> · --force (init) · --agent-hooks (init) ·
-         --import <tool.sarif> (repeatable): another tool's findings, ratcheted ·
-         --coverage: read the test layers' LCOV files (config `coverage`) and
-           ratchet code no layer runs, or only end-to-end layers do ·
-         --base <commit> (check, report): judge against the mark as it stood
-           at that commit — its tree's findings, by today's config — not the
-           baseline file; with it, `report` and JSON also list hotspots ·
-         --changed (check, report): only the files that differ from HEAD (or
-           from --base); short text, for an agent's edit hook ·
-         --since 30d|12w|<YYYY-MM-DD> (report): rank the hotspots by commits
-           in that window, up to HEAD's commit, instead of since --base, and
-           list the files that keep changing together, with or without an
-           import between them (#147)
-
-The sweep, which reads every repository a GitHub App can see, is a script
-around this binary, not part of it (ADR-0003 §2.3).
-
-Exit: 0 clean · 1 findings above the mark (or, strict, a mark not
-lowered) · 2 usage or config error.
-";
+/// The commands that read arguments of their own; None for the others.
+fn with_own_arguments(argv: &[String], cwd: &Path) -> Option<ExitCode> {
+    let (command, rest) = argv.split_first()?;
+    Some(match command.as_str() {
+        "explain" => explain::main(rest),
+        "mutate" => mutate::main(rest, cwd),
+        "hook" => hook::main(rest, cwd),
+        "impact" => impact::main(rest, cwd),
+        "mcp" => mcp::main(rest, cwd),
+        "merge-baseline" => merge::main(rest),
+        "overview" => overview::main(rest, cwd),
+        _ => return None,
+    })
+}
 
 pub fn main(argv: &[String]) -> ExitCode {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    // Commands with arguments of their own.
-    match argv.first().map(String::as_str) {
-        Some("mutate") => return mutate::main(argv.get(1..).unwrap_or_default(), &cwd),
-        Some("hook") => return hook::main(argv.get(1..).unwrap_or_default(), &cwd),
-        Some("impact") => return impact::main(argv.get(1..).unwrap_or_default(), &cwd),
-        Some("mcp") => return mcp::main(argv.get(1..).unwrap_or_default(), &cwd),
-        Some("merge-baseline") => return merge::main(argv.get(1..).unwrap_or_default()),
-        Some("overview") => return overview::main(argv.get(1..).unwrap_or_default(), &cwd),
-        _ => {}
+    if let Some(code) = with_own_arguments(argv, &cwd) {
+        return code;
     }
     let args = match parse_args(argv, &cwd) {
         Ok(a) => a,
@@ -126,11 +67,11 @@ pub fn main(argv: &[String]) -> ExitCode {
         }
     };
     let code = match args.command {
-        Command::Help => print(HELP),
-        Command::Version => print(&format!("{VERSION}\n")),
-        Command::Checks => print(&list_checks()),
-        Command::Schema => print(&schema::text()),
-        Command::Languages => print(&crate::engine::languages::table()),
+        Command::Help => say(help::HELP),
+        Command::Version => say(&format!("{VERSION}\n")),
+        Command::Checks => say(&list_checks()),
+        Command::Schema => say(&schema::text()),
+        Command::Languages => say(&crate::engine::languages::table()),
         Command::Init => init::run(&args),
         Command::Check | Command::Report | Command::Baseline => gate(&args),
     };
@@ -159,11 +100,21 @@ fn own_command<A>(
         }
     };
     if help(&args) {
-        print!("{usage}");
-        return ExitCode::SUCCESS;
+        return said(usage);
     }
     match run(&args) {
         Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("{}", error_text(&e));
+            ExitCode::from(2)
+        }
+    }
+}
+
+/// `body` on stdout, and the exit code of having said it.
+fn said(body: &str) -> ExitCode {
+    match say(body) {
+        Ok(code) => ExitCode::from(code),
         Err(e) => {
             eprintln!("{}", error_text(&e));
             ExitCode::from(2)

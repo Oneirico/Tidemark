@@ -8,6 +8,7 @@ use std::path::{Component, Path};
 use serde_json::{Map, Value, json};
 
 use super::super::base::in_files;
+use super::super::explain;
 use super::super::{Format, VERSION, ages, baseline_path, error_text, judged, parse_args, render, repository_files};
 use super::{Failure, INVALID_PARAMS};
 use crate::checks::finding::Finding;
@@ -15,8 +16,7 @@ use crate::engine::Error;
 use crate::engine::baseline::{compare, compare_floors, read_baseline};
 use crate::engine::config::load_config;
 use crate::engine::run::{RunOptions, Tree, run_with};
-use crate::engine::schema::REPOSITORY;
-use crate::report::{Changed, Mark, View};
+use crate::report::{Changed, Mark, View, explained_text};
 
 pub(super) fn list() -> Value {
     json!([
@@ -41,7 +41,7 @@ pub(super) fn list() -> Value {
         {
             "name": "explain",
             "title": "Why a check failed",
-            "description": "What a check looks for and why it matters. Give `check` as the id or the \
+            "description": "What a check looks for, its settings and defaults, and how to waive a finding. Give `check` as the id or the \
                 `check/rule` a finding names; with `file`, also what that check finds in that file now.",
             "inputSchema": {
                 "type": "object",
@@ -205,28 +205,21 @@ fn of_files(root: &Path, files: &BTreeSet<String>, only: Option<Vec<String>>, fo
 fn explain(args: &Map<String, Value>, root: &Path) -> Result<Ran, Failure> {
     known(args, &["check", "file"])?;
     let asked = string(args, "check")?.ok_or_else(|| invalid("explain needs check: an id such as size"))?;
-    let id = asked.split('/').next().unwrap_or(asked);
-    let Some(c) = crate::checks::all().iter().find(|c| c.id() == id) else {
-        let ids: Vec<&str> = crate::checks::all().iter().map(|c| c.id()).collect();
-        return Err(invalid(format!("no check \"{id}\"; the checks are {}", ids.join(", "))));
-    };
-    let mut text = format!(
-        "{} — {}\n{}\nMore: {REPOSITORY}/blob/v{VERSION}/docs/checks.md\n\
-         A deliberate exception takes `tidemark: allow {} <reason>` on the line; most findings want the code fixed.\n",
-        c.id(),
-        c.title(),
-        c.description(),
-        c.id()
-    );
+    let explained = explain::find(asked)
+        .map_err(|unknown| invalid(format!("{unknown} the checks are {}", explain::ids().join(", "))))?;
+    let mut text = explained_text(&explained, VERSION);
     let Some(file) = string(args, "file")? else { return Ok(Ok(text)) };
     let file = repository_path(file)?;
-    if !c.per_file() {
-        text.push_str(&format!(
-            "\n{} reads the whole repository: call check without files to see its findings.\n",
-            c.id()
-        ));
+    let Some(c) = crate::checks::by_id(&explained.id).filter(|c| c.per_file()) else {
+        let id = &explained.id;
+        text.push_str(&match crate::checks::by_id(id) {
+            Some(_) => {
+                format!("\n{id} reads the whole repository: call check without files to see its findings.\n")
+            }
+            None => format!("\n{id} is not a check this server runs on one file.\n"),
+        });
         return Ok(Ok(text));
-    }
+    };
     let files = BTreeSet::from([file]);
     Ok(of_files(root, &files, Some(vec![c.id().to_owned()]), Format::Text).map(|report| text + "\n" + &report))
 }

@@ -1,6 +1,7 @@
 //! The command line, parsed by hand: no parser crate is compiled in (ADR-0003 §2.4).
 use std::path::{Path, PathBuf};
 
+use super::help::{is_help, unknown_command, unknown_option};
 use super::since::{Window, parse_window};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,6 +56,27 @@ pub struct Args {
 /// network, so it stays a script that runs the binary (ADR-0003 §2.3).
 const SWEEP: &str = "\"sweep\" is not part of the binary: run the sweep wrapper, which runs this binary once per repository (ADR-0003 §2.3)";
 
+/// Every option `parse_args` takes, for the nearest to a mistyped one.
+const OPTIONS: &[&str] = &[
+    "--root",
+    "--format",
+    "--output",
+    "--only",
+    "--own-domain",
+    "--import",
+    "--base",
+    "--since",
+    "--agent",
+    "--accept-new",
+    "--strict",
+    "--force",
+    "--coverage",
+    "--changed",
+    "--agent-hooks",
+    "--version",
+    "--help",
+];
+
 fn command_of(word: &str) -> Result<Command, String> {
     Ok(match word {
         "check" => Command::Check,
@@ -65,8 +87,9 @@ fn command_of(word: &str) -> Result<Command, String> {
         "schema" => Command::Schema,
         "languages" => Command::Languages,
         "help" => Command::Help,
+        "version" => Command::Version,
         "sweep" => return Err(SWEEP.to_owned()),
-        w => return Err(format!("unknown command \"{w}\"")),
+        w => return Err(unknown_command(w)),
     })
 }
 
@@ -91,7 +114,7 @@ fn switch(a: &mut Args, flag: &str) -> bool {
         "--strict" => a.strict = true,
         "--force" => a.force = true,
         "--coverage" => a.coverage = true,
-        "--version" => a.command = Command::Version,
+        "--version" | "-V" => a.command = Command::Version,
         "--changed" => a.changed = true,
         "--agent-hooks" => a.agent_hooks = true,
         _ => return false,
@@ -123,8 +146,12 @@ pub fn parse_args(argv: &[String], cwd: &Path) -> Result<Args, String> {
     if let Some(first) = rest.next_if(|w| !w.starts_with('-')) {
         a.command = command_of(first)?;
     }
-    // `mutate` and `hook` read their own arguments (cli/mutate.rs, cli/hook.rs).
+    // `mutate`, `hook` and the like read their own arguments (cli/mutate.rs, cli/hook.rs).
     while let Some(flag) = rest.next() {
+        if is_help(flag) {
+            a.command = Command::Help;
+            return Ok(a);
+        }
         if switch(&mut a, flag) {
             continue;
         }
@@ -142,7 +169,7 @@ pub fn parse_args(argv: &[String], cwd: &Path) -> Result<Args, String> {
             "--base" => a.base = Some(value()?.to_owned()),
             "--since" => a.since = Some(parse_window(value()?)?),
             "--agent" => a.agents.extend(list(value()?)),
-            f => return Err(format!("unknown option \"{f}\"")),
+            f => return Err(unknown_option(f, OPTIONS, "tidemark --help")),
         }
     }
     Ok(a)
@@ -150,6 +177,7 @@ pub fn parse_args(argv: &[String], cwd: &Path) -> Result<Args, String> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::help::HELP;
     use super::*;
 
     fn parse(words: &[&str]) -> Result<Args, String> {
@@ -205,14 +233,58 @@ mod tests {
     }
 
     #[test]
-    fn version_is_a_flag() {
-        assert_eq!(parse(&["--version"]).unwrap().command, Command::Version);
+    fn version_and_help_are_flags_and_commands_alone_or_after_a_command() {
+        for words in [&["--version"][..], &["-V"], &["version"], &["check", "-V"]] {
+            assert_eq!(parse(words).unwrap().command, Command::Version, "{words:?}");
+        }
+        for words in [&["--help"][..], &["-h"], &["help"], &["check", "--help"], &["report", "--root", "x", "-h"]] {
+            assert_eq!(parse(words).unwrap().command, Command::Help, "{words:?}");
+        }
+    }
+
+    #[test]
+    fn a_value_that_looks_like_help_is_the_value() {
+        let a = parse(&["check", "--root", "-h", "--output", "help", "--only", "version"]).unwrap();
+        assert_eq!((a.command, a.root.as_path()), (Command::Check, Path::new("/work/-h")));
+        assert_eq!(a.output, Some(PathBuf::from("help")));
+        assert_eq!(a.only, Some(vec!["version".to_owned()]));
+        assert_eq!(parse(&["check", "--output", "-V"]).unwrap().command, Command::Check);
+        assert_eq!(parse(&["check", "--root", "--help"]).unwrap_err(), "--root needs a value");
+    }
+
+    #[test]
+    fn an_unknown_word_names_the_nearest_that_exists() {
+        let says = |words: &[&str], what: &str| {
+            let e = parse(words).unwrap_err();
+            assert!(e.contains(what), "{words:?}: {e}");
+        };
+        says(&["chekc"], "\"chekc\"; did you mean check? `tidemark --help`");
+        says(&["overveiw"], "did you mean overview?");
+        says(&["check", "--chnaged"], "did you mean --changed?");
+        says(&["-root", "x"], "did you mean --root?");
+        says(&["--format=json"], "did you mean --format? A value follows its option after a space.");
+    }
+
+    #[test]
+    fn the_options_listed_are_those_the_parser_takes() {
+        for option in OPTIONS {
+            if let Err(e) = parse(&["check", option]) {
+                assert!(!e.contains("unknown"), "{e}");
+            }
+            assert!(HELP.contains(option), "{option} is not in the usage");
+        }
+        // And the other way: an option of the usage this parser takes is listed.
+        let word = |c: char| !(c.is_ascii_lowercase() || c == '-');
+        for option in HELP.split(word).filter(|w| w.starts_with("--") && w.len() > 2) {
+            let unknown = parse(&["check", option]).is_err_and(|e| e.contains("unknown"));
+            assert!(unknown || OPTIONS.contains(&option), "{option} is taken and not in OPTIONS");
+        }
     }
 
     #[test]
     fn refuses_what_it_does_not_know() {
-        assert_eq!(parse(&["lint"]).unwrap_err(), "unknown command \"lint\"");
-        assert_eq!(parse(&["--fast"]).unwrap_err(), "unknown option \"--fast\"");
+        assert_eq!(parse(&["lint"]).unwrap_err(), "unknown command \"lint\"; `tidemark --help` lists the commands");
+        assert_eq!(parse(&["--fast"]).unwrap_err(), "unknown option \"--fast\"; `tidemark --help` lists the options");
         assert_eq!(parse(&["--format", "xml"]).unwrap_err(), "--format must be text, json, sarif or markdown");
         assert_eq!(parse(&["--root"]).unwrap_err(), "--root needs a value");
         assert_eq!(parse(&["--output", "--only"]).unwrap_err(), "--output needs a value");

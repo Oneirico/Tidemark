@@ -17,9 +17,21 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
-use super::VERSION;
+use super::help::{asks_help, unknown_option};
+use super::{VERSION, said};
 
 mod tools;
+
+const USAGE: &str = "\
+tidemark mcp [--root <dir>]
+
+  A Model Context Protocol server on stdin and stdout: an MCP client starts
+  it and speaks JSON-RPC, one message per line. Tools: `check` (these files,
+  or the whole tree, against the mark) and `explain` (what a check looks for,
+  and what it finds in one file). It only reads, and reaches no network.
+
+Exit: 0 the input ended · 1 the output failed · 2 usage error.
+";
 
 /// The protocol versions this server speaks, newest first: a client asking
 /// for one of them gets it, any other the newest (the spec's negotiation).
@@ -109,9 +121,16 @@ fn serve(mut input: impl BufRead, mut output: impl Write, root: &Path) -> std::i
 }
 
 pub(super) fn main(argv: &[String], cwd: &Path) -> ExitCode {
+    if asks_help(argv, "--root") {
+        return said(USAGE);
+    }
     let root = match argv {
         [] => cwd.to_path_buf(),
         [flag, dir] if flag == "--root" => cwd.join(dir),
+        [flag, ..] if flag.starts_with('-') && flag != "--root" => {
+            eprintln!("tidemark: {}", unknown_option(flag, &["--root", "--help"], "tidemark mcp --help"));
+            return ExitCode::from(2);
+        }
         _ => {
             eprintln!("tidemark mcp: takes only --root <dir>; an MCP client starts it and speaks on stdin");
             return ExitCode::from(2);
