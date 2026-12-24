@@ -56,8 +56,8 @@ versions: [docs/releasing.md](docs/releasing.md).
 - **Lower the mark if `hidden-unicode` reported an emoji or a script that needs
   the character** (#154): the joiner in an emoji, a zero-width character beside
   a Persian, Hindi or Khmer letter and the like, and the flags of England,
-  Scotland and Wales now pass, in code and agent instructions too. With a
-  strict baseline, run `tidemark baseline`.
+  Scotland and Wales now pass in comments, strings and agent instructions; in
+  code itself they do not. With a strict baseline, run `tidemark baseline`.
 
 ### Added
 - **`report --since <window>` lists the files that change together** (#147):

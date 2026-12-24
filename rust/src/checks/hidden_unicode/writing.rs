@@ -6,30 +6,51 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-/// The scripts whose letters join, stack or break lines by an invisible
-/// character: Arabic to the scripts of India, Tibetan, Burmese, Khmer,
-/// Mongolian and Javanese, and Chinese, Japanese and Korean, which write no
-/// spaces to break a line at. Not Latin, Greek or Cyrillic, nor the emoji.
-const SCRIPTS: &[(u32, u32)] = &[
-    (0x0600, 0x109f), // Arabic, Syriac, the scripts of India, Thai, Lao, Tibetan, Burmese
-    (0x1780, 0x1cff), // Khmer, Mongolian, Tai, Balinese
-    (0x2e80, 0x9fff), // Chinese, Japanese
-    (0xa800, 0xabff), // Javanese, Cham, Tai Viet, Meetei Mayek
-    (0xac00, 0xd7ff), // Korean
-    (0xf900, 0xfaff),
-    (0xfb50, 0xfdff),   // Arabic, as presented
-    (0xfe70, 0xfefc),   // the same, short of the byte-order mark
-    (0x10800, 0x11fff), // Rohingya, Brahmi, Chakma and their like
-    (0x1e900, 0x1e95f), // Adlam
-    (0x20000, 0x3ffff),
+/// The scripts whose letters join or stack, and are kept from it by a joiner
+/// or a non-joiner: Arabic, Syriac, the scripts of India, Burmese, Khmer,
+/// Mongolian and their like. Not Chinese, Japanese or Korean: the five beside
+/// one in the trial were all left over from a translation tool.
+const JOINED: &[(u32, u32)] = &[
+    (0x0600, 0x0dff),
+    (0x1000, 0x109f),
+    (0x1780, 0x18af),
+    (0x1a00, 0x1a1f),
+    (0x1b00, 0x1cff),
+    (0xa800, 0xabff),
+    (0xfb50, 0xfdff),
+    (0xfe70, 0xfefc),
+    (0x10800, 0x11fff),
+    (0x1e900, 0x1e95f),
 ];
+
+/// The scripts that write no space between words and take a zero-width one:
+/// Thai, Lao, Tibetan, Burmese, Khmer, the Tai scripts, Balinese, Javanese.
+const SPACELESS: &[(u32, u32)] =
+    &[(0x0e00, 0x109f), (0x1780, 0x17ff), (0x1950, 0x19ff), (0x1a00, 0x1aaf), (0x1b00, 0x1cff), (0xa980, 0xaadf)];
+
+/// Chinese and Japanese, which break a line anywhere a word joiner does not stop it.
+const IDEOGRAPHIC: &[(u32, u32)] = &[(0x2e80, 0x9fff), (0xf900, 0xfaff), (0x20000, 0x3ffff)];
+
+const MONGOLIAN: &[(u32, u32)] = &[(0x1800, 0x18af)];
 
 /// The scripts written from right to left.
 const RIGHT_TO_LEFT: &[(u32, u32)] =
     &[(0x0590, 0x08ff), (0xfb1d, 0xfdff), (0xfe70, 0xfefc), (0x10800, 0x10fff), (0x1e800, 0x1efff)];
 
-/// More than this many in a row is not typing: it can spell something.
-const RUN: usize = 3;
+/// How far from the letter that needs it a character may be.
+#[derive(Clone, Copy)]
+pub struct Reach {
+    /// This many such characters in a row; more can spell something.
+    row: usize,
+    /// The letter is one of the first this many characters past them.
+    letter: usize,
+}
+
+/// Khmer is typed with two or three, and a quote or a bracket may come between.
+pub const LOOSE: Reach = Reach { row: 3, letter: 3 };
+
+/// What an agent is told may carry a message: one, against its letter.
+pub const STRICT: Reach = Reach { row: 1, letter: 1 };
 
 /// The flags of England, Scotland and Wales, the only ones an emoji font draws
 /// from tag characters. Any other sequence shows a black flag and hides the rest.
@@ -52,7 +73,7 @@ fn invisible(c: &char) -> bool {
 }
 
 /// Whether the writing around the invisible `c` at byte `at` of `text` needs it.
-pub fn needs(text: &str, at: usize, c: char) -> bool {
+pub fn needs(text: &str, at: usize, c: char, reach: Reach) -> bool {
     let before = text.get(..at).unwrap_or_default();
     let after = text.get(at + c.len_utf8()..).unwrap_or_default();
     let next = after.chars().next();
@@ -65,7 +86,11 @@ pub fn needs(text: &str, at: usize, c: char) -> bool {
         '\u{2060}' if before.ends_with(['-', '–']) && next.is_some_and(char::is_alphanumeric) => true,
         // An accent kept apart from its letter, as Tyap is typed.
         '\u{200c}' if next.is_some_and(|n| ('\u{300}'..='\u{36f}').contains(&n)) => true,
-        _ => beside_a_letter(before, after),
+        '\u{200c}' | '\u{200d}' => beside(before, after, JOINED, reach),
+        '\u{200b}' => beside(before, after, SPACELESS, reach),
+        '\u{2060}' => beside(before, after, IDEOGRAPHIC, reach),
+        '\u{180e}' => beside(before, after, MONGOLIAN, reach),
+        _ => false,
     }
 }
 
@@ -75,19 +100,17 @@ fn joins_emoji(before: &str, after: &str) -> bool {
     emoji(after) && last.is_some_and(emoji)
 }
 
-/// Whether a letter of `SCRIPTS` is close by on either side, past at most
-/// `RUN` such characters in a row: Khmer is typed with two or three.
-fn beside_a_letter(before: &str, after: &str) -> bool {
-    let back = before.chars().rev().take(RUN).take_while(invisible).count();
-    let on = after.chars().take(RUN).take_while(invisible).count();
-    back + on < RUN && (close(before.chars().rev().skip(back)) || close(after.chars().skip(on)))
-}
-
-/// Whether the first letter is one of `SCRIPTS`, with at most two characters
-/// that are no letter before it: a quote, a bracket, the space after a stop.
-fn close(chars: impl Iterator<Item = char>) -> bool {
-    let first = chars.take(3).find(|c| within(*c, SCRIPTS) || c.is_alphabetic() || *c == '\n');
-    first.is_some_and(|c| within(c, SCRIPTS))
+/// Whether a letter of `scripts` is within `reach` on either side.
+fn beside(before: &str, after: &str, scripts: &[(u32, u32)], reach: Reach) -> bool {
+    let back = before.chars().rev().take(reach.row).take_while(invisible).count();
+    let on = after.chars().take(reach.row).take_while(invisible).count();
+    // The first letter there, whatever stands before it that is none.
+    let close = |mut chars: std::iter::Take<&mut dyn Iterator<Item = char>>| {
+        chars.find(|c| within(*c, scripts) || c.is_alphabetic() || *c == '\n').is_some_and(|c| within(c, scripts))
+    };
+    let (mut left, mut right) = (before.chars().rev().skip(back), after.chars().skip(on));
+    let (left, right): (&mut dyn Iterator<Item = char>, &mut dyn Iterator<Item = char>) = (&mut left, &mut right);
+    back + on < reach.row && (close(left.take(reach.letter)) || close(right.take(reach.letter)))
 }
 
 /// Whether the tag character at byte `at` spells one of `FLAGS`.
@@ -99,6 +122,11 @@ pub fn in_flag(text: &str, at: usize) -> bool {
     })
 }
 
+/// Whether `c` is a letter written from right to left.
+pub fn is_right_to_left(c: char) -> bool {
+    within(c, RIGHT_TO_LEFT)
+}
+
 /// Whether `text` is written from right to left: one letter in twenty or more
 /// is. The keys, tags and source strings of a catalogue are Latin: those
 /// tried held from one in ten to seven in ten, and code with some Arabic in
@@ -107,13 +135,7 @@ pub fn right_to_left(text: &str) -> bool {
     let (mut all, mut rtl) = (0u64, 0u64);
     for c in text.chars().filter(|c| c.is_alphabetic()) {
         all += 1;
-        rtl += u64::from(within(c, RIGHT_TO_LEFT));
+        rtl += u64::from(is_right_to_left(c));
     }
     rtl > 0 && rtl.saturating_mul(20) >= all
-}
-
-/// Whether `c` turns the letters after it round, whatever they are (U+202D,
-/// U+202E). The other controls only place a run of text among its neighbours.
-pub fn overrides(c: char) -> bool {
-    matches!(c, '\u{202d}' | '\u{202e}')
 }

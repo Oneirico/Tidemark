@@ -182,14 +182,14 @@ fn a_flag_spelled_in_tags_is_a_flag_and_any_other_tag_is_hidden() {
 
 #[test]
 fn a_character_the_writing_needs_is_not_hidden() {
+    // Against its letter; what an agent is told has no other.
     let passes = [
         "می\u{200C}خواهم",
         "فرسته\u{200C}های",
         "क्\u{200D}ष",
         "क्\u{200C}ष",
-        "ការ\u{200B}អះ\u{200B}\u{200B}អាង",
-        "ពី $1\u{200B} និង",
-        "«می»\u{200C}ها",
+        "ការ\u{200B}អះអាង",
+        "ไทย\u{200B}ไทย",
         "ᠰᠠᠷ\u{180E}ᠠ",
         "缩\u{2060}略",
         "IP-\u{2060}osoite",
@@ -199,21 +199,48 @@ fn a_character_the_writing_needs_is_not_hidden() {
         let json = format!("{{\"a\": \"{text}\"}}");
         assert!(found(&[("fa.json", &json), ("a.vue", text), ("AGENTS.md", text)]).is_empty(), "{text}");
     }
+    for text in ["ការ\u{200B}\u{200B}អាង", "ពី $1\u{200B} និង", "می\u{200C}\u{200D}\u{200C}خ"]
+    {
+        assert!(found(&[("fa.json", text)]).is_empty(), "{text}");
+        assert!(!found(&[("AGENTS.md", text)]).is_empty(), "{text}");
+    }
     let hidden = [
         "adm\u{200C}in",
         "adm\u{200D}in",
         "adm\u{200B}in",
         "IP\u{2060}osoite",
-        "\"admin\u{200B}\": \"خوش\"",
+        "\"admin\u{200B}\": \"កាល\"",
         "नम\u{FEFF}स्ते",
         "Меню\u{200B} x",
+        // The nearest letter decides, not one behind it.
+        "x\u{200B}a ក",
     ];
     for text in hidden {
         assert_eq!(summary(&found(&[("fa.json", text)])), ["fa.json:invisible@1:low"], "{text}");
     }
     // More in a row than anyone types can spell something.
-    assert!(found(&[("fa.json", "می\u{200C}\u{200B}\u{200C}خ")]).is_empty());
-    assert_eq!(found(&[("fa.json", "می\u{200C}\u{200B}\u{200C}\u{200B}خ")]).len(), 4);
+    assert_eq!(found(&[("fa.json", "می\u{200C}\u{200D}\u{200C}\u{200D}خ")]).len(), 4);
+}
+
+#[test]
+fn a_script_is_passed_only_the_characters_it_uses() {
+    let hidden = [
+        "名\u{200C}前",
+        "名\u{200D}前",
+        "名\u{200B}前",
+        "かな\u{200D}",
+        "한\u{200C}글",
+        "می\u{200B}خ",
+        "می\u{2060}خ",
+        "ก\u{2060}ก",
+    ];
+    for text in hidden {
+        assert_eq!(
+            summary(&found(&[("a.json", text), ("AGENTS.md", text)])),
+            ["AGENTS.md:invisible@1:medium", "a.json:invisible@1:low"],
+            "{text}"
+        );
+    }
 }
 
 const PERSIAN: &str =
