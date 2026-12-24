@@ -47,7 +47,7 @@ server and browser code in `layers`), this record is reopened.
 
 ## 5. Amendment 1 — one check reads the markup (#154)
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-24
 
 §2 says markup is not read. `hidden-unicode` now reads the whole file: it asks
