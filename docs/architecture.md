@@ -64,7 +64,7 @@ flowchart TB
 | Engine | `engine/` | Files, config, the baseline, waivers, imported SARIF, the [health score](health.md) |
 | Checks | `checks/` | One practice each, and nothing of how it is run or shown |
 | Languages | `lang/` | One [tree-sitter](https://tree-sitter.github.io/) grammar per language, and what can be asked of it |
-| History | `git/` | Commits, for `--base`, `--changed` and hotspots; it reads objects and never runs the repository's hooks or filters |
+| History | `git/` | Commits, for `--base`, `--changed`, hotspots and change coupling; it reads objects and never runs the repository's hooks or filters |
 | Mutation | `mutate/` | The repository's own test command, run in a throwaway copy ([mutate](mutate.md)) |
 
 Only `git/` and `mutate/` start a process, and nothing in the binary reaches

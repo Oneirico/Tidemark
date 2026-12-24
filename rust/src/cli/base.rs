@@ -1,6 +1,6 @@
 //! What a run is judged against, when it is not the committed baseline (#51),
-//! which files it judges (#52), the files a feature keeps changing (#53), and
-//! the tests that follow the code (#94).
+//! which files it judges (#52), the files a feature keeps changing (#53), those
+//! that change together (#147), and the tests that follow the code (#94).
 //! All through the read-only git reader (`crate::git`): the old tree is read
 //! from git's objects into memory and run by today's config.
 use std::collections::BTreeSet;
@@ -15,15 +15,17 @@ use crate::engine::config::{BASELINE_FILE, CONFIG_DIR, Config, load_config};
 use crate::engine::health::{Health, delta};
 use crate::engine::run::{RunOptions, RunResult, Tree, run_with};
 use crate::git::{self, GitError};
-use crate::report::{Changed, HotWindow, Hotspot, Mark, View};
+use crate::report::{Changed, Coupling, HotWindow, Hotspot, Mark, View};
 
+mod coupling;
 mod follows;
 mod hotspots;
 mod records;
 pub(super) mod scratch;
 
+use coupling::coupling;
 use follows::follows;
-use hotspots::{Since, hotspots};
+use hotspots::rank;
 use records::records;
 use scratch::Scratch;
 
@@ -115,16 +117,34 @@ fn window_of(root: &Path, window: &Window) -> Result<i64, Error> {
     window.from(now).map_err(Error::Config)
 }
 
-/// The hotspots: over `--since`'s window when there is one, else since
-/// `--base`; none with neither. With the window's first second, to show.
-fn hot(args: &Args, commit: &str, run: &RunResult) -> Result<(Option<Vec<Hotspot>>, Option<String>), Error> {
-    let since = match (&args.since, &args.base) {
-        (Some(w), _) => Since::Time(window_of(&args.root, w)?),
-        (None, Some(_)) => Since::Commit(commit),
-        (None, None) => return Ok((None, None)),
+/// What the history says, to report beside the findings.
+#[derive(Default)]
+struct Past {
+    hotspots: Option<Vec<Hotspot>>,
+    /// The window's first second, to show.
+    from: Option<String>,
+    coupling: Option<Coupling>,
+}
+
+/// The hotspots, over `--since`'s window when there is one, else since
+/// `--base`; and with a window, read from the same commits, the files that
+/// change together (#147). Nothing with neither.
+fn past(args: &Args, scope: &Scope, run: &RunResult) -> Result<Past, Error> {
+    let Some(window) = &args.since else {
+        let Some(_) = &args.base else { return Ok(Past::default()) };
+        let counts = git::commits_per_file(&args.root, &scope.commit).map_err(git_error)?;
+        return Ok(Past { hotspots: Some(rank(&counts, &run.sources, &run.findings)), ..Past::default() });
     };
-    let from = if let Since::Time(t) = since { Some(since::instant_of(t)) } else { None };
-    Ok((Some(hotspots(&args.root, since, &run.sources, &run.findings).map_err(git_error)?), from))
+    let from = window_of(&args.root, window)?;
+    let commits = git::touches_in_window(&args.root, from).map_err(git_error)?;
+    // `--changed` is the edit hook's short answer: it parses only the files
+    // edited, and the import graph would parse them all.
+    let coupling = if args.changed { None } else { Some(coupling(&args.root, &scope.within, run, &commits)?) };
+    Ok(Past {
+        hotspots: Some(rank(&git::per_file(&commits), &run.sources, &run.findings)),
+        from: Some(since::instant_of(from)),
+        coupling,
+    })
 }
 
 /// An error about a file in the scratch tree, without the scratch path.
@@ -132,6 +152,24 @@ fn relative(e: &Error, path: &Path) -> String {
     let text = e.to_string();
     let prefix = format!("{}: ", path.display());
     text.strip_prefix(&prefix).map_or_else(|| text.clone(), str::to_owned)
+}
+
+/// What the run reads, and how old the documents it weighs are.
+fn options_of(args: &Args, scope: &Scope, config: &Config) -> RunOptions {
+    RunOptions {
+        only: args.only.clone(),
+        imports: args.imports.clone(),
+        coverage: args.coverage,
+        changed: scope.changed.clone(),
+        within: Some(scope.within.clone()),
+        ages: if args.changed {
+            None
+        } else {
+            super::ages::ages_for(&args.root, config, args.only.as_deref(), args.base.is_some())
+        },
+        now: super::ages::now(&args.root),
+        ..RunOptions::default()
+    }
 }
 
 /// `check` and `report` with `--base` or `--changed`: the run, its mark, and the view.
@@ -150,20 +188,7 @@ pub(super) fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
     }
     let scope = scope_of(&args.root, args.base.as_deref(), args.changed).map_err(git_error)?;
     let config = load_config(&args.root)?;
-    let options = RunOptions {
-        only: args.only.clone(),
-        imports: args.imports.clone(),
-        coverage: args.coverage,
-        changed: scope.changed.clone(),
-        within: Some(scope.within.clone()),
-        ages: if args.changed {
-            None
-        } else {
-            super::ages::ages_for(&args.root, &config, args.only.as_deref(), args.base.is_some())
-        },
-        now: super::ages::now(&args.root),
-        ..RunOptions::default()
-    };
+    let options = options_of(args, &scope, &config);
     let mut run = run_with(&args.root, config, Tree::Disk, &options)?;
     let (was, old_health, mark) = match &args.base {
         Some(name) => {
@@ -182,7 +207,7 @@ pub(super) fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         ),
         _ => (None, None),
     };
-    let (hot, from) = hot(args, &scope.commit, &run)?;
+    let past = past(args, &scope, &run)?;
     let gating = args.command == Command::Check;
     // A count that fell is not a finding in a file; it is shown, and gates, like one.
     let mut findings: Vec<Finding> = std::mem::take(&mut run.findings);
@@ -209,8 +234,13 @@ pub(super) fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         strict: false,
         mark,
         changed,
-        hotspots: hot.as_deref(),
-        hotspots_window: args.since.as_ref().zip(from.as_deref()).map(|(w, from)| HotWindow { since: &w.text, from }),
+        hotspots: past.hotspots.as_deref(),
+        hotspots_window: args
+            .since
+            .as_ref()
+            .zip(past.from.as_deref())
+            .map(|(w, from)| HotWindow { since: &w.text, from }),
+        coupling: past.coupling.as_ref(),
         follows: follow.as_deref(),
         records: records.as_ref(),
         health: run.health.as_ref(),

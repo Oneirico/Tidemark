@@ -121,6 +121,6 @@ fn changed(
 /// Every manifest and alias config a pack reads, by path, with what those
 /// configs extend: what says where bare imports land. One that cannot be
 /// read as text is left out, as a source file would be.
-fn manifests(root: &Path, tree: &[String]) -> Vec<(String, String)> {
+pub(super) fn manifests(root: &Path, tree: &[String]) -> Vec<(String, String)> {
     crate::lang::mounts::aliases::configs(tree, &mut |rel| std::fs::read_to_string(root.join(rel)).ok())
 }

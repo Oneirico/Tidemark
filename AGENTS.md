@@ -26,12 +26,12 @@ binary. Paths below are under `rust/src/`.
 | Path | Role |
 |---|---|
 | `main.rs` | Entry point; nothing else |
-| `cli/` | Arguments, commands, exit codes — the shell; `base.rs` (`--base`, `--changed`, hotspots), `impact.rs` (`tidemark impact`), `hook.rs` (Claude Code's hooks), `mutate.rs`, `schema.rs` |
+| `cli/` | Arguments, commands, exit codes — the shell; `base.rs` (`--base`, `--changed`, hotspots, change coupling), `impact.rs` (`tidemark impact`), `hook.rs` (Claude Code's hooks), `mutate.rs`, `schema.rs` |
 | `report/` | text / JSON / SARIF |
 | `engine/` | Files, config, baseline and floors, waivers, imported SARIF, the run, the health score (`tidemark/health@1`), the change map (`impact.rs`, `tidemark/impact@1`, ADR-0006), the config schema |
 | `checks/` | One module per check, a `Check` with `id`, `title`, `description`, `per_file`, `validate`, `settings` (the JSON Schema of its config) and `run` |
 | `lang/` | One pack per language (JavaScript/TypeScript, Python, Julia, Bash, Rust): a tree-sitter grammar and its capabilities (`caps.rs` names them), one file per capability per pack. A check asks `file.pack.caps` and skips a language without the capability; nothing outside `lang/` compares a pack's id with a literal (#44, #45; the `calls` rule in `.tidemark/config.json` enforces it). Beside the packs, two hand-written readers that are not packs: `markdown.rs` of documents (ADR-0003 §7) and `stylesheet.rs` of CSS and `<style>` blocks (ADR-0009). The bottom layer: it imports nothing of Tidemark's |
-| `git/` | Read-only git for `--base`, `--changed` and hotspots (#51–#53): object reads only, never a working-tree diff, with the settings that could run a program switched off. Reached only from the CLI |
+| `git/` | Read-only git for `--base`, `--changed`, hotspots and change coupling (#51–#53, #147): object reads only, never a working-tree diff, with the settings that could run a program switched off. Reached only from the CLI |
 | `mutate/` | `tidemark mutate` (#42): plants bugs under pinned tests in a throwaway copy and runs the repository's own test command, each in a process group of its own |
 | `rust/fuzz/` | Fuzz targets for the readers (#38): a crate of its own, outside the binary and `licences.sh`; seeds in `seeds/` |
 | `rust/vendor/` | Patched copies of the JavaScript, TypeScript, Bash and Julia grammars; each `TIDEMARK.md` says what was patched and when to drop it |

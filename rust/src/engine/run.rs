@@ -75,6 +75,8 @@ pub struct RunResult {
     pub skipped: Vec<String>,
     /// The source files read, sorted by `rel`.
     pub sources: Vec<SourceFile>,
+    /// The paths of the files no pack reads, sorted, under the same exclusions.
+    pub others: Vec<String>,
     /// The Markdown files read, sorted by `rel`.
     pub markdown: Vec<DocFile>,
     /// How many stylesheets a check that ran was given: never in `files`,
@@ -167,6 +169,7 @@ pub fn run_with(root: &Path, config: Config, tree: Tree, options: &RunOptions) -
         floors: acc.floors,
         skipped: acc.skipped,
         sources,
+        others,
         markdown,
         stylesheets: if read { stylesheets.len() } else { 0 },
         health,

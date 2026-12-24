@@ -230,9 +230,9 @@ fn counts_only_the_commits_inside_a_window_to_the_second_though_one_is_out_of_or
     // that was wrong. It is outside; the commit after it is not.
     r.commit_at(from - 5, &[("skew.js", "1\n")]);
     r.commit_at(from + 60, &[("a.js", "3\n")]);
-    let counts = commits_per_file_since(&r.0, from).unwrap();
+    let counts = per_file(&touches_in_window(&r.0, from).unwrap());
     assert_eq!(counts.into_iter().collect::<Vec<_>>(), [("a.js".to_owned(), 2), ("edge.js".to_owned(), 1)]);
-    assert!(commits_per_file_since(&r.0, from + 61).unwrap().is_empty(), "an empty window walks nothing");
+    assert!(touches_in_window(&r.0, from + 61).unwrap().is_empty(), "an empty window walks nothing");
 }
 
 #[test]
@@ -257,7 +257,7 @@ fn a_repository_fsmonitor_or_external_diff_is_never_run() {
     work_files(&r.0).unwrap();
     changed_since(&r.0, &start, &set(&["a.js"])).unwrap();
     commits_per_file(&r.0, &start).unwrap();
-    commits_per_file_since(&r.0, 0).unwrap();
+    touches_in_window(&r.0, 0).unwrap();
     read_tree(&r.0, &start).unwrap();
     assert!(!marker.exists(), "a program the repository names was run");
 }
@@ -269,4 +269,34 @@ fn file_times_read_only_the_files_named() {
     let (now, times) = file_times(&r.0, &["changes/*/**".to_owned()]).unwrap();
     assert!(now > 0);
     assert_eq!(times.keys().collect::<Vec<_>>(), ["changes/x/a.md"], "only the files named");
+}
+
+#[test]
+fn a_window_holds_no_merge_though_the_repository_asks_log_to_show_them() {
+    let r = Repo::new();
+    let from = 1_760_000_000;
+    r.git(&["config", "log.diffMerges", "first-parent"]);
+    r.commit_at(from, &[("a.js", "1\n")]);
+    r.git(&["checkout", "-q", "-b", "side"]);
+    r.commit_at(from + 1, &[("a.js", "2\n"), ("b.js", "1\n")]);
+    r.git(&["checkout", "-q", "main"]);
+    r.commit_at(from + 2, &[("c.js", "1\n")]);
+    r.git(&["merge", "-q", "--no-ff", "-m", "m", "side"]);
+    let commits = touches_in_window(&r.0, from).unwrap();
+    assert_eq!(commits.len(), 3, "the merge repeats its side");
+    assert_eq!(
+        per_file(&commits).into_iter().map(|(p, n)| format!("{p} {n}")).collect::<Vec<_>>(),
+        ["a.js 2", "b.js 1", "c.js 1"]
+    );
+}
+
+#[test]
+fn a_clone_cut_off_at_a_depth_is_shallow_and_a_whole_one_is_not() {
+    let r = Repo::new();
+    r.commit(&[("a.js", "1\n")]);
+    r.commit(&[("a.js", "2\n")]);
+    assert!(!is_shallow(&r.0).unwrap());
+    let url = format!("file://{}", r.0.display());
+    r.git(&["clone", "-q", "--depth", "1", &url, "cut"]);
+    assert!(is_shallow(&r.0.join("cut")).unwrap());
 }

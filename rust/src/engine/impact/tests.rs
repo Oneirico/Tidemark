@@ -10,8 +10,8 @@ const RUN_TESTS: &[&str] = &["**/test/**", "**/tests/**", "conftest.py", "*.test
 
 pub(super) struct Tree {
     pub(super) files: Vec<SourceFile>,
-    tree: Vec<String>,
-    manifests: Vec<(String, String)>,
+    pub(super) tree: Vec<String>,
+    pub(super) manifests: Vec<(String, String)>,
 }
 
 pub(super) fn tree(entries: &[(&str, &str)]) -> Tree {

@@ -1,32 +1,12 @@
 //! Markdown for a CI job's step summary (#35): what is new, the counts, and
 //! what fell — readable on the run's page without code scanning.
+use super::coupling::coupling_markdown;
+use super::escape::escape;
 use super::{View, against, counts, plural, sorted, total_waived};
 use crate::checks::finding::Finding;
 
 // A step summary is read, not searched: past this many rows the rest is a count.
 const MAX_ROWS: usize = 50;
-
-/// `s` as inline text that cannot end a table cell or start markup. A
-/// finding's message quotes the scanned repository's source, so a `|`, a
-/// backtick, a newline or a tag in it is data, never structure.
-fn escape(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for c in s.chars() {
-        match c {
-            '\n' | '\r' | '\t' => out.push(' '),
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '\\' | '`' | '*' | '_' | '[' | ']' | '|' | '~' | '$' => {
-                out.push('\\');
-                out.push(c);
-            }
-            c if c.is_control() => {}
-            c => out.push(c),
-        }
-    }
-    out
-}
 
 fn row(f: &Finding) -> String {
     let place = if f.line > 0 { format!("{}:{}", f.file, f.line) } else { f.file.clone() };
@@ -103,6 +83,9 @@ pub fn markdown(view: &View) -> String {
         }
     }
     lines.extend(fell(view));
+    if let Some((c, window)) = view.coupling.zip(view.hotspots_window) {
+        lines.extend(coupling_markdown(c, window));
+    }
     lines.join("\n") + "\n"
 }
 

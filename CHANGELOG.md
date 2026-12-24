@@ -19,6 +19,17 @@ versions: [docs/releasing.md](docs/releasing.md).
   has every other one reported; `"ignore": ["undefined-token"]` leaves the
   kind out.
 
+### Added
+- **`report --since <window>` lists the files that change together** (#147):
+  pairs that 4 or more commits changed both of, half or more of each file's
+  own commits, strongest first, and whether an import joins them. Those with
+  none come first: a copied rule, a format or a list kept in step by hand.
+  Files that all change with one another are one row.
+  Commits of more than 50 files, merges, tests, documents, lockfiles,
+  manifests and generated files are left out, and a shallow clone is not
+  counted. In text, Markdown and the JSON (`changeCoupling`); report only, no
+  gate and no baseline entry: [the command line](docs/cli.md#files-that-change-together).
+
 ### Changed
 - `style-literals` names the token a hand-typed value equals (#146):
   `` `color: #1a2b3c`: this is `--ink`; take it from the token ``. Existing

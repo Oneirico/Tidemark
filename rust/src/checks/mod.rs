@@ -33,6 +33,7 @@ pub mod hidden_unicode;
 pub mod instructions;
 pub mod layers;
 pub mod literals;
+pub mod machine_written;
 pub mod manifests;
 pub mod mcp_tools;
 pub mod pairs;

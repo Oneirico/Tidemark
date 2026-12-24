@@ -31,6 +31,7 @@ use super::fields::{Problems, ceiling, integer, list};
 use super::finding::{Finding, Severity};
 use super::glob::matches_any;
 use super::instructions;
+use super::machine_written::lockfile;
 use super::{Check, Output};
 use crate::lang::markdown::{Block, Document};
 
@@ -170,15 +171,6 @@ fn example(block: &Block, claim: &Claim) -> bool {
         head.is_some_and(|h| !h.ends_with(char::is_alphanumeric))
     };
     EXAMPLE.iter().any(whole)
-}
-
-/// A package manager's lockfile, by the names the managers give them: it
-/// changes whenever a dependency does, and a document only mentions it.
-fn lockfile(path: &str) -> bool {
-    let name = path.rsplit('/').next().unwrap_or(path);
-    let suffixed = [".lock", ".lockb", "-lock.json", "-lock.yaml", "-lock.yml", ".lockfile"];
-    let exact = ["go.sum", "npm-shrinkwrap.json", "Package.resolved", "Manifest.toml"];
-    suffixed.iter().any(|s| name.ends_with(s)) || exact.contains(&name)
 }
 
 struct Limits {
