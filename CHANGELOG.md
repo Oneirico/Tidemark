@@ -53,11 +53,11 @@ versions: [docs/releasing.md](docs/releasing.md).
   under the check's `exclude`. `invisible` is low there; record today's count
   with `tidemark baseline --accept-new` in a reviewed change.
   [What is read and what passes](docs/checks.md#hidden-characters-in-text-files).
-- **Lower the mark if `hidden-unicode` reported an emoji or a script that needs
-  the character** (#154): the joiner in an emoji, a zero-width character beside
-  a Persian, Hindi or Khmer letter and the like, and the flags of England,
-  Scotland and Wales now pass in comments, strings and agent instructions; in
-  code itself they do not. With a strict baseline, run `tidemark baseline`.
+- **Lower the mark if `hidden-unicode` reported an emoji** (#154): the joiner
+  between two emoji, and the flags of England, Scotland and Wales, now pass
+  everywhere. With a strict baseline, run `tidemark baseline`. No language has
+  an exception: list translation files that need such characters under the
+  check's `exclude`.
 - **Expect `mcp-tools` findings in Rust** (#155). The check now reads the
   descriptions a server registers with `rmcp`, versions 0.1 to 3:
   `#[tool]` and `#[prompt]`, or the function's doc comment, which `rmcp`

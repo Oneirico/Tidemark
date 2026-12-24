@@ -57,32 +57,12 @@ templates, the Ruby and the PHP of a repository Tidemark has no pack for.
 - **Severity:** `bidi` and `tag` are high and never recorded by
   `--accept-new`, as in code. `invisible` is low here and in a string literal,
   medium in code and in what an agent is told.
-- **What the writing needs passes:** the joiner in an emoji (👩‍💻); a joiner or
-  non-joiner (`U+200D`, `U+200C`) beside an Arabic, Indic, Burmese, Khmer or
-  Mongolian letter; a zero-width space beside a Thai, Lao, Khmer, Burmese or
-  Javanese one; a word joiner beside a Chinese or Japanese one, or after a
-  hyphen; the flags of England, Scotland and Wales; the byte-order mark that
-  opens a file or an XMP packet. Up to three in a row, and near the letter; in
-  what an agent is told, one, against it.
-- **Not in code itself**, outside comments and string literals, nor in a source
-  file that does not parse: `名前` with a non-joiner in it is another name that
-  looks the same. JSX text and regular expressions count as code.
-- **A right-to-left text**, where one letter in twenty or more is Arabic, Hebrew
-  or the like, may place words with embeddings and isolates (`U+202A`–`U+202C`,
-  `U+2066`–`U+2069`), as translation catalogues do. What a control spans must
-  hold a right-to-left letter or only placeholders, and no end of a comment, a
-  string, a statement or a command. An override (`U+202D`, `U+202E`) is
-  reported there too. Code and agent instructions have no such exception.
-
-**What still passes.** Read these as limits, not as safe:
-
-- in a right-to-left text no pack reads, a span with such a letter in it and
-  code without the marks above: `a | b`, `a and b`, a call;
-- in a file no pack reads and in a component's markup, a name that differs by a
-  joiner a script uses: there names and text are not told apart. In code, the
-  same in a string literal;
-- in agent instructions in such a script, one character in each gap between
-  letters, which can carry a message.
+- **What passes:** the joiner between two emoji (👩‍💻), the flags of England,
+  Scotland and Wales, and the byte-order mark that opens a file or an XMP
+  packet.
+- **No language has an exception.** Persian, Arabic, Hebrew, Khmer and other
+  text that uses these characters is reported. List such translation files
+  under the check's `exclude`.
 
 Remove the character, or write it as an escape where the format has one
 (`"\u202E"` in JSON and in a double-quoted YAML string). To keep it, waive it in

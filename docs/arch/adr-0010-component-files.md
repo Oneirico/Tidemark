@@ -53,8 +53,7 @@ server and browser code in `layers`), this record is reopened.
 §2 says markup is not read. `hidden-unicode` now reads the whole file: it asks
 which characters are there, not what the markup says, so it needs no reader of
 markup, and a character hidden in a template is as hidden as one in a script.
-Which part of the file a character is in decides its severity, and whether the
-writing around it can excuse it: in markup it can, in a script's code it cannot.
+Which part of the file a character is in decides only its severity.
 
 The same check now reads every text file, not a list of names. Tried on 20
 public repositories, a list of the names in #154 would have missed what was
