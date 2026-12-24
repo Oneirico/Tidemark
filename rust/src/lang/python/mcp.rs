@@ -72,7 +72,7 @@ fn decorated(node: Node, text: &str) -> Option<Described> {
         };
         let name = call.and_then(|c| keyword(c, "name", text)).map(|(_, n)| n);
         let name = name.or_else(|| function.child_by_field_name("name").map(|n| text_of(&n, text).to_owned()));
-        Some(Described { kind, name: name.unwrap_or_default(), description, row })
+        Some(Described { kind, name: name.unwrap_or_default(), description, row, starred: false })
     })
 }
 
@@ -94,7 +94,13 @@ fn called(call: Node, text: &str) -> Option<Described> {
     let first = call.child_by_field_name("arguments").and_then(|a| items(&a).into_iter().next());
     let positional = first.filter(|f| f.kind() == "identifier").map(|f| text_of(&f, text).to_owned());
     let name = keyword(call, "name", text).map(|(_, n)| n).or(positional);
-    Some(Described { kind, name: name.unwrap_or_default(), description, row: node.start_position().row })
+    Some(Described {
+        kind,
+        name: name.unwrap_or_default(),
+        description,
+        row: node.start_position().row,
+        starred: false,
+    })
 }
 
 /// The attribute a callee names: `tool` of `mcp.tool`.

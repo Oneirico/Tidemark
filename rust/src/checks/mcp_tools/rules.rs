@@ -57,11 +57,13 @@ pub fn ids() -> Vec<&'static str> {
     PATTERNS.iter().map(|(id, _, _)| *id).collect()
 }
 
-/// `(id, what it does)` of every pattern `text` matches.
-pub fn imperatives(text: &str) -> Vec<(&'static str, &'static str)> {
+/// `(id, what it does)` of every pattern that matches `text`, as written or
+/// with its paragraphs `unwrapped`. As written too, since a line's start
+/// opens a clause for `secrets`, and unwrapping takes it away.
+pub fn imperatives(text: &str, unwrapped: &str) -> Vec<(&'static str, &'static str)> {
     COMPILED
         .iter()
-        .filter(|(_, re, _)| re.as_ref().is_some_and(|r| r.is_match(text)))
+        .filter(|(_, re, _)| re.as_ref().is_some_and(|r| r.is_match(text) || r.is_match(unwrapped)))
         .map(|(id, _, what)| (*id, *what))
         .collect()
 }

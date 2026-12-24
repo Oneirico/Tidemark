@@ -23,8 +23,9 @@ pub fn attributes(function: Node) -> Vec<Node> {
 }
 
 /// `///`, `/** … */` and `#[doc = "…"]`, as the SDK's macros read them: each
-/// line trimmed, the empty ones dropped, the rest joined. A line from
-/// elsewhere (`#[doc = include_str!(…)]`) is left out.
+/// line trimmed and joined. They drop the empty lines, which stay here: one
+/// ends a paragraph for whoever wrote it. A line from elsewhere
+/// (`#[doc = include_str!(…)]`) is left out.
 pub fn comment(function: Node, source: Source, consts: &Consts) -> Option<Said> {
     let mut lines = Vec::new();
     let mut row = None;
@@ -34,9 +35,10 @@ pub fn comment(function: Node, source: Source, consts: &Consts) -> Option<Said> 
                 node.named_child(0).filter(|a| a.named_child(0).is_some_and(|p| text_of(&p, source.text) == "doc"));
             attribute.and_then(|a| a.child_by_field_name("value")).and_then(|v| consts.said(v, source))
         } else if node.child_by_field_name("outer").is_some() {
-            node.child_by_field_name("doc").map(|d| Said {
-                text: text_of(&d, source.text).to_owned(),
-                row: source.row.saturating_add(d.start_position().row),
+            let doc = node.child_by_field_name("doc");
+            Some(Said {
+                text: doc.map_or("", |d| text_of(&d, source.text)).to_owned(),
+                row: source.row.saturating_add(doc.unwrap_or(node).start_position().row),
             })
         } else {
             None
@@ -45,8 +47,19 @@ pub fn comment(function: Node, source: Source, consts: &Consts) -> Option<Said> 
         let line = said.text.trim();
         if !line.is_empty() {
             row = row.or(Some(said.row));
+        }
+        if row.is_some() {
             lines.push(line.to_owned());
         }
     }
-    Some(Said { text: lines.join("\n"), row: row? })
+    Some(Said { text: lines.join("\n").trim_end().to_owned(), row: row? })
+}
+
+/// Whether `function`'s doc comment is a block with a `*` before every line
+/// after its first.
+pub fn starred(function: Node, text: &str) -> bool {
+    above(function).iter().filter(|n| n.kind() == "block_comment").any(|n| {
+        let mut rest = text_of(n, text).lines().skip(1).map(str::trim).filter(|l| !l.is_empty()).peekable();
+        rest.peek().is_some() && rest.all(|l| l.starts_with('*'))
+    })
 }

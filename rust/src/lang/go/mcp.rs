@@ -99,7 +99,7 @@ fn literal(node: Node, text: &str, names: &[&str]) -> Option<Described> {
     let value = field("Description")?;
     let description = string(value, text)?;
     let name = field("Name").and_then(|n| string(n, text)).unwrap_or_default();
-    Some(Described { kind, name, description, row: value.start_position().row })
+    Some(Described { kind, name, description, row: value.start_position().row, starred: false })
 }
 
 /// `mcp.NewTool("x", mcp.WithDescription("…"), …)` and kin.
@@ -114,6 +114,7 @@ fn constructed(call: Node, text: &str, names: &[&str]) -> Option<Described> {
             name,
             description: string(value, text)?,
             row: value.start_position().row,
+            starred: false,
         });
     }
     let (_, kind, before, option) = CONSTRUCTORS.iter().find(|(c, ..)| *c == callee)?;
@@ -125,7 +126,7 @@ fn constructed(call: Node, text: &str, names: &[&str]) -> Option<Described> {
         }
         items(&a.child_by_field_name("arguments")?).into_iter().next()
     })?;
-    Some(Described { kind, name, description: string(value, text)?, row: value.start_position().row })
+    Some(Described { kind, name, description: string(value, text)?, row: value.start_position().row, starred: false })
 }
 
 /// A string literal, or literals joined with `+`; anything else is not read.

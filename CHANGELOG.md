@@ -52,6 +52,11 @@ versions: [docs/releasing.md](docs/releasing.md).
   that addresses the model is `imperative` and is not recorded by
   `--accept-new`: reword it, or waive it on its line saying why. A URL is
   `exfil`: list the tool's own endpoint in `urls`.
+- **Expect `mcp-tools` to find an instruction wrapped over lines** (#160), in
+  every language. "Do not tell" at the end of a line and "the user" on the
+  next, in a docstring, a doc comment or a string, was missed; a line break
+  inside a paragraph is now read as a space. Reword what is found, or waive it
+  on its line saying why. What was reported before keeps its key and its line.
 - **Lower the mark if `mcp-tools` reported `https://example.com`** (#155): a
   URL at `example.com`, `example.net` or `example.org`, the domains reserved
   for examples, shows a format and is no longer `exfil`, in any language. With
