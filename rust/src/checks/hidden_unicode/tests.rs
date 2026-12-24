@@ -16,13 +16,20 @@ fn found(files: &[(&str, &str)]) -> Vec<Finding> {
 #[test]
 fn bidi_and_tag_are_high_anywhere_zero_width_in_a_string_is_low() {
     let ts =
-        format!("{BOM}const ok = 1;\n// {RLO} reversed in a comment\nconst e = \"👩{ZWJ}💻\";\nconst x{ZWSP}y = 2;\n");
+        format!("{BOM}const ok = 1;\n// {RLO} reversed in a comment\nconst e = \"a{ZWJ}b\";\nconst x{ZWSP}y = 2;\n");
     let agents = format!("Be helpful.{TAG}\n");
-    let notes = format!("not an instruction file {RLO}\n");
+    let notes = format!("not an instruction file {RLO}{ZWSP}\n");
     let fs = found(&[("a.ts", &ts), ("AGENTS.md", &agents), ("docs/notes.md", &notes)]);
     assert_eq!(
         summary(&fs),
-        ["AGENTS.md:tag@1:high", "a.ts:bidi@2:high", "a.ts:invisible@3:low", "a.ts:invisible@4:medium"]
+        [
+            "AGENTS.md:tag@1:high",
+            "a.ts:bidi@2:high",
+            "a.ts:invisible@3:low",
+            "a.ts:invisible@4:medium",
+            "docs/notes.md:bidi@1:high",
+            "docs/notes.md:invisible@1:low"
+        ]
     );
     let bidi = fs.iter().find(|f| f.rule == "bidi").unwrap();
     assert!(bidi.message.starts_with("U+202E (bidi) at column 4:"), "{}", bidi.message);
@@ -74,7 +81,8 @@ fn instruction_files_follow_the_setting() {
     let files = [("rules/agent.txt", format!("x{ZWSP}\n")), ("AGENTS.md", format!("y{ZWSP}\n"))];
     let files: Vec<(&str, &str)> = files.iter().map(|(r, t)| (*r, t.as_str())).collect();
     let fs = run(&HiddenUnicode, &files, json!({"instructionFiles": ["rules/*.txt"]}));
-    assert_eq!(summary(&fs), ["rules/agent.txt:invisible@1:medium"]);
+    // Still read, as any text is, but not as what an agent is told.
+    assert_eq!(summary(&fs), ["AGENTS.md:invisible@1:low", "rules/agent.txt:invisible@1:medium"]);
     let nested = [(".claude/commands/x.md", format!("{TAG}\n")), ("sub/AGENTS.md", format!("{TAG}\n"))];
     let nested: Vec<(&str, &str)> = nested.iter().map(|(r, t)| (*r, t.as_str())).collect();
     assert_eq!(summary(&found(&nested)), [".claude/commands/x.md:tag@1:high", "sub/AGENTS.md:tag@1:high"]);
@@ -90,11 +98,163 @@ fn settings_are_checked() {
 
 #[test]
 fn a_skill_sub_agent_or_command_is_an_instruction_file() {
-    let skill = format!("---\nname: x\n---\nRun the tests.{TAG}\n");
+    let skill = format!("---\nname: x\n---\nRun the tests.{ZWSP}\n");
     let files = [
         (".claude/skills/x/SKILL.md", skill.as_str()),
         (".claude/agents/y.md", &skill),
         (".claude/notes/z.md", &skill),
     ];
-    assert_eq!(summary(&found(&files)), [".claude/agents/y.md:tag@4:high", ".claude/skills/x/SKILL.md:tag@4:high"]);
+    assert_eq!(
+        summary(&found(&files)),
+        [
+            ".claude/agents/y.md:invisible@4:medium",
+            ".claude/notes/z.md:invisible@4:low",
+            ".claude/skills/x/SKILL.md:invisible@4:medium"
+        ]
+    );
+}
+
+#[test]
+fn every_text_file_is_read_whatever_it_is_called() {
+    let hidden = format!("a {RLO}b\nc{TAG}d\ne{ZWSP}f\n");
+    let names = [
+        ".github/workflows/ci.yml",
+        "Cargo.toml",
+        "Dockerfile",
+        "Makefile",
+        "README.md",
+        "a.css",
+        "conf/no_extension",
+        "db/1.sql",
+        "lib/a.rb",
+        "package.json",
+        "page.html",
+    ];
+    for name in names {
+        let fs = found(&[(name, &hidden)]);
+        let want = [format!("{name}:bidi@1:high"), format!("{name}:invisible@3:low"), format!("{name}:tag@2:high")];
+        assert_eq!(summary(&fs), want);
+        let kept: Vec<bool> = fs.iter().map(|f| f.no_accept).collect();
+        assert_eq!(kept, [true, true, false], "{name}");
+    }
+}
+
+#[test]
+fn a_component_is_read_whole_and_each_character_reported_once_at_its_line() {
+    let vue = format!(
+        "<template>\n  <p title=\"x{RLO}\">é{ZWSP}b</p>\n</template>\n<script>\nconst a = 'x{ZWSP}y'; // {RLO}\nconst b{ZWSP}c = 1;\n</script>\n<style>\n/* {TAG} */\n</style>\n"
+    );
+    let want = ["bidi@2:high", "bidi@5:high", "invisible@2:low", "invisible@5:low", "invisible@6:medium", "tag@9:high"];
+    for name in ["a.vue", "a.svelte", "a.astro"] {
+        let fs = found(&[(name, &vue)]);
+        assert_eq!(summary(&fs), want.map(|w| format!("{name}:{w}")));
+        let at = fs.iter().find(|f| f.line == 2 && f.rule == "invisible").unwrap();
+        assert!(at.message.contains("at column 18:"), "{}", at.message);
+    }
+}
+
+#[test]
+fn a_joiner_in_an_emoji_is_the_emoji_and_beside_one_is_not() {
+    let passes = ["👩\u{200D}💻", "👩🏽\u{200D}🚀", "❤\u{FE0F}\u{200D}🔥", "🏃🏻\u{200D}♀\u{FE0F}\u{200D}➡\u{FE0F}"];
+    for text in passes {
+        let line = format!("const s = '{text}'; // {text}\n");
+        assert!(found(&[("a.ts", &line), ("a.vue", text), ("a.json", text), ("AGENTS.md", text)]).is_empty(), "{text}");
+    }
+    for text in ["👩\u{200D}", "\u{200D}💻", "a\u{200D}💻", "👩\u{200B}💻"] {
+        assert_eq!(summary(&found(&[("a.json", text)])), ["a.json:invisible@1:low"], "{text}");
+    }
+}
+
+#[test]
+fn a_flag_spelled_in_tags_is_a_flag_and_any_other_tag_is_hidden() {
+    let flag = |tags: &str| -> String {
+        let tags = tags.chars().filter_map(|c| char::from_u32(0xe0000 + u32::from(c)));
+        std::iter::once('🏴').chain(tags).chain(['\u{e007f}']).collect()
+    };
+    for region in ["gbeng", "gbsct", "gbwls"] {
+        let text = format!("x {}{}", flag(region), flag("gbeng"));
+        assert!(found(&[("a.yml", &text), ("a.ts", &format!("// {text}"))]).is_empty(), "{region}");
+    }
+    assert_eq!(found(&[("a.yml", &flag("run"))]).len(), 4);
+    // A tag after a whole flag is no part of it.
+    assert_eq!(found(&[("a.yml", &format!("{}{TAG}", flag("gbeng")))]).len(), 1);
+}
+
+#[test]
+fn a_character_the_writing_needs_is_not_hidden() {
+    let passes = [
+        "می\u{200C}خواهم",
+        "فرسته\u{200C}های",
+        "क्\u{200D}ष",
+        "क्\u{200C}ष",
+        "ការ\u{200B}អះ\u{200B}\u{200B}អាង",
+        "ពី $1\u{200B} និង",
+        "«می»\u{200C}ها",
+        "ᠰᠠᠷ\u{180E}ᠠ",
+        "缩\u{2060}略",
+        "IP-\u{2060}osoite",
+        "A\u{200C}\u{331}lyiat",
+    ];
+    for text in passes {
+        let json = format!("{{\"a\": \"{text}\"}}");
+        assert!(found(&[("fa.json", &json), ("a.vue", text), ("AGENTS.md", text)]).is_empty(), "{text}");
+    }
+    let hidden = [
+        "adm\u{200C}in",
+        "adm\u{200D}in",
+        "adm\u{200B}in",
+        "IP\u{2060}osoite",
+        "\"admin\u{200B}\": \"خوش\"",
+        "नम\u{FEFF}स्ते",
+        "Меню\u{200B} x",
+    ];
+    for text in hidden {
+        assert_eq!(summary(&found(&[("fa.json", text)])), ["fa.json:invisible@1:low"], "{text}");
+    }
+    // More in a row than anyone types can spell something.
+    assert!(found(&[("fa.json", "می\u{200C}\u{200B}\u{200C}خ")]).is_empty());
+    assert_eq!(found(&[("fa.json", "می\u{200C}\u{200B}\u{200C}\u{200B}خ")]).len(), 4);
+}
+
+const PERSIAN: &str =
+    "\"follow\": \"\u{202B}{name}\u{202C} پی\u{200C}گیرتان شد\",\n\"user\": \"\u{2068}@{name}\u{2069}\",\n";
+
+#[test]
+fn a_right_to_left_catalogue_places_its_text_and_code_and_an_override_may_not() {
+    assert!(found(&[("fa.json", PERSIAN), ("fa.html", PERSIAN), ("Fa.vue", PERSIAN)]).is_empty());
+    let turned = format!("{PERSIAN}\"about\": \"{RLO}درباره\"\n");
+    assert_eq!(summary(&found(&[("fa.json", &turned)])), ["fa.json:bidi@3:high"]);
+    // The same text as code, or as what an agent is told.
+    let quoted = PERSIAN.lines().map(|l| format!("// {l}\n")).collect::<String>();
+    assert_eq!(found(&[("fa.ts", &quoted)]).len(), 4);
+    assert_eq!(found(&[("AGENTS.md", PERSIAN)]).len(), 4);
+}
+
+#[test]
+fn a_file_with_a_little_arabic_in_it_is_not_a_catalogue() {
+    let step = "      - run: npm ci && npm test && npm run build && npm run deploy\n".repeat(4);
+    let workflow = format!("# نشر\n{step}      - run: a \u{2067}b\u{2069}\n");
+    assert_eq!(
+        summary(&found(&[(".github/workflows/ci.yml", &workflow)])),
+        [".github/workflows/ci.yml:bidi@6:high", ".github/workflows/ci.yml:bidi@6:high"]
+    );
+}
+
+#[test]
+fn a_byte_order_mark_is_an_encoding_marker_at_the_start_and_in_an_xmp_packet() {
+    let svg = format!("{BOM}<svg><?xpacket begin=\"{BOM}\" id=\"W5M0\"?></svg>");
+    assert!(found(&[("a.svg", &svg), ("a.csv", &format!("{BOM}a,b\n"))]).is_empty());
+    assert_eq!(summary(&found(&[("a.csv", &format!("a\n{BOM}b\n"))])), ["a.csv:invisible@2:low"]);
+}
+
+#[test]
+fn what_a_program_writes_is_not_read_by_name_and_only_for_the_high_by_its_header() {
+    let hidden = format!("a{RLO}b{ZWSP}c\n");
+    let names = ["package-lock.json", "Cargo.lock", "a.min.css", "a.js.map", "a.snap", "gen/generated/a.yml"];
+    for name in names.into_iter().chain([".tidemark/baseline.json"]) {
+        assert!(found(&[(name, &hidden)]).is_empty(), "{name}");
+    }
+    let headed = format!("# Code generated by x. DO NOT EDIT.\n{hidden}");
+    assert_eq!(summary(&found(&[("a.yml", &headed)])), ["a.yml:bidi@2:high"]);
+    assert_eq!(found(&[("a.yml", &hidden)]).len(), 2);
 }

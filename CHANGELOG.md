@@ -44,6 +44,20 @@ versions: [docs/releasing.md](docs/releasing.md).
   `import.meta.env` (`DEV`, `PROD`, `SSR`, `MODE`, `BASE_URL`, `SITE`,
   `ASSETS_PREFIX`) is not the app's to declare. With a strict baseline, run
   `tidemark baseline`.
+- **Expect `hidden-unicode` findings in files it did not read before** (#154):
+  the markup of `.astro`, `.svelte` and `.vue` files, and every other text file
+  `exclude` leaves in: stylesheets, HTML, YAML, JSON, TOML, SQL, Markdown,
+  Dockerfiles, a language without a pack. `bidi` and `tag` are high and
+  `--accept-new` does not record them: remove the character, write it as an
+  escape, waive its line, or, in a format without comments, list the file
+  under the check's `exclude`. `invisible` is low there; record today's count
+  with `tidemark baseline --accept-new` in a reviewed change.
+  [What is read and what passes](docs/checks.md#hidden-characters-in-text-files).
+- **Lower the mark if `hidden-unicode` reported an emoji or a script that needs
+  the character** (#154): the joiner in an emoji, a zero-width character beside
+  a Persian, Hindi or Khmer letter and the like, and the flags of England,
+  Scotland and Wales now pass, in code and agent instructions too. With a
+  strict baseline, run `tidemark baseline`.
 
 ### Added
 - **`report --since <window>` lists the files that change together** (#147):
