@@ -9,6 +9,7 @@ mod functions;
 mod gates;
 mod health;
 mod literals;
+mod mcp;
 mod modules;
 mod mutation;
 mod packages;
@@ -38,7 +39,7 @@ pub static RUST: Pack = Pack {
         styles: None,
         literals: literals::CAP,
         classes: classes::CAP,
-        mcp: None,
+        mcp: mcp::CAP,
     },
 };
 

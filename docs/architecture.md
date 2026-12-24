@@ -97,7 +97,7 @@ policy files and agent settings, whatever the code is written in.
 | JavaScript and TypeScript (`javascript`) | 33 |
 | Python (`python`) | 33 |
 | Go (`go`) | 32 |
-| Rust (`rust`) | 30 |
+| Rust (`rust`) | 31 |
 | Julia (`julia`) | 26 |
 | Shell (`shell`) | 20 |
 
