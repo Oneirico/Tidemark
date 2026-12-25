@@ -1272,6 +1272,8 @@
                       "pylint-disable-file",
                       "pyright-file",
                       "pyright-ignore",
+                      "ruff-ignore",
+                      "ruff-ignore-file",
                       "ruff-noqa-file",
                       "shellcheck-disable",
                       "test-broken",
