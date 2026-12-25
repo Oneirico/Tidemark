@@ -98,7 +98,10 @@ fn throws<'s>(node: Node, text: &'s str) -> Option<Thrown<'s>> {
         "call" => {
             let callee = text_of(&node.child_by_field_name("function")?, text);
             let last = callee.rsplit('.').next()?;
-            (callee != "self.fail" && matches!(last, "fail" | "exit" | "_exit")).then_some(Thrown::Base)
+            // A helper named for it (`_fail(e)`, `fail_with(e)`) is taken at its word.
+            let last = last.trim_start_matches('_');
+            let ends = matches!(last, "fail" | "exit") || last.starts_with("fail_");
+            (callee != "self.fail" && ends).then_some(Thrown::Base)
         }
         _ => None,
     }

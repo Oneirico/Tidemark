@@ -59,9 +59,18 @@ fn a_test_that_an_assertion_can_still_fail_is_not_caught() {
         "    except Exception:\n        pass\n    finally:\n        assert closed()\n",
         // The failure is recorded, and asserted on or raised after.
         "    except AssertionError as e:\n        errors.append(e)\n    assert not errors\n",
+        "    except Exception as e:\n        _fail(e)\n",
+        "    except Exception as e:\n        helpers.fail_with(e)\n",
         "    except AssertionError as e:\n        errors.append(e)\n    if errors:\n        raise errors[0]\n",
     ] {
         assert_eq!(python(&tried(clauses)), NOTHING, "{clauses}");
+    }
+}
+
+#[test]
+fn a_handler_that_only_counts_or_logs_failures_is_caught() {
+    for said in ["failures.append(e)", "failed(e)", "log_failure(e)", "on_fail = e"] {
+        assert_eq!(python(&tried(&format!("    except Exception as e:\n        {said}\n"))), CAUGHT, "{said}");
     }
 }
 
