@@ -5,6 +5,7 @@
 //! ways to run code (`os.system`, `subprocess`, `pickle`, `pty`) to name. So
 //! only Python, only a program written out whole, and only one that uses the
 //! modules here. Anything else is reported, and waived where it is meant.
+use std::ops::Range;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -93,4 +94,52 @@ fn harmless(program: &str) -> bool {
     program.is_ascii()
         && imports
         && word.find_iter(program).all(|w| !w.as_str().starts_with('_') && !REACHES.contains(&w.as_str()))
+}
+
+/// Whether the download at `at` is only text that `echo` or `printf` shows:
+/// `echo 'Install it: curl … | sh'`. Strict where the text may still run: in a
+/// substitution, piped on, written to a file, or continued on the next line.
+pub fn only_prints(text: &str, at: Range<usize>) -> bool {
+    let (Some(before), Some(from)) = (text.get(..at.start), text.get(at.start..)) else { return false };
+    let Some((quote, program)) = quoted_by(before) else { return false };
+    let Some(end) = closing(from, quote).filter(|end| at.start + end >= at.end) else { return false };
+    let (shown, after) = (from.get(..end).unwrap_or_default(), from.get(end + 1..).unwrap_or_default());
+    let substitutes = |part: &str| ["$(", "<(", ">(", "`"].iter().any(|s| part.contains(s));
+    matches!(program, "echo" | "printf")
+        && !substitutes(before)
+        && !substitutes(shown)
+        && !after.contains(['|', '>', '\\', '`', '('])
+}
+
+/// The quote `before` leaves open, and the program whose argument it is in.
+fn quoted_by(before: &str) -> Option<(char, &str)> {
+    let mut quote = None;
+    let mut escaped = false;
+    let mut command = 0usize;
+    for (i, c) in before.char_indices() {
+        match quote {
+            _ if escaped => escaped = false,
+            _ if c == '\\' && quote != Some('\'') => escaped = true,
+            Some(open) if c == open => quote = None,
+            None if matches!(c, '\'' | '"') => quote = Some(c),
+            None if matches!(c, ';' | '|' | '&' | '\n') => command = i + 1,
+            _ => {}
+        }
+    }
+    Some((quote?, before.get(command..)?.split_whitespace().next()?))
+}
+
+/// Where `quote` is closed in `text`, which it is open at the start of.
+fn closing(text: &str, quote: char) -> Option<usize> {
+    let mut escaped = false;
+    for (i, c) in text.char_indices() {
+        if escaped {
+            escaped = false;
+        } else if c == quote {
+            return Some(i);
+        } else {
+            escaped = c == '\\' && quote == '"';
+        }
+    }
+    None
 }

@@ -76,6 +76,14 @@ versions: [docs/releasing.md](docs/releasing.md).
   Dockerfiles. A `\` at a line's end, or a `|`, `&&` or `||`, continues the
   command. It is `pipe-to-shell`, high, at the line the download starts on:
   download a pinned file and check its hash, or waive it saying why.
+- **Expect `agent-config` to read `.codex/hooks.json` and a plugin's
+  `hooks/hooks.json`** (#169), in any folder: a download piped into a shell is
+  high and a script that is not there is medium, as in the other agents'
+  settings. A `files` setting of your own replaces the list as before: add
+  the two to it.
+- **Lower the mark if `agent-config` reported an install hint** (#169): a
+  download that `echo` or `printf` only shows is no longer `pipe-to-shell`.
+  With a strict baseline, run `tidemark baseline`.
 - **Move an `agent-config` waiver to the command it is about** (#164). A
   finding in a skill or in a script it bundles was at the first line of the
   file with the same word, often prose, and is now at the command, the script
