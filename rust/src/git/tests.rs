@@ -79,12 +79,12 @@ fn set(paths: &[&str]) -> BTreeSet<String> {
 #[test]
 fn the_commits_of_a_file_are_the_newest_first_as_many_as_asked_and_its_path_is_no_pattern() {
     let r = Repo::new();
-    let first = r.commit(&[("sub/a*.json", "1"), ("sub/ab.json", "1")]);
+    let first = r.commit(&[("sub/a[b].json", "1"), ("sub/ab.json", "1")]);
     r.commit(&[("sub/ab.json", "2")]);
-    let last = r.commit(&[("sub/a*.json", "2")]);
+    let last = r.commit(&[("sub/a[b].json", "2")]);
     let sub = r.0.join("sub");
-    assert_eq!(commits_of(&sub, "a*.json", 9).unwrap(), [last.clone(), first]);
-    assert_eq!(commits_of(&sub, "a*.json", 1).unwrap(), [last]);
+    assert_eq!(commits_of(&sub, "a[b].json", 9).unwrap(), [last.clone(), first]);
+    assert_eq!(commits_of(&sub, "a[b].json", 1).unwrap(), [last]);
     assert_eq!(commits_of(&sub, "none.json", 9).unwrap(), Vec::<String>::new());
 }
 
