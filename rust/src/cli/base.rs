@@ -7,15 +7,15 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use super::since::{self, Window};
-use super::{Args, Command, baseline_path, render};
+use super::{Args, Command, baseline_path, renames, render};
 use crate::checks::finding::Finding;
 use crate::engine::Error;
-use crate::engine::baseline::{Baseline, compare, compare_floors, next_entries, read_baseline};
+use crate::engine::baseline::{Baseline, Fell, compare, compare_floors, in_files, next_entries, read_baseline};
 use crate::engine::config::{BASELINE_FILE, CONFIG_DIR, Config, load_config};
 use crate::engine::health::{Health, delta};
 use crate::engine::run::{RunOptions, RunResult, Tree, run_with};
 use crate::git::{self, GitError};
-use crate::report::{Changed, Coupling, HotWindow, Hotspot, Mark, View};
+use crate::report::{Changed, Coupling, HotWindow, Hotspot, Mark, Renamed, View};
 
 mod coupling;
 mod follows;
@@ -50,15 +50,6 @@ fn scope_of(root: &Path, base: Option<&str>, changed: bool) -> Result<Scope, Git
     let within = git::work_files(root)?;
     let changed = if changed { Some(git::changed_since(root, &commit, &within)?) } else { None };
     Ok(Scope { commit, within, changed })
-}
-
-/// Entries of other files are not this run's business: keys are
-/// `check|rule|file|key`, floors `check|file|key`.
-pub(super) fn in_files(mut mark: Baseline, changed: Option<&BTreeSet<String>>) -> Baseline {
-    let Some(changed) = changed else { return mark };
-    mark.entries.retain(|k, _| k.split('|').nth(2).is_some_and(|f| changed.contains(f)));
-    mark.floors.retain(|k, _| k.split('|').nth(1).is_some_and(|f| changed.contains(f)));
-    mark
 }
 
 /// Imported tools and coverage cannot be re-run on an old tree without
@@ -172,6 +163,41 @@ fn options_of(args: &Args, scope: &Scope, config: &Config) -> RunOptions {
     }
 }
 
+/// The run held against its mark.
+struct Compared {
+    shrunk: Vec<Fell>,
+    fell: Vec<Finding>,
+    renamed: Option<Renamed>,
+}
+
+/// Compares `run` with `was`, and when something is new asks whether a rename
+/// is why (#176).
+fn compared(args: &Args, scope: &Scope, run: &mut RunResult, was: Option<Baseline>) -> Result<Compared, Error> {
+    let changed = scope.changed.as_ref();
+    let judge = |run: &mut RunResult, was: Option<&Baseline>, renamed| {
+        let shrunk = compare(&mut run.findings, was, Some(&run.ran));
+        let fell = compare_floors(&run.floors, was, Some(&run.ran));
+        Compared { shrunk, fell, renamed }
+    };
+    let mine = was.clone().map(|b| in_files(b, changed));
+    let first = judge(run, mine.as_ref(), None);
+    let fresh = run.findings.iter().chain(&first.fell).any(Finding::is_new);
+    if args.base.is_none() {
+        let renamed = renames::hint(&args.root, run, was.as_ref(), fresh, changed);
+        return Ok(Compared { renamed, ..first });
+    }
+    let found = if fresh { renames::since(&args.root, &scope.commit) } else { Vec::new() };
+    let Some(mut was) = was.filter(|_| !found.is_empty()) else { return Ok(first) };
+    if let Some(changed) = changed {
+        // The old paths are not among the files that changed: they are gone.
+        let with_old = changed.iter().chain(found.iter().map(|r| &r.from)).cloned().collect();
+        was = mark_at(args, &scope.commit, &run.config, Some(&with_old))?.0;
+    }
+    let (was, renamed) = renames::at_commit(&args.root, run, was, &found, changed)?;
+    let renamed = (renamed != Renamed::default()).then_some(renamed);
+    Ok(judge(run, Some(&in_files(was, changed)), renamed))
+}
+
 /// `check` and `report` with `--base` or `--changed`: the run, its mark, and the view.
 pub(super) fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
     // A commit or an edit is a way to judge, never a way to write the mark.
@@ -197,9 +223,7 @@ pub(super) fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         }
         None => (read_baseline(&baseline_path(&args.root))?, None, Mark::Baseline),
     };
-    let was = was.map(|b| in_files(b, scope.changed.as_ref()));
-    let shrunk = compare(&mut run.findings, was.as_ref(), Some(&run.ran));
-    let fell = compare_floors(&run.floors, was.as_ref(), Some(&run.ran));
+    let Compared { shrunk, fell, renamed } = compared(args, &scope, &mut run, was)?;
     let (follow, records) = match args.base {
         Some(_) => (
             Some(follows(&args.root, &scope.commit, &run.sources).map_err(git_error)?),
@@ -249,6 +273,7 @@ pub(super) fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         // the rest would parse the whole tree on every edit.
         inventory: scope.changed.is_none().then_some(&run.sources[..]),
         report_only: &run.report_only,
+        renamed: renamed.as_ref(),
     };
     let body = render(args.format, &view);
     Ok((u8::from(view.failed()), Some(body)))

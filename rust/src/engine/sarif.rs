@@ -24,6 +24,9 @@ use crate::checks::glob::matches_any;
 use crate::engine::Error;
 use crate::engine::config::{Config, SarifSettings};
 
+/// The file of a result about none (a repository setting).
+pub const NO_FILE: &str = "(no file)";
+
 pub struct Imported {
     pub findings: Vec<Finding>,
     /// `sarif:<driver>` of every run read, even one with no results.
@@ -245,7 +248,7 @@ mod paths {
             .and_then(|n| u32::try_from(n).ok())
             .unwrap_or(0);
         let Some(uri) = art.and_then(|a| a.get("uri")).and_then(Value::as_str).filter(|u| !u.is_empty()) else {
-            return Ok(("(no file)".to_owned(), line));
+            return Ok((super::NO_FILE.to_owned(), line));
         };
         // An undefined uriBaseId (CodeQL's `%SRCROOT%` often is) means the root.
         let base_uri = art

@@ -2,6 +2,7 @@
 //! what fell — readable on the run's page without code scanning.
 use super::coupling::coupling_markdown;
 use super::escape::escape;
+use super::renamed::{cure, listed};
 use super::{View, against, counts, plural, sorted, total_waived};
 use crate::checks::finding::Finding;
 
@@ -59,6 +60,17 @@ fn fell(view: &View) -> Vec<String> {
     lines
 }
 
+/// The renames whose debt the baseline still holds under the old path (#176).
+fn renamed(view: &View) -> Vec<String> {
+    let Some(renamed) = view.renamed.filter(|r| !r.pending.is_empty()) else { return Vec::new() };
+    let mut lines =
+        vec![String::new(), "**Renamed**, and the baseline still holds the debt under the old path:".to_owned()];
+    lines.push(String::new());
+    lines.extend(listed(&renamed.pending, escape).into_iter().map(|l| format!("- {l}")));
+    lines.extend([String::new(), cure(renamed, view.fresh().len())]);
+    lines
+}
+
 pub fn markdown(view: &View) -> String {
     let fresh = sorted(view.fresh());
     let mark = escape(&against(view.mark));
@@ -82,6 +94,7 @@ pub fn markdown(view: &View) -> String {
             lines.push("Fix each, or waive one with `tidemark: allow <check> <reason>` on its line.".to_owned());
         }
     }
+    lines.extend(renamed(view));
     lines.extend(fell(view));
     if let Some((c, window)) = view.coupling.zip(view.hotspots_window) {
         lines.extend(coupling_markdown(c, window));

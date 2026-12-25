@@ -9,6 +9,7 @@ pub mod impact;
 pub mod inventory;
 pub mod languages;
 pub mod overview;
+pub mod renames;
 pub mod run;
 pub mod sarif;
 pub mod schema;

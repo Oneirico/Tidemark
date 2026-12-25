@@ -23,7 +23,7 @@
 //! merges them unless the lines are neighbours. The JSON is the same, so a
 //! Tidemark that wrote the older, nested layout reads this one, and this one
 //! reads that.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use crate::checks::finding::{BaselineState, Finding, Severity};
@@ -204,6 +204,15 @@ fn push_object(out: &mut String, members: &[String]) {
     out.push_str("\n  }");
 }
 
+/// Entries of other files are not this run's business: keys are
+/// `check|rule|file|key`, floors `check|file|key`.
+pub fn in_files(mut mark: Baseline, changed: Option<&BTreeSet<String>>) -> Baseline {
+    let Some(changed) = changed else { return mark };
+    mark.entries.retain(|k, _| k.split('|').nth(2).is_some_and(|f| changed.contains(f)));
+    mark.floors.retain(|k, _| k.split('|').nth(1).is_some_and(|f| changed.contains(f)));
+    mark
+}
+
 /// The findings under one key, in run order.
 struct Tally {
     n: u32,
@@ -353,6 +362,7 @@ pub fn next_floors(
 }
 
 pub mod merge;
+pub mod moves;
 
 #[cfg(test)]
 mod tests;

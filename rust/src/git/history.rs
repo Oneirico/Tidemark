@@ -92,6 +92,15 @@ pub fn dated_touches(root: &Path, range: &str, paths: &[&str]) -> Result<Vec<Dat
     Ok(parse_dated(&text(git(root, &args, None)?)?))
 }
 
+/// The newest commits up to HEAD that changed `path` (relative to root), at
+/// most `most`, newest first. In a shallow clone its oldest commit is among
+/// them: it stands without parents, as if it had added every file.
+pub fn commits_of(root: &Path, path: &str, most: u32) -> Result<Vec<String>, GitError> {
+    let count = format!("--max-count={most}");
+    let args = ["--literal-pathspecs", "log", &count, "--no-renames", "--format=%H", "HEAD", "--", path];
+    Ok(text(git(root, &args, None)?)?.lines().map(str::to_owned).collect())
+}
+
 /// `commit`'s committer time: the "now" an age is counted to, so a run of
 /// the same commit says the same whenever it runs.
 fn commit_time(root: &Path, commit: &str) -> Result<i64, GitError> {
