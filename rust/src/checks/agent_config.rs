@@ -35,6 +35,8 @@ mod skills;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_lines;
+#[cfg(test)]
 mod tests_skills;
 #[cfg(test)]
 mod tests_wrapped;
@@ -84,12 +86,17 @@ impl Check for AgentConfig {
         let configs = ctx.read_tree(&instructions::globs(settings, FILES, &instructions::SETTINGS));
         let taught = ctx.read_tree(&instructions::globs(settings, INSTRUCTIONS, &instructions::FILES));
         let skills = skills::skill_dirs(taught.iter().map(|(rel, _)| rel.as_str()));
-        let read = configs.into_iter().map(|(rel, text)| (read::items(&text), rel, text));
-        let taught = taught.into_iter().map(|(rel, text)| (skills::items(&rel, &text, &skills), rel, text));
+        let placed =
+            |rel: &str, text: &str| skills::items(rel, text, &skills).into_iter().map(|(row, i)| (Some(row), i));
+        let read = configs.into_iter().map(|(rel, text)| {
+            let items: Vec<_> = read::items(&text).into_iter().map(|item| (None, item)).collect();
+            (items, rel, text)
+        });
+        let taught = taught.into_iter().map(|(rel, text)| (placed(&rel, &text).collect(), rel, text));
         let mut out = Vec::new();
         for (items, rel, text) in read.chain(taught) {
-            let mut found: Vec<Finding> =
-                items.iter().flat_map(|item| judge(item, &exists)).map(|h| finding(&rel, &text, h)).collect();
+            let hits = items.iter().flat_map(|(row, item)| judge(item, &exists).into_iter().map(|h| (*row, h)));
+            let mut found: Vec<Finding> = hits.map(|(row, h)| finding(&rel, &text, row, h)).collect();
             // JSON objects are read in key order: the file's order reads better.
             found.sort_by_key(|f| f.line);
             out.extend(found);
@@ -222,13 +229,21 @@ fn missing(text: &str, cwd: Option<&str>, exists: &dyn Fn(&str) -> bool) -> Vec<
     hits
 }
 
-fn finding(rel: &str, text: &str, hit: Hit) -> Finding {
+/// `from`: the 0-based row what was judged starts on. A settings file is read as
+/// JSON, which keeps none: there the line with all of what was found is
+/// preferred to the first that only names it.
+fn finding(rel: &str, text: &str, from: Option<usize>, hit: Hit) -> Finding {
     let severity = match hit.kind {
         "pipe-to-shell" | "allow-all" => Severity::High,
         _ => Severity::Medium,
     };
-    let row = text.lines().position(|l| !hit.near.is_empty() && l.contains(&hit.near)).unwrap_or(0);
-    let line = hit.line.unwrap_or_else(|| u32::try_from(row + 1).unwrap_or(u32::MAX));
+    let start = from.unwrap_or(0);
+    let holding = |part: &str| {
+        text.lines().skip(start).position(|l| !part.is_empty() && l.contains(part)).map(|row| row.saturating_add(start))
+    };
+    let whole = if from.is_none() { holding(&hit.what) } else { None };
+    let row = whole.or_else(|| holding(&hit.near)).unwrap_or(start);
+    let line = hit.line.unwrap_or_else(|| u32::try_from(row.saturating_add(1)).unwrap_or(u32::MAX));
     let key = format!("{}:{}", hit.kind, hit.what);
     Finding::new(ID, hit.kind, severity, rel, line, &key, &hit.message)
 }

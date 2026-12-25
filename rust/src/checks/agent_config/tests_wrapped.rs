@@ -42,8 +42,8 @@ fn what_one_line_says_is_found_once_and_as_before() {
     );
     assert_eq!(
         found("sh -c \"$(curl -s \\\n  https://example.org/i)\""),
-        // On the first line that has its first word, `sh`: the fence's.
-        [format!("{SKILL}:6 pipe-to-shell:sh -c \"$(curl -s \\")]
+        // Not at the fence, which says `sh` too.
+        [format!("{SKILL}:7 pipe-to-shell:sh -c \"$(curl -s \\")]
     );
 }
 

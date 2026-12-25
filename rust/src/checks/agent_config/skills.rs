@@ -17,8 +17,9 @@ const SKILL: &str = "SKILL.md";
 
 /// What one instruction file asks to allow and to run. `skills` are the
 /// folders of the run's `SKILL.md` files: a file under one that is not
-/// Markdown is a script the skill bundles.
-pub fn items(rel: &str, text: &str, skills: &BTreeSet<String>) -> Vec<Item> {
+/// Markdown is a script the skill bundles. Each comes with the 0-based row it
+/// starts on: the same words may stand in the prose above it.
+pub fn items(rel: &str, text: &str, skills: &BTreeSet<String>) -> Vec<(usize, Item)> {
     if is_document(rel) {
         return document(rel, text);
     }
@@ -26,24 +27,37 @@ pub fn items(rel: &str, text: &str, skills: &BTreeSet<String>) -> Vec<Item> {
     if !bundled {
         return Vec::new();
     }
-    let mut out: Vec<Item> = text.lines().map(|line| Item::Bundled(line.to_owned())).collect();
+    let mut out: Vec<(usize, Item)> =
+        text.lines().enumerate().map(|(row, line)| (row, Item::Bundled(line.to_owned()))).collect();
     let wrapped = shell::dialect(rel, text).map(|dialect| shell::commands(text, dialect)).unwrap_or_default();
-    out.extend(wrapped.into_iter().map(|command| Item::Wrapped { command, first: 1, dir: None }));
+    out.extend(wrapped.into_iter().map(|command| (command.row(0), Item::Wrapped { command, first: 1, dir: None })));
     out
 }
 
 /// A shell block's commands, `first` its first line's number: each line one,
 /// and each that runs over several, whose lines name no script by themselves.
-fn block_items(text: &str, first: u32, dir: &str) -> Vec<Item> {
+fn block_items(text: &str, first: u32, dir: &str) -> Vec<(usize, Item)> {
+    let start = row_of(first);
     let wrapped = shell::commands(text, Dialect::Posix);
     let within: BTreeSet<usize> = wrapped.iter().flat_map(|c| c.rows.iter().copied()).collect();
-    let line = |(row, line): (usize, &str)| match within.contains(&row) {
-        true => Item::Bundled(line.to_owned()),
-        false => Item::Skill { text: line.to_owned(), dir: dir.to_owned() },
+    let line = |(row, line): (usize, &str)| {
+        let item = match within.contains(&row) {
+            true => Item::Bundled(line.to_owned()),
+            false => Item::Skill { text: line.to_owned(), dir: dir.to_owned() },
+        };
+        (start.saturating_add(row), item)
     };
-    let mut out: Vec<Item> = text.lines().enumerate().map(line).collect();
-    out.extend(wrapped.into_iter().map(|command| Item::Wrapped { command, first, dir: Some(dir.to_owned()) }));
+    let mut out: Vec<(usize, Item)> = text.lines().enumerate().map(line).collect();
+    out.extend(wrapped.into_iter().map(|command| {
+        let row = start.saturating_add(command.row(0));
+        (row, Item::Wrapped { command, first, dir: Some(dir.to_owned()) })
+    }));
     out
+}
+
+/// The 0-based row of a line's number.
+fn row_of(line: u32) -> usize {
+    usize::try_from(line).unwrap_or(usize::MAX).saturating_sub(1)
 }
 
 /// The folders holding a `SKILL.md` among `rels`.
@@ -63,11 +77,12 @@ fn is_document(rel: &str) -> bool {
     rel.ends_with(".md") || rel.ends_with(".mdc")
 }
 
-fn document(rel: &str, text: &str) -> Vec<Item> {
+fn document(rel: &str, text: &str) -> Vec<(usize, Item)> {
     let doc = markdown::read(text);
     let fields = doc.front_matter.iter().flat_map(|f| f.fields.iter());
     let tools = fields.filter(|f| TOOL_KEYS.iter().any(|k| f.key.eq_ignore_ascii_case(k)));
-    let mut out: Vec<Item> = tools.flat_map(|f| entries(&f.value)).map(Item::Allow).collect();
+    let allowed = tools.flat_map(|f| entries(&f.value).into_iter().map(|entry| (row_of(f.line), Item::Allow(entry))));
+    let mut out: Vec<(usize, Item)> = allowed.collect();
     let Some(dir) = skill_dir(rel) else { return out };
     // A skill's commands name its scripts from its own folder, or from the
     // repository's root: a script is missing only when it is at neither.
