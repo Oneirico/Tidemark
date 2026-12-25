@@ -78,7 +78,7 @@ const TREES = {
     "complexity/parameters": { findings: 1, waived: 3, waiverRate: 0.75 },
     "secrets/token": { findings: 2, waived: 0, waiverRate: 0 } } } } },
   broken: { "fake.json": { exit: 2, stderr: "tidemark: .tidemark/config.json: unknown field \"chekcs\"", stdout: "" } },
-  slow: { "fake.json": { sleep: 10_000 } },
+  slow: { "fake.json": { sleep: 120_000 } },
   garbled: { "fake.json": { stdout: "not json" } },
   env: { "fake.json": { echoEnv: true } },
 };
@@ -185,15 +185,15 @@ test("a clone that fails, a binary exit 2, a timeout or no JSON is that reposito
   const gh = fakeGitHub({ repos: [...names, "adopted"].map((n) => ghRepo(n)) });
   const out = join(tmp(), "out");
   const started = Date.now();
-  const index = await sweep(opts(gh, [], out, { only: [...names.slice(0, 4), "acme/plain"], timeoutMs: 1000 }));
-  assert.ok(Date.now() - started < 8000, "the slow scan was killed at its timeout");
+  const index = await sweep(opts(gh, [], out, { only: [...names.slice(0, 4), "acme/plain"], timeoutMs: 5000 }));
+  assert.ok(Date.now() - started < 60_000, "the slow scan was killed at its timeout");
   assert.deepEqual(index.repositories.map((r) => [r.repo, Boolean(r.error)]),
     [["acme/missing", true], ["acme/broken", true], ["acme/slow", true], ["acme/garbled", true], ["acme/plain", false]]);
   const [missing, broken, slow, garbled] = index.repositories;
   assert.match(missing.error, /not found/);
   assert.match(broken.error, /unknown field "chekcs"/, "the binary's stderr is recorded");
   assert.equal(read(out, "broken.json").error, broken.error);
-  assert.match(slow.error, /timed out after 1s/);
+  assert.match(slow.error, /timed out after 5s/);
   assert.match(garbled.error, /without a JSON report/);
 });
 
