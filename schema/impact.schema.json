@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Oneirico/tidemark/blob/main/schema/impact.schema.json",
   "title": "tidemark/impact@1",
-  "description": "A change map, written by `tidemark impact --base <commit>` (ADR-0006): the files a change touched, the test files that reach them through imports, changed source no test reaches, changed code whose imports it cannot follow, the imports the graph could not follow, and the per-repository rules that matched. Report only. Every list is sorted; there are no times and no absolute paths, so the same trees give the same bytes. A field may be added within impact@1, so objects are open: a consumer ignores a field it does not know. One removed, renamed or changed in meaning is impact@2. See docs/impact.md, Stability.",
+  "description": "A change map, written by `tidemark impact --base <commit>` (ADR-0006): the files a change touched, the test files that reach them through imports, changed source no test reaches, changed code whose imports it cannot follow, the imports the graph could not follow, the per-repository rules that matched, and the code that depends on the change. Report only. Every list is sorted; there are no times and no absolute paths, so the same trees give the same bytes. A field may be added within impact@1, so objects are open: a consumer ignores a field it does not know. One removed, renamed or changed in meaning is impact@2. See docs/impact.md, Stability.",
   "type": "object",
   "properties": {
     "schema": { "const": "tidemark/impact@1" },
@@ -103,10 +103,44 @@
         },
         "required": ["name", "matched", "tests", "suites"]
       }
+    },
+    "radius": {
+      "type": "object",
+      "description": "The code that depends on the change (#203, ADR-0006 §2.7): how closely to read it. A dependent is a file the walk from a changed file passes that is not test code: neither a test file (impact.tests) nor a helper or fixture (the config's `tests`). An import in `unresolved` may be a dependent not counted, so every count is a floor. Written from the release after v0.11.0; a map of an earlier one has no such field.",
+      "properties": {
+        "tier": { "$ref": "#/$defs/tier", "description": "The highest tier of `files`; none where it is empty." },
+        "dependents": { "type": "integer", "minimum": 0, "description": "How many distinct files depend on any changed file, at any depth; the changed files themselves are left out." },
+        "thresholds": {
+          "type": "object",
+          "description": "The least number of direct dependents for each tier, as the tiers here were read: impact.tiers, or its defaults.",
+          "properties": {
+            "low": { "type": "integer", "minimum": 1 },
+            "medium": { "type": "integer", "minimum": 1 },
+            "high": { "type": "integer", "minimum": 1 }
+          },
+          "required": ["low", "medium", "high"]
+        },
+        "files": {
+          "type": "array",
+          "description": "Per changed file that code can depend on, sorted by path: a source or support file, or a file no pack reads that a file imports. Never a deleted file, a test file, or a file in `unmapped`, of which the map cannot say what depends on it.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "file": { "$ref": "#/$defs/path" },
+              "tier": { "$ref": "#/$defs/tier" },
+              "direct": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "The files that import it, sorted, in full: what `tier` is read from." },
+              "transitive": { "type": "integer", "minimum": 0, "description": "How many files depend on it at any depth, the direct ones included, each counted once. It does not move the tier." }
+            },
+            "required": ["file", "tier", "direct", "transitive"]
+          }
+        }
+      },
+      "required": ["tier", "dependents", "thresholds", "files"]
     }
   },
   "required": ["schema", "tidemark", "base", "changed", "tests", "unreached", "unmapped", "unresolved", "rules"],
   "$defs": {
-    "path": { "type": "string", "description": "Relative to the root Tidemark ran in, forward slashes." }
+    "path": { "type": "string", "description": "Relative to the root Tidemark ran in, forward slashes." },
+    "tier": { "enum": ["none", "low", "medium", "high"], "description": "From the number of direct dependents and `thresholds`: none below `low`, then the highest threshold reached." }
   }
 }

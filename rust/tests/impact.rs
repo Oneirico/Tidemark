@@ -173,6 +173,48 @@ fn impact_writes_a_map_that_the_published_schema_accepts() -> Outcome {
     Ok(())
 }
 
+/// The radius (#203): each changed file code can depend on, with the files
+/// that import it; then the same change read by the config's thresholds.
+#[test]
+fn impact_writes_what_depends_on_the_change_by_the_configs_thresholds() -> Outcome {
+    let (dir, base) = changed_repo("radius")?;
+    let (code, out, err) = tidemark(&dir.0, &["impact", "--base", &base])?;
+    assert_eq!(code, 0, "{err}");
+    let map: Value = serde_json::from_str(&out)?;
+    // No entry for the deleted file or the migration nothing imports, and
+    // the helper that imports the package is test code, not a dependent.
+    assert_eq!(
+        found(&map, "/radius"),
+        &json!({
+            "tier": "low",
+            "dependents": 3,
+            "thresholds": { "low": 1, "medium": 5, "high": 20 },
+            "files": [
+                { "file": "apps/web/src/broken.ts", "tier": "none", "direct": [], "transitive": 0 },
+                { "file": "packages/core/src/money.ts", "tier": "low",
+                  "direct": ["apps/web/src/cart.ts", "packages/core/src/index.ts"], "transitive": 2 },
+                { "file": "svc/src/app/models.py", "tier": "low", "direct": ["svc/src/app/handlers.py"], "transitive": 1 },
+                { "file": "svc/src/app/unused.py", "tier": "none", "direct": [], "transitive": 0 },
+            ],
+        }),
+        "{out}"
+    );
+    let with_tiers = |tiers: Value| -> Result<(i32, String, String), Box<dyn Error>> {
+        let mut config: Value = serde_json::from_str(CONFIG)?;
+        let impact = config.get_mut("impact").and_then(Value::as_object_mut).ok_or("the config has no impact")?;
+        impact.insert("tiers".to_owned(), tiers);
+        write(&dir.0, ".tidemark/config.json", &config.to_string())?;
+        tidemark(&dir.0, &["impact", "--base", &base])
+    };
+    let high: Value = serde_json::from_str(&with_tiers(json!({ "medium": 2, "high": 3 }))?.1)?;
+    assert_eq!(found(&high, "/radius/tier"), "medium", "two files import money.ts");
+    assert_eq!(found(&high, "/radius/files/2/tier"), "low");
+    let (code, _, err) = with_tiers(json!({ "low": 3, "medium": 2 }))?;
+    assert_eq!(code, 2);
+    assert!(err.contains("impact.tiers: must rise"), "{err}");
+    Ok(())
+}
+
 #[test]
 fn the_same_trees_give_the_same_bytes_wherever_the_checkout_is() -> Outcome {
     let (one, base) = changed_repo("same-a")?;

@@ -41,7 +41,12 @@ pub(super) fn tree(entries: &[(&str, &str)]) -> Tree {
 }
 
 pub(super) fn settings(rules: Vec<ImpactRule>) -> ImpactSettings {
-    ImpactSettings { tests: DEFAULT_IMPACT_TESTS.iter().map(|s| (*s).to_owned()).collect(), roots: Vec::new(), rules }
+    ImpactSettings {
+        tests: DEFAULT_IMPACT_TESTS.iter().map(|s| (*s).to_owned()).collect(),
+        roots: Vec::new(),
+        rules,
+        ..ImpactSettings::default()
+    }
 }
 
 pub(super) fn draw(t: &Tree, changed: &[(&str, Status)], settings: &ImpactSettings) -> Impact {

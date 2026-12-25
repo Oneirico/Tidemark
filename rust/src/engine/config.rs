@@ -22,7 +22,7 @@ use coverage::read_coverage;
 pub use coverage::{CoverageSettings, Layer, PerTest};
 use documents::read_documents;
 use impact::read_impact;
-pub use impact::{DEFAULT_IMPACT_TESTS, ImpactRule, ImpactSettings};
+pub use impact::{DEFAULT_IMPACT_TESTS, ImpactRule, ImpactSettings, Tiers};
 use mutate::read_mutate;
 pub use mutate::{MutateCommand, MutateSettings, mutate_settings};
 pub use packages::{Package, Part, Reach, inside, parts};
