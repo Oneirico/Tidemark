@@ -27,6 +27,7 @@ use super::finding::{Finding, Severity};
 use super::instructions;
 use super::{Check, Output};
 
+mod data;
 mod read;
 mod rules;
 mod shell;

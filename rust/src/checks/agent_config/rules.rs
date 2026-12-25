@@ -4,6 +4,7 @@ use std::sync::LazyLock;
 
 use regex::{Match, Regex};
 
+use super::data::only_reads;
 use super::shell::Command;
 
 /// A download piped into a shell or an interpreter, `sudo` or a path before it.
@@ -19,22 +20,9 @@ static SUBSTITUTED: LazyLock<Option<Regex>> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(?:sh|bash|zsh|dash|ksh|source|eval)\b[^|;&]*?(?:<\(|\$\(|`)\s*(?:curl|wget)\b[^)`]*").ok()
 });
 
-/// An interpreter given its program as an option: `-c "…"`, `-m json.tool`.
-static GIVEN: LazyLock<Option<Regex>> = LazyLock::new(|| {
-    Regex::new(r"(?:^|[\s/|])(?:python[0-9.]*\s+(?:-\w+\s+)*-[cm]|(?:node|perl|ruby)\s+(?:-\w+\s+)*(?:-\w*[ep]|--eval|--print))\b").ok()
-});
-
-/// A program that runs text as code; `--eval` is only the option.
-static EVALUATES: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"(?:^|[^\w-])(?:exec|eval)\b").ok());
-
-/// Whether what the download is piped into, with `rest` after it, takes it as
-/// data: `curl … | python3 -m json.tool` runs nothing the server says, unless
-/// the program given evaluates what it reads.
+/// Whether what the download is piped into, with `rest` after it, takes it as data.
 fn reads_data(found: &str, rest: &str) -> bool {
-    let program = found.rsplit('|').next().unwrap_or_default();
-    let evaluates = EVALUATES.as_ref().is_some_and(|re| re.is_match(rest));
-    GIVEN.as_ref().is_some_and(|re| re.find(&format!("{program}{rest}")).is_some_and(|m| m.end() > program.len()))
-        && !evaluates
+    found.rsplit_once('|').is_some_and(|(_, interpreter)| only_reads(interpreter, rest))
 }
 
 /// The download and what runs it, spaces collapsed, if `text` has one.
