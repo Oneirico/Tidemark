@@ -299,3 +299,26 @@ fn a_stylesheet_is_read_and_stays_among_the_files_no_pack_reads_but_for_a_compon
     let files: Vec<&str> = got.files.iter().map(|f| f.rel.as_str()).collect();
     assert_eq!(files, ["src/a.vue"]);
 }
+
+/// #211: what a checkout holds of a file whose content it did not fetch.
+#[test]
+fn a_git_lfs_pointer_is_not_read_a_source_file_that_opens_like_one_is() {
+    let pointer = format!("version https://git-lfs.github.com/spec/v1\noid sha256:{}\nsize 12345\n", "4d7a".repeat(16));
+    let more = format!("{pointer}export const a = 1;\n");
+    let files: [(&str, &[u8]); 6] = [
+        ("a.js", pointer.as_bytes()),
+        ("b.py", pointer.as_bytes()),
+        ("c.css", pointer.as_bytes()),
+        ("d.md", pointer.as_bytes()),
+        ("e.js", more.as_bytes()),
+        ("f.js", b"// version https://git-lfs.github.com/spec/v1\n"),
+    ];
+    let r = repo(&files);
+    let config = load_config(&r.0).unwrap();
+    let blobs: BTreeMap<String, Vec<u8>> = files.iter().map(|(k, v)| ((*k).to_owned(), v.to_vec())).collect();
+    for read in [collect(&r.0, &config).unwrap(), collect_blobs(&r.0, &blobs, &config)] {
+        assert_eq!(read.files.iter().map(|f| f.rel.as_str()).collect::<Vec<_>>(), ["e.js", "f.js"]);
+        assert!(read.markdown.is_empty() && read.stylesheets.is_empty());
+        assert_eq!(read.tree.len(), 6, "each is still in the tree, for a document that names it");
+    }
+}

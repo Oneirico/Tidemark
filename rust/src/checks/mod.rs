@@ -32,6 +32,7 @@ pub mod glob;
 pub mod hidden_unicode;
 pub mod instructions;
 pub mod layers;
+pub mod lfs;
 pub mod literals;
 pub mod machine_written;
 pub mod manifests;
