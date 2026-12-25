@@ -74,6 +74,26 @@ pub struct Spies {
     pub replaces: &'static str,
 }
 
+/// The shapes of a test that cannot fail that only the language's own rules
+/// tell from one that can (#168).
+pub struct Hollow {
+    /// An assertion that something is true, as `@assert`, and what, as `@condition`.
+    pub conditions: &'static str,
+    /// Where a file gives a builtin that `always` relies on (Python's `len`)
+    /// a meaning of its own.
+    pub rebinds: &'static str,
+    /// A condition that holds whatever the code does (`x == 2 or True`),
+    /// without the parentheses around it; None for one that may not. The last
+    /// argument says that the file has no `rebinds`.
+    pub always: for<'t> fn(Node<'t>, &str, bool) -> Option<Node<'t>>,
+    /// Whether nothing in a test's body can fail it, given the assertions in
+    /// it: a `try` around each swallows its failure.
+    pub caught: fn(Node, &[Node], &str) -> bool,
+    /// Whether a later function of the same name takes the test's place, so
+    /// that it never runs.
+    pub replaced: fn(Node, &str) -> bool,
+}
+
 /// A test that writes its expected file when the file is missing.
 pub struct Golden {
     /// A check that a file is missing, its path expression as `@path`.
@@ -101,6 +121,8 @@ pub struct Testing {
     /// with the setting's name as `@name` (`numRuns`, `max_examples`,
     /// `with_cases`). None where no library is read (Julia).
     pub runs: Option<&'static str>,
+    /// None for a language where these shapes are not read.
+    pub hollow: Option<&'static Hollow>,
 }
 
 /// Every test in `tree`, in source order.

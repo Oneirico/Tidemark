@@ -22,6 +22,7 @@ pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
         restores: RESTORES,
     }),
     runs: Some(RUNS),
+    hollow: None,
 });
 
 /// Calls, and `.should` chains, which assert without a call of their own.

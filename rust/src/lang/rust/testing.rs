@@ -37,6 +37,7 @@ pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
         restores: RESTORES,
     }),
     runs: Some(RUNS),
+    hollow: None,
 });
 
 /// Macros, and calls: a call reaches the file's own helpers that assert.

@@ -1,7 +1,7 @@
 //! The `testing` capability for Python (see ../testing.rs).
 use tree_sitter::Node;
 
-use crate::lang::testing::{Asserts, Golden, Mocks, Test, Testing};
+use crate::lang::testing::{Asserts, Golden, Hollow, Mocks, Test, Testing};
 use crate::lang::text_of;
 
 pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
@@ -22,6 +22,13 @@ pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
         restores: RESTORES,
     }),
     runs: Some(RUNS),
+    hollow: Some(&Hollow {
+        conditions: always::CONDITIONS,
+        rebinds: always::REBINDS,
+        always: always::always,
+        caught: caught::caught,
+        replaced: replaced::replaced,
+    }),
 });
 
 const ASSERTS: &str = r"
@@ -179,5 +186,8 @@ const SNAPSHOTS: &str = r#"
     attribute: (identifier) @_m (#any-of? @_m "assert_match" "assert_match_dir"))) @snapshot
 "#;
 
+mod always;
+mod caught;
+mod replaced;
 #[cfg(test)]
 mod tests;

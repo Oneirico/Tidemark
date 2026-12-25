@@ -22,6 +22,7 @@ pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
     snapshots: "",
     mocks: None,
     runs: None,
+    hollow: None,
 });
 
 const ASSERTS: &str = r"

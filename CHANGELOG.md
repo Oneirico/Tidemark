@@ -95,6 +95,18 @@ versions: [docs/releasing.md](docs/releasing.md).
   URL at `example.com`, `example.net` or `example.org`, the domains reserved
   for examples, shows a format and is no longer `exfil`, in any language. With
   a strict baseline, run `tidemark baseline`.
+- **Expect `test-assertions` and `test-tautology` findings for Python tests
+  that cannot fail** (#168). `always-true` (`test-tautology`, low, keyed by the
+  condition) is `assert x == 2 or True` or `assert len(x) >= 0`: assert what
+  the code should return. `caught` (`test-assertions`, medium, keyed by the
+  test) is a test whose every assertion is in a `try` that swallows its
+  failure: let it out of the handler. `replaced` (`test-assertions`, medium,
+  keyed by the test) is a test that never runs, because a later function of
+  the same name in the same module or class takes its place: rename one of
+  them. The replaced test then runs, and may fail. What was reported before
+  keeps its kind and key. Record today's count with
+  `tidemark baseline --accept-new` in a reviewed change.
+  [What passes](docs/checks.md#python-tests-that-cannot-fail).
 
 ### Added
 - **`report --since <window>` lists the files that change together** (#147):
