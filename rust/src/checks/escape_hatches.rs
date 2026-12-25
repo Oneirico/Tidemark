@@ -119,19 +119,21 @@ fn scan(file: &SourceFile, ignored: &BTreeSet<&str>, patterns: &mut Patterns) ->
     let comments: Vec<_> = captures(file.pack, &file.rel, tree, &file.text, cap.comments)
         .iter()
         .filter_map(|m| m.get("comment"))
-        .map(|n| (n.start_position().row, n.byte_range()))
         .collect();
     for (i, hatch) in hatches.iter().enumerate() {
         match hatch.site {
             Site::Comment(src) => {
                 let Some(re) = patterns.get(src) else { continue };
-                for (row, range) in &comments {
-                    let body = file.text.get(range.clone()).unwrap_or_default();
+                for comment in &comments {
+                    let body = file.text.get(comment.byte_range()).unwrap_or_default();
                     for m in re.find_iter(body) {
                         let above = body.get(..m.start()).unwrap_or_default().matches('\n').count();
-                        hits.insert((row + above, i));
+                        hits.insert((comment.start_position().row + above, i));
                     }
                 }
+            }
+            Site::Directive(is) => {
+                hits.extend(comments.iter().filter(|n| is(n, &file.text)).map(|n| (n.start_position().row, i)));
             }
             Site::Query(q) => {
                 for m in captures(file.pack, &file.rel, tree, &file.text, q) {
@@ -158,3 +160,5 @@ fn scan(file: &SourceFile, ignored: &BTreeSet<&str>, patterns: &mut Patterns) ->
 pub(crate) mod testkit;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_directives;

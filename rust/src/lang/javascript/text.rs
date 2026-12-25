@@ -3,6 +3,7 @@ use tree_sitter::Node;
 
 mod answers;
 
+use crate::lang::text::directive::is_nosemgrep;
 use crate::lang::text::{
     Fault, Handler, Hatch, Level, Pair, Site, Text, binary_sides, inside, is_log, key_of, statements,
 };
@@ -33,6 +34,42 @@ static HATCHES: &[Hatch] = &[
         level: Level::Low,
         what: "`eslint-disable-line` suppresses a lint rule",
         site: Site::Comment(r"eslint-disable-(?:next-)?line"),
+    },
+    Hatch {
+        kind: "oxlint-disable-file",
+        level: Level::Medium,
+        what: "`oxlint-disable` without `-next-line` switches rules off for the rest of the file",
+        site: Site::Comment(OXLINT_FILE),
+    },
+    Hatch {
+        kind: "oxlint-disable",
+        level: Level::Low,
+        what: "`oxlint-disable-line` suppresses a lint rule",
+        site: Site::Comment(OXLINT_LINE),
+    },
+    Hatch {
+        kind: "biome-ignore-all",
+        level: Level::Medium,
+        what: "`biome-ignore-all` suppresses a rule for the whole file",
+        site: Site::Comment(BIOME_ALL),
+    },
+    Hatch {
+        kind: "biome-ignore-start",
+        level: Level::Medium,
+        what: "`biome-ignore-start` suppresses a rule until its `biome-ignore-end`",
+        site: Site::Comment(BIOME_START),
+    },
+    Hatch {
+        kind: "biome-ignore",
+        level: Level::Low,
+        what: "`biome-ignore` suppresses a lint rule",
+        site: Site::Comment(BIOME_LINE),
+    },
+    Hatch {
+        kind: "nosemgrep",
+        level: Level::Low,
+        what: "`nosemgrep` suppresses a Semgrep finding",
+        site: Site::Directive(|n, text| is_nosemgrep(n, text, "//")),
     },
     Hatch {
         kind: "ts-nocheck",
@@ -67,6 +104,33 @@ static HATCHES: &[Hatch] = &[
         site: Site::Comment(r"(?:istanbul|c8|v8)\s+ignore"),
     },
 ];
+
+// Oxlint reads a directive at the start of a comment, `//` or `/*`. What
+// follows is nothing, a reason (`-- …`), or rules: a name with a `-`, a `/` or a `(`,
+// or a plain word (`eqeqeq`) that ends the list or has a `,` after it. Other
+// words are prose about the directive, which names no rule.
+macro_rules! oxlint {
+    ($directive:literal) => {
+        concat!(r"^(?://|/\*)\s*oxlint-", $directive, r"(?:\s*(?:$|\*/)|\s+(?:-|[\w@]*[/(-]\w|[\w@]+\s*(?:$|,|\*/|-)))")
+    };
+}
+const OXLINT_FILE: &str = oxlint!("disable");
+const OXLINT_LINE: &str = oxlint!("disable-(?:next-)?line");
+
+// Biome reads one per line of a comment, and only with what it ignores and a
+// `:` before the reason. `biome-ignore-end` closes a range, and is no hatch.
+macro_rules! biome {
+    ($directive:literal) => {
+        concat!(
+            r"(?m)^[ \t]*(?://|/\*+|\*+)?[ \t]*",
+            $directive,
+            r"[ \t]+(?:(?:lint|assist|format|syntax|plugin|organizeImports)(?:/[\w/-]+)?(?:\([^)\n]*\))?[ \t]*)+:"
+        )
+    };
+}
+const BIOME_ALL: &str = biome!("biome-ignore-all");
+const BIOME_START: &str = biome!("biome-ignore-start");
+const BIOME_LINE: &str = biome!("biome-ignore");
 
 /// `any` is a type only TypeScript's grammars have a node for.
 fn is_any(node: &Node, text: &str) -> bool {

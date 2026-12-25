@@ -28,7 +28,7 @@ What makes code hard to change safely, counted so the count can only fall.
 | `size` | Files over 400 code lines; functions over 80 in Python, TS/JS, Julia, Bash, Rust and Go — growth of an over-limit one fails | Refactor; reduce coupling |
 | `complexity` | Per function in Python, TS/JS, Julia, Bash, Rust and Go (each `case` of a `switch` or `select` a decision, an `if err != nil` too): cyclomatic complexity over 15, control blocks nested over 4 deep, a *bumpy road* (two or more top-level statements each nested 2 deep), over 5 parameters, a condition with over 2 boolean operators. Each message says what to do; a function over a limit fails again when it gets worse. Every function also gets a report-only [health score](health.md), 1–10, with its deductions | Refactor; CodeScene's code-health smells (Complex Method, Deep Nesting, Bumpy Road, Excess Function Arguments, Complex Conditional) |
 | `error-handling` | `except Exception`, handlers that swallow (`pass`, empty `catch {}`), mask the failure with a default (`catch { return [] }`), or only log and rethrow — a documented one counts lower. In Go, where an error is a value: an empty `if err != nil {}`, `_ = f()` (not `fmt.Fprint…`), a `recover()` whose value is dropped, and an `if err != nil` that only logs and returns `err`. In shell: `|| true` (or `|| :`) after a build, test, install or deploy step on its own (`npm test`, `cargo build`, `kubectl apply`, `git push`, `cd`; not a probe or cleanup, a condition, `$(…)`, a pipeline or a chain), `set +e` left on after errexit with no `$?` read after it, and an `ERR` trap that only logs in a script without errexit; a comment on the line or the line above or below states the intent, and is not counted | Fail loudly, fail closed |
-| `escape-hatches` | `# noqa`, `type: ignore`, `@ts-ignore`, `eslint-disable`, `any`, skipped and `.only` tests — counted, so the count can only fall. In Go, `//nolint` (bare, medium), staticcheck's `//lint:ignore` and `//lint:file-ignore`, gosec's `#nosec`, `//go:linkname`, `import "unsafe"` (high), and a `t.Skip` no condition guards. In Python, `Any` in an annotation (`any`; not as a value, as in `cast(Any, x)`) and a `__getattr__` that returns `getattr(self.<attr>, name)` (`getattr-forward`) are kinds of their own, ratcheted apart | Automate coding standards |
+| `escape-hatches` | `# noqa`, `type: ignore`, `@ts-ignore`, `eslint-disable`, `any`, skipped and `.only` tests — counted, so the count can only fall. So are the directives of oxlint, biome, pylint, ty, bandit and semgrep, and Python's file-wide ones ([which](#suppression-directives)). In Go, `//nolint` (bare, medium), staticcheck's `//lint:ignore` and `//lint:file-ignore`, gosec's `#nosec`, `//go:linkname`, `import "unsafe"` (high), and a `t.Skip` no condition guards. In Python, `Any` in an annotation (`any`; not as a value, as in `cast(Any, x)`) and a `__getattr__` that returns `getattr(self.<attr>, name)` (`getattr-forward`) are kinds of their own, ratcheted apart | Automate coding standards |
 | `style-literals` | In TS/JS style objects (a JSX `style` or `*Style` attribute, a binding named `*style`/`styles` or typed `CSSProperties`, a function returning one, `StyleSheet.create`) and in stylesheets (`.css` files and the `<style>` blocks of `.html`, `.astro`, `.svelte` and `.vue`), and in [CSS written in a template string](#css-in-template-strings): a size typed by hand for spacing and size properties (`padding: 12`, `"8px"`, `"1rem"`), a hex, `rgb()` or `hsl()` colour in any property, and any numeric `zIndex` (medium). A name, a member, a call or `var(--…)` is a token and passes, and so do `0`, `auto` and percentages unless set otherwise. In a stylesheet a custom property (`--space-2: 8px`) is the token being defined; a shorthand is one finding, each part judged alone (`var(--a) 12px` counts); at-rule conditions, `@font-face`, `@page` and `@property`, strings, `url(…)`, a factor in `calc(100% / 3)` and a mask's colour are not values. `.scss`, `.sass`, `.less`, `*.min.css` and `style="…"` attributes in markup are not read. Counted per file and kind, so the count can only fall. A value that equals a token the repository defines is told its name, and a token read that nothing defines is a finding of its own (medium): [Tokens](#tokens-in-style-literals) | Design tokens: one shared scale for spacing, type, colour and z-index |
 | `stubs` | TODO/FIXME left in runtime code (medium when its line names auth or validation), "lorem ipsum" in a string or markup, on one line or wrapped, not-implemented raises (Go's `panic("not implemented")`), empty bodies | Decisions deferred into production |
 | `comment-narration` | Comments that narrate history ("no longer … since #412", "this used to …"), cite an issue as the reason ("#123: …"), or defend a decision ("deliberately") — counted per file, never one instance; upstream-bug references and licence headers pass | Comments say why the code is so; the history is in git |
@@ -292,6 +292,29 @@ Of an `.astro`, `.svelte` or `.vue` file the checks read the scripts, as `javasc
 - **Markup is not read as code:** a `TODO` in it, a variable read in `{…}`, an inline `style`. `flags` and `single-implementation` search it for names, so that one used only there is not reported, and `hidden-unicode` reads the whole file.
 
 A waiver is a comment in the script, or in the `<style>` block for its styles; for a hidden character in the markup, an HTML comment (`<!-- … -->`).
+
+## Suppression directives
+
+`escape-hatches` counts each tool's directive as a kind of its own, in comments
+only. A line's is low, a whole file's or a range's medium.
+
+| Tool | Low | Medium |
+|---|---|---|
+| oxlint | `oxlint-disable`: `oxlint-disable-line`, `-next-line` | `oxlint-disable-file`: `oxlint-disable`, closed by an `oxlint-enable` or not |
+| biome | `biome-ignore` | `biome-ignore-all`; `biome-ignore-start` |
+| pylint | `pylint-disable`: `# pylint: disable=…` on a line or in a block, `disable-next` | `pylint-disable-file`: `disable` on a line of its own at module level, `disable=all`, `skip-file` |
+| ty | `ty-ignore`: `# ty: ignore`, `# ty: ignore[…]` | `ty-ignore-file`: the same before any code |
+| bandit | `nosec`: `# nosec` | |
+| semgrep, in Python, JavaScript and TypeScript | `nosemgrep`: `nosemgrep`, `nosem` | |
+| ruff | | `ruff-noqa-file`: `# ruff: noqa`, `# ruff: noqa: F401` |
+| flake8 | | `flake8-noqa-file`: `# flake8: noqa` |
+| mypy | | `mypy-ignore-errors`: `# mypy: ignore-errors` |
+| pyright | | `pyright-file`: `# pyright: basic`, `# pyright: reportX=false` |
+
+One that tightens passes (`# pyright: strict`, `# mypy: disallow-any-generics`,
+`oxlint-enable`), as does prose that mentions a directive, and one its tool does
+not obey: `# ruff: noqa` after code, a `biome-ignore` that does not say what it
+ignores.
 
 ## Severity and the ratchet
 

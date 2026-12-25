@@ -33,6 +33,7 @@ fn hatches(text: &str) -> Vec<String> {
                     hits.insert((n.start_position().row + 1, h.kind));
                 }
             }),
+            Site::Directive(_) => panic!("{}: Go's directives are patterns", h.kind),
             Site::Comment(re) => {
                 let re = Regex::new(re).unwrap();
                 for m in captures(&GO, "a.go", &tree, text, cap().comments) {

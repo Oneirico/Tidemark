@@ -32,7 +32,7 @@ fn hatches(text: &str) -> Vec<String> {
                     hits.insert((n.start_position().row + 1, h.kind));
                 }
             }),
-            Site::Comment(_) => panic!("{}: Rust writes no hatch as a comment", h.kind),
+            Site::Comment(_) | Site::Directive(_) => panic!("{}: Rust writes no hatch as a comment", h.kind),
         }
     }
     hits.into_iter().map(|(line, kind)| format!("{kind}@{line}")).collect()

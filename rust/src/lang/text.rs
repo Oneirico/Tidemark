@@ -6,6 +6,8 @@
 //! a predicate on a node where the grammars of one pack disagree on a kind.
 use tree_sitter::{Node, Tree};
 
+pub(in crate::lang) mod directive;
+
 /// How much a finding weighs, before the check's own adjustments. Here rather
 /// than the checks' `Severity`, because this layer imports nothing of theirs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,6 +22,9 @@ pub enum Site {
     /// A directive in a comment: a regular expression over a comment's text,
     /// so a string that merely mentions the directive is not one.
     Comment(&'static str),
+    /// A directive a pattern cannot tell from its nearest prose, or whose reach
+    /// depends on where the comment stands: a predicate on a comment's node.
+    Directive(fn(&Node, &str) -> bool),
     /// Code: a query, one hatch per match, reported at its `@hatch` node.
     Query(&'static str),
     /// Code whose node kind exists in only some of the pack's grammars (TypeScript's

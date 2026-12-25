@@ -1,6 +1,7 @@
 //! The `text` capability for this pack (see ../text.rs).
 use tree_sitter::Node;
 
+mod directives;
 mod typing;
 
 use crate::lang::modules::inside;
@@ -52,6 +53,66 @@ static HATCHES: &[Hatch] = &[
         level: Level::Low,
         what: "`# pyright: ignore` suppresses a type error",
         site: Site::Comment(r"#\s*pyright:\s*ignore"),
+    },
+    Hatch {
+        kind: "ruff-noqa-file",
+        level: Level::Medium,
+        what: "`# ruff: noqa` suppresses lint rules for the whole file",
+        site: Site::Directive(directives::is_ruff_file),
+    },
+    Hatch {
+        kind: "flake8-noqa-file",
+        level: Level::Medium,
+        what: "`# flake8: noqa` suppresses lint rules for the whole file",
+        site: Site::Directive(directives::is_flake8_file),
+    },
+    Hatch {
+        kind: "mypy-ignore-errors",
+        level: Level::Medium,
+        what: "`# mypy: ignore-errors` silences every type error in the file",
+        site: Site::Directive(directives::is_mypy_file),
+    },
+    Hatch {
+        kind: "pyright-file",
+        level: Level::Medium,
+        what: "`# pyright: basic`, or a rule set to `false`, loosens type checking for the whole file",
+        site: Site::Directive(directives::is_pyright_file),
+    },
+    Hatch {
+        kind: "ty-ignore-file",
+        level: Level::Medium,
+        what: "`# ty: ignore` before any code suppresses type errors in the whole file",
+        site: Site::Directive(directives::is_ty_file),
+    },
+    Hatch {
+        kind: "ty-ignore",
+        level: Level::Low,
+        what: "`# ty: ignore` suppresses a type error",
+        site: Site::Directive(directives::is_ty_line),
+    },
+    Hatch {
+        kind: "pylint-disable-file",
+        level: Level::Medium,
+        what: "`# pylint: disable` at module level, or `skip-file`, switches rules off for the rest of the file",
+        site: Site::Directive(directives::is_pylint_file),
+    },
+    Hatch {
+        kind: "pylint-disable",
+        level: Level::Low,
+        what: "`# pylint: disable` suppresses a lint rule",
+        site: Site::Directive(directives::is_pylint_line),
+    },
+    Hatch {
+        kind: "nosec",
+        level: Level::Low,
+        what: "`# nosec` suppresses a security finding",
+        site: Site::Directive(directives::is_nosec),
+    },
+    Hatch {
+        kind: "nosemgrep",
+        level: Level::Low,
+        what: "`# nosemgrep` suppresses a Semgrep finding",
+        site: Site::Directive(directives::is_semgrep),
     },
     Hatch {
         kind: "no-cover",
