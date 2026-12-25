@@ -37,6 +37,44 @@ fn the_grammar_loads_on_this_runtime_and_owns_go_files_and_fences() {
     assert!(pack_of("main.gox").is_none_or(|p| p.id != "go"));
 }
 
+// Go 1.26: `new` takes a value too. The released grammar takes only a type
+// (vendor/tree-sitter-go/TIDEMARK.md); what it read as a type still is one.
+#[test]
+fn new_takes_a_value_or_a_type() {
+    let argument = |text: &str| {
+        let text = format!("package a\n\nvar a = {text}\n");
+        let tree = tree(&text);
+        let found = nodes(&tree, &text, "(argument_list . (_) @a)", "a");
+        found.first().map(|n| n.kind().to_owned())
+    };
+    for (text, kind) in [
+        ("new(2)", "int_literal"),
+        ("new(\"a\")", "interpreted_string_literal"),
+        ("new(x + 1)", "binary_expression"),
+        ("new(f(\"a\"))", "call_expression"),
+        ("new(2,)", "int_literal"),
+        ("new([]int{1})", "composite_literal"),
+        ("new(T)", "type_identifier"),
+        ("new(*T)", "pointer_type"),
+        ("new(pkg.T)", "qualified_type"),
+        ("new([]int)", "slice_type"),
+        ("new(map[string]int)", "map_type"),
+        ("new(chan int)", "channel_type"),
+        ("make([]int, 2)", "slice_type"),
+    ] {
+        assert_eq!(argument(text).as_deref(), Some(kind), "{text}");
+    }
+}
+
+// The nearest true positives, each an error to gofmt.
+#[test]
+fn a_broken_new_is_still_an_error() {
+    for broken in ["new(", "new(2", "new(2 3)", "new(, 2)", "new(x +)", "new(2,,)", "new(chan)", "new(map[string)"] {
+        let text = format!("package a\n\nvar a = {broken}\n");
+        assert!(!parse(&GO, "a.go", &text, Duration::from_secs(5)).issues.is_empty(), "{broken}");
+    }
+}
+
 #[test]
 fn a_broken_file_reports_an_error() {
     let parsed = parse(&GO, "a.go", "package a\n\nfunc f( {\n", Duration::from_secs(5));

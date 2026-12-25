@@ -37,6 +37,7 @@ enum TokenType {
     ESAC,
     IMMEDIATE_BASE_VALUE,
     HERESTRING_WORD_START,
+    EXTGLOB_PATH,
     ERROR_RECOVERY,
 };
 
@@ -61,6 +62,7 @@ typedef struct {
 
 typedef struct {
     uint8_t last_glob_paren_depth;
+    bool glob_group_open; // at the quote that ended the last pattern
     bool ext_was_in_double_quote;
     bool ext_saw_outside_quote;
     Array(Heredoc) heredocs;
@@ -96,6 +98,7 @@ static unsigned serialize(Scanner *scanner, char *buffer) {
     uint32_t size = 0;
 
     buffer[size++] = (char)scanner->last_glob_paren_depth;
+    buffer[size++] = (char)scanner->glob_group_open;
     buffer[size++] = (char)scanner->ext_was_in_double_quote;
     buffer[size++] = (char)scanner->ext_saw_outside_quote;
     buffer[size++] = (char)scanner->heredocs.size;
@@ -126,6 +129,7 @@ static void deserialize(Scanner *scanner, const char *buffer, unsigned length) {
     } else {
         uint32_t size = 0;
         scanner->last_glob_paren_depth = buffer[size++];
+        scanner->glob_group_open = buffer[size++];
         scanner->ext_was_in_double_quote = buffer[size++];
         scanner->ext_saw_outside_quote = buffer[size++];
         uint32_t heredoc_count = (unsigned char)buffer[size++];
@@ -355,6 +359,25 @@ static inline bool is_literal_in_expansion(int32_t c) {
     return c == '(' || c == ')' || c == '|' || c == '<' || c == '>' || c == '&' || c == ';';
 }
 
+// The rest of a pattern after a quoted or expanded part, where it starts with
+// a `/`: `*"$b"/*)`. It runs to a character that ends the word, that quotes or
+// expands, or that opens a group; an escaped one is part of it.
+static bool scan_extglob_path(TSLexer *lexer) {
+    lexer->result_symbol = EXTGLOB_PATH;
+    while (!lexer->eof(lexer) && !iswspace(lexer->lookahead) && !is_literal_in_expansion(lexer->lookahead) &&
+           lexer->lookahead != '"' && lexer->lookahead != '\'' && lexer->lookahead != '$' && lexer->lookahead != '`') {
+        if (lexer->lookahead == '\\') {
+            advance(lexer);
+            if (lexer->eof(lexer)) {
+                return false;
+            }
+        }
+        advance(lexer);
+    }
+    lexer->mark_end(lexer);
+    return true;
+}
+
 static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
     // Zero-width guards. The value after a base prefix (`16#$h`) follows it
     // with nothing between; a here-string's word is on its line. Where the
@@ -381,6 +404,11 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
         }
         lexer->result_symbol = HERESTRING_WORD_START;
         return true;
+    }
+    // Inside a group (`@(a|"$b"/c)`) the `)` is the pattern's, so not there.
+    if (valid_symbols[EXTGLOB_PATH] && !in_error_recovery(valid_symbols) && lexer->lookahead == '/' &&
+        scanner->last_glob_paren_depth == 0 && !scanner->glob_group_open) {
+        return scan_extglob_path(lexer);
     }
     if (valid_symbols[CONCAT] && !in_error_recovery(valid_symbols)) {
         // Only the word of an expansion takes a concatenation or its closing
@@ -794,10 +822,13 @@ regex:
                         state.last_was_escape = false;
                         break;
                     case ']':
-                        if (state.bracket_depth == 0) {
+                        // In an expansion only the brace ends the pattern: a
+                        // `]` that closes nothing is itself (`${X%]}`).
+                        if (state.bracket_depth > 0) {
+                            state.bracket_depth--;
+                        } else if (!valid_symbols[REGEX] || !valid_symbols[CLOSING_BRACE]) {
                             state.done = true;
                         }
-                        state.bracket_depth--;
                         state.last_was_escape = false;
                         break;
                     case '}':
@@ -899,6 +930,7 @@ regex:
 
 extglob_pattern:
     if (valid_symbols[EXTGLOB_PATTERN] && !in_error_recovery(valid_symbols)) {
+        scanner->glob_group_open = false;
         // first skip ws, then check for ? * + @ !
         while (iswspace(lexer->lookahead)) {
             skip(lexer);
@@ -1078,6 +1110,7 @@ extglob_pattern:
                         lexer->mark_end(lexer);
                         lexer->result_symbol = EXTGLOB_PATTERN;
                         scanner->last_glob_paren_depth = 0;
+                        scanner->glob_group_open = state.paren_depth > 0;
                         return state.saw_non_alphadot;
                     }
                     if (lexer->lookahead == '\\') {

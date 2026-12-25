@@ -18,6 +18,16 @@ versions: [docs/releasing.md](docs/releasing.md).
   (`["--theme-*"]`) lists the tokens a package or a host page defines, and
   has every other one reported; `"ignore": ["undefined-token"]` leaves the
   kind out.
+- **Lower the mark if `parse` reported valid Go, TypeScript, JSX or Bash**
+  (#174): Go 1.26's `new` with a value (`new(2)`, `new("a")`), type arguments on
+  an import type (`import("m").Doc<string>`), a bare `&` in a JSX attribute
+  (`href="?a=1&b=2"`), and in Bash `${1:$i:1}`, `${X%]}`,
+  `case "$a" in *"$b"/*)`, `for o do` and `[ "$s" = - ]` are no longer syntax
+  errors. With a strict baseline, run `tidemark baseline`. The other checks now
+  read those files whole, so **expect findings there they could not see**,
+  most from `complexity`, `size` and `tag-dispatch`, which may also count one
+  more place for a finding in another file. Record today's count with
+  `tidemark baseline --accept-new` in a reviewed change.
 - **Expect `style-literals` findings in template strings** (#151). The check
   now reads CSS written in TypeScript and JavaScript: a template tagged with
   what a style library exports (`` css`…` ``, `` styled.div`…` ``,

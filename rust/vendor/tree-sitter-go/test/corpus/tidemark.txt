@@ -1,0 +1,188 @@
+================================================================================
+New with a value (Go 1.26)
+================================================================================
+
+package a
+
+func main() {
+	a := new(2)
+	b := new("a")
+	c := new(x + 1)
+	d := new(f("a"))
+	e := new([]int{1})
+	g := new(true)
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (statement_list
+        (short_var_declaration
+          (expression_list
+            (identifier))
+          (expression_list
+            (call_expression
+              (identifier)
+              (argument_list
+                (int_literal)))))
+        (short_var_declaration
+          (expression_list
+            (identifier))
+          (expression_list
+            (call_expression
+              (identifier)
+              (argument_list
+                (interpreted_string_literal
+                  (interpreted_string_literal_content))))))
+        (short_var_declaration
+          (expression_list
+            (identifier))
+          (expression_list
+            (call_expression
+              (identifier)
+              (argument_list
+                (binary_expression
+                  (identifier)
+                  (int_literal))))))
+        (short_var_declaration
+          (expression_list
+            (identifier))
+          (expression_list
+            (call_expression
+              (identifier)
+              (argument_list
+                (call_expression
+                  (identifier)
+                  (argument_list
+                    (interpreted_string_literal
+                      (interpreted_string_literal_content))))))))
+        (short_var_declaration
+          (expression_list
+            (identifier))
+          (expression_list
+            (call_expression
+              (identifier)
+              (argument_list
+                (composite_literal
+                  (slice_type
+                    (type_identifier))
+                  (literal_value
+                    (literal_element
+                      (int_literal))))))))
+        (short_var_declaration
+          (expression_list
+            (identifier))
+          (expression_list
+            (call_expression
+              (identifier)
+              (argument_list
+                (true)))))))))
+
+================================================================================
+New and make with a type
+================================================================================
+
+package a
+
+func main() {
+	a := new(T)
+	b := new([]int)
+	c := new(map[string]int)
+	d := new(pkg.T)
+	e := new(chan int)
+	f := new(*T)
+	g := make([]int, 2)
+	h := make(pkg.T)
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (block
+      (statement_list
+        (short_var_declaration
+          (expression_list
+            (identifier))
+          (expression_list
+            (call_expression
+              (identifier)
+              (argument_list
+                (type_identifier)))))
+        (short_var_declaration
+          (expression_list
+            (identifier))
+          (expression_list
+            (call_expression
+              (identifier)
+              (argument_list
+                (slice_type
+                  (type_identifier))))))
+        (short_var_declaration
+          (expression_list
+            (identifier))
+          (expression_list
+            (call_expression
+              (identifier)
+              (argument_list
+                (map_type
+                  (type_identifier)
+                  (type_identifier))))))
+        (short_var_declaration
+          (expression_list
+            (identifier))
+          (expression_list
+            (call_expression
+              (identifier)
+              (argument_list
+                (qualified_type
+                  (package_identifier)
+                  (type_identifier))))))
+        (short_var_declaration
+          (expression_list
+            (identifier))
+          (expression_list
+            (call_expression
+              (identifier)
+              (argument_list
+                (channel_type
+                  (type_identifier))))))
+        (short_var_declaration
+          (expression_list
+            (identifier))
+          (expression_list
+            (call_expression
+              (identifier)
+              (argument_list
+                (pointer_type
+                  (type_identifier))))))
+        (short_var_declaration
+          (expression_list
+            (identifier))
+          (expression_list
+            (call_expression
+              (identifier)
+              (argument_list
+                (slice_type
+                  (type_identifier))
+                (int_literal)))))
+        (short_var_declaration
+          (expression_list
+            (identifier))
+          (expression_list
+            (call_expression
+              (identifier)
+              (argument_list
+                (qualified_type
+                  (package_identifier)
+                  (type_identifier))))))))))

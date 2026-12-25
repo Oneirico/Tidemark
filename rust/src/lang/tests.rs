@@ -135,6 +135,7 @@ fn current_typescript_parses_clean() {
         "const rows = await tx.$queryRaw<{ id: string }[]>`select 1`;\nsql<string[]>`x`.execute(db);\n",
         "const f = (s: import(\"./a\").B[]) => s;\nconst g = h<typeof import(\"m\")>();\nconst k = h<import(\"m\").X>();\n",
         "let a: import(\"m\").T[] = [];\nlet b: keyof import(\"m\").T;\ntype C = import(\"m\").T | import(\"n\").U[];\n",
+        "let a: import(\"m\").Doc<string>;\nlet b: import(\"m\").N.Doc<string>[] = [];\nf<import(\"m\").Doc<T>>();\n",
     ];
     for path in ["a.ts", "a.tsx"] {
         for text in cases {
@@ -147,9 +148,15 @@ fn current_typescript_parses_clean() {
 // The nearest true positives: what still is not TypeScript stays an error.
 #[test]
 fn broken_typescript_near_the_fixes_is_still_an_error() {
-    for text in
-        ["export type * from;\n", "const r = sql<{ id: string }`x`;\n", "const f = (s: import(\"./a\").) => s;\n"]
-    {
+    for text in [
+        "export type * from;\n",
+        "const r = sql<{ id: string }`x`;\n",
+        "const f = (s: import(\"./a\").) => s;\n",
+        "let a: import(\"m\").Doc<;\n",
+        "let a: import(\"m\").Doc<string;\n",
+        "let a: import(\"m\").<string>;\n",
+        "type A = import(\"m\").Doc<string>.X;\n",
+    ] {
         assert!(!parse(&JAVASCRIPT, "a.ts", text, BUDGET).issues.is_empty(), "{text}");
     }
 }
@@ -181,6 +188,37 @@ fn a_bare_ampersand_in_jsx_text_is_text() {
     }
 }
 
+// An import type with arguments is a generic type wherever a type stands;
+// after `as` it was read, without an error, as a call's arguments.
+#[test]
+fn an_import_type_with_arguments_is_a_generic_type() {
+    for text in ["let a: import(\"m\").Doc<string>;\n", "const a = x as import(\"m\").Doc<string>;\n"] {
+        for path in ["a.ts", "a.tsx"] {
+            let sexp = parse(&JAVASCRIPT, path, text, BUDGET).tree.unwrap().root_node().to_sexp();
+            assert!(sexp.contains("(generic_type name: (member_expression"), "{path}: {sexp}");
+        }
+    }
+}
+
+// The same in an attribute's string, whose text is one node up to a reference.
+#[test]
+fn a_bare_ampersand_in_a_jsx_attribute_is_text() {
+    for path in ["a.jsx", "a.tsx"] {
+        for (value, parts) in [
+            ("\"?a=1&b=2\"", "(string_fragment)"),
+            ("'?a=1&b=2'", "(string_fragment)"),
+            ("\"R&D & more &\"", "(string_fragment)"),
+            ("\"&&amp;b&nope\"", "(string_fragment) (html_character_reference) (string_fragment)"),
+            ("\"&#x26;\"", "(html_character_reference)"),
+        ] {
+            let parsed = parse(&JAVASCRIPT, path, &format!("const a = <a href={value} id=\"b\">x</a>;\n"), BUDGET);
+            assert!(parsed.issues.is_empty(), "{path}: {value} {:?}", parsed.issues);
+            let sexp = parsed.tree.unwrap().root_node().to_sexp();
+            assert!(sexp.contains(&format!("(string {parts})) attribute:")), "{path}: {value} {sexp}");
+        }
+    }
+}
+
 // The nearest true positives: a broken call, a declaration with no name and an
 // unclosed element are still errors.
 #[test]
@@ -193,6 +231,10 @@ fn broken_code_near_the_using_and_jsx_fixes_is_still_an_error() {
         ("a.jsx", "const a = <a>Roles & access</a;\n"),
         ("a.tsx", "const a = <a>Roles & access</a;\n"),
         ("a.tsx", "const a = <a>Roles & {</a>;\n"),
+        ("a.jsx", "const a = <a href=\"?a=1&b=2>x</a>;\n"),
+        ("a.tsx", "const a = <a href=\"?a=1&b=2>x</a>;\n"),
+        ("a.tsx", "const a = <a href='?a=1&b=2\">x</a>;\n"),
+        ("a.tsx", "const a = <a href=?a=1&b=2>x</a>;\n"),
     ] {
         assert!(!parse(&JAVASCRIPT, path, text, BUDGET).issues.is_empty(), "{path}: {text}");
     }

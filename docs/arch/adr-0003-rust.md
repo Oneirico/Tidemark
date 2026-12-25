@@ -347,7 +347,8 @@ and so a change to this record.
   tree-sitter organisation, MIT, C with no external scanner, built by `cc`
   as the others are, and on the runtime's ABI (the pack's tests load it).
   Pinned in `Cargo.lock` and listed in `rust/licences.sh`. Used as
-  published: nothing in it needed patching, so it is not vendored.
+  published until #174: Go 1.26's `new(2)` was a syntax error to it, so it
+  is now vendored and patched (§8.4, `rust/vendor/tree-sitter-go/`).
 - **The pack starts with five capabilities**, one file each under
   `rust/src/lang/go/`: `functions`, `health`, `modules`, `text` and
   `testing`. Each is tested through the checks that use it, with a planted

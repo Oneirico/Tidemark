@@ -13,6 +13,8 @@ enum TokenType {
     JSX_TEXT,
     FUNCTION_SIGNATURE_AUTOMATIC_SEMICOLON,
     ERROR_RECOVERY,
+    JSX_DOUBLE_STRING_FRAGMENT,
+    JSX_SINGLE_STRING_FRAGMENT,
 };
 
 static void advance(TSLexer *lexer) { lexer->advance(lexer, false); }
@@ -305,6 +307,26 @@ static bool scan_character_reference(TSLexer *lexer) {
     return count > 0 && lexer->lookahead == ';';
 }
 
+// Tidemark: the text of a JSX attribute's string, up to its quote or a
+// character reference. Any other `&` is text (`href="?a=1&b=2"`), as
+// TypeScript and Babel read it.
+static bool scan_jsx_string_fragment(TSLexer *lexer, int32_t quote) {
+    bool has_content = false;
+    while (!lexer->eof(lexer) && lexer->lookahead != quote) {
+        if (lexer->lookahead == '&') {
+            lexer->mark_end(lexer);
+            if (scan_character_reference(lexer)) {
+                return has_content;
+            }
+        } else {
+            advance(lexer);
+        }
+        has_content = true;
+    }
+    lexer->mark_end(lexer);
+    return has_content;
+}
+
 static bool scan_jsx_text(TSLexer *lexer) {
     // saw_text will be true if we see any non-whitespace content, or any whitespace content that is not a newline and
     // does not immediately follow a newline.
@@ -366,6 +388,12 @@ static inline bool external_scanner_scan(void *payload, TSLexer *lexer, const bo
             return false;
         }
         return scan_template_chars(lexer);
+    }
+
+    if (valid_symbols[JSX_DOUBLE_STRING_FRAGMENT] || valid_symbols[JSX_SINGLE_STRING_FRAGMENT]) {
+        bool is_double = valid_symbols[JSX_DOUBLE_STRING_FRAGMENT];
+        lexer->result_symbol = is_double ? JSX_DOUBLE_STRING_FRAGMENT : JSX_SINGLE_STRING_FRAGMENT;
+        return scan_jsx_string_fragment(lexer, is_double ? '"' : '\'');
     }
 
     if (valid_symbols[JSX_TEXT] && scan_jsx_text(lexer)) {

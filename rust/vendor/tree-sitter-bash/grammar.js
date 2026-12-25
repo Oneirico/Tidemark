@@ -99,6 +99,7 @@ module.exports = grammar({
     'esac',
     $._immediate_base_value,
     $._herestring_word_start,
+    $._extglob_path,
     $.__error_recovery,
   ],
 
@@ -206,11 +207,17 @@ module.exports = grammar({
     for_statement: $ => seq(
       choice('for', 'select'),
       field('variable', $._simple_variable_name),
-      optional(seq(
-        'in',
-        field('value', repeat1($._literal)),
-      )),
-      $._terminator,
+      choice(
+        seq(
+          optional(seq(
+            'in',
+            field('value', repeat1($._literal)),
+          )),
+          $._terminator,
+        ),
+        // `for o do`: without `in`, nothing need end the name
+        blank(),
+      ),
       field('body', $.do_group),
     ),
 
@@ -654,6 +661,12 @@ module.exports = grammar({
           field('operator', choice('==', '!=')),
           field('right', $._extglob_blob),
         )),
+        // `[ "$s" = - ]`: a `-` with no operand is a word
+        prec(PREC.ASSIGN, seq(
+          field('left', $._expression),
+          field('operator', '='),
+          field('right', alias(token(prec(1, '-')), $.word)),
+        )),
       );
     },
 
@@ -1006,6 +1019,7 @@ module.exports = grammar({
 
     _expansion_max_length: $ => seq(
       field('operator', ':'),
+      optional($.simple_expansion),
       optional(choice(
         $._simple_variable_name,
         $.number,
@@ -1110,7 +1124,8 @@ module.exports = grammar({
       seq(
         $.extglob_pattern,
         choice($.string, $.expansion, $.command_substitution),
-        optional($.extglob_pattern),
+        // `*"$b"/*`: what follows may be a path
+        optional(choice($.extglob_pattern, alias($._extglob_path, $.extglob_pattern))),
       ),
     ),
 

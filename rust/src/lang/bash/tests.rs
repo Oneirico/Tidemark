@@ -127,3 +127,68 @@ fn a_base_prefix_takes_a_value_straight_after_it() {
     let sexp = parse(&BASH, "a.sh", text, BUDGET).tree.unwrap().root_node().to_sexp();
     assert_eq!(sexp.matches("(number (").count(), 4, "{sexp}");
 }
+
+// Offsets, patterns and tests that Bash accepts (#174).
+#[test]
+fn an_offset_may_be_a_variable() {
+    for form in
+        ["echo \"${1:$i:1}\"\n", "echo ${d:$off}\n", "echo ${d: $off}\n", "echo ${d:$i:$n}\n", "echo ${d:$i-1}\n"]
+    {
+        assert_eq!(issues(form), 0, "{form}");
+    }
+    for broken in ["echo ${1:\n", "echo ${1:$i\n", "echo \"${1:$i:\"\n"] {
+        assert!(issues(broken) > 0, "{broken}");
+    }
+}
+
+#[test]
+fn a_removed_pattern_may_hold_a_closing_bracket() {
+    for form in ["echo \"${X%]}\"\n", "echo ${X#*]}\n", "echo ${X%\\]}\n", "echo ${X%[0-9]]}\n", "echo ${X[1]%]}\n"] {
+        assert_eq!(issues(form), 0, "{form}");
+    }
+    for broken in ["echo ${X%]\n", "echo \"${X%]\"\n", "echo ${X#*]\n"] {
+        assert!(issues(broken) > 0, "{broken}");
+    }
+}
+
+#[test]
+fn a_case_pattern_may_go_on_with_a_path_after_a_quoted_part() {
+    for form in ["*\"$b\"/*", "x|*\"$b\"/c/*", "*/\"$b\"/c.yml|y", "*${b}/*", "*\"$b\"/a\\ b"] {
+        assert_eq!(issues(&format!("case \"$a\" in {form}) echo;; esac\n")), 0, "{form}");
+    }
+    // No `)`, two words, a pattern cut short, a group left open.
+    for broken in ["*\"$b\"/* echo;; esac", "*\"$b\"/* x) echo;; esac", "*\"$b\"/\\", "@(a|\"$b\"/c) echo;; esac"] {
+        assert!(issues(&format!("case \"$a\" in {broken}\n")) > 0, "{broken}");
+    }
+}
+
+#[test]
+fn a_for_without_in_needs_nothing_before_do() {
+    for form in ["for o do echo; done\n", "for o\ndo echo; done\n", "for o; do echo; done\n", "for do do echo; done\n"]
+    {
+        assert_eq!(issues(form), 0, "{form}");
+    }
+    for broken in ["for o echo; done\n", "for o do echo\n", "for o in a b do echo; done\n"] {
+        assert!(issues(broken) > 0, "{broken}");
+    }
+}
+
+#[test]
+fn a_lone_hyphen_is_a_word_in_a_test() {
+    assert_eq!(issues("[ \"$s\" = - ] || echo\n"), 0);
+    let tree = parse(&BASH, "a.sh", "[ \"$s\" = - ]\n", BUDGET).tree.unwrap();
+    let sexp = tree.root_node().to_sexp();
+    assert!(sexp.contains("right: (word)"), "{sexp}");
+    for broken in ["[ \"$s\" = ]\n", "[ \"$s\" = -\n", "echo $((a = -))\n"] {
+        assert!(issues(broken) > 0, "{broken}");
+    }
+}
+
+// The scanner reads to the end of what it is given once, whatever that is.
+#[test]
+fn unclosed_forms_repeated_do_not_hang_the_scanner() {
+    for piece in ["*\"$b\"/", "${X%]", "${1:$i", "for o do ", "case a in *\"b\"/\\", "[ a = - "] {
+        let parsed = parse(&BASH, "a.sh", &piece.repeat(2000), Duration::from_secs(20));
+        assert!(!parsed.timed_out, "{piece}");
+    }
+}

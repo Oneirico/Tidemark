@@ -3009,7 +3009,7 @@
                     "type": "ALIAS",
                     "content": {
                       "type": "SYMBOL",
-                      "name": "unescaped_double_jsx_string_fragment"
+                      "name": "_jsx_double_string_fragment"
                     },
                     "named": true,
                     "value": "string_fragment"
@@ -3043,7 +3043,7 @@
                     "type": "ALIAS",
                     "content": {
                       "type": "SYMBOL",
-                      "name": "unescaped_single_jsx_string_fragment"
+                      "name": "_jsx_single_string_fragment"
                     },
                     "named": true,
                     "value": "string_fragment"
@@ -3062,28 +3062,6 @@
           ]
         }
       ]
-    },
-    "unescaped_double_jsx_string_fragment": {
-      "type": "IMMEDIATE_TOKEN",
-      "content": {
-        "type": "PREC",
-        "value": 1,
-        "content": {
-          "type": "PATTERN",
-          "value": "([^\"&]|&[^#A-Za-z])+"
-        }
-      }
-    },
-    "unescaped_single_jsx_string_fragment": {
-      "type": "IMMEDIATE_TOKEN",
-      "content": {
-        "type": "PREC",
-        "value": 1,
-        "content": {
-          "type": "PATTERN",
-          "value": "([^'&]|&[^#A-Za-z])+"
-        }
-      }
     },
     "_jsx_attribute_value": {
       "type": "CHOICE",
@@ -7141,6 +7119,14 @@
     {
       "type": "SYMBOL",
       "name": "jsx_text"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_jsx_double_string_fragment"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_jsx_single_string_fragment"
     }
   ],
   "inline": [
