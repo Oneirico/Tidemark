@@ -271,3 +271,52 @@ fn two_directives_in_one_comment_count_once_each() {
         ["biome-ignore@1:low", "eslint-disable@2:low"]
     );
 }
+
+#[test]
+fn ruffs_own_ignore_is_low_on_a_line_or_a_range_and_medium_for_a_file() {
+    let lines = [
+        "import a  # ruff: ignore[F401]\n",
+        "# ruff: ignore[F401, unused-import,] kept for its side effect\nimport a\n",
+        "import a  #ruff :ignore[F401]# why\n",
+        "import a  # why # ruff: ignore[F401]\n",
+        "# ruff: disable[E501]\nx = 1\n# ruff: enable[E501]\n",
+    ];
+    each("a.py", &lines, &["ruff-ignore@1:low"]);
+    each("a.py", &["def f():\n    # ruff: disable[E501]\n    return 1\n"], &["ruff-ignore@2:low"]);
+    let files = [
+        "# ruff: file-ignore[F401]\n",
+        "# ruff: disable[E501]\nx = 1\n",
+        // Another list, or one inside a block, does not end it.
+        "# ruff: disable[E501, F401]\n# ruff: enable[E501]\n",
+        "# ruff: disable[E501]\ndef f():\n    # ruff: enable[E501]\n    return 1\n",
+    ];
+    each("a.py", &files, &["ruff-ignore-file@1:medium"]);
+    each("a.py", &["# ruff: enable[E501]\n# ruff: disable[E501]\n"], &["ruff-ignore-file@2:medium"]);
+    // Beside a `noqa`, each is counted once.
+    let mut both = found("a.py", "import a  # noqa: F401  # ruff: ignore[E402]\n");
+    both.sort();
+    assert_eq!(both, ["noqa@1:low", "ruff-ignore@1:low"]);
+}
+
+#[test]
+fn what_ruff_refuses_and_what_is_quoted_or_prose_passes() {
+    let sources = [
+        "import a  # ruff: ignore\n",
+        "import a  # ruff: ignore[]\n",
+        "import a  # ruff: ignore[F401\n",
+        "import a  # ruff: ignore[F401 E402]\n",
+        "import a  # ruff: ignore[F401,,E402]\n",
+        "import a  # ruff: Ignore[F401]\n",
+        "import a  # Ruff: ignore[F401]\n",
+        "import a  # ruff: disable[F401]\n",
+        "import a  # ruff: file-ignore[F401]\n",
+        "def f():\n    # ruff: file-ignore[F401]\n    return 1\n",
+        "# ruff: enable[F401]\n",
+        "# we use ruff: ignore[F401] for this\n",
+        "# add # ruff: ignore[F401] to silence it\n",
+        "# not `# ruff: ignore[F401]`\n",
+        "s = '''\n# ruff: file-ignore[F401]\n'''\n",
+        "import a  # truff: ignore[F401]\n",
+    ];
+    each("a.py", &sources, PASSES);
+}
