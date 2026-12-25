@@ -167,15 +167,20 @@ fn skill_scripts(text: &str, dir: &str, exists: &dyn Fn(&str) -> bool) -> Vec<Hi
 
 /// The same of a command over several lines. `uv run \`, then `python x.py`: a
 /// line that opens with an interpreter runs its script whatever came before;
-/// one that opens with a path is an argument of the command.
+/// one that opens with a path is an argument, unless only variables and
+/// wrappers stand before it.
 fn wrapped_scripts(command: &Command, dir: &str, exists: &dyn Fn(&str) -> bool) -> Vec<Hit> {
     let mut hits = skill_scripts(&command.text, dir, exists);
+    let mut before = String::new();
     for line in command.lines(0..command.text.len()) {
+        let runs = rules::awaits_program(&before);
         let more = skill_scripts(line, dir, exists).into_iter();
         let more: Vec<Hit> = more
-            .filter(|h| !line.trim_start().starts_with(&h.near) && hits.iter().all(|known| known.near != h.near))
+            .filter(|h| runs || !line.trim_start().starts_with(&h.near))
+            .filter(|h| hits.iter().all(|known| known.near != h.near))
             .collect();
         hits.extend(more);
+        before.push_str(line);
     }
     hits
 }

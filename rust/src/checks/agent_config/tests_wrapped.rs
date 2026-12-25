@@ -95,6 +95,10 @@ fn a_script_named_on_a_later_line_is_missing_and_an_argument_there_is_not() {
     assert_eq!(found("true && \\\n  ./gone.sh"), [format!("{SKILL}:8 missing-script:.claude/skills/x/gone.sh")]);
     // Run by a program this check does not know, as it was found before.
     assert_eq!(found("uv run \\\n  python gone.py"), [format!("{SKILL}:8 missing-script:.claude/skills/x/gone.py")]);
+    assert_eq!(
+        found("cd x && sudo WHEEL=x-<v>-any.whl \\\n  NAME=y \\\n  ./gone.sh"),
+        [format!("{SKILL}:9 missing-script:.claude/skills/x/gone.sh")]
+    );
     assert_eq!(found("git add \\\n  docs/gone.md \\\n  docs/lost.md"), NONE);
 }
 

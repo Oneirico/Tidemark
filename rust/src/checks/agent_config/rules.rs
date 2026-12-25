@@ -50,7 +50,6 @@ pub fn wrapped_pipes(command: &Command) -> Vec<(usize, String)> {
     let found =
         [&PIPED, &SUBSTITUTED].into_iter().filter_map(|re| re.as_ref()).flat_map(|re| re.find_iter(&command.code));
     found
-        .filter(|m| command.row(m.start()) != command.row(m.end().saturating_sub(1)))
         .filter(|m| !reads_data(m.as_str(), command.text.get(m.end()..).unwrap_or_default()))
         .filter(|m| command.lines(m.range()).all(|line| pipes_to_shell(line).is_none()))
         .filter_map(|m| Some((command.row(m.start()), collapsed(command.text.get(m.range())?))))
@@ -85,6 +84,13 @@ pub fn scripts(text: &str, cwd: Option<&str>) -> Vec<(String, String)> {
     let unquoted: String = text.chars().filter(|c| !matches!(c, '"' | '\'')).collect();
     let segments = unquoted.split(['|', ';', '&', '(', ')', '<', '>', '`', '\n']);
     segments.filter_map(run_by).filter_map(|word| Some((word.to_owned(), script(word, cwd)?))).collect()
+}
+
+/// Whether what `before` ends with leaves the next word to name a program: the
+/// start of a command, or `sudo A=1 B=2`.
+pub fn awaits_program(before: &str) -> bool {
+    let last = before.rsplit(['|', ';', '&', '(']).next().unwrap_or_default();
+    last.split_whitespace().all(|w| WRAPPERS.contains(&w) || w.contains('='))
 }
 
 /// The word of one simple command that names what it runs from a file.
