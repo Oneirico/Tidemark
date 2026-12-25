@@ -8,7 +8,7 @@
 //! pays for another one's, so the doubt goes to "not a rename". What follows
 //! from a match is only a cap (`baseline::moves`): the mark never rises.
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// A file and the path it has now.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -35,9 +35,8 @@ pub type Contents = BTreeMap<String, Vec<u8>>;
 /// The renames among `gone` (files that exist no more, as they were) and
 /// `fresh` (files that did not exist then, as they are), sorted.
 pub fn pair(gone: &Contents, fresh: &Contents) -> Vec<Rename> {
-    let mut out: BTreeMap<&str, &str> = BTreeMap::new();
-    let mut taken = BTreeSet::new();
-    take(identical(gone, fresh), &mut out, &mut taken);
+    let mut out = identical(gone, fresh);
+    let mut taken: BTreeSet<&str> = out.values().copied().collect();
     let from = texts(gone, |p| !out.contains_key(p));
     let to = texts(fresh, |p| !taken.contains(p));
     take(alike(&from, &to), &mut out, &mut taken);
@@ -70,14 +69,56 @@ fn matched<'a>(score: usize, from: &'a str, to: &'a str) -> Match<'a> {
     Match { unlike: Reverse(score), kin: Reverse(kin), from, to }
 }
 
-/// Every pair with the same bytes.
-fn identical<'a>(gone: &'a Contents, fresh: &'a Contents) -> Vec<Match<'a>> {
-    let mut by_bytes: BTreeMap<&[u8], Vec<&str>> = BTreeMap::new();
-    for (path, bytes) in fresh {
-        by_bytes.entry(bytes).or_default().push(path);
+/// The files with the same bytes, paired. Not by way of every `Match` there
+/// is: a folder of a few thousand empty `__init__.py` would have millions.
+fn identical<'a>(gone: &'a Contents, fresh: &'a Contents) -> BTreeMap<&'a str, &'a str> {
+    let mut same: BTreeMap<&[u8], (Vec<&str>, BTreeSet<&str>)> = BTreeMap::new();
+    for (path, bytes) in gone {
+        same.entry(bytes).or_default().0.push(path);
     }
-    let same = |bytes: &Vec<u8>| by_bytes.get(bytes.as_slice()).into_iter().flatten().copied();
-    gone.iter().flat_map(|(from, bytes)| same(bytes).map(move |to| matched(0, from, to))).collect()
+    for (path, bytes) in fresh {
+        if let Some((_, to)) = same.get_mut(bytes.as_slice()) {
+            to.insert(path);
+        }
+    }
+    same.into_values().flat_map(|(from, to)| by_end(from, to)).collect()
+}
+
+/// `from`, sorted, with `to` as `take` would pair equals: the longest common
+/// end of the path first, then in path order. Once the longer ends are used up,
+/// two free paths that share their last `depth` parts share no more.
+fn by_end<'a>(mut from: Vec<&'a str>, mut to: BTreeSet<&'a str>) -> Vec<(&'a str, &'a str)> {
+    let mut out = Vec::new();
+    let deepest = from.iter().map(|p| p.split('/').count()).max().unwrap_or(0);
+    for depth in (0..=deepest).rev() {
+        if from.is_empty() || to.is_empty() {
+            break;
+        }
+        let mut ends: BTreeMap<&str, VecDeque<&str>> = BTreeMap::new();
+        for path in &to {
+            if let Some(end) = end_of(path, depth) {
+                ends.entry(end).or_default().push_back(path);
+            }
+        }
+        from.retain(|path| {
+            let free = end_of(path, depth).and_then(|end| ends.get_mut(end)).and_then(VecDeque::pop_front);
+            if let Some(found) = free {
+                to.remove(found);
+                out.push((*path, found));
+            }
+            free.is_none()
+        });
+    }
+    out
+}
+
+/// The last `depth` parts of `path`; `None` when it has fewer.
+fn end_of(path: &str, depth: usize) -> Option<&str> {
+    let Some(before) = depth.checked_sub(1) else { return Some("") };
+    match path.rmatch_indices('/').nth(before) {
+        Some((at, _)) => path.get(at + 1..),
+        None => (path.split('/').count() == depth).then_some(path),
+    }
 }
 
 /// A file as its lines that say something: trimmed, sorted, with their length.

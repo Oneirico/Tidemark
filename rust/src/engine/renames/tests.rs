@@ -86,3 +86,30 @@ fn of_two_copies_one_is_the_rename_whatever_the_order() {
     let got = pairs(&[("a.js", &was)], &[("z.js", &was), ("b.js", &was)]);
     assert_eq!(got, one("a.js", "b.js"));
 }
+
+/// Every way to pair a few equal files, against `take`'s own order.
+#[test]
+fn equal_files_are_paired_as_the_order_of_all_pairs_would() {
+    let names = ["x.py", "a/x.py", "b/x.py", "a/b/x.py", "c/b/x.py", "a/b/y.py", "z/a/x.py", "y.py", "b/c/a/x.py"];
+    for mask in 1u32..1 << names.len() {
+        let mine = |bit: bool| names.iter().enumerate().filter(move |(i, _)| ((mask >> i) & 1 == 1) == bit);
+        let from: Vec<&str> = mine(true).map(|(_, n)| *n).collect();
+        let to: BTreeSet<String> = mine(false).map(|(_, n)| format!("new/{n}")).collect();
+        let mut from = from;
+        from.sort_unstable();
+        let all = from.iter().flat_map(|f| to.iter().map(|t| matched(0, f, t))).collect();
+        let (mut slow, mut taken) = (BTreeMap::new(), BTreeSet::new());
+        take(all, &mut slow, &mut taken);
+        let quick: BTreeMap<&str, &str> =
+            by_end(from.clone(), to.iter().map(String::as_str).collect()).into_iter().collect();
+        assert_eq!(quick, slow, "{from:?} {to:?}");
+    }
+}
+
+#[test]
+fn a_folder_of_thousands_of_empty_files_is_paired_one_to_one() {
+    let at = |dir: &str| (0..20_000).map(|i| (format!("{dir}/p{i}/__init__.py"), Vec::new())).collect::<Contents>();
+    let found = pair(&at("old"), &at("new"));
+    assert_eq!(found.len(), 20_000);
+    assert!(found.iter().all(|r| r.from.replacen("old", "new", 1) == r.to));
+}
