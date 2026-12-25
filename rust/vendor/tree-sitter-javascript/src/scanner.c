@@ -14,6 +14,7 @@ enum TokenType {
     JSX_TEXT,
     JSX_DOUBLE_STRING_FRAGMENT,
     JSX_SINGLE_STRING_FRAGMENT,
+    NO_OPERATOR,
 };
 
 void *tree_sitter_javascript_external_scanner_create() { return NULL; }
@@ -109,7 +110,46 @@ static WhitespaceResult scan_whitespace_and_comments(TSLexer *lexer, bool *scann
     }
 }
 
-static bool scan_automatic_semicolon(TSLexer *lexer, bool comment_condition, bool *scanned_comment) {
+// What may follow the first character of a name: `in_range`, `in2` and `in$x`
+// are names, not the operator `in`.
+static inline bool continues_a_name(int32_t c) { return iswalnum(c) || c == '_' || c == '$' || c == '\\' || c > 0x7f; }
+
+/** Whether a line starts a statement for sure, where no operator can follow the one before. */
+static bool starts_a_statement(TSLexer *lexer) {
+    switch (lexer->lookahead) {
+        case '(':
+        case '[':
+        case '`':
+        case '<':
+        case '+':
+        case '-':
+            return true;
+        default:
+            return false;
+    }
+}
+
+/** `with {` on the line after an import or export, and `from '` after an export's names. */
+static bool continues_a_module_statement(TSLexer *lexer) {
+    const char *word = lexer->lookahead == 'w' ? "with" : lexer->lookahead == 'f' ? "from" : "";
+    bool is_with = *word == 'w';
+    if (*word == 0) {
+        return false;
+    }
+    for (; *word; word++) {
+        if (lexer->lookahead != *word) {
+            return false;
+        }
+        skip(lexer);
+    }
+    while (iswspace(lexer->lookahead)) {
+        skip(lexer);
+    }
+    return is_with ? lexer->lookahead == '{' : lexer->lookahead == '\'' || lexer->lookahead == '"';
+}
+
+static bool scan_automatic_semicolon(TSLexer *lexer, bool operator_fits, bool no_operator,
+                                     bool *scanned_comment) {
     lexer->result_symbol = AUTOMATIC_SEMICOLON;
     lexer->mark_end(lexer);
 
@@ -124,7 +164,7 @@ static bool scan_automatic_semicolon(TSLexer *lexer, bool comment_condition, boo
                 return false;
             }
 
-            if (result == ACCEPT && comment_condition && lexer->lookahead != ',' && lexer->lookahead != '=') {
+            if (result == ACCEPT && !operator_fits && lexer->lookahead != ',' && lexer->lookahead != '=') {
                 return true;
             }
         }
@@ -150,8 +190,18 @@ static bool scan_automatic_semicolon(TSLexer *lexer, bool comment_condition, boo
 
     skip(lexer);
 
+    // A `/` that starts no comment is a division, or the start of a regex.
     if (scan_whitespace_and_comments(lexer, scanned_comment, true) == REJECT) {
-        return false;
+        return no_operator;
+    }
+
+    if (no_operator) {
+        if (starts_a_statement(lexer)) {
+            return true;
+        }
+        if (lexer->lookahead == 'w' || lexer->lookahead == 'f') {
+            return !continues_a_module_statement(lexer);
+        }
     }
 
     switch (lexer->lookahead) {
@@ -164,7 +214,6 @@ static bool scan_automatic_semicolon(TSLexer *lexer, bool comment_condition, boo
         case '>':
         case '<':
         case '=':
-        case '[':
         case '(':
         case '?':
         case '^':
@@ -172,6 +221,11 @@ static bool scan_automatic_semicolon(TSLexer *lexer, bool comment_condition, boo
         case '&':
         case '/':
             return false;
+
+        // A subscript only where an operator fits: a class field without a value
+        // ends before `[key] = 1` on the next line.
+        case '[':
+            return !operator_fits;
 
         // Insert a semicolon before decimals literals but not otherwise.
         case '.':
@@ -201,7 +255,7 @@ static bool scan_automatic_semicolon(TSLexer *lexer, bool comment_condition, boo
             }
             skip(lexer);
 
-            if (!iswalpha(lexer->lookahead)) {
+            if (!continues_a_name(lexer->lookahead)) {
                 return false;
             }
 
@@ -212,7 +266,7 @@ static bool scan_automatic_semicolon(TSLexer *lexer, bool comment_condition, boo
                 skip(lexer);
             }
 
-            if (!iswalpha(lexer->lookahead)) {
+            if (!continues_a_name(lexer->lookahead)) {
                 return false;
             }
             break;
@@ -418,7 +472,8 @@ bool tree_sitter_javascript_external_scanner_scan(void *payload, TSLexer *lexer,
 
     if (valid_symbols[AUTOMATIC_SEMICOLON]) {
         bool scanned_comment = false;
-        bool ret = scan_automatic_semicolon(lexer, !valid_symbols[LOGICAL_OR], &scanned_comment);
+        bool ret = scan_automatic_semicolon(lexer, valid_symbols[LOGICAL_OR],
+                                            valid_symbols[NO_OPERATOR] && !valid_symbols[LOGICAL_OR], &scanned_comment);
         if (!ret && !scanned_comment && valid_symbols[TERNARY_QMARK] && lexer->lookahead == '?') {
             return scan_ternary_qmark(lexer);
         }

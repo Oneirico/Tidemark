@@ -36,6 +36,17 @@ versions: [docs/releasing.md](docs/releasing.md).
   strict baseline, run `tidemark baseline`. The other checks now read those
   files whole, so **expect findings there they could not see**; record today's
   count with `tidemark baseline --accept-new` in a reviewed change.
+- **Lower the mark if `parse` reported valid JavaScript or TypeScript** (#205):
+  no semicolon after an import, an export or `let a` before a line that starts
+  with `(` or `[`; names such as `in_point` on such a line;
+  `export … from './d.json' with { type: 'json' }`; `export { _null as null }`;
+  `<label for="x" class="y">` in a `.js` or `.jsx` file; members named `abstract`
+  or `accessor`; `interface Box<in out T>`; tuple labels such as
+  `[string: string]`; a nameless `export default abstract class` and `export
+  default function (): T;`; and `keyof readonly any[]` are no longer syntax
+  errors. With a strict baseline, run `tidemark baseline`. The other checks now
+  read those files whole, so findings may appear there; record today's count
+  with `tidemark baseline --accept-new` in a reviewed change.
 - **Expect `style-literals` findings in template strings** (#151). The check
   now reads CSS written in TypeScript and JavaScript: a template tagged with
   what a style library exports (`` css`…` ``, `` styled.div`…` ``,

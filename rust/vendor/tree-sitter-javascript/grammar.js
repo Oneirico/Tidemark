@@ -26,6 +26,9 @@ module.exports = grammar({
     // reference is text, which takes lookahead a token's regex has not.
     $._jsx_double_string_fragment,
     $._jsx_single_string_fragment,
+    // Never read: where it is valid no operator can follow, so a line that starts
+    // with `(` or `[` after an import or a bare `let a` starts a statement.
+    $._no_operator,
   ],
 
   extras: $ => [
@@ -173,12 +176,12 @@ module.exports = grammar({
       seq(
         'export',
         choice(
-          seq('*', $._from_clause),
-          seq($.namespace_export, $._from_clause),
-          seq($.export_clause, $._from_clause),
+          seq('*', $._from_clause, optional($.import_attribute)),
+          seq($.namespace_export, $._from_clause, optional($.import_attribute)),
+          seq($.export_clause, $._from_clause, optional($.import_attribute)),
           $.export_clause,
         ),
-        $._semicolon,
+        choice($._automatic_semicolon, $._no_operator, ';'),
       ),
       seq(
         repeat(field('decorator', $.decorator)),
@@ -218,8 +221,9 @@ module.exports = grammar({
       )),
     ),
 
+    // `export { _null as null }`: any keyword is a name here
     _module_export_name: $ => choice(
-      $.identifier,
+      reserved('properties', $.identifier),
       $.string,
       'default',
     ),
@@ -246,7 +250,7 @@ module.exports = grammar({
         field('source', $.string),
       ),
       optional($.import_attribute),
-      $._semicolon,
+      choice($._automatic_semicolon, $._no_operator, ';'),
     ),
 
     import_clause: $ => choice(
@@ -327,13 +331,13 @@ module.exports = grammar({
     variable_declaration: $ => seq(
       'var',
       commaSep1($.variable_declarator),
-      $._semicolon,
+      choice($._automatic_semicolon, $._no_operator, ';'),
     ),
 
     lexical_declaration: $ => seq(
       field('kind', choice('let', 'const')),
       commaSep1($.variable_declarator),
-      $._semicolon,
+      choice($._automatic_semicolon, $._no_operator, ';'),
     ),
 
     using_declaration: $ => seq(
@@ -724,7 +728,11 @@ module.exports = grammar({
       field('property', alias($.identifier, $.property_identifier)),
     )),
 
-    jsx_namespace_name: $ => seq($._jsx_identifier, ':', $._jsx_identifier),
+    jsx_namespace_name: $ => seq(
+      $._jsx_identifier,
+      ':',
+      reserved('properties', choice(alias($.jsx_identifier, $.identifier), $.identifier)),
+    ),
 
     _jsx_element_name: $ => choice(
       $._jsx_identifier,
@@ -747,7 +755,11 @@ module.exports = grammar({
 
     _jsx_attribute: $ => choice($.jsx_attribute, $.jsx_expression),
 
-    _jsx_attribute_name: $ => choice(alias($._jsx_identifier, $.property_identifier), $.jsx_namespace_name),
+    _jsx_attribute_name: $ => // A keyword is an ordinary attribute name: `<label for="x" class="y">`
+      choice(
+        reserved('properties', alias(choice($.jsx_identifier, $.identifier), $.property_identifier)),
+        $.jsx_namespace_name,
+      ),
 
     jsx_attribute: $ => seq(
       $._jsx_attribute_name,

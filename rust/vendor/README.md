@@ -7,7 +7,7 @@ what was patched, how to regenerate it and when to drop it. This file tracks
 where each patch stands upstream, so the next grammar bump knows what it can
 drop (#96).
 
-Checked 2026-12-14; Go, Rust, and the patches of #174, 2026-12-25. No grammar has released since the commit vendored here:
+Checked 2026-12-14; Go, Rust, and the patches of #174 and #205, 2026-12-25. No grammar has released since the commit vendored here:
 
 | Grammar | Vendored | Upstream's latest release | Upstream's default branch |
 |---|---|---|---|
@@ -36,6 +36,10 @@ not open issues or pull requests on another project's repository).
 | typescript | a bare `&` in JSX text (ours) | PR tree-sitter-typescript#371, open; the same fix, not ours | none: wait for it |
 | typescript | type arguments on an import type, `import("m").Doc<string>` (ours, #174) | PR tree-sitter-typescript#365, open, fixes issue #322; another tree: the arguments inside the `member_expression` | none: wait for it; no check reads the difference |
 | typescript | a bare `&` in a JSX attribute's string (ours, #174) | none; issue #279 closed for `& ` alone | with the JavaScript one: [draft](upstream/javascript-jsx-attribute-ampersand.md) |
+| typescript | members named `abstract` or `accessor`, `static accessor`, tuple labels, a nameless abstract class, attributes on a re-export, `in_point` (ours, #205) | issues tree-sitter-typescript#377, #369, #378, #391, #389, #373, open; no PR | open the PRs: [draft](upstream/typescript-valid-forms.md) |
+| typescript | `<out T>`, `<in T>`, a nameless default function signature, `keyof readonly any[]` (ours, #205) | none found | with the ones above |
+| javascript | the end of an import, an export, a bare `let a` or a class field without a semicolon, and `in2` (ours, #205) | issue tree-sitter-typescript#373 for `in2`; none found for the others | open the PR: [draft](upstream/javascript-statement-end.md) |
+| javascript | attributes on a re-export; keywords as exported names and JSX attribute names (ours, #205) | issues tree-sitter-javascript#396, #392, open | open the PR: [draft](upstream/javascript-statement-end.md) |
 | javascript | `using` as a plain name (ours) | none | open the PR: [draft](upstream/javascript-using-name.md) |
 | javascript | a bare `&` in JSX text (ours) | PR tree-sitter-javascript#388, open, fixes issue #366; the same fix, not ours | none: wait for it |
 | javascript | a bare `&` in a JSX attribute's string (ours, #174) | none; PR #305, merged, allowed `& ` alone | open the PR: [draft](upstream/javascript-jsx-attribute-ampersand.md) |

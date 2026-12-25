@@ -38,6 +38,8 @@ mod python;
 mod rust;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_js_forms;
 
 pub use caps::Caps;
 pub use query::{Captures, captures, compile, text_of};
