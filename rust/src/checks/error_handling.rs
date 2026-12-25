@@ -3,8 +3,9 @@
 //! - `broad-catch`: `except Exception`, a bare `except:` — catches the bug
 //!   along with the failure it meant to handle;
 //! - `swallowed`: a handler that does nothing: `except …: pass`, an empty
-//!   `catch {}`, `.catch(() => {})`, Julia's `catch; end`. The error is gone
-//!   and so is the evidence;
+//!   `catch {}`, `.catch(() => {})`, Julia's `catch; end`, and Python's
+//!   `with contextlib.suppress(Exception):`. The error is gone and so is the
+//!   evidence;
 //! - `masked`: a handler that answers the failure with a literal or a default
 //!   (`catch { return [] }`, `Err(_) => Ok(Vec::new())`): the caller gets what
 //!   looks like a real answer;
@@ -65,7 +66,8 @@ impl Check for ErrorHandling {
 }
 
 fn scan(file: &SourceFile) -> Vec<Finding> {
-    let Some(describe) = file.pack.caps.text.and_then(|t| t.handler) else { return Vec::new() };
+    let Some(cap) = file.pack.caps.text else { return Vec::new() };
+    let Some(describe) = cap.handler else { return Vec::new() };
     let parsed = file.parsed();
     let Some(tree) = parsed.tree.as_ref() else { return Vec::new() };
     let mut out = Vec::new();
@@ -74,6 +76,8 @@ fn scan(file: &SourceFile) -> Vec<Finding> {
             out.push(finding(file, &parsed.comments, h));
         }
     });
+    let calls = cap.handler_calls.map(|read| read(tree, &file.text)).unwrap_or_default();
+    out.extend(calls.into_iter().map(|h| finding(file, &parsed.comments, h)));
     out
 }
 
@@ -104,3 +108,5 @@ fn documented(text: &str, comments: &[Span], (from, to): (usize, usize)) -> bool
 mod tests;
 #[cfg(test)]
 mod tests_shell;
+#[cfg(test)]
+mod tests_suppress;

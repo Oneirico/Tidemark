@@ -104,6 +104,10 @@ pub struct Text {
     pub comparison: for<'t> fn(&Node<'t>, &str) -> Option<Pair<'t>>,
     /// The handler `node` is, when it deserves a finding.
     pub handler: Option<fn(&Node, &str) -> Option<Handler>>,
+    /// The handlers of a whole file that no node alone tells: one written as a
+    /// call is a handler only if its name is bound to the library's (Python's
+    /// `contextlib.suppress`). None where the language writes none.
+    pub handler_calls: Option<fn(&Tree, &str) -> Vec<Handler>>,
     /// Inside test code written in a production file (Rust's `#[cfg(test)]`):
     /// a fixture there configures nothing. `None`: the pack's tests live in
     /// files of their own, which the checks already tell apart.
