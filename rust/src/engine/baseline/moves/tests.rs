@@ -8,7 +8,7 @@ fn renames(all: &[(&str, &str)]) -> Vec<Rename> {
 
 fn mark(entries: &[(&str, u32, Option<u64>)], floors: &[(&str, u64)]) -> Baseline {
     Baseline {
-        entries: entries.iter().map(|(k, n, m)| ((*k).to_owned(), Entry { n: *n, m: *m })).collect(),
+        entries: entries.iter().map(|(k, n, m)| ((*k).to_owned(), Entry::flat(*n, *m))).collect(),
         floors: floors.iter().map(|(k, f)| ((*k).to_owned(), *f)).collect(),
     }
 }
@@ -54,6 +54,19 @@ fn an_entry_keeps_its_count_and_measure_under_the_new_path_and_the_rest_stay() {
     assert_eq!(after.baseline, want);
     let c = &after.carried[0];
     assert_eq!((c.from.as_str(), c.to.as_str(), c.entries, c.floors, c.landed), ("a.js", "c.js", 1, 1, 1));
+}
+
+#[test]
+fn listed_measures_move_whole_and_two_that_meet_leave_the_smaller_at_each_rank() {
+    let (from, to) = ("size|function|a.js|run", "size|function|c.js|run");
+    let listed = |ms: &[u64]| Entry::of_measures(ms.to_vec());
+    let mut was = mark(&[], &[]);
+    was.entries.insert(from.to_owned(), listed(&[410, 170]));
+    let after = moved(&was, &[("a.js", "c.js")], &[to]).baseline;
+    assert_eq!(after.entries.get(to), Some(&listed(&[410, 170])));
+    was.entries.insert(to.to_owned(), listed(&[300, 200, 90]));
+    let after = moved(&was, &[("a.js", "c.js")], &[to]).baseline;
+    assert_eq!(after.entries.into_iter().collect::<Vec<_>>(), [(to.to_owned(), listed(&[300, 170]))]);
 }
 
 #[test]

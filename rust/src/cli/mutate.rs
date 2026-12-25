@@ -204,7 +204,7 @@ pub(super) fn recorded(
     let mut entries = next_entries(findings, was, accept_new, Some(&ran_checks));
     for (k, e) in was.into_iter().flat_map(|b| &b.entries) {
         if k.starts_with("mutation|") && !executed.contains(k) {
-            entries.entry(k.clone()).or_insert(*e);
+            entries.entry(k.clone()).or_insert_with(|| e.clone());
         }
     }
     Baseline { entries, floors: was.map(|b| b.floors.clone()).unwrap_or_default() }

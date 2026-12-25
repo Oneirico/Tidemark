@@ -1,6 +1,6 @@
 //! A renamed file's entries and floors under its new path (#176). The mark
 //! moves; it never rises: each entry goes to one key with the count and the
-//! measure it had, so what the new file adds is above it, and new.
+//! measures it had, so what the new file adds is above it, and new.
 //!
 //! Given which file became which (`engine::renames`), and what the run found:
 //! a finding of several files (a copy, a cycle) names the others in its key and
@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
-use super::{Baseline, Entry, min_defined, ran_check};
+use super::{Baseline, Entry, ran_check};
 use crate::checks::finding::Finding;
 use crate::engine::renames::Rename;
 use crate::engine::sarif::NO_FILE;
@@ -110,7 +110,7 @@ pub fn apply(was: &Baseline, renames: &[Rename], now: &Now) -> Moved {
 }
 
 fn entries(was: &Baseline, paths: &Paths, now: &Now, carried: &mut [Carried]) -> BTreeMap<String, Entry> {
-    let all = was.entries.iter().map(|(k, e)| (k, keys::moved(k, paths, now, was), *e));
+    let all = was.entries.iter().map(|(k, e)| (k, keys::moved(k, paths, now, was), e.clone()));
     let (moved, stayed): (Vec<_>, Vec<_>) = all.partition(|(_, to, _)| to.is_some());
     let mut out: BTreeMap<String, Entry> = stayed.into_iter().map(|(k, _, e)| (k.clone(), e)).collect();
     // Onto those that stayed, so that no order of keys decides which wins.
@@ -119,8 +119,8 @@ fn entries(was: &Baseline, paths: &Paths, now: &Now, carried: &mut [Carried]) ->
             c.entries += 1;
             c.landed += usize::from(now.keys.contains(&key));
         }
-        let at = out.entry(key).or_insert(e);
-        *at = Entry { n: at.n.min(e.n), m: min_defined(at.m, e.m) };
+        let stricter = out.get(&key).map_or_else(|| e.clone(), |there| there.lower(&e));
+        out.insert(key, stricter);
     }
     out
 }

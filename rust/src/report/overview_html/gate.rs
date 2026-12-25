@@ -59,7 +59,14 @@ fn rates(o: &Overview) -> String {
 fn count(c: Option<&crate::engine::overview::Count>) -> String {
     c.map_or_else(
         || "<span class=\"absent\">new</span>".to_owned(),
-        |c| c.m.map_or_else(|| c.n.to_string(), |m| format!("{} (measure {m})", c.n)),
+        |c| match (c.m, c.ms.as_slice()) {
+            (None, _) => c.n.to_string(),
+            (Some(m), []) => format!("{} (measure {m})", c.n),
+            (Some(_), ms) => {
+                let ms: Vec<String> = ms.iter().map(u64::to_string).collect();
+                format!("{} (measures {})", c.n, ms.join(", "))
+            }
+        },
     )
 }
 

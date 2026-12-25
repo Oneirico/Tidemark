@@ -24,7 +24,7 @@ fn options_parse_and_a_bad_one_is_a_usage_error() {
 }
 
 fn entry(n: u32) -> Entry {
-    Entry { n, m: None }
+    Entry::flat(n, None)
 }
 
 fn survivor(key: &str) -> Finding {
