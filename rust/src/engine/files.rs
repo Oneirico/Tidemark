@@ -7,6 +7,7 @@ use crate::checks::context::{DocFile, MAX_BYTES, SourceFile, StyleFile};
 use crate::checks::documents::is_markdown;
 use crate::checks::finding::Scope;
 use crate::checks::glob::matches_any;
+use crate::checks::lfs::pointer;
 use crate::checks::parallel;
 use crate::engine::Error;
 use crate::engine::config::Config;
@@ -201,8 +202,10 @@ impl<'a> Sorter<'a> {
         true
     }
 
-    /// `text`: None when too large, not UTF-8, or not ours to read.
+    /// `text`: None when too large, not UTF-8, or not ours to read. A Git LFS
+    /// pointer is none of the file's text either (#211).
     fn add(&mut self, abs: PathBuf, rel: String, text: Option<String>) {
+        let text = text.filter(|t| pointer(t).is_none());
         if is_markdown(&rel) {
             if let Some(text) = text {
                 self.markdown.push(DocFile::new(rel, text));

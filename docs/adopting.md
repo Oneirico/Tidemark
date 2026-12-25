@@ -98,6 +98,14 @@ in git (`.claude/worktrees/`, `.agentsroom/`, …), as you would anyway. Keep
 `exclude` for files git tracks but Tidemark should not judge, such as
 generated code.
 
+A file kept in Git LFS whose content was not fetched is a pointer, and is not
+read (#211); GitHub's checkout action fetches none unless you set `lfs: true`.
+So a source file in LFS is judged only where its content is, and a mark
+recorded there may hold debt CI does not see. Such files are mostly bundles
+nobody edits: list them under `exclude`, and every checkout sees the same.
+`--base` and `--changed` compare a fetched file with the content the commit
+points to, so one nobody touched is not new.
+
 ## 1. Look before you record
 
 ```bash

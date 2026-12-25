@@ -3,7 +3,7 @@ use std::process::Command;
 
 use super::*;
 
-struct Repo(PathBuf);
+pub(super) struct Repo(pub(super) PathBuf);
 
 impl Drop for Repo {
     fn drop(&mut self) {
@@ -12,7 +12,7 @@ impl Drop for Repo {
 }
 
 impl Repo {
-    fn new() -> Repo {
+    pub(super) fn new() -> Repo {
         static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let root = std::env::temp_dir().join(format!("tidemark-git-{}-{n}", std::process::id()));
@@ -36,7 +36,7 @@ impl Repo {
         String::from_utf8(out.stdout).unwrap().trim().to_owned()
     }
 
-    fn write(&self, rel: &str, body: &str) {
+    pub(super) fn write(&self, rel: &str, body: &str) {
         let path = self.0.join(rel);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, body).unwrap();
@@ -62,7 +62,7 @@ impl Repo {
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     }
 
-    fn commit(&self, files: &[(&str, &str)]) -> String {
+    pub(super) fn commit(&self, files: &[(&str, &str)]) -> String {
         for (rel, body) in files {
             self.write(rel, body);
         }
@@ -72,7 +72,7 @@ impl Repo {
     }
 }
 
-fn set(paths: &[&str]) -> BTreeSet<String> {
+pub(super) fn set(paths: &[&str]) -> BTreeSet<String> {
     paths.iter().map(|p| (*p).to_owned()).collect()
 }
 

@@ -207,6 +207,14 @@ versions: [docs/releasing.md](docs/releasing.md).
   one. A usage or list cut short by `| head` is no error.
 
 ### Fixed
+- **A Git LFS pointer is no longer a syntax error** (#211). A checkout that did
+  not fetch a file's content, as GitHub's does not by default, has a pointer
+  under the file's name, and `bundle.js` was reported by `parse`. A pointer is
+  now not read. Where the content was fetched, `check --base` counted all the
+  file's findings as new and `--changed` always took it for edited; both now
+  compare it with the content the commit points to. With a strict baseline that
+  recorded such a syntax error, run `tidemark baseline`.
+  [What a run reads](docs/adopting.md#0-install-it).
 - **A shell script can no longer crash the run on Linux** (#189): a character
   past U+00FF after a `{` read out of bounds in the Bash grammar's scanner.
 - **Commands in shell scripts that no check saw** (#192). The line after a
