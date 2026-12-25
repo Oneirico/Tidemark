@@ -87,7 +87,7 @@ a syntax error, so Tidemark's `parse` check reported working scripts as broken
   pattern and quoted part in `_extglob_blob`; an empty `in` list; a
   `simple_expansion` as an operand in an offset or a length; `\<` and `\>`
   among the comparisons, and a lone `~` after a test operator, as a `word`.
-  Two of them are in upstream's PR #368 too: the empty list and the offset.
+  Upstream has `<>` in PR #368, and what follows a heredoc in PRs #355 and #356.
 - `src/scanner.c`, for #188: an unquoted heredoc delimiter ends at an operator;
   an escaped quote is part of an expansion's word, escapes read in pairs; the
   first backslash of `\\` is part of that word (the released grammar left it out

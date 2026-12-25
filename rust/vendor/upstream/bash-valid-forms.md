@@ -1,6 +1,7 @@
 # tree-sitter-bash: more valid forms
 
-Several fixes, best opened one by one. Each passes `bash -n` and is an error in
+Several fixes, best opened one by one. `<>` is in PR #368 already, and
+`<<EOF;` in PRs #355 and #356. Each passes `bash -n` and is an error in
 v0.25.1; the test for each is in `test/corpus/`.
 
 ```sh
