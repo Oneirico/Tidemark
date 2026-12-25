@@ -160,6 +160,11 @@ static void deserialize(Scanner *scanner, const char *buffer, unsigned length) {
     }
 }
 
+// Ends an unquoted word, a heredoc's delimiter among them: `cat <<EOF;`.
+static inline bool is_metacharacter(int32_t c) {
+    return c == ';' || c == '&' || c == '|' || c == '<' || c == '>' || c == '(' || c == ')';
+}
+
 /**
  * Consume a "word" in POSIX parlance, and returns it unquoted.
  *
@@ -178,7 +183,7 @@ static bool advance_word(TSLexer *lexer, String *unquoted_word) {
 
     while (lexer->lookahead &&
            !(quote ? lexer->lookahead == quote || lexer->lookahead == '\r' || lexer->lookahead == '\n'
-                   : iswspace(lexer->lookahead))) {
+                   : iswspace(lexer->lookahead) || is_metacharacter(lexer->lookahead))) {
         if (lexer->lookahead == '\\') {
             advance(lexer);
             if (!lexer->lookahead) {
@@ -598,6 +603,11 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
                 lexer->result_symbol = EXTGLOB_PATTERN;
                 return true;
             }
+            // `[[ $s = - && … ]]`: a lone `-` is a word, not the start of a
+            // regex that would take the operator after it.
+            if (iswspace(lexer->lookahead) && !advanced_once && valid_symbols[REGEX_NO_SPACE]) {
+                return false;
+            }
         }
 
         if (valid_symbols[BARE_DOLLAR] && !in_error_recovery(valid_symbols) && scan_bare_dollar(lexer)) {
@@ -613,7 +623,9 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
                 !valid_symbols[EXPANSION_WORD]) {
                 skip(lexer);
             } else if (lexer->lookahead == '\\') {
-                skip(lexer);
+                // In an expansion's word the backslash is part of it, unless
+                // it continues a line: skipping the newline then drops both.
+                lexer->advance(lexer, !valid_symbols[EXPANSION_WORD]);
 
                 if (lexer->eof(lexer)) {
                     lexer->mark_end(lexer);
@@ -628,6 +640,7 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
                     skip(lexer);
                 } else {
                     if (lexer->lookahead == '\\' && valid_symbols[EXPANSION_WORD]) {
+                        advance(lexer);
                         goto expansion_word;
                     }
                     return false;
@@ -826,7 +839,8 @@ regex:
                         // `]` that closes nothing is itself (`${X%]}`).
                         if (state.bracket_depth > 0) {
                             state.bracket_depth--;
-                        } else if (!valid_symbols[REGEX] || !valid_symbols[CLOSING_BRACE]) {
+                        } else if (!(valid_symbols[REGEX] || valid_symbols[REGEX_NO_SLASH]) ||
+                                   !valid_symbols[CLOSING_BRACE]) {
                             state.done = true;
                         }
                         state.last_was_escape = false;
@@ -1147,6 +1161,16 @@ expansion_word:
         bool advanced_once = false;
         bool advance_once_space = false;
         for (;;) {
+            // `${1:?say \"x\"}`: an escaped quote is part of the word, and
+            // the quote after an escaped backslash is not
+            if (lexer->lookahead == '\\') {
+                advance(lexer);
+                advanced_once = true;
+                if (lexer->lookahead == '"' || lexer->lookahead == '\\') {
+                    advance(lexer);
+                }
+                continue;
+            }
             if (lexer->lookahead == '\"') {
                 return false;
             }

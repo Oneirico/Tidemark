@@ -1946,3 +1946,101 @@ for o do echo "$o"; done
         (string
           (simple_expansion
             (variable_name)))))))
+
+================================================================================
+Here-string after a compound command
+================================================================================
+
+{ read -r a; } <<<"$x"
+
+--------------------------------------------------------------------------------
+
+(program
+  (redirected_statement
+    (compound_statement
+      (command
+        (command_name
+          (word))
+        (word)
+        (word)))
+    (herestring_redirect
+      (string
+        (simple_expansion
+          (variable_name))))))
+
+================================================================================
+Heredoc whose line ends with what ends the command
+================================================================================
+
+cat <<A &
+x
+A
+cat <<B; wait
+x
+B
+
+--------------------------------------------------------------------------------
+
+(program
+  (redirected_statement
+    (command
+      (command_name
+        (word)))
+    (heredoc_redirect
+      (heredoc_start)
+      (heredoc_body)
+      (heredoc_end)))
+  (redirected_statement
+    (command
+      (command_name
+        (word)))
+    (heredoc_redirect
+      (heredoc_start)
+      (command
+        (command_name
+          (word)))
+      (heredoc_body)
+      (heredoc_end))))
+
+================================================================================
+For statement over an empty list
+================================================================================
+
+for o in; do ls; done
+
+--------------------------------------------------------------------------------
+
+(program
+  (for_statement
+    (variable_name)
+    (do_group
+      (command
+        (command_name
+          (word))))))
+
+================================================================================
+Case pattern with several quoted parts
+================================================================================
+
+case "$o" in
+  *"a b"*"c d"*) ls ;;
+esac
+
+--------------------------------------------------------------------------------
+
+(program
+  (case_statement
+    (string
+      (simple_expansion
+        (variable_name)))
+    (case_item
+      (extglob_pattern)
+      (string
+        (string_content))
+      (extglob_pattern)
+      (string
+        (string_content))
+      (extglob_pattern)
+      (command
+        (command_name
+          (word))))))
