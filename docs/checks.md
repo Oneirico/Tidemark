@@ -306,7 +306,7 @@ only. A line's is low, a whole file's or a range's medium.
 | ty | `ty-ignore`: `# ty: ignore`, `# ty: ignore[…]` | `ty-ignore-file`: the same before any code |
 | bandit | `nosec`: `# nosec` | |
 | semgrep, in Python, JavaScript and TypeScript | `nosemgrep`: `nosemgrep`, `nosem` | |
-| ruff | | `ruff-noqa-file`: `# ruff: noqa`, `# ruff: noqa: F401` |
+| ruff | `ruff-ignore`: `# ruff: ignore[F401]`, `# ruff: disable[F401]` up to its `enable[F401]` or the end of its block | `ruff-noqa-file`: `# ruff: noqa`, `# ruff: noqa: F401`; `ruff-ignore-file`: `# ruff: file-ignore[F401]`, `# ruff: disable[F401]` at module level that nothing enables again |
 | flake8 | | `flake8-noqa-file`: `# flake8: noqa` |
 | mypy | | `mypy-ignore-errors`: `# mypy: ignore-errors` |
 | pyright | | `pyright-file`: `# pyright: basic`, `# pyright: reportX=false` |

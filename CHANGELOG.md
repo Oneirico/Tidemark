@@ -109,7 +109,9 @@ versions: [docs/releasing.md](docs/releasing.md).
   `biome-ignore-start` and `-all`, `# pylint: disable` at module level and
   `skip-file`, `# ty: ignore` before any code, `# ruff: noqa`,
   `# flake8: noqa`, `# mypy: ignore-errors`, and `# pyright: basic` or
-  `reportX=false`. Each is a kind of its own, and existing keys and counts do
+  `reportX=false`. Ruff's own comments count too (#182): `# ruff: ignore[…]`
+  is low, `# ruff: file-ignore[…]` and a `disable[…]` never enabled again are
+  medium. Each is a kind of its own, and existing keys and counts do
   not change. Record today's count with `tidemark baseline --accept-new` in a
   reviewed change, or leave a kind out with the check's `ignore`.
   [The kinds](docs/checks.md#suppression-directives).

@@ -2,6 +2,7 @@
 use tree_sitter::Node;
 
 mod directives;
+mod ruff;
 mod suppress;
 mod typing;
 
@@ -61,6 +62,18 @@ static HATCHES: &[Hatch] = &[
         level: Level::Medium,
         what: "`# ruff: noqa` suppresses lint rules for the whole file",
         site: Site::Directive(directives::is_ruff_file),
+    },
+    Hatch {
+        kind: "ruff-ignore-file",
+        level: Level::Medium,
+        what: "`# ruff: file-ignore[...]`, or a `disable[...]` never enabled again, suppresses lint rules for the file",
+        site: Site::Directive(ruff::is_ignore_file),
+    },
+    Hatch {
+        kind: "ruff-ignore",
+        level: Level::Low,
+        what: "`# ruff: ignore[...]` or `disable[...]` suppresses a lint rule",
+        site: Site::Directive(ruff::is_ignore),
     },
     Hatch {
         kind: "flake8-noqa-file",
