@@ -75,25 +75,29 @@ pub struct Accepted {
     pub after: Count,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Count {
     pub n: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub m: Option<u64>,
+    /// Each finding's measure, when they differ (#180).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ms: Vec<u64>,
 }
 
 impl From<&Entry> for Count {
     fn from(e: &Entry) -> Count {
-        Count { n: e.n, m: e.m }
+        Count { n: e.n, m: e.m, ms: e.ms.clone() }
     }
 }
 
 fn rose(was: &Entry, now: &Entry) -> bool {
-    now.n > was.n || now.m > was.m
+    was.rose_to(now)
 }
 
+/// An entry rewritten with its measures listed (#180) has not fallen by that.
 fn fell(was: &Entry, now: &Entry) -> bool {
-    now.n < was.n || now.m < was.m
+    was.fell_to(now) || now.m < was.m
 }
 
 fn since(was: &Baseline, now: &Baseline, top: usize) -> Since {
@@ -112,7 +116,7 @@ fn since(was: &Baseline, now: &Baseline, top: usize) -> Since {
     }
     out.removed = was.entries.keys().filter(|k| !now.entries.contains_key(*k)).count();
     out.floors_lowered = now.floors.iter().filter(|(k, v)| was.floors.get(*k).is_some_and(|w| *v < w)).count();
-    let rise = |a: &Accepted| i64::from(a.after.n) - a.before.map_or(0, |b| i64::from(b.n));
+    let rise = |a: &Accepted| i64::from(a.after.n) - a.before.as_ref().map_or(0, |b| i64::from(b.n));
     out.accepted.sort_by(|a, b| rise(b).cmp(&rise(a)).then_with(|| a.key.cmp(&b.key)));
     out.accepted.truncate(top);
     out

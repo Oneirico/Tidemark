@@ -204,6 +204,38 @@ do conflict, [take the base branch's file and run `tidemark baseline`](adopting.
 An older Tidemark wrote each entry over several lines; both layouts read the
 same, and the next `tidemark baseline` rewrites it.
 
+### What an entry holds
+
+```json
+"escape-hatches|any|src/app.ts|any": {"n": 3},
+"size|file|src/app.ts|file": {"n": 1, "m": 512},
+"complexity|cyclomatic|src/jobs.py|run": {"n": 2, "m": 41, "ms": [41, 17]}
+```
+
+| Field | |
+|---|---|
+| `n` | How many findings have the key |
+| `m` | The largest measure, for a finding that has one: a file's lines, a function's complexity |
+| `ms` | Each finding's measure, largest first, when several have the key and they differ |
+
+A function's key is its name, so two methods called `run` in one file share an
+entry, and so do all functions without a name (`<anonymous>`). `ms` holds each
+to its own size: the findings are held against the measures one to one, largest
+first, and one that has no measure at least as large left for it is new. Only
+that one is, and it is named. Moving, reordering, shrinking or deleting one of
+them passes. `tidemark baseline` keeps the smaller measure at each place in the
+list.
+
+An entry without `ms` whose `n` is above 1 is from an older Tidemark, or its
+measures were equal. It holds every finding to `m`, as it always did, so
+nothing turns red on an upgrade, in strict mode either; but a smaller function
+can grow up to `m` unseen until `tidemark baseline` writes `ms`. An older
+Tidemark refuses a file that has `ms`: move every pin first (CI, the Action,
+local installs), then rewrite the baseline.
+
+Not seen: one of two functions of the same name shrinks while the other grows
+to the size it had. The two are told apart by size alone.
+
 ### Strict mode
 
 ```json
@@ -216,7 +248,8 @@ a file whose count fell from 5 to 3 can take two new findings back and still
 pass. With `baseline.strict` (or `check --strict` for one run), `check` fails
 while an entry that fell is still recorded at its old, higher value, names
 each such entry, and prints the fix: `tidemark baseline`, which is
-shrink-only, so strict mode costs a commit, never a decision. An entry whose
+shrink-only, so strict mode costs a commit, never a decision. An entry with
+`ms` fell when any of its measures did. An entry whose
 file was deleted counts the same: it fell to nothing. So does one whose file
 was renamed, until `tidemark baseline` moves it. Strict mode judges the
 baseline file over the whole tree: `check --base` (a commit's mark, which no

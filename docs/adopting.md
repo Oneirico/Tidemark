@@ -296,7 +296,7 @@ tidemark: renamed src/old.ts -> src/new.ts: its mark moved with it (3 entries, 1
 ```
 
 Commit the baseline with the rename. The mark does not rise: a moved entry
-keeps the count and the size it had, and what the new file has beyond that is
+keeps the count and the sizes it had, and what the new file has beyond that is
 new and not recorded. Debt `--accept-new` refuses to record (a hidden `bidi`
 character) moves too, when the baseline already held it, and no more of it.
 
@@ -367,8 +367,8 @@ Per entry it takes:
 | The two branches | Result |
 |---|---|
 | one changed it, the other did not | that branch's value — a lowering, a removal, an `--accept-new` |
-| both lowered it, or one removed it | the lower; removed if either removed it |
-| both added it, alike | that entry |
+| both lowered it, or one removed it | the lower, and of listed measures (`ms`) the smaller at each place; removed if either removed it |
+| both added it, alike | that entry; the one that lists its measures, where an older Tidemark wrote the other |
 | both raised it (two `--accept-new`) to different values, or one raised what the other lowered | **a conflict** |
 
 Floors run the other way: raised on both, the higher; a floor lowered on one

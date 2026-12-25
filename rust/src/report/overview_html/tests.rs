@@ -130,8 +130,8 @@ fn gate(planted: &str) -> Usage {
     let rate = WaiverRate { findings: 7, waived: 2, waiver_rate: 0.222 };
     let accepted = Accepted {
         key: format!("size|lines|src/{planted}.py|src/{planted}.py"),
-        before: Some(Count { n: 1, m: Some(420) }),
-        after: Count { n: 1, m: Some(455) },
+        before: Some(Count { n: 1, m: Some(420), ms: vec![] }),
+        after: Count { n: 2, m: Some(455), ms: vec![455, 130] },
     };
     let since = Since { added: 0, raised: 1, lowered: 3, removed: 2, floors_lowered: 0, accepted: vec![accepted] };
     Usage {
@@ -254,7 +254,7 @@ fn the_gate_sits_beside_the_health_trend_with_its_rates_and_accepted_debt() {
     assert!(page[gate..].contains("<figcaption>Mean health</figcaption>"));
     assert!(page.contains("<th scope=\"row\">Entries raised</th><td class=\"n\">1</td>"));
     assert!(page.contains("<td class=\"n\">2 (0.222)</td>"), "waived, then the rate");
-    assert!(page.contains("1 (measure 420)") && page.contains("1 (measure 455)"));
+    assert!(page.contains("1 (measure 420)") && page.contains("2 (measures 455, 130)"));
     // The nearest false positive: no waiver and no baseline is said, never drawn as 0.
     let mut quiet = overview("plain");
     for r in &mut quiet.rounds {

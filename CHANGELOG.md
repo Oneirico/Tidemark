@@ -68,6 +68,13 @@ versions: [docs/releasing.md](docs/releasing.md).
   everywhere. With a strict baseline, run `tidemark baseline`. No language has
   an exception: list translation files that need such characters under the
   check's `exclude`.
+- **Move every pin to this version before you rewrite the baseline** (#180).
+  `tidemark baseline` now writes `"ms"` in an entry whose findings share a key
+  and measure differently (two methods of one name, functions without one),
+  and an older Tidemark refuses a file with that field. So move CI, the Action
+  and local installs first, then run `tidemark baseline` once, on its own: until
+  then those entries hold a function only to the largest of its name.
+  Nothing turns red by itself, in strict mode either.
 - **Expect `mcp-tools` findings in Rust** (#155). The check now reads the
   descriptions a server registers with `rmcp`, versions 0.1 to 3:
   `#[tool]` and `#[prompt]`, or the function's doc comment, which `rmcp`
@@ -175,6 +182,17 @@ versions: [docs/releasing.md](docs/releasing.md).
   (#186): each test was held against every assertion of the file, so 10,000
   tests in one TypeScript file took 6.5 s, and take 0.4 s now. Findings do not
   change.
+- **A function can no longer grow unseen up to the largest of its name**
+  (#180). An entry whose findings measure differently keeps each measure, as
+  `{"n": 2, "m": 41, "ms": [41, 17]}`, and each finding is held to its own:
+  the second `run` that grows from 17 to 39 is new, and only that one is
+  reported. Until now it passed, and when the largest grew every finding of the
+  name was new. It holds for every measured check, most often for functions
+  without a name. An entry without `ms` is read as before, until
+  `tidemark baseline` writes it. `check --base` measures the old commit itself,
+  so it sees such growth at once. In the JSON, both sides of a
+  `baselineFellEntries` item may have `ms`, as may the overview's `accepted`:
+  [what an entry holds](docs/configuration.md#what-an-entry-holds).
 - **A renamed file keeps its recorded debt** (#176). `tidemark baseline` moves
   the entries and floors of a file that is gone to the new file with the same
   or nearly the same content, one to one, and names each move; it used to drop

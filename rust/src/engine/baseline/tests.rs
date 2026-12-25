@@ -109,7 +109,7 @@ fn no_file_is_no_baseline_and_an_intact_one_reads() {
         r#"{"version": 2, "entries": {"size|file|a.py|file": {"n": 1, "m": 500}}, "floors": {"t|f.mjs|tests": 3}}"#,
     );
     let b = read_baseline(&path).unwrap().unwrap();
-    assert_eq!(b.entries["size|file|a.py|file"], Entry { n: 1, m: Some(500) });
+    assert_eq!(b.entries["size|file|a.py|file"], Entry::flat(1, Some(500)));
     assert_eq!(b.floors["t|f.mjs|tests"], 3);
 }
 
@@ -121,8 +121,8 @@ fn written_sorted_one_entry_per_line_with_a_trailing_newline_and_read_back() {
     write_baseline(&path, &b).unwrap();
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\n  \"version\": 2,\n  \"entries\": {}\n}\n");
     assert_eq!(read_baseline(&path).unwrap(), Some(b.clone()), "an empty mark reads back");
-    b.entries.insert("z|r|a|k".into(), Entry { n: 2, m: None });
-    b.entries.insert("a|r|a|k".into(), Entry { n: 1, m: Some(7) });
+    b.entries.insert("z|r|a|k".into(), Entry::flat(2, None));
+    b.entries.insert("a|r|a|k".into(), Entry::flat(1, Some(7)));
     write_baseline(&path, &b).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
     let want = "{\n  \"version\": 2,\n  \"entries\": {\n    \"a|r|a|k\": {\"n\": 1, \"m\": 7},\n    \"z|r|a|k\": {\"n\": 2}\n  }\n}\n";
@@ -140,7 +140,7 @@ fn a_key_that_needs_escaping_is_written_as_json_and_read_back() {
     let tmp = Tmp::new("escape");
     let path = tmp.0.join("baseline.json");
     let mut b = Baseline::default();
-    b.entries.insert("c|r|dir/\"odd\"\\name\t.py|k".into(), Entry { n: 1, m: None });
+    b.entries.insert("c|r|dir/\"odd\"\\name\t.py|k".into(), Entry::flat(1, None));
     b.floors.insert("t|\"q\".mjs|tests".into(), 2);
     write_baseline(&path, &b).unwrap();
     assert_eq!(read_baseline(&path).unwrap(), Some(b));
@@ -155,8 +155,8 @@ fn the_nested_layout_an_earlier_tidemark_wrote_still_reads() {
          \"c|r|b.ts|k\": {\n      \"n\": 2\n    }\n  },\n  \"floors\": {\n    \"t|f.mjs|tests\": 3\n  }\n}\n",
     );
     let b = read_baseline(&path).unwrap().unwrap();
-    assert_eq!(b.entries["size|file|a.py|file"], Entry { n: 1, m: Some(500) });
-    assert_eq!(b.entries["c|r|b.ts|k"], Entry { n: 2, m: None });
+    assert_eq!(b.entries["size|file|a.py|file"], Entry::flat(1, Some(500)));
+    assert_eq!(b.entries["c|r|b.ts|k"], Entry::flat(2, None));
     assert_eq!(b.floors["t|f.mjs|tests"], 3);
     // Rewriting it moves it to one entry per line without changing what it holds.
     write_baseline(&path, &b).unwrap();
@@ -188,7 +188,7 @@ fn merged(base: &Baseline, ours: &Baseline, theirs: &Baseline) -> Option<String>
 }
 
 fn with_entries(pairs: &[(&str, u32)]) -> Baseline {
-    let entries = pairs.iter().map(|(k, n)| ((*k).to_owned(), Entry { n: *n, m: None })).collect();
+    let entries = pairs.iter().map(|(k, n)| ((*k).to_owned(), Entry::flat(*n, None))).collect();
     Baseline { entries, floors: BTreeMap::new() }
 }
 
@@ -203,14 +203,14 @@ fn two_branches_that_lower_different_entries_merge_without_a_conflict() {
     let keys = ["a|r|a.ts|k", "b|r|b.ts|k", "c|r|c.ts|k", "d|r|d.ts|k", "e|r|e.ts|k"];
     let base = with_entries(&keys.map(|k| (k, 3)));
     let mut ours = base.clone();
-    ours.entries.insert(keys[0].into(), Entry { n: 1, m: None });
+    ours.entries.insert(keys[0].into(), Entry::flat(1, None));
     ours.entries.remove(keys[1]);
     let mut theirs = base.clone();
-    theirs.entries.insert(keys[3].into(), Entry { n: 2, m: None });
-    theirs.entries.insert(keys[4].into(), Entry { n: 1, m: Some(9) });
+    theirs.entries.insert(keys[3].into(), Entry::flat(2, None));
+    theirs.entries.insert(keys[4].into(), Entry::flat(1, Some(9)));
     let text = merged(&base, &ours, &theirs).expect("no conflict");
     let mut want = with_entries(&[(keys[0], 1), (keys[2], 3), (keys[3], 2)]);
-    want.entries.insert(keys[4].into(), Entry { n: 1, m: Some(9) });
+    want.entries.insert(keys[4].into(), Entry::flat(1, Some(9)));
     assert_eq!(read_text(&text), want);
 }
 
@@ -219,14 +219,14 @@ fn two_branches_that_each_add_an_entry_and_raise_a_floor_merge_without_a_conflic
     let mut base = with_entries(&[("a|r|a.ts|k", 1), ("c|r|c.ts|k", 1), ("e|r|e.ts|k", 1), ("g|r|g.ts|k", 1)]);
     base.floors = floors(&[("t|a.mjs|tests", 1), ("t|c.mjs|tests", 1), ("t|e.mjs|tests", 1)]);
     let mut ours = base.clone();
-    ours.entries.insert("b|r|b.ts|k".into(), Entry { n: 1, m: None });
+    ours.entries.insert("b|r|b.ts|k".into(), Entry::flat(1, None));
     ours.floors.insert("t|a.mjs|tests".into(), 4);
     let mut theirs = base.clone();
-    theirs.entries.insert("f|r|f.ts|k".into(), Entry { n: 2, m: Some(5) });
+    theirs.entries.insert("f|r|f.ts|k".into(), Entry::flat(2, Some(5)));
     theirs.floors.insert("t|e.mjs|tests".into(), 6);
     let text = merged(&base, &ours, &theirs).expect("no conflict");
     let mut want = ours.clone();
-    want.entries.insert("f|r|f.ts|k".into(), Entry { n: 2, m: Some(5) });
+    want.entries.insert("f|r|f.ts|k".into(), Entry::flat(2, Some(5)));
     want.floors.insert("t|e.mjs|tests".into(), 6);
     assert_eq!(read_text(&text), want);
 }
@@ -361,7 +361,7 @@ fn an_entry_that_fell_says_what_it_was_and_what_it_is() {
         mark(&[f("c", "r", "a.ts", "k"), f("c", "r", "a.ts", "k"), f("c", "r", "b.ts", "k"), f("c", "r", "c.ts", "k")]);
     let mut now = [f("c", "r", "a.ts", "k"), f("c", "r", "c.ts", "k"), f("c", "r", "c.ts", "k")];
     let fell = compare(&mut now, Some(&base), None);
-    let none = |n| Entry { n, m: None };
+    let none = |n| Entry::flat(n, None);
     assert_eq!(
         fell,
         vec![

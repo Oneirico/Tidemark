@@ -86,6 +86,12 @@ judge only what git tracks or would track: an ignored build output is not in
 any commit. The JSON says what was judged against: `"mark": { "kind": "commit", "commit", "ref" }`
 or `{ "kind": "baseline", "path" }`.
 
+The JSON lists the entries that fell as `"baselineFellEntries"`, each
+`{ "key", "was", "now" }`, both sides `{ "n", "m", "ms" }` as
+[the baseline holds them](configuration.md#what-an-entry-holds): `m` only for a
+measured key, `ms` only when its measures differ, `now` with `n` 0 when the
+entry is gone.
+
 When renames are behind new findings, the JSON of `check` and `report` adds
 `"renames": { "pending", "explained", "followed" }`: the renames the baseline
 has not followed yet (`{ "from", "to", "entries", "floors" }`), how many of the

@@ -21,11 +21,18 @@ pub(super) fn stale_text(view: &View) -> Vec<String> {
     lines
 }
 
-/// How an entry fell: its file gone, its measure down, or fewer findings.
+/// How an entry fell: its file gone, its largest measure down, fewer findings,
+/// or as many and the first of the smaller ones (#180) that is down.
 fn change(f: &Fell) -> String {
     match (f.was.m, f.now.m) {
         _ if f.now.n == 0 => "gone".to_owned(),
         (Some(w), Some(m)) if m < w => format!("{w} -> {m}"),
-        _ => format!("{} -> {}", f.was.n, f.now.n),
+        _ if f.now.n < f.was.n => format!("{} -> {}", f.was.n, f.now.n),
+        // Equal measures now are not listed: each is the largest.
+        _ => {
+            let now = f.now.ms.iter().copied().chain(f.now.m.into_iter().cycle());
+            let smaller = f.was.ms.iter().zip(now).find(|(w, m)| m < *w);
+            smaller.map_or_else(|| format!("{} -> {}", f.was.n, f.now.n), |(w, m)| format!("{w} -> {m}"))
+        }
     }
 }

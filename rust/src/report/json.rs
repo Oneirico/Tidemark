@@ -10,7 +10,7 @@ use super::{
 };
 use crate::checks::dependencies::{NewDependency, new_dependencies_of};
 use crate::checks::finding::Finding;
-use crate::engine::baseline::Fell;
+use crate::engine::baseline::{Entry, Fell};
 use crate::engine::config::{BASELINE_FILE, CONFIG_DIR};
 use crate::engine::coverage::Shares;
 use crate::engine::health::Health;
@@ -117,21 +117,30 @@ struct Scorecard<'a> {
 #[derive(Serialize)]
 struct FellEntry<'a> {
     key: &'a str,
-    was: Count,
-    now: Count,
+    was: Count<'a>,
+    now: Count<'a>,
 }
 
-/// An entry's count, and its measure when the key is measured.
+/// An entry's count, its measure when the key is measured, and each finding's
+/// when they differ: a smaller one that fell shows nowhere else (#180).
 #[derive(Serialize)]
-struct Count {
+struct Count<'a> {
     n: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     m: Option<u64>,
+    #[serde(skip_serializing_if = "<[u64]>::is_empty")]
+    ms: &'a [u64],
+}
+
+impl<'a> From<&'a Entry> for Count<'a> {
+    fn from(e: &'a Entry) -> Count<'a> {
+        Count { n: e.n, m: e.m, ms: &e.ms }
+    }
 }
 
 impl<'a> FellEntry<'a> {
     fn of(f: &'a Fell) -> FellEntry<'a> {
-        FellEntry { key: &f.key, was: Count { n: f.was.n, m: f.was.m }, now: Count { n: f.now.n, m: f.now.m } }
+        FellEntry { key: &f.key, was: (&f.was).into(), now: (&f.now).into() }
     }
 }
 
@@ -304,25 +313,27 @@ mod tests {
 
     #[test]
     fn lists_the_entries_that_fell_from_what_to_what() {
-        use crate::engine::baseline::Entry;
         let (ran, waived) = (vec!["size".to_owned()], BTreeMap::new());
         let fell = [
-            Fell { key: "c|r|a.ts|k".to_owned(), was: Entry { n: 2, m: None }, now: Entry { n: 1, m: None } },
+            Fell { key: "c|r|a.ts|k".to_owned(), was: Entry::flat(2, None), now: Entry::flat(1, None) },
+            Fell { key: "size|file|b.py|file".to_owned(), was: Entry::flat(1, Some(500)), now: Entry::flat(0, None) },
             Fell {
-                key: "size|file|b.py|file".to_owned(),
-                was: Entry { n: 1, m: Some(500) },
-                now: Entry { n: 0, m: None },
+                key: "size|function|b.py|run".to_owned(),
+                was: Entry::of_measures(vec![410, 170]),
+                now: Entry::of_measures(vec![410, 120]),
             },
         ];
         let mut v = view(&[], &ran, &waived, false);
         v.shrunk = &fell;
         let out: serde_json::Value = serde_json::from_str(&json(&v)).unwrap();
-        assert_eq!(out["baselineFell"], 2);
+        assert_eq!(out["baselineFell"], 3);
         assert_eq!(
             out["baselineFellEntries"],
             serde_json::json!([
                 { "key": "c|r|a.ts|k", "was": { "n": 2 }, "now": { "n": 1 } },
                 { "key": "size|file|b.py|file", "was": { "n": 1, "m": 500 }, "now": { "n": 0 } },
+                { "key": "size|function|b.py|run", "was": { "n": 2, "m": 410, "ms": [410, 170] },
+                  "now": { "n": 2, "m": 410, "ms": [410, 120] } },
             ])
         );
         v.shrunk = &[];
