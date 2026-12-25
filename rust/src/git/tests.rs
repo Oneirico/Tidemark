@@ -312,3 +312,21 @@ fn a_clone_cut_off_at_a_depth_is_shallow_and_a_whole_one_is_not() {
     r.git(&["clone", "-q", "--depth", "1", &url, "cut"]);
     assert!(is_shallow(&r.0.join("cut")).unwrap());
 }
+
+#[test]
+fn head_is_unborn_before_the_first_commit_and_on_an_orphan_branch_not_when_its_commit_is_missing() {
+    let r = Repo::new();
+    assert!(unborn(&r.0));
+    let id = r.commit(&[("sub/a.js", "a\n")]);
+    assert!(!unborn(&r.0) && !unborn(&r.0.join("sub")));
+    r.git(&["checkout", "-q", "--orphan", "fresh"]);
+    assert!(unborn(&r.0));
+    r.git(&["checkout", "-q", "main"]);
+    r.git(&["checkout", "-q", "--detach"]);
+    assert!(!unborn(&r.0));
+    r.git(&["checkout", "-q", "main"]);
+    std::fs::remove_file(r.0.join(".git/objects").join(&id[..2]).join(&id[2..])).unwrap();
+    assert!(!unborn(&r.0), "a broken branch is not a new one");
+    let nowhere = std::env::temp_dir().join(format!("tidemark-git-none-{}", std::process::id()));
+    assert!(!unborn(&nowhere));
+}
