@@ -2153,3 +2153,35 @@ cat <<é
       (heredoc_start)
       (heredoc_body)
       (heredoc_end))))
+
+================================================================================
+A redirect in a test is of one command
+================================================================================
+
+[ "$r" ] && return 0
+ls
+[ "$a" > "$b" ]
+
+--------------------------------------------------------------------------------
+
+(program
+  (list
+    (test_command
+      (string
+        (simple_expansion
+          (variable_name))))
+    (command
+      (command_name
+        (word))
+      (number)))
+  (command
+    (command_name
+      (word)))
+  (test_command
+    (binary_expression
+      (string
+        (simple_expansion
+          (variable_name)))
+      (string
+        (simple_expansion
+          (variable_name))))))

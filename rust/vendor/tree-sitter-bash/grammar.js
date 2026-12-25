@@ -460,7 +460,7 @@ module.exports = grammar({
 
     test_command: $ => seq(
       choice(
-        seq('[', optional(choice($._expression, $.redirected_statement)), ']'),
+        seq('[', optional(choice($._expression, alias($._test_redirect, $.redirected_statement))), ']'),
         seq(
           '[[',
           choice(
@@ -470,6 +470,13 @@ module.exports = grammar({
           ']]',
         ),
       ),
+    ),
+
+    // `[ "$a" > "$b" ]` is a redirect. Of one command: a list in here took the
+    // `&&` after a `]`, and every line up to the next redirect before one.
+    _test_redirect: $ => seq(
+      field('body', choice($.command, $.negated_command)),
+      field('redirect', repeat1($._redirect)),
     ),
 
     _test_command_binary_expression: $ => prec(PREC.ASSIGN,

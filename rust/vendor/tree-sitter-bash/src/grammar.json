@@ -2163,8 +2163,13 @@
                           "name": "_expression"
                         },
                         {
-                          "type": "SYMBOL",
-                          "name": "redirected_statement"
+                          "type": "ALIAS",
+                          "content": {
+                            "type": "SYMBOL",
+                            "name": "_test_redirect"
+                          },
+                          "named": true,
+                          "value": "redirected_statement"
                         }
                       ]
                     },
@@ -2211,6 +2216,39 @@
               ]
             }
           ]
+        }
+      ]
+    },
+    "_test_redirect": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "FIELD",
+          "name": "body",
+          "content": {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SYMBOL",
+                "name": "command"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "negated_command"
+              }
+            ]
+          }
+        },
+        {
+          "type": "FIELD",
+          "name": "redirect",
+          "content": {
+            "type": "REPEAT1",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_redirect"
+            }
+          }
         }
       ]
     },

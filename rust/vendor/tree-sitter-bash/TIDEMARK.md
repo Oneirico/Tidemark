@@ -103,6 +103,9 @@ a syntax error, so Tidemark's `parse` check reported working scripts as broken
     Upstream: PR #371, whose form this is, for issues #347 and #366.
   - `grammar.js`: `variable_assignments` is preferred, so `a=1 b=2` does not take
     the next line as its command. Upstream: issue #365.
+  - `grammar.js`: a redirect in `[ … ]` is of one command (`_test_redirect`), not
+    of a list, which ran from a `[` over the lines after its `]` to the next
+    redirect before one. Upstream: issue #316.
   - `src/scanner.c`: a heredoc ends at a line that is its delimiter, not one that
     starts with it, a `)` or a backquote after it apart; the delimiter is kept
     as UTF-8. Upstream: issues #367 and #370, PRs #359 and #362.
@@ -117,14 +120,14 @@ turns each such line into a function before Bash reads the file, and Tidemark
 does the same, in place and byte for byte, before this grammar reads a
 `.bats` file (`lang/bash/bats.rs`). The grammar needs nothing for it.
 
-Checked: the corpus passes (119 of 119, the 100 upstream and the nineteen added).
+Checked: the corpus passes (120 of 120, the 100 upstream and the twenty added).
 For #188, over the same 1,138 scripts of public repositories, ten with a syntax
 error now parse clean and none gained one. Of the clean ones, 17 words in 8
 scripts start one byte earlier, at the backslash the released grammar left out;
 nothing else differs. The generated parser is 4 % larger. For #192, over the
-same scripts, the trees of 55 clean ones change: 18 commands appear that were
-arguments, 30 words that are keywords or the head of a loop are commands no
-longer, no assignment is lost, and no script gains an error.
+same scripts, the trees of 56 clean ones change: 19 commands appear that were
+arguments, 36 words that are keywords, or the head of a loop or a test, are
+commands no longer, no assignment is lost, and no script gains an error.
 For #174, over 1,138 shell scripts of public repositories, 9 with a syntax
 error now parse clean and none of the 1,109 clean ones has a different tree;
 219,000 mutated scripts ran through the parser and scanner under the address

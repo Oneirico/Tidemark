@@ -92,3 +92,12 @@ fn any_character_after_a_brace_is_read() {
     }
     assert_eq!(commands("echo {1..3}\n"), ["echo"]);
 }
+
+#[test]
+fn a_test_does_not_run_on_over_the_lines_after_it() {
+    let text = "[ \"$r\" -eq 0 ] && return 0\nls\nif [ \"$(x 2>/dev/null)\" ]; then y; fi\nz >f\n[ \"$a\" > \"$b\" ]\n";
+    assert_eq!(commands(text), ["return", "ls", "x", "y", "z"]);
+    // A redirect in a test is still one.
+    assert_eq!(commands("[ ! command -v go &>/dev/null ] && ls\n"), ["command", "ls"]);
+    assert_eq!(kinds("[ \"$a\" -gt 0 2>/dev/null ]\n"), ["test_command"]);
+}

@@ -52,6 +52,7 @@ not open issues or pull requests on another project's repository).
 | bash | a character past 255 after a `{` (#189) | issues tree-sitter-bash#337, #361, open; PR #348, open, the same fix, not ours | none: wait for it |
 | bash | the line after a pipeline of three stages (#192) | issues tree-sitter-bash#347, #366, open; PR #371, open, the same fix, not ours | none: wait for it |
 | bash | the line after two assignments (ours, #192) | issue tree-sitter-bash#365, open | open the PR |
+| bash | a redirect in `[ … ]`, of one command (ours, #192) | issue tree-sitter-bash#316, open | open the PR |
 | bash | a heredoc's delimiter, all of its line and in any script (ours, #192) | issues tree-sitter-bash#367, #370, open; PRs #359 and #362, open, for the first | none: wait for them |
 | julia | assignments among a macro call's arguments (ours) | none | open the PR: [draft](upstream/julia-macro-assignment.md) |
 | julia | quoted keywords, `:for`, `:begin`, `:end` (ours) | issue tree-sitter-julia#104, open | open the PR: [draft](upstream/julia-quoted-keyword.md) |
