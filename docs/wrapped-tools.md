@@ -15,7 +15,7 @@ tidemark check --import semgrep.sarif --import bandit.sarif
 | `runs[].tool.driver.name` | the check: `sarif:semgrep-oss`, `sarif:gitleaks` |
 | `ruleId` | the rule |
 | `partialFingerprints` | the key — else the flagged source line's text, never its number |
-| `security-severity` (≥ 7 high, ≥ 4 medium), else `level` | the severity |
+| `security-severity`, else `level` | the severity: [the order](#severity) |
 
 Per tool, in `.tidemark/config.json`:
 
@@ -28,6 +28,35 @@ Per tool, in `.tidemark/config.json`:
 
 Waive one result like any finding: `tidemark: allow sarif:<driver> <reason>`
 on its line, or alone on the line above.
+
+### Severity
+
+The first of these that says something decides:
+
+| | Source | Severity |
+|---|---|---|
+| 1 | `sarif.<driver>.severity` in the config, by rule id | as written |
+| 2 | The driver is a secret scanner: its name holds `gitleaks`, `trufflehog` or `detect-secrets` | high, whatever the tool wrote (#195) |
+| 3 | `properties.security-severity` of the rule, else of the result | ≥ 7 high, ≥ 4 medium, else low |
+| 4 | The result's `level` | `error` high, `warning` medium, `note` and `none` low |
+| 5 | The rule's `defaultConfiguration.level` | the same |
+| 6 | Nothing | medium: SARIF's default level is `warning` |
+
+A secret scanner is apart because gitleaks writes neither a level nor a score:
+by SARIF's default every leaked key would be medium, and a rule such as "no
+high findings" would pass over it. To lower one rule of such a tool, name it
+under row 1; a level in its SARIF does not.
+
+Severity is a label: `check` fails on any new finding, whatever its severity.
+It sorts the report and is what the counts in `checks` and `totals` are by.
+
+### A tool that ran and found nothing
+
+Every run in an imported file is a check in the report, results or none. In
+the JSON, `"sarif:trivy": { "high": 0, "medium": 0, "low": 0, "new": 0 }`
+under `checks` says Trivy ran and is clean; a tool that was not imported has
+no key there. A program that reads the report can tell the two apart, so have
+the tool write its SARIF even when it finds nothing.
 
 ## In the Action: osv-scanner, gitleaks and jscpd
 
@@ -67,6 +96,23 @@ that verifies nothing. Use `amd64`/`x64` for hosted `ubuntu-latest` runners.
 
 Reads lockfiles (npm, pnpm, pip/uv, Julia, …) — **never installs anything**.
 Severity comes from the advisory's CVSS score.
+
+**Import one tool for vulnerable dependencies, not two** (#198). Trivy's
+`vuln` scanner reads the same lockfiles against much the same advisories. Each
+tool is its own check, so a vulnerability both report is two findings, one
+under `sarif:osv-scanner` and one under `sarif:trivy`: on a pilot the two gave
+121 and 94 findings, largely the same ones. `totals` then counts each twice.
+Tidemark does not match them: the tools often name one vulnerability
+differently (`GHSA-…` and `CVE-…`), and telling that they are one needs the
+advisory's aliases.
+
+- Use osv-scanner for dependencies: it is the one the Action installs.
+- Run Trivy for what osv-scanner does not read, with its vulnerability scanner
+  off: `trivy fs --scanners misconfig --format sarif --output trivy.sarif .`
+  for Dockerfiles and infrastructure as code. Its `secret` scanner overlaps
+  gitleaks the same way.
+- If both are imported anyway, read the counts per check (`checks` in the
+  JSON) and never add `sarif:osv-scanner` to `sarif:trivy`.
 
 A vulnerability gets worse *without anyone changing code*: a new advisory
 against a dependency you already have appears as a new finding and the gate
@@ -181,6 +227,45 @@ On a **private repository** some checks (branch protection, for one) need a
 token that can read the repository's settings — `repo_token` with a
 fine-grained PAT — and `publish_results` must stay off. Without it those
 checks report "inconclusive" rather than failing.
+
+**From the command line** (#197), outside the Action, SARIF needs three things
+together:
+
+```bash
+ENABLE_SARIF=1 GITHUB_AUTH_TOKEN="$TOKEN" scorecard \
+  --repo=github.com/<owner>/<repository> \
+  --format=sarif \
+  --policy=scorecard-policy.yml \
+  --checks=Token-Permissions,Pinned-Dependencies,Dangerous-Workflow,Binary-Artifacts \
+  > scorecard.sarif
+tidemark check --import scorecard.sarif
+```
+
+- `ENABLE_SARIF=1`: without it `--format=sarif` and `--policy` are refused.
+- `--policy`: SARIF reports a check that scores under its policy, so there is
+  no SARIF without one. The run ends with "missing policy for check: …".
+- `--checks`, naming the checks the policy has and no other: a check that ran
+  without a policy ends the run the same way.
+
+The policy gives each check the score it must reach:
+
+```yaml
+# scorecard-policy.yml
+version: 1
+policies:
+  Token-Permissions:   { score: 10, mode: enforced }
+  Pinned-Dependencies: { score: 8,  mode: enforced }
+  Dangerous-Workflow:  { score: 10, mode: enforced }
+  Binary-Artifacts:    { score: 10, mode: enforced }
+```
+
+`mode: disabled` keeps a check in the file and out of the results. The check
+names are Scorecard's, with their hyphens.
+
+SARIF does not carry the scores: a check at 9 and one at 3 are each one
+finding or none, by the policy. The thresholds are therefore the policy's to
+set. The score of each check (0 to 10) is only in Scorecard's own
+`--format=json`, which Tidemark does not read.
 
 ## Dead code: knip, vulture and cargo udeps (#95)
 

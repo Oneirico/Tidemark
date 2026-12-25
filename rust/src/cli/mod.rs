@@ -31,6 +31,7 @@ mod mcp;
 mod merge;
 mod mutate;
 mod nearest;
+mod origin;
 mod overview;
 mod renames;
 mod schema;
@@ -218,9 +219,10 @@ fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
     // A count that fell is not a finding in a file; it is shown, and gates, like one.
     let mut findings: Vec<Finding> = std::mem::take(&mut run.findings);
     findings.extend(fell);
-    let root = args.root.display().to_string();
+    let origin = origin::origin_of(&args.root);
     let view = View {
-        root: &root,
+        root: &origin.root,
+        commit: origin.commit.as_deref(),
         version: VERSION,
         files: run.files,
         findings: &findings,

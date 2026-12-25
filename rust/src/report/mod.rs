@@ -43,7 +43,10 @@ pub use text::{summary, text};
 
 /// Everything a format needs. `findings` carry their baseline state.
 pub struct View<'a> {
+    /// The root's path inside its repository, `.` at its top (#194).
     pub root: &'a str,
+    /// `HEAD` of the repository read, when there is one (#194).
+    pub commit: Option<&'a str>,
     pub version: &'a str,
     pub files: usize,
     pub findings: &'a [Finding],
@@ -272,7 +275,8 @@ pub(crate) mod fixture {
         gating: bool,
     ) -> View<'a> {
         View {
-            root: "/r",
+            root: ".",
+            commit: None,
             version: "0.5.0",
             files: 3,
             findings,

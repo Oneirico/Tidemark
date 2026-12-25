@@ -134,6 +134,33 @@ fn severity_is_the_configs_then_security_severity_then_level() {
 }
 
 #[test]
+fn a_secret_scanners_findings_are_high_whatever_it_says_unless_the_config_names_the_rule() {
+    let tmp = Tmp::new(&[]);
+    // gitleaks writes neither a level nor a security-severity.
+    let mut bare = result("github-pat", "a.ts", 1);
+    bare.as_object_mut().unwrap().remove("level");
+    let results = vec![
+        bare,
+        with(result("generic-api-key", "a.ts", 2), json!({ "level": "note" })),
+        with(result("scored", "a.ts", 3), json!({ "properties": { "security-severity": "2.0" } })),
+        result("example-key", "a.ts", 4),
+    ];
+    let severities = |driver: &str, config: &Config| -> Vec<Severity> {
+        let doc = log(driver, results.clone(), json!([]));
+        tmp.import(&doc, config).unwrap().findings.iter().map(|f| f.severity).collect()
+    };
+    use Severity::*;
+    let none = config(BTreeMap::new());
+    assert_eq!(severities("gitleaks", &none), [High, High, High, High]);
+    // The nearest tool that is no secret scanner: SARIF's default, its level, its score.
+    assert_eq!(severities("semgrep", &none), [Medium, Low, Low, Medium]);
+    let lowered =
+        SarifSettings { severity: BTreeMap::from([("example-key".to_owned(), Low)]), ..SarifSettings::default() };
+    let named = config(BTreeMap::from([("gitleaks".to_owned(), lowered)]));
+    assert_eq!(severities("gitleaks", &named), [High, High, High, Low]);
+}
+
+#[test]
 fn a_level_outside_sarifs_enumeration_is_an_error() {
     let tmp = Tmp::new(&[]);
     let doc = log("t", vec![with(result("r", "x", 1), json!({ "level": "fatal" }))], json!([]));

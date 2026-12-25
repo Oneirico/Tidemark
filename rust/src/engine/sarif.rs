@@ -8,8 +8,9 @@
 //!   rule     the result's ruleId;
 //!   key      the result's partialFingerprints when it has them, else the text
 //!            of the flagged source line, never its line number;
-//!   severity the config's, else the rule's `security-severity` (CVSS-like),
-//!            else `level` (error → high, warning → medium, note → low).
+//!   severity the config's; else high for a secret scanner, which says none
+//!            (#195); else the rule's `security-severity` (CVSS-like), else
+//!            `level` (error → high, warning → medium, note → low).
 //!
 //! What SARIF makes optional (a location, a line, a level, the results) is read
 //! as the spec's default. What it requires, or a value outside its enumeration,
@@ -35,10 +36,13 @@ pub struct Imported {
 
 // Tools whose findings must not be recorded wholesale by `--accept-new`: a
 // baselined secret is still a leaked secret. Cleared by removal or a waiver.
+// Their findings are high (#195): gitleaks writes no level and no
+// `security-severity`, and SARIF's default would make a leaked key medium.
 const SECRET_SCANNERS: [&str; 3] = ["gitleaks", "trufflehog", "detect-secrets"];
 
 /// Whether `--accept-new` leaves a tool's findings out unless the config says
-/// otherwise (`sarif.<driver>.noAccept`).
+/// otherwise (`sarif.<driver>.noAccept`), and whether they are high unless it
+/// names the rule (`sarif.<driver>.severity`).
 pub(crate) fn secret_scanner(driver: &str) -> bool {
     SECRET_SCANNERS.iter().any(|s| driver.contains(s))
 }
@@ -110,7 +114,8 @@ mod read {
     ) -> Result<Vec<Finding>, String> {
         let rules = rule_index(run);
         let bases = run.get("originalUriBaseIds");
-        let no_accept = settings.no_accept.unwrap_or_else(|| super::secret_scanner(driver));
+        let secrets = super::secret_scanner(driver);
+        let no_accept = settings.no_accept.unwrap_or(secrets);
         let mut out = Vec::new();
         for (i, r) in run.get("results").and_then(Value::as_array).into_iter().flatten().enumerate() {
             let at = |m: String| format!("result {i}: {m}");
@@ -118,7 +123,12 @@ mod read {
             let rule_id = stable_rule_id(&raw);
             let rule = rules.get(raw.as_str()).or_else(|| rules.get(rule_id)).copied();
             let (file, line) = super::paths::location_of(root, r, bases).map_err(at)?;
-            let severity = severity_of(r, rule, rule_id, settings).map_err(at)?;
+            let severity = match settings.severity.get(rule_id) {
+                Some(s) => *s,
+                // Whatever level it wrote: no secret lands below high.
+                None if secrets => Severity::High,
+                None => severity_of(r, rule).map_err(at)?,
+            };
             let key = key_of(root, r, &file, line, lines).map_err(at)?;
             let message = text_of(r, "/message/text")
                 .or_else(|| rule.and_then(|x| text_of(x, "/shortDescription/text")))
@@ -154,15 +164,9 @@ mod read {
             .unwrap_or_else(|| "result".to_owned())
     }
 
-    fn severity_of(
-        r: &Value,
-        rule: Option<&Value>,
-        rule_id: &str,
-        settings: &SarifSettings,
-    ) -> Result<Severity, String> {
-        if let Some(s) = settings.severity.get(rule_id) {
-            return Ok(*s);
-        }
+    /// What the tool says: `security-severity`, else the result's level, else
+    /// its rule's default.
+    fn severity_of(r: &Value, rule: Option<&Value>) -> Result<Severity, String> {
         let cvss = rule
             .and_then(|x| x.pointer("/properties/security-severity"))
             .or_else(|| r.pointer("/properties/security-severity"));

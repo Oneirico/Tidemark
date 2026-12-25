@@ -63,6 +63,7 @@ fn a_layer_without_per_test_data_is_reported_unmeasured() {
     );
     let view = View {
         root: "",
+        commit: None,
         version: "",
         files: 0,
         findings: &[],

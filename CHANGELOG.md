@@ -158,7 +158,23 @@ versions: [docs/releasing.md](docs/releasing.md).
   `tidemark baseline --accept-new` in a reviewed change.
   [What passes](docs/checks.md#javascript-and-typescript-tests-that-cannot-fail).
 
+- **Read `root` in the JSON report as a path inside the repository, if you
+  read it at all** (#194). It was the checkout's absolute path; it is now `.`
+  at the repository's top, the folder's path below it (`packages/api`), and
+  `.` outside a repository, so one commit gives the same bytes on every
+  machine. A finding's `file` is relative to the `--root` you passed, as
+  before. Nothing else in the report changed or went away.
+- **Expect a secret scanner's findings as high** (#195). An imported result of
+  gitleaks, trufflehog or detect-secrets is high whatever level the tool
+  wrote; gitleaks writes none, so its findings were medium. The counts by
+  severity move; no key changes, so no baseline does. `sarif.<driver>.severity` still lowers one
+  rule. [The order](docs/wrapped-tools.md#severity).
+
 ### Added
+- **The JSON report says what made it** (#194): `"format":
+  "tidemark/report@1"`, `"tidemark"` with the binary's version, and `"commit"`
+  with `HEAD`'s id when the root is in a git repository that has a commit.
+  [The fields](docs/cli.md#options).
 - **`report --since <window>` lists the files that change together** (#147):
   pairs that 4 or more commits changed both of, half or more of each file's
   own commits, strongest first, and whether an import joins them. Those with
