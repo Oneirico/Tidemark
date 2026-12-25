@@ -1394,6 +1394,77 @@
             }
           ]
         },
+        "http-api": {
+          "anyOf": [
+            {
+              "const": false,
+              "description": "Switch http-api off."
+            },
+            {
+              "const": true,
+              "description": "Run http-api with its defaults."
+            },
+            {
+              "additionalProperties": false,
+              "description": "An HTTP API names resources, uses the methods, and is described",
+              "properties": {
+                "allow": {
+                  "description": "Words a path may open a part with, where the API takes them by design (`approve`, `search`): no `crud-verb`, `unsafe-get` or `action` for them.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "descriptions": {
+                  "description": "Globs of the files that describe the API, where none is named `openapi.*` or `swagger.*` (`api/contract.yaml`, `spec/**/*.tsp`).",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "exclude": {
+                  "description": "Paths this check does not govern.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "ignore": {
+                  "description": "Rules this repository does not hold its API to.",
+                  "items": {
+                    "enum": [
+                      "crud-verb",
+                      "unsafe-get",
+                      "action",
+                      "post-to-item",
+                      "get-with-body",
+                      "unchecked-body",
+                      "trailing-slash",
+                      "mixed-case",
+                      "undescribed"
+                    ]
+                  },
+                  "type": "array"
+                },
+                "minRoutes": {
+                  "description": "How many routes make an API that `undescribed` asks a description of (default 3).",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "mode": {
+                  "const": "report-only",
+                  "description": "Show this check's findings, marked advisory, but never fail `check` on them (#91)."
+                },
+                "until": {
+                  "description": "With mode report-only: the last day it reports only (YYYY-MM-DD); after it the check enforces.",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          ]
+        },
         "layers": {
           "anyOf": [
             {

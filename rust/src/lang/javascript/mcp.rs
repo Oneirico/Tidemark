@@ -32,9 +32,14 @@ fn described(tree: &Tree, text: &str) -> Vec<Described> {
 
 /// Whether an `import`, `export … from` or `require` names an MCP SDK.
 fn imports_sdk(tree: &Tree, text: &str) -> bool {
-    let mut found = false;
+    loaded(tree, text).iter().any(|s| s.starts_with("@modelcontextprotocol/") || s.split('/').next() == Some("fastmcp"))
+}
+
+/// What every `import`, `export … from` and `require` of the file names.
+pub(super) fn loaded(tree: &Tree, text: &str) -> Vec<String> {
+    let mut out = Vec::new();
     each_node(tree, |n| {
-        if found || n.kind() != "string" {
+        if n.kind() != "string" {
             return;
         }
         let Some(parent) = n.parent() else { return };
@@ -46,10 +51,11 @@ fn imports_sdk(tree: &Tree, text: &str) -> bool {
                 .is_some_and(|f| matches!(text_of(&f, text), "require" | "import")),
             _ => false,
         };
-        let source = contents(n, text).unwrap_or_default();
-        found = loads && (source.starts_with("@modelcontextprotocol/") || source.split('/').next() == Some("fastmcp"));
+        if loads {
+            out.extend(contents(n, text));
+        }
     });
-    found
+    out
 }
 
 /// `x.tool(…)`, `x.registerTool(…)`, `x.addTool(…)` and their kin.
@@ -93,7 +99,7 @@ fn listed(object: Node, text: &str) -> Option<Described> {
 }
 
 /// The value of `object`'s pair keyed `key`.
-fn pair<'t>(object: Node<'t>, key: &str, text: &str) -> Option<Node<'t>> {
+pub(super) fn pair<'t>(object: Node<'t>, key: &str, text: &str) -> Option<Node<'t>> {
     items(&object).into_iter().filter(|p| p.kind() == "pair").find_map(|p| {
         let k = p.child_by_field_name("key")?;
         let named = match k.kind() {

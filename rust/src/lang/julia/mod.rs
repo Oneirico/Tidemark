@@ -41,6 +41,7 @@ pub static JULIA: Pack = Pack {
         literals: None,
         classes: classes::CAP,
         mcp: None,
+        routes: None,
     },
 };
 

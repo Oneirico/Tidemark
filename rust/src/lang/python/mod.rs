@@ -41,6 +41,7 @@ pub static PYTHON: Pack = Pack {
         literals: literals::CAP,
         classes: classes::CAP,
         mcp: mcp::CAP,
+        routes: None,
     },
 };
 

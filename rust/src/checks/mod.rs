@@ -30,6 +30,7 @@ pub mod finding;
 pub mod flags;
 pub mod glob;
 pub mod hidden_unicode;
+pub mod http_api;
 pub mod instructions;
 pub mod layers;
 pub mod literals;
@@ -202,6 +203,7 @@ pub fn all() -> &'static [&'static dyn Check] {
         &agent_config::AgentConfig,
         &agent_instructions::AgentInstructions,
         &mcp_tools::McpTools,
+        &http_api::HttpApi,
         &test_count::TestCount,
         &test_assertions::TestAssertions,
         &test_mocks::TestMocks,

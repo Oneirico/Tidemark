@@ -503,6 +503,14 @@ A contract tool that does not write SARIF (a GraphQL schema checker, a
 breaking-change differ) needs a small converter to SARIF 2.1.0 first, as
 vulture's does above.
 
+A linter reads the description, so it says nothing where there is none.
+That part is Tidemark's own: [`http-api`](checks.md#the-rules-of-http-api)
+reads the routes the code registers, reports an API with no OpenAPI
+description (`undescribed`) and a request body no schema checks
+(`unchecked-body`), and judges the paths and methods as registered. Once the
+description exists, the linter judges it; where its ruleset covers paths
+too, `ignore` those rules of `http-api`.
+
 ### GitHub Actions workflows: zizmor and actionlint (#37)
 
 A workflow is code that runs with the repository's token: an action named by
