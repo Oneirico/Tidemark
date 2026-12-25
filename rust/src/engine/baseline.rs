@@ -4,10 +4,12 @@
 //! code does not make old debt look new.
 //!
 //! Per key the baseline stores how many there were (`n`) and, for a measured
-//! finding such as a file's length, the largest measure (`m`). A run fails a
-//! key whose count rose or whose measure grew. The baseline may only fall:
-//! rewriting it keeps, per key, the smaller of then and now — unless the
-//! caller explicitly accepts new debt, which a reviewer then sees in the diff.
+//! finding such as a file's length, the largest measure (`m`). A key whose
+//! findings measure differently stores each of them too (`ms`, #180:
+//! `measures`). A run fails a key whose count rose or whose measure grew. The
+//! baseline may only fall: rewriting it keeps, per key, the smaller of then and
+//! now — unless the caller explicitly accepts new debt, which a reviewer then
+//! sees in the diff.
 //!
 //! FLOORS are the other direction (#18): a count that may not FALL — a test
 //! file's number of tests. The baseline keeps the highest seen, and a run whose
@@ -31,12 +33,16 @@ use crate::engine::Error;
 
 pub const BASELINE_VERSION: u32 = 2;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     /// How many findings the key had.
     pub n: u32,
     /// For a measured key, the largest measure.
     pub m: Option<u64>,
+    /// Each finding's measure, largest first, when they differ; else empty. An
+    /// older Tidemark wrote none, so an entry without it may hold several
+    /// measures all the same: each finding under it is held to `m`.
+    pub ms: Vec<u64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -77,10 +83,12 @@ mod file {
         // unmeasured key never grows.
         #[serde(default, deserialize_with = "present")]
         pub m: Option<u64>,
+        #[serde(default, deserialize_with = "present")]
+        pub ms: Option<Vec<u64>>,
     }
 
-    fn present<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u64>, D::Error> {
-        u64::deserialize(d).map(Some)
+    fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
+        T::deserialize(d).map(Some)
     }
 
     /// A map that refuses a repeated key: JSON readers keep the last, so a
@@ -149,7 +157,12 @@ pub fn parse_baseline(text: &str, name: &str) -> Result<Baseline, Error> {
         if e.n == 0 {
             return Err(at(format!("entry `{k}` has n 0; an entry records at least one finding")));
         }
-        entries.insert(k, Entry { n: e.n, m: e.m });
+        let listed = e.ms.is_some();
+        let entry = Entry { n: e.n, m: e.m, ms: e.ms.unwrap_or_default() };
+        if let Some(wrong) = entry.malformed().filter(|_| listed) {
+            return Err(at(format!("entry `{k}` has {wrong}")));
+        }
+        entries.insert(k, entry);
     }
     if let Some(k) = read.floors.keys().find(|k| k.matches('|').count() < 2) {
         return Err(at(format!("floor `{k}` is not `check|file|key`")));
@@ -185,7 +198,11 @@ fn render(baseline: &Baseline) -> Result<String, serde_json::Error> {
 /// One entry's line, without its comma.
 fn entry_member(k: &str, e: &Entry) -> Result<String, serde_json::Error> {
     let m = e.m.map(|m| format!(", \"m\": {m}")).unwrap_or_default();
-    Ok(format!("{}: {{\"n\": {}{m}}}", serde_json::to_string(k)?, e.n))
+    let ms = match e.ms.as_slice() {
+        [] => String::new(),
+        ms => format!(", \"ms\": [{}]", ms.iter().map(u64::to_string).collect::<Vec<_>>().join(", ")),
+    };
+    Ok(format!("{}: {{\"n\": {}{m}{ms}}}", serde_json::to_string(k)?, e.n))
 }
 
 /// One floor's line, without its comma.
@@ -213,22 +230,47 @@ pub fn in_files(mut mark: Baseline, changed: Option<&BTreeSet<String>>) -> Basel
     mark
 }
 
-/// The findings under one key, in run order.
-struct Tally {
-    n: u32,
-    m: Option<u64>,
-    at: Vec<usize>,
+/// The findings under one key, in run order: where each is, and its measure.
+#[derive(Default)]
+struct Tally(Vec<(usize, Option<u64>)>);
+
+impl Tally {
+    /// Every finding's measure; None when one has none.
+    fn measures(&self) -> Option<Vec<u64>> {
+        self.0.iter().map(|(_, m)| *m).collect()
+    }
+
+    /// The entry that records these findings and nothing above them.
+    fn entry(&self) -> Entry {
+        self.measures().map_or_else(
+            || {
+                let n = u32::try_from(self.0.len()).unwrap_or(u32::MAX);
+                Entry::flat(n, self.0.iter().filter_map(|(_, m)| *m).max())
+            },
+            Entry::of_measures,
+        )
+    }
+
+    /// Which of the findings `entry` holds; the rest are new.
+    ///
+    /// Against each measure recorded, one to one, only the finding that has
+    /// none left is new. Against one largest measure, the first `n` are held,
+    /// and when it grew none is: which finding it was is not recorded.
+    fn held(&self, entry: Option<&Entry>) -> Vec<bool> {
+        let Some(e) = entry else { return vec![false; self.0.len()] };
+        if let Some(measures) = self.measures().filter(|_| !e.ms.is_empty()) {
+            return measures::within(&e.ms, &measures);
+        }
+        let largest = self.0.iter().filter_map(|(_, m)| *m).max();
+        let grew = matches!((e.m, largest), (Some(w), Some(m)) if m > w);
+        (0..self.0.len()).map(|i| !grew && i < e.n as usize).collect()
+    }
 }
 
 fn tally(findings: &[Finding]) -> BTreeMap<String, Tally> {
     let mut out: BTreeMap<String, Tally> = BTreeMap::new();
     for (i, f) in findings.iter().enumerate() {
-        let t = out.entry(f.baseline_key()).or_insert(Tally { n: 0, m: None, at: Vec::new() });
-        t.n = t.n.saturating_add(1);
-        if let Some(measure) = f.measure {
-            t.m = Some(t.m.map_or(measure, |m| m.max(measure)));
-        }
-        t.at.push(i);
+        out.entry(f.baseline_key()).or_default().0.push((i, f.measure));
     }
     out
 }
@@ -252,34 +294,25 @@ pub struct Fell {
 /// (gone, fewer, or measuring less). `ran`: checks this run ran; entries of
 /// others are left alone. None = every check ran.
 ///
-/// Within a key the first `n` findings are inherited; the rest are new. When a
-/// measured key grew, every finding under it is new — the growth is the news.
+/// Which findings of a key are inherited and which are new: `Tally::held`.
 pub fn compare(findings: &mut [Finding], was: Option<&Baseline>, ran: Option<&[String]>) -> Vec<Fell> {
     let now = tally(findings);
     for (k, t) in &now {
-        let entry = was.and_then(|b| b.entries.get(k));
-        let grew = matches!((entry.and_then(|e| e.m), t.m), (Some(w), Some(m)) if m > w);
-        for (i, &at) in t.at.iter().enumerate() {
-            let inherited = entry.is_some_and(|e| !grew && i < e.n as usize);
-            if let Some(f) = findings.get_mut(at) {
-                f.baseline = Some(if inherited { BaselineState::Unchanged } else { BaselineState::New });
+        let held = t.held(was.and_then(|b| b.entries.get(k)));
+        for ((at, _), held) in t.0.iter().zip(held) {
+            if let Some(f) = findings.get_mut(*at) {
+                f.baseline = Some(if held { BaselineState::Unchanged } else { BaselineState::New });
             }
         }
     }
-    let Some(was) = was else { return Vec::new() };
-    let fallen = was.entries.iter().filter(|(k, e)| ran_check(k, ran) && fell(e, now.get(*k)));
-    fallen
-        .map(|(k, e)| {
-            let now = now.get(k).map_or(Entry { n: 0, m: None }, |t| Entry { n: t.n, m: t.m });
-            Fell { key: k.clone(), was: *e, now }
+    let judged = was.into_iter().flat_map(|b| &b.entries).filter(|(k, _)| ran_check(k, ran));
+    judged
+        .map(|(k, was)| {
+            let now = now.get(k).map_or(Entry::flat(0, None), Tally::entry);
+            Fell { key: k.clone(), was: was.clone(), now }
         })
+        .filter(|f| f.was.fell_to(&f.now))
         .collect()
-}
-
-/// An entry that is gone, holds fewer findings, or measures less than it did.
-fn fell(was: &Entry, now: Option<&Tally>) -> bool {
-    let Some(t) = now else { return true };
-    t.n < was.n || matches!((was.m, t.m), (Some(w), Some(m)) if m < w)
 }
 
 /// The entries to write: shrink-only unless `accept_new`; no baseline records everything.
@@ -292,31 +325,42 @@ pub fn next_entries(
     let now = tally(findings);
     // A run limited to some checks (`--only`) leaves the others' entries as they were.
     let skipped = was.into_iter().flat_map(|b| &b.entries).filter(|(k, _)| !ran_check(k, ran));
-    let mut out: BTreeMap<String, Entry> = skipped.map(|(k, e)| (k.clone(), *e)).collect();
+    let mut out: BTreeMap<String, Entry> = skipped.map(|(k, e)| (k.clone(), e.clone())).collect();
     for (k, t) in &now {
         let entry = was.and_then(|b| b.entries.get(k));
-        if accept_new {
-            // Some findings may not be accepted wholesale (a hidden bidi
-            // character, a leaked secret: #19, #25): only a reasoned waiver on
-            // the line clears them. Those above the mark stay above it.
-            let inherited = entry.map_or(0, |e| e.n.min(t.n));
-            let skip = entry.map_or(0, |e| e.n as usize);
-            let rest = t.at.iter().skip(skip).filter(|&&i| findings.get(i).is_some_and(|f| !f.no_accept)).count();
-            let n = inherited.saturating_add(u32::try_from(rest).unwrap_or(u32::MAX));
-            if n > 0 {
-                out.insert(k.clone(), Entry { n, m: t.m });
-            }
+        let next = if accept_new {
+            accepted(entry, t, findings)
         } else if was.is_none() {
-            out.insert(k.clone(), Entry { n: t.n, m: t.m });
-        } else if let Some(e) = entry {
-            out.insert(k.clone(), Entry { n: e.n.min(t.n), m: min_defined(e.m, t.m) });
-        }
+            Some(t.entry())
+        } else {
+            entry.map(|e| e.lower(&t.entry()))
+        };
+        out.extend(next.map(|e| (k.clone(), e)));
     }
     out
 }
 
-fn min_defined(a: Option<u64>, b: Option<u64>) -> Option<u64> {
-    a.zip(b).map(|(a, b)| a.min(b)).or(a).or(b)
+/// The entry `--accept-new` writes: what is there, but for what may not be
+/// accepted wholesale (a hidden bidi character, a leaked secret: #19, #25),
+/// which only a reasoned waiver on its line clears. What of that is above the
+/// mark stays above it: it is written with the findings the mark held, lowered
+/// as without `--accept-new`, and the accepted ones beside them.
+fn accepted(was: Option<&Entry>, t: &Tally, findings: &[Finding]) -> Option<Entry> {
+    let refused = |at: usize| findings.get(at).is_none_or(|f| f.no_accept);
+    let marked = t.0.iter().copied().zip(t.held(was));
+    let (kept, taken): (Vec<_>, Vec<_>) = marked.partition(|((at, _), held)| *held || refused(*at));
+    if kept.iter().all(|(_, held)| *held) {
+        return Some(t.entry());
+    }
+    let of = |part: Vec<((usize, Option<u64>), bool)>| {
+        let part = Tally(part.into_iter().map(|(f, _)| f).collect());
+        (!part.0.is_empty()).then(|| part.entry())
+    };
+    let kept = was.zip(of(kept)).map(|(was, kept)| was.lower(&kept));
+    match (kept, of(taken)) {
+        (Some(kept), Some(taken)) => Some(kept.and(&taken)),
+        (kept, taken) => kept.or(taken),
+    }
 }
 
 /// A `fell` finding (state New) for every floor the run fell below; a missing measurement counts as 0.
@@ -361,6 +405,7 @@ pub fn next_floors(
     out
 }
 
+mod measures;
 pub mod merge;
 pub mod moves;
 

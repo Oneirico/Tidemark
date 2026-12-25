@@ -3,7 +3,8 @@
 //! tree. Per key:
 //!
 //! - changed on one side only: that side (a removal, an `--accept-new` addition);
-//! - lowered or removed on both: the lower, an entry removed on either gone;
+//! - lowered or removed on both: the lower, measure by measure (`measures`),
+//!   an entry removed on either gone;
 //! - a floor raised on both: the higher.
 //!
 //! The result is never weaker than either side. Anything else — both sides
@@ -39,66 +40,63 @@ impl Merged {
 /// How a key merges: `Some(value)` (None = absent), or `None`, a conflict.
 type Pick<T> = Option<Option<T>>;
 
+/// Decides a key both sides moved, from the ancestor's, ours and theirs.
+type Both<T> = fn(Option<&T>, Option<&T>, Option<&T>) -> Pick<T>;
+
 /// One side moved, or both alike: no judgement needed. Else `both` decides.
-fn pick<T: PartialEq + Copy>(
-    o: Option<T>,
-    a: Option<T>,
-    b: Option<T>,
-    both: fn(Option<T>, Option<T>, Option<T>) -> Pick<T>,
-) -> Pick<T> {
+fn pick<T: PartialEq + Clone>(o: Option<&T>, a: Option<&T>, b: Option<&T>, both: Both<T>) -> Pick<T> {
     if a == b || b == o {
-        return Some(a);
+        return Some(a.cloned());
     }
     if a == o {
-        return Some(b);
+        return Some(b.cloned());
     }
     both(o, a, b)
 }
 
 /// Whether `x` is the ancestor's entry lowered — fewer findings, a smaller
-/// measure — or gone. An entry the ancestor did not have was added.
-fn lowered(o: Option<Entry>, x: Option<Entry>) -> bool {
+/// measure at a rank — or gone. An entry the ancestor did not have was added.
+fn lowered(o: Option<&Entry>, x: Option<&Entry>) -> bool {
     let Some(o) = o else { return false };
-    let Some(x) = x else { return true };
-    let m = match (o.m, x.m) {
-        (None, None) => true,
-        (Some(o), Some(x)) => x <= o,
-        _ => false,
-    };
-    x.n <= o.n && m
+    x.is_none_or(|x| o.m.is_some() == x.m.is_some() && !o.rose_to(x))
+}
+
+/// The same count and largest measure on both, but one side lists every
+/// measure (#180) and the other, written by an older Tidemark, could not: one
+/// decision, not two. Where the ancestor listed them both sides could, and the
+/// one that no longer does has equal measures: a decision of its own.
+fn one_decision(o: Option<&Entry>, a: Option<&Entry>, b: Option<&Entry>) -> bool {
+    o.is_none_or(|o| o.ms.is_empty()) && a.zip(b).is_some_and(|(a, b)| a.alike_but_for_measures(b))
 }
 
 /// Both sides moved an entry: lowered on both, the lower; else a conflict.
-fn both_entries(o: Option<Entry>, a: Option<Entry>, b: Option<Entry>) -> Pick<Entry> {
-    if !(lowered(o, a) && lowered(o, b)) {
-        return None;
-    }
-    // Both measured or both not, as the ancestor was: `lowered` saw to it.
-    Some(a.zip(b).map(|(a, b)| Entry { n: a.n.min(b.n), m: a.m.zip(b.m).map(|(a, b)| a.min(b)) }))
+fn both_entries(o: Option<&Entry>, a: Option<&Entry>, b: Option<&Entry>) -> Pick<Entry> {
+    let clean = (lowered(o, a) && lowered(o, b)) || one_decision(o, a, b);
+    clean.then(|| a.zip(b).map(|(a, b)| a.lower(b)))
 }
 
 /// Both sides moved a floor: raised (or added) on both, the higher; a floor
 /// that fell or went is an `--accept-new` and conflicts with any other move.
-fn both_floors(o: Option<u64>, a: Option<u64>, b: Option<u64>) -> Pick<u64> {
-    let was = o.unwrap_or(0);
+fn both_floors(o: Option<&u64>, a: Option<&u64>, b: Option<&u64>) -> Pick<u64> {
+    let was = o.unwrap_or(&0);
     match (a, b) {
-        (Some(a), Some(b)) if a >= was && b >= was => Some(Some(a.max(b))),
+        (Some(a), Some(b)) if a >= was && b >= was => Some(Some(*a.max(b))),
         _ => None,
     }
 }
 
 /// One object of the file merged key by key: the clean keys, and the conflicts.
-fn merge_map<T: PartialEq + Copy>(
+fn merge_map<T: PartialEq + Clone>(
     [o, a, b]: [&BTreeMap<String, T>; 3],
-    both: fn(Option<T>, Option<T>, Option<T>) -> Pick<T>,
+    both: Both<T>,
 ) -> (BTreeMap<String, T>, BTreeMap<String, Conflict<T>>) {
     let keys: BTreeSet<&String> = [o, a, b].into_iter().flat_map(BTreeMap::keys).collect();
     let (mut clean, mut conflicts) = (BTreeMap::new(), BTreeMap::new());
     for k in keys {
-        let (ko, ka, kb) = (o.get(k).copied(), a.get(k).copied(), b.get(k).copied());
+        let (ko, ka, kb) = (o.get(k), a.get(k), b.get(k));
         match pick(ko, ka, kb, both) {
             Some(v) => clean.extend(v.map(|v| (k.clone(), v))),
-            None => conflicts.extend([(k.clone(), (ka, kb))]),
+            None => conflicts.extend([(k.clone(), (ka.cloned(), kb.cloned()))]),
         }
     }
     (clean, conflicts)
@@ -124,13 +122,14 @@ pub fn merge(base: &Baseline, ours: &Baseline, theirs: &Baseline) -> Merged {
 type Row = (Option<String>, Option<String>);
 
 /// The rows of one object: clean keys on both sides, conflicts on theirs.
-fn rows<T: Copy>(
+fn rows<T: Clone>(
     clean: &BTreeMap<String, T>,
     conflicts: &BTreeMap<String, Conflict<T>>,
     line: fn(&str, T) -> Result<String, serde_json::Error>,
 ) -> Result<Vec<Row>, serde_json::Error> {
-    let mut all: BTreeMap<&String, Conflict<T>> = clean.iter().map(|(k, v)| (k, (Some(*v), Some(*v)))).collect();
-    all.extend(conflicts.iter().map(|(k, c)| (k, *c)));
+    let mut all: BTreeMap<&String, Conflict<T>> =
+        clean.iter().map(|(k, v)| (k, (Some(v.clone()), Some(v.clone())))).collect();
+    all.extend(conflicts.iter().map(|(k, c)| (k, c.clone())));
     all.into_iter()
         .map(|(k, (a, b))| Ok((a.map(|a| line(k, a)).transpose()?, b.map(|b| line(k, b)).transpose()?)))
         .collect()

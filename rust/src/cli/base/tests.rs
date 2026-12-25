@@ -12,9 +12,12 @@ fn set(paths: &[&str]) -> BTreeSet<String> {
 
 #[test]
 fn the_mark_is_cut_to_the_changed_files_and_left_whole_without_them() {
-    let entry = Entry { n: 1, m: None };
+    let entry = Entry::flat(1, None);
     let mark = Baseline {
-        entries: BTreeMap::from([("size|file|a.js|file".to_owned(), entry), ("size|file|b.js|file".to_owned(), entry)]),
+        entries: BTreeMap::from([
+            ("size|file|a.js|file".to_owned(), entry.clone()),
+            ("size|file|b.js|file".to_owned(), entry),
+        ]),
         floors: BTreeMap::from([
             ("test-count|a.test.js|tests".to_owned(), 3),
             ("test-count|b.test.js|tests".to_owned(), 2),

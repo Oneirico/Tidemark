@@ -4,16 +4,16 @@ use crate::engine::baseline::parse_baseline;
 const K: &str = "size|file|a.py|file";
 
 fn e(n: u32) -> Entry {
-    Entry { n, m: None }
+    Entry::flat(n, None)
 }
 
 fn em(n: u32, m: u64) -> Entry {
-    Entry { n, m: Some(m) }
+    Entry::flat(n, Some(m))
 }
 
 fn with(entries: &[(&str, Entry)], floors: &[(&str, u64)]) -> Baseline {
     Baseline {
-        entries: entries.iter().map(|(k, e)| ((*k).to_owned(), *e)).collect(),
+        entries: entries.iter().map(|(k, e)| ((*k).to_owned(), e.clone())).collect(),
         floors: floors.iter().map(|(k, f)| ((*k).to_owned(), *f)).collect(),
     }
 }
@@ -25,7 +25,7 @@ fn one(e: Option<Entry>) -> Baseline {
 /// The merge of one key's three versions: Some(value) clean, None a conflict.
 fn key(o: Option<Entry>, a: Option<Entry>, b: Option<Entry>) -> Option<Option<Entry>> {
     let m = merge(&one(o), &one(a), &one(b));
-    if m.entry_conflicts.is_empty() { Some(m.baseline.entries.get(K).copied()) } else { None }
+    if m.entry_conflicts.is_empty() { Some(m.baseline.entries.get(K).cloned()) } else { None }
 }
 
 /// Every hunk resolved to one side: what a person choosing it would commit.
@@ -61,6 +61,42 @@ fn a_key_lowered_on_both_takes_the_lower() {
     assert_eq!(key(Some(em(2, 900)), Some(em(2, 700)), Some(em(1, 800))), Some(Some(em(1, 700))));
     let m = merge(&one(Some(e(5))), &one(Some(e(4))), &one(Some(e(2))));
     assert_eq!(m.lowered_on_both, 1);
+}
+
+/// One finding per measure, listed when they differ (#180).
+fn ms(all: &[u64]) -> Option<Entry> {
+    Some(Entry::of_measures(all.to_vec()))
+}
+
+#[test]
+fn listed_measures_lowered_on_both_take_the_smaller_at_each_rank() {
+    assert_eq!(key(ms(&[41, 17]), ms(&[41, 12]), ms(&[35, 17])), Some(ms(&[35, 12])));
+    assert_eq!(key(ms(&[41, 30, 17]), ms(&[30, 17]), ms(&[41, 29, 17])), Some(ms(&[30, 17])));
+    assert_eq!(key(ms(&[41, 17]), None, ms(&[41, 12])), Some(None));
+    let m = merge(&one(ms(&[41, 17])), &one(ms(&[41, 12])), &one(ms(&[35, 17])));
+    assert_eq!(m.lowered_on_both, 1);
+}
+
+#[test]
+fn a_smaller_measure_raised_on_one_side_conflicts_with_a_lowering_on_the_other() {
+    assert_eq!(key(ms(&[41, 17]), ms(&[41, 39]), ms(&[35, 17])), None);
+    assert_eq!(key(ms(&[41, 17]), Some(em(2, 41)), ms(&[35, 17])), None, "raised to two of 41");
+    assert_eq!(key(ms(&[41, 17]), Some(em(2, 41)), ms(&[41, 39])), None, "both raised");
+    assert_eq!(key(ms(&[41, 17]), ms(&[41, 39]), ms(&[41, 17])), Some(ms(&[41, 39])), "one side's decision");
+}
+
+// One branch ran the newer Tidemark's `baseline`, the other an older one's.
+#[test]
+fn an_entry_rewritten_with_its_measures_merges_with_one_without_to_the_tighter() {
+    let old = |n, m| Some(em(n, m));
+    assert_eq!(key(old(2, 41), ms(&[41, 17]), old(2, 41)), Some(ms(&[41, 17])));
+    assert_eq!(key(old(3, 41), ms(&[41, 17, 9]), old(2, 30)), Some(ms(&[30, 17])));
+    assert_eq!(key(old(2, 41), ms(&[41, 17]), None), Some(None));
+    // The same `--accept-new`, recorded by each version in its own way.
+    assert_eq!(key(old(2, 30), old(2, 41), ms(&[41, 17])), Some(ms(&[41, 17])));
+    assert_eq!(key(None, ms(&[41, 17]), old(2, 41)), Some(ms(&[41, 17])));
+    // Not the same: a raise the rewritten side did not take.
+    assert_eq!(key(old(2, 41), ms(&[41, 17]), old(2, 50)), None);
 }
 
 #[test]

@@ -118,11 +118,11 @@ debt or why: the baseline's diff in the pull request that moved it says so.
 | Field | |
 |---|---|
 | `added` | Keys new since the round before: debt accepted for something new |
-| `raised` | Keys whose count or measure rose: debt accepted with `--accept-new` |
-| `lowered` | Keys whose count or measure fell, none rising: debt paid |
+| `raised` | Keys whose count or a measure rose: debt accepted with `--accept-new` |
+| `lowered` | Keys whose count or a measure fell, none rising: debt paid. An entry that only gained `ms` is not counted |
 | `removed` | Keys gone: debt paid — or the file renamed, which is a key removed and one added |
 | `floorsLowered` | Floors in both rounds that fell: accepted, as raising the mark is. A floor gone with its file is not counted |
-| `accepted` | The added and raised entries, `{ "key", "before", "after" }`, each side `{ "n", "m" }` (`m` only for a measured key), `before` `null` for an added key; the largest rise in count first, then key; cut to `top` |
+| `accepted` | The added and raised entries, `{ "key", "before", "after" }`, each side `{ "n", "m", "ms" }` ([what they are](configuration.md#what-an-entry-holds); `m` only for a measured key, `ms` only when its measures differ), `before` `null` for an added key; the largest rise in count first, then key; cut to `top` |
 
 A baseline recorded again from nothing, or after a key's shape changed
 (a `BASELINE_VERSION` bump), shows as many keys removed and added: read the

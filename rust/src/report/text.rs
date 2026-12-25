@@ -415,6 +415,6 @@ mod tests {
 
     fn fallen(key: &str) -> crate::engine::baseline::Fell {
         use crate::engine::baseline::{Entry, Fell};
-        Fell { key: key.to_owned(), was: Entry { n: 1, m: None }, now: Entry { n: 0, m: None } }
+        Fell { key: key.to_owned(), was: Entry::flat(1, None), now: Entry::flat(0, None) }
     }
 }

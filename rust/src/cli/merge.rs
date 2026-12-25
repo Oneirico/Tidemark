@@ -16,8 +16,8 @@ tidemark merge-baseline <ancestor> <ours> <theirs>
 
 git's merge driver for .tidemark/baseline.json: merges the three versions
 entry by entry and writes the result over <ours>. Per key: changed on one
-side only, that side; lowered or removed on both, the lower; a floor raised
-on both, the higher. Anything else — both sides raised an entry to
+side only, that side; lowered or removed on both, the lower, measure by
+measure; a floor raised on both, the higher. Anything else — both sides raised an entry to
 different values, or one raised what the other lowered — is left as
 conflict markers, exit 1.
 
