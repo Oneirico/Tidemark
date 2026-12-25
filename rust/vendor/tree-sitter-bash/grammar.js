@@ -197,7 +197,14 @@ module.exports = grammar({
         )),
       ),
       seq(
-        field('body', choice($.if_statement, $.while_statement)),
+        field('body', choice(
+          $.if_statement,
+          $.while_statement,
+          $.for_statement,
+          $.case_statement,
+          $.compound_statement,
+          $.subshell,
+        )),
         $.herestring_redirect,
       ),
       field('redirect', repeat1($._redirect)),
@@ -211,7 +218,8 @@ module.exports = grammar({
         seq(
           optional(seq(
             'in',
-            field('value', repeat1($._literal)),
+            // `for o in; do`: an empty list is no error
+            optional(field('value', repeat1($._literal))),
           )),
           $._terminator,
         ),
@@ -542,7 +550,7 @@ module.exports = grammar({
       field('descriptor', optional($.file_descriptor)),
       choice(
         seq(
-          choice('<', '>', '>>', '&>', '&>>', '<&', '>&', '>|'),
+          choice('<', '>', '>>', '&>', '&>>', '<&', '>&', '>|', '<>'),
           field('destination', repeat1($._literal)),
         ),
         seq(
@@ -560,10 +568,11 @@ module.exports = grammar({
         alias($._heredoc_pipeline, $.pipeline),
         seq(
           field('redirect', repeat1($._redirect)),
-          optional($._heredoc_expression),
+          optional(choice($._heredoc_expression, $._heredoc_rest)),
         ),
         $._heredoc_expression,
-        $._heredoc_command,
+        seq($._heredoc_command, optional($._heredoc_rest)),
+        $._heredoc_rest,
       )),
       /\n/,
       choice($._heredoc_body, $._simple_heredoc_body),
@@ -578,6 +587,10 @@ module.exports = grammar({
       field('operator', choice('||', '&&')),
       field('right', $._statement),
     ),
+
+    // `cat <<EOF &`, `cat <<EOF; wait`: what ends the command, and a next one.
+    // Not after a pipeline or a statement: that adds a tenth to the parser.
+    _heredoc_rest: $ => seq(choice('&', ';'), optional($._statement)),
 
     _heredoc_command: $ => repeat1(field('argument', $._literal)),
 
@@ -633,7 +646,8 @@ module.exports = grammar({
         ['^', PREC.BITWISE_XOR],
         ['&', PREC.BITWISE_AND],
         [choice('==', '!='), PREC.EQUALITY],
-        [choice('<', '>', '<=', '>='), PREC.COMPARE],
+        // `[ a \< b ]`: escaped, or it would be a redirect
+        [choice('<', '>', '<=', '>=', '\\<', '\\>'), PREC.COMPARE],
         [$.test_operator, PREC.TEST],
         [choice('<<', '>>'), PREC.SHIFT],
         [choice('+', '-'), PREC.ADD],
@@ -693,7 +707,8 @@ module.exports = grammar({
       )),
       prec.right(PREC.TEST, seq(
         field('operator', $.test_operator),
-        $._expression,
+        // `[ -w ~ ]`: a `~` with no operand is a word
+        choice($._expression, alias(token(prec(1, '~')), $.word)),
       )),
     ),
 
@@ -757,6 +772,7 @@ module.exports = grammar({
 
     _arithmetic_literal: $ => prec(1, choice(
       $.number,
+      alias($._hex_number, $.number),
       $.subscript,
       $.simple_expansion,
       $.expansion,
@@ -765,6 +781,15 @@ module.exports = grammar({
       $.string,
       $.raw_string,
     )),
+
+    // `$((0x${b}))`: hexadecimal digits from an expansion, nothing between
+    _hex_number: $ => seq(
+      /0[xX]/,
+      repeat1(seq(
+        $._immediate_base_value,
+        choice($.simple_expansion, $.expansion, $.command_substitution),
+      )),
+    ),
 
     _arithmetic_binary_expression: $ => {
       const table = [
@@ -1061,10 +1086,10 @@ module.exports = grammar({
       return choice(...table.map(([operator, precedence]) => {
         // @ts-ignore
         return prec.left(precedence, seq(
-          $._expansion_max_length_expression,
+          choice($._expansion_max_length_expression, $.simple_expansion),
           // @ts-ignore
           field('operator', operator),
-          $._expansion_max_length_expression,
+          choice($._expansion_max_length_expression, $.simple_expansion),
         ));
       }));
     },
@@ -1122,8 +1147,11 @@ module.exports = grammar({
     _extglob_blob: $ => choice(
       $.extglob_pattern,
       seq(
-        $.extglob_pattern,
-        choice($.string, $.expansion, $.command_substitution),
+        // `*"a"*"b"*`: any number of quoted parts
+        repeat1(seq(
+          $.extglob_pattern,
+          choice($.string, $.expansion, $.command_substitution),
+        )),
         // `*"$b"/*`: what follows may be a path
         optional(choice($.extglob_pattern, alias($._extglob_path, $.extglob_pattern))),
       ),

@@ -178,6 +178,12 @@ versions: [docs/releasing.md](docs/releasing.md).
   one. A usage or list cut short by `| head` is no error.
 
 ### Fixed
+- **More valid Bash is no longer a syntax error** (#188): a here-string after
+  `{ …; }`, `( … )`, `for` and `case`; `cat <<EOF &` and `cat <<EOF; wait`;
+  `exec 3<>f`; `$((0x${b}))`; two quoted parts in one pattern; escaped quotes in
+  `${1:?…}`; `${X/]/y}`; `for o in; do`; `${d:$i+1}`; and, in a test, a lone `-`
+  before `&&`, a lone `~`, `\<` and `\>`. Ten scripts in 190 public repositories
+  parse that did not. A script read whole may have findings it had not.
 - **`test-assertions` reads a large test file in proportion to its size**
   (#186): each test was held against every assertion of the file, so 10,000
   tests in one TypeScript file took 6.5 s, and take 0.4 s now. Findings do not

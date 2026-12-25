@@ -47,6 +47,8 @@ not open issues or pull requests on another project's repository).
 | bash | `${X%]}`, a `]` in a removed pattern (ours, #174) | none | open the PR: [draft](upstream/bash-closing-bracket.md) |
 | bash | `*"$b"/*)`, a path after a quoted part of a pattern (ours, #174) | issue tree-sitter-bash#382 (2), open | open the PR: [draft](upstream/bash-pattern-path.md) |
 | bash | `[ "$s" = - ]` (ours, #174) | issue tree-sitter-bash#349 (4), open | open the PR: [draft](upstream/bash-test-hyphen.md) |
+| bash | the forms of #188: `{ …; } <<<x`, `<<E &`, `<>`, `0x${b}`, `*"a"*"b"*`, escaped quotes in an expansion's word, `${X/]/y}`, `[ -w ~ ]`, `[ a \< b ]` (ours) | none searched for | open the PRs: [draft](upstream/bash-valid-forms.md) |
+| bash | `for o in; do`, `${d:$i+1}` (ours, #188) | PR tree-sitter-bash#368, open, with the same forms | none: wait for it |
 | julia | assignments among a macro call's arguments (ours) | none | open the PR: [draft](upstream/julia-macro-assignment.md) |
 | julia | quoted keywords, `:for`, `:begin`, `:end` (ours) | issue tree-sitter-julia#104, open | open the PR: [draft](upstream/julia-quoted-keyword.md) |
 
