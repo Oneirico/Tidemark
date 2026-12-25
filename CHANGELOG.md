@@ -128,6 +128,14 @@ versions: [docs/releasing.md](docs/releasing.md).
   and `single-implementation` and `flags` search a component's markup for the
   name (#150).
 
+### Fixed
+- `tidemark hook edit`, `stop` and `write` judge the git worktree the agent is
+  in (#175). Claude Code keeps `CLAUDE_PROJECT_DIR` at the checkout the session
+  started in, so an edit in a worktree entered later was answered "clean"
+  whatever it did, and a stop named the first checkout's faults. For an agent
+  that sets no such variable, a package's `.tidemark/` is no longer taken for
+  the repository's, which made its recorded debt look new.
+
 ## [0.11.0] — 2026-12-24
 
 ### Adopters must

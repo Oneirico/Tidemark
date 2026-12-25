@@ -837,6 +837,32 @@ fn hook_stop_also_judges_against_tidemark_base() {
 }
 
 #[test]
+fn hooks_judge_the_worktree_the_agent_entered_and_not_the_first_checkout() {
+    let (r, _) = project("hook-worktree");
+    r.write(".tidemark/config.json", "{ \"documents\": { \"homes\": { \"files\": [\"docs/**\"] } } }\n");
+    r.commit(&[]);
+    r.git(&["worktree", "add", "-q", ".claude/worktrees/feat", "-b", "feat"]);
+    let tree = r.dir.join(".claude/worktrees/feat");
+    let input = |file: &str| {
+        let file = tree.join(file);
+        serde_json::json!({ "cwd": &tree, "tool_input": { "file_path": file } }).to_string()
+    };
+    assert_eq!(hook(&r, "edit", &input("src/b.ts"), &[]).0, 0, "clean");
+    r.write(".claude/worktrees/feat/src/b.ts", "try { f(); } catch {}\n");
+    for kind in ["edit", "stop"] {
+        let (code, _, err) = hook(&r, kind, &input("src/b.ts"), &[]);
+        assert_eq!(code, 2, "{kind}: {err}");
+        assert!(err.contains("src/b.ts:1"), "{err}");
+    }
+    let (code, _, err) = hook(&r, "write", &input("NOTES.md"), &[]);
+    assert_eq!((code, err.contains("not writing NOTES.md")), (2, true), "{err}");
+    // The other way: the first checkout's faults are not the worktree's.
+    r.write(".claude/worktrees/feat/src/b.ts", "export const b = 1;\n");
+    r.write("src/c.ts", "try { f(); } catch {}\n");
+    assert_eq!(hook(&r, "stop", &input("src/b.ts"), &[]).0, 0);
+}
+
+#[test]
 fn hook_a_tidemark_that_cannot_run_is_the_persons_problem_not_a_loop_for_the_agent() {
     let r = clean("hook-no-git");
     let (code, _, err) = hook(&r, "edit", "", &[]);
