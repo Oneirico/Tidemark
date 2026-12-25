@@ -171,6 +171,10 @@ versions: [docs/releasing.md](docs/releasing.md).
   one. A usage or list cut short by `| head` is no error.
 
 ### Fixed
+- **`test-assertions` reads a large test file in proportion to its size**
+  (#186): each test was held against every assertion of the file, so 10,000
+  tests in one TypeScript file took 6.5 s, and take 0.4 s now. Findings do not
+  change.
 - **A renamed file keeps its recorded debt** (#176). `tidemark baseline` moves
   the entries and floors of a file that is gone to the new file with the same
   or nearly the same content, one to one, and names each move; it used to drop

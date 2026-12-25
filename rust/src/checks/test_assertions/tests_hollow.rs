@@ -143,3 +143,17 @@ fn a_test_is_reported_once_under_the_kind_it_already_had() {
     let both = format!("{}\ndef test_a():\n    assert f() == 1\n", tried("    except Exception:\n        pass\n"));
     assert_eq!(python(&both), ["test_a.py:replaced:test_a"]);
 }
+
+/// A look at the whole file from each test took minutes here (#186); one pass
+/// takes a second or two, so the limit holds on a busy machine too.
+#[test]
+fn thousands_of_tests_in_a_file_are_read_in_one_pass() {
+    let python: String = (0..10_000).map(|i| format!("def test_{i}():\n    assert f({i}) == {i}\n\n")).collect();
+    let script: String = (0..10_000).map(|i| format!("it('{i}', () => {{ expect(f({i})).toBe({i}); }});\n")).collect();
+    let script = format!("import {{ expect, it }} from 'vitest';\n{script}");
+    let start = std::time::Instant::now();
+    let last = "def test_0():\n    assert g() == 1\n";
+    let found = findings(&TestAssertions, json!({}), &[("test_a.py", &(python + last)), ("a.test.ts", &script)]);
+    assert_eq!(keys(&found), ["test_a.py:replaced:test_0"]);
+    assert!(start.elapsed() < std::time::Duration::from_secs(30), "{:?}", start.elapsed());
+}

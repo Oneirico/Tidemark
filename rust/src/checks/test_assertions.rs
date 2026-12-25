@@ -29,7 +29,7 @@ use super::finding::{Finding, Severity};
 use super::{Check, Output};
 use crate::lang::functions::{ANONYMOUS, functions_of};
 use crate::lang::testing::{Asserts, Test, chain_of, tests_of};
-use crate::lang::{Span, captures, text_of};
+use crate::lang::{Captures, Span, captures, text_of};
 pub use imported::Imported;
 
 pub struct TestAssertions;
@@ -135,7 +135,7 @@ pub(super) fn asserted<'t>(
 ) -> Vec<Asserted<'t>> {
     let tests: Vec<_> = tests_of(file.pack, tree, &file.text).into_iter().filter(|t| t.body.is_some()).collect();
     let (Some(_), Ok(callee)) = (tests.first(), Regex::new(asserts.callee)) else { return Vec::new() };
-    let sites = sites(file, tree, asserts);
+    let sites = Sites::of(file, tree, asserts);
     let functions = local_functions(file, tree);
     let mut rules = Rules { callee: callee.clone(), configured, helpers: imported.clone() };
     rules.helpers.extend(own_helpers(&functions, &sites, Rules { callee, configured, helpers: imported.clone() }));
@@ -144,8 +144,8 @@ pub(super) fn asserted<'t>(
         let Some(body) = test.body else { continue };
         let mut seen = HashSet::new();
         let nodes: Vec<Node> = sites
-            .iter()
-            .filter(|s| within(&s.node, Span::of(&body)) && rules.asserts(s))
+            .within(Span::of(&body))
+            .filter(|s| rules.asserts(s))
             .map(|s| chain_of(s.node))
             .filter(|c| seen.insert(c.id()))
             .collect();
@@ -193,7 +193,7 @@ fn judge(
 ) -> Vec<Finding> {
     let Ok(trivial) = Regex::new(asserts.trivial) else { return Vec::new() };
     // Read once a file: a test's own look at it would be quadratic.
-    let names = names(file, tree);
+    let known = Known::of(file, tree);
     let mut out = Vec::new();
     for Asserted { test, said, nodes } in asserted(file, tree, asserts, configured, imported) {
         let name = test.name.clone().unwrap_or_else(|| "<unnamed>".to_owned());
@@ -210,7 +210,7 @@ fn judge(
             out.push(finding("trivial", Severity::Low, message));
         } else {
             let real = nodes.iter().zip(&said).filter(|(_, s)| !trivial.is_match(s)).map(|(n, _)| *n).collect();
-            if let Some((rule, why)) = hollow(file, &test, real, &names) {
+            if let Some((rule, why)) = hollow(file, &test, real, &known) {
                 out.push(finding(rule, Severity::Medium, format!("\"{name}\" {why}")));
             }
         }
@@ -220,41 +220,62 @@ fn judge(
 
 /// Why a test cannot fail though its assertions (`real`) could, where its
 /// language says: (rule, why).
-fn hollow(
-    file: &SourceFile,
-    test: &Test,
-    real: Vec<Node>,
-    names: &HashSet<&str>,
-) -> Option<(&'static str, &'static str)> {
+fn hollow(file: &SourceFile, test: &Test, real: Vec<Node>, known: &Known) -> Option<(&'static str, &'static str)> {
     let cap = file.pack.caps.testing?.hollow?;
-    if cap.replaced.is_some_and(|replaced| replaced(test.node, &file.text)) {
+    if known.replaced.contains(&test.node.id()) {
         return Some(("replaced", "never runs — a later function of the same name replaces it; rename one of them"));
     }
-    (cap.caught)(test.body?, &real, &file.text, names).then_some((
+    (cap.caught)(test.body?, &real, &file.text, &known.names).then_some((
         "caught",
         "cannot fail — every assertion is in a `try` that swallows its failure; let the failure out of the handler",
     ))
 }
 
-/// What the file calls the things that decide whether its assertions throw.
-fn names<'f>(file: &'f SourceFile, tree: &Tree) -> HashSet<&'f str> {
-    let Some(query) = file.pack.caps.testing.and_then(|c| c.hollow?.names) else { return HashSet::new() };
-    let found = captures(file.pack, &file.rel, tree, &file.text, query);
-    found.iter().filter_map(|m| Some(text_of(&m.get("name")?, &file.text))).collect()
+/// What `hollow` asks of the whole file.
+struct Known<'f> {
+    /// What the file calls the things that decide whether its assertions throw.
+    names: HashSet<&'f str>,
+    /// The functions a later one replaces, by node id.
+    replaced: HashSet<usize>,
 }
 
-fn sites<'t>(file: &SourceFile, tree: &'t Tree, asserts: &Asserts) -> Vec<Site<'t>> {
-    captures(file.pack, &file.rel, tree, &file.text, asserts.query)
-        .into_iter()
-        .filter_map(|m| {
+impl<'f> Known<'f> {
+    fn of(file: &'f SourceFile, tree: &Tree) -> Known<'f> {
+        let cap = file.pack.caps.testing.and_then(|c| c.hollow);
+        let query = cap.and_then(|c| c.names);
+        let found = query.map(|q| captures(file.pack, &file.rel, tree, &file.text, q)).unwrap_or_default();
+        Known {
+            names: found.iter().filter_map(|m| Some(text_of(&m.get("name")?, &file.text))).collect(),
+            replaced: cap.and_then(|c| c.replaced).map(|of| of(tree, &file.text)).unwrap_or_default(),
+        }
+    }
+}
+
+/// A file's sites by where they start, so that a test looks at its own only.
+struct Sites<'t>(Vec<Site<'t>>);
+
+impl<'t> Sites<'t> {
+    fn of(file: &SourceFile, tree: &'t Tree, asserts: &Asserts) -> Sites<'t> {
+        let site = |m: &Captures<'t>| {
             if let Some(node) = m.get("assert") {
                 return Some(Site { node, callee: None });
             }
             let callee = m.get("callee")?;
             let callee = text_of(&callee, &file.text).split_whitespace().collect();
             Some(Site { node: m.get("call")?, callee: Some(callee) })
-        })
-        .collect()
+        };
+        let found = captures(file.pack, &file.rel, tree, &file.text, asserts.query);
+        let mut sites: Vec<Site> = found.iter().filter_map(site).collect();
+        sites.sort_by_key(|s| s.node.start_byte());
+        Sites(sites)
+    }
+
+    /// Those in `span`.
+    fn within(&self, span: Span) -> impl Iterator<Item = &Site<'t>> {
+        let first = self.0.partition_point(|s| s.node.start_byte() < span.start_byte);
+        let started = self.0.iter().skip(first).take_while(move |s| s.node.start_byte() <= span.end_byte);
+        started.filter(move |s| s.node.end_byte() <= span.end_byte)
+    }
 }
 
 /// The file's named functions, by last name, and their bodies; not tests.
@@ -268,15 +289,13 @@ fn local_functions(file: &SourceFile, tree: &Tree) -> Vec<(String, Span)> {
 
 /// Which of `functions` assert, directly or through each other, or through
 /// a helper `rules` already knows.
-fn own_helpers(functions: &[(String, Span)], sites: &[Site], mut rules: Rules) -> HashSet<String> {
+fn own_helpers(functions: &[(String, Span)], sites: &Sites, mut rules: Rules) -> HashSet<String> {
     let mut own = HashSet::new();
     // Each pass adds at least one name, or stops: it ends.
     loop {
         let more: Vec<String> = functions
             .iter()
-            .filter(|(name, body)| {
-                !own.contains(name) && sites.iter().any(|s| within(&s.node, *body) && rules.asserts(s))
-            })
+            .filter(|(name, body)| !own.contains(name) && sites.within(*body).any(|s| rules.asserts(s)))
             .map(|(name, _)| name.clone())
             .collect();
         if more.is_empty() {
@@ -285,10 +304,6 @@ fn own_helpers(functions: &[(String, Span)], sites: &[Site], mut rules: Rules) -
         rules.helpers.extend(more.iter().cloned());
         own.extend(more);
     }
-}
-
-fn within(node: &Node, span: Span) -> bool {
-    span.start_byte <= node.start_byte() && node.end_byte() <= span.end_byte
 }
 
 fn collapse(text: &str) -> String {

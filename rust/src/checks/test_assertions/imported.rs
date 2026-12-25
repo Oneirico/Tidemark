@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use regex::Regex;
 
-use super::{Rules, Site, local_functions, own_helpers, sites};
+use super::{Rules, Sites, local_functions, own_helpers};
 use crate::checks::context::SourceFile;
 use crate::checks::parallel;
 use crate::lang::Span;
@@ -72,12 +72,12 @@ fn brought(read: &Read, asserting: &HashMap<String, HashSet<String>>) -> HashSet
 /// what its imports were found to assert in the last, until nothing changes.
 /// Names only grow, and there are finitely many: it ends.
 fn asserting(reached: &BTreeMap<&str, Read>, configured: &[Regex], workers: usize) -> HashMap<String, HashSet<String>> {
-    type Local<'t> = (Vec<Site<'t>>, Vec<(String, Span)>);
+    type Local<'t> = (Sites<'t>, Vec<(String, Span)>);
     let reads: Vec<&Read> = reached.values().collect();
     let local: Vec<Option<Local>> = parallel::map(&reads, 16, workers, |r| {
         let asserts = r.file.pack.caps.testing?.asserts?;
         let tree = r.file.parsed().tree.as_ref()?;
-        Some((sites(r.file, tree, asserts), local_functions(r.file, tree)))
+        Some((Sites::of(r.file, tree, asserts), local_functions(r.file, tree)))
     });
     let mut found: HashMap<String, HashSet<String>> = HashMap::new();
     loop {

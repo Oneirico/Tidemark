@@ -1,10 +1,12 @@
 //! A Python test that a later function of its name replaces before anything
 //! collects it (see ../../testing.rs, `Hollow`).
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use regex::Regex;
-use tree_sitter::Node;
+use tree_sitter::{Node, Tree};
 
+use crate::lang::text::each_node;
 use crate::lang::text_of;
 
 /// Decorators known to hand the function back without keeping it anywhere.
@@ -17,29 +19,48 @@ static KEEPS_NOTHING: LazyLock<Option<Regex>> = LazyLock::new(|| {
     .ok()
 });
 
-/// Whether a later statement of the block that defines `test` defines a
-/// function of the same name. A branch of an `if` or a `try` is another
-/// block: only one of its functions may ever be defined.
-pub(super) fn replaced(test: Node, text: &str) -> bool {
-    let Some(name) = name_of(test, text) else { return false };
-    let statement = test.parent().filter(|p| p.kind() == "decorated_definition").unwrap_or(test);
-    if decorators(statement).iter().any(|d| !keeps_nothing(*d, text)) {
-        return false;
-    }
-    let mut next = statement.next_named_sibling();
-    while let Some(at) = next {
-        let defined = at.child_by_field_name("definition").unwrap_or(at);
-        let again = defined.kind() == "function_definition" && name_of(defined, text) == Some(name);
+/// The functions that a later statement of their block defines again, by node
+/// id. A branch of an `if` or a `try` is another block: only one of its
+/// functions may ever be defined. Every block once, whatever its tests: a look
+/// from each at all that follows it is quadratic in a file of many (#186).
+pub(super) fn replaced(tree: &Tree, text: &str) -> HashSet<usize> {
+    let mut out = HashSet::new();
+    each_node(tree, |node| {
+        if matches!(node.kind(), "module" | "block") && defines_twice(node, text) {
+            block(node, text, &mut out);
+        }
+    });
+    out
+}
+
+/// Whether two statements of `block` define a function of one name.
+fn defines_twice(block: Node, text: &str) -> bool {
+    let mut cursor = block.walk();
+    let mut seen = HashSet::new();
+    let mut names = block.named_children(&mut cursor).filter_map(|s| name_of(function(s)?, text));
+    names.any(|name| !seen.insert(name))
+}
+
+fn block(block: Node, text: &str, out: &mut HashSet<usize>) {
+    // The functions defined so far, by name, that nothing has read since.
+    let mut unread: HashMap<&str, usize> = HashMap::new();
+    let mut cursor = block.walk();
+    for statement in block.named_children(&mut cursor) {
         // Read before it is replaced (`suite.add(test_a)`, `@test_a.register`), it may still run.
-        if decorators(at).iter().any(|d| reads(*d, name, text)) || (!again && reads(at, name, text)) {
-            return false;
+        read(statement, text, &mut unread);
+        let Some(function) = function(statement) else { continue };
+        let Some(name) = name_of(function, text) else { continue };
+        out.extend(unread.remove(name));
+        if decorators(statement).iter().all(|d| keeps_nothing(*d, text)) {
+            unread.insert(name, function.id());
         }
-        if again {
-            return true;
-        }
-        next = at.next_named_sibling();
     }
-    false
+}
+
+/// The function a statement defines, under its decorators or without.
+fn function(statement: Node) -> Option<Node> {
+    let defined = statement.child_by_field_name("definition").unwrap_or(statement);
+    (defined.kind() == "function_definition").then_some(defined)
 }
 
 fn name_of<'s>(function: Node, text: &'s str) -> Option<&'s str> {
@@ -56,18 +77,20 @@ fn keeps_nothing(decorator: Node, text: &str) -> bool {
     KEEPS_NOTHING.as_ref().is_some_and(|r| r.is_match(written))
 }
 
-/// Whether `node` names `name` where it runs at once: a function's body runs
-/// later, when the name already means the later function.
-fn reads(node: Node, name: &str, text: &str) -> bool {
-    let mut todo = vec![node];
+/// Takes from `unread` what `statement` names where it runs at once: a
+/// function's body runs later, when the name already means the later function.
+fn read(statement: Node, text: &str, unread: &mut HashMap<&str, usize>) {
+    let mut todo = vec![statement];
     while let Some(at) = todo.pop() {
-        if at.kind() == "identifier" && text_of(&at, text) == name {
-            return true;
+        if at.kind() == "identifier" {
+            unread.remove(text_of(&at, text));
         }
         if at.kind() != "function_definition" {
             let mut cursor = at.walk();
             todo.extend(at.named_children(&mut cursor));
         }
     }
-    false
 }
+
+#[cfg(test)]
+mod tests;
