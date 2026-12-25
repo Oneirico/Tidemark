@@ -95,6 +95,16 @@ versions: [docs/releasing.md](docs/releasing.md).
   URL at `example.com`, `example.net` or `example.org`, the domains reserved
   for examples, shows a format and is no longer `exfil`, in any language. With
   a strict baseline, run `tidemark baseline`.
+- **Lower the mark if `parse` reported valid Go, TypeScript, JSX or Bash**
+  (#174): Go 1.26's `new` with a value (`new(2)`, `new("a")`), type arguments on
+  an import type (`import("m").Doc<string>`), a bare `&` in a JSX attribute
+  (`href="?a=1&b=2"`), and in Bash `${1:$i:1}`, `${X%]}`,
+  `case "$a" in *"$b"/*)`, `for o do` and `[ "$s" = - ]` are no longer syntax
+  errors. With a strict baseline, run `tidemark baseline`. The other checks now
+  read those files whole, so **expect findings there they could not see**,
+  most from `complexity`, `size` and `tag-dispatch`, which may also count one
+  more place for a finding in another file. Record today's count with
+  `tidemark baseline --accept-new` in a reviewed change.
 
 ### Added
 - **`report --since <window>` lists the files that change together** (#147):

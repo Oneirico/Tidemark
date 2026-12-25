@@ -53,3 +53,36 @@ A bare ampersand in JSX text
       (jsx_text)
       (jsx_closing_element
         (identifier)))))
+
+================================================================================
+A bare ampersand in a JSX attribute's string
+================================================================================
+
+<a href="?a=1&b=2" title='R&D & more' alt="Q&A &amp; &#x26;&nope" rel="x &" />;
+
+--------------------------------------------------------------------------------
+
+(program
+  (expression_statement
+    (jsx_self_closing_element
+      (identifier)
+      (jsx_attribute
+        (property_identifier)
+        (string
+          (string_fragment)))
+      (jsx_attribute
+        (property_identifier)
+        (string
+          (string_fragment)))
+      (jsx_attribute
+        (property_identifier)
+        (string
+          (string_fragment)
+          (html_character_reference)
+          (string_fragment)
+          (html_character_reference)
+          (string_fragment)))
+      (jsx_attribute
+        (property_identifier)
+        (string
+          (string_fragment))))))

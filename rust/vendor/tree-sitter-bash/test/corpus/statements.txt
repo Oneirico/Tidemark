@@ -1889,3 +1889,60 @@ while (echo $BASHPID; true); do echo $BASHPID; break; done
       (command
         (command_name
           (word))))))
+
+================================================================================
+Case pattern with a path after a quoted part
+================================================================================
+
+case "$a" in
+  *"$b"/*) echo a ;;
+  x | */"$b"/c.yml) echo b ;;
+esac
+
+--------------------------------------------------------------------------------
+
+(program
+  (case_statement
+    (string
+      (simple_expansion
+        (variable_name)))
+    (case_item
+      (extglob_pattern)
+      (string
+        (simple_expansion
+          (variable_name)))
+      (extglob_pattern)
+      (command
+        (command_name
+          (word))
+        (word)))
+    (case_item
+      (extglob_pattern)
+      (extglob_pattern)
+      (string
+        (simple_expansion
+          (variable_name)))
+      (extglob_pattern)
+      (command
+        (command_name
+          (word))
+        (word)))))
+
+================================================================================
+For statement with nothing between its name and do
+================================================================================
+
+for o do echo "$o"; done
+
+--------------------------------------------------------------------------------
+
+(program
+  (for_statement
+    (variable_name)
+    (do_group
+      (command
+        (command_name
+          (word))
+        (string
+          (simple_expansion
+            (variable_name)))))))

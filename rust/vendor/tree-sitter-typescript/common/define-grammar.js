@@ -7,6 +7,8 @@ module.exports = function defineGrammar(dialect) {
     externals: ($, previous) => previous.concat([
       $._function_signature_automatic_semicolon,
       $.__error_recovery,
+      $._jsx_double_string_fragment,
+      $._jsx_single_string_fragment,
     ]),
 
     supertypes: ($, previous) => previous.concat([
@@ -299,6 +301,27 @@ module.exports = function defineGrammar(dialect) {
             ),
             repeat(field('attribute', $._jsx_attribute)),
           ),
+        ),
+      ),
+
+      // The JavaScript grammar's, with the text of an attribute's string read by
+      // the scanner: a `&` that starts no character reference is text.
+      _jsx_string: $ => choice(
+        seq(
+          '"',
+          repeat(choice(
+            alias($._jsx_double_string_fragment, $.string_fragment),
+            $.html_character_reference,
+          )),
+          '"',
+        ),
+        seq(
+          '\'',
+          repeat(choice(
+            alias($._jsx_single_string_fragment, $.string_fragment),
+            $.html_character_reference,
+          )),
+          '\'',
         ),
       ),
 
@@ -869,6 +892,7 @@ module.exports = function defineGrammar(dialect) {
         field('name', choice(
           $._type_identifier,
           $.nested_type_identifier,
+          alias($._type_query_member_expression_in_type_annotation, $.member_expression),
         )),
         field('type_arguments', $.type_arguments),
       )),

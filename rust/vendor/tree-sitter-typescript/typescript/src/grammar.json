@@ -3136,7 +3136,7 @@
                     "type": "ALIAS",
                     "content": {
                       "type": "SYMBOL",
-                      "name": "unescaped_double_jsx_string_fragment"
+                      "name": "_jsx_double_string_fragment"
                     },
                     "named": true,
                     "value": "string_fragment"
@@ -3170,7 +3170,7 @@
                     "type": "ALIAS",
                     "content": {
                       "type": "SYMBOL",
-                      "name": "unescaped_single_jsx_string_fragment"
+                      "name": "_jsx_single_string_fragment"
                     },
                     "named": true,
                     "value": "string_fragment"
@@ -9667,6 +9667,15 @@
                 {
                   "type": "SYMBOL",
                   "name": "nested_type_identifier"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "_type_query_member_expression_in_type_annotation"
+                  },
+                  "named": true,
+                  "value": "member_expression"
                 }
               ]
             }
@@ -12044,6 +12053,14 @@
     {
       "type": "SYMBOL",
       "name": "__error_recovery"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_jsx_double_string_fragment"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_jsx_single_string_fragment"
     }
   ],
   "inline": [

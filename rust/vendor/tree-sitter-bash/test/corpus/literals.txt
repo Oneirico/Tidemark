@@ -1887,3 +1887,49 @@ cat 2>/dev/null >f <<<"$y"
       (string
         (simple_expansion
           (variable_name))))))
+
+================================================================================
+An offset that is a variable
+================================================================================
+
+echo "${1:$i:1}" ${d:$off}
+
+--------------------------------------------------------------------------------
+
+(program
+  (command
+    (command_name
+      (word))
+    (string
+      (expansion
+        (variable_name)
+        (simple_expansion
+          (variable_name))
+        (number)))
+    (expansion
+      (variable_name)
+      (simple_expansion
+        (variable_name)))))
+
+================================================================================
+A closing bracket in a removed pattern
+================================================================================
+
+echo "${X%]}" ${X#*]} ${X%[0-9]]}
+
+--------------------------------------------------------------------------------
+
+(program
+  (command
+    (command_name
+      (word))
+    (string
+      (expansion
+        (variable_name)
+        (regex)))
+    (expansion
+      (variable_name)
+      (regex))
+    (expansion
+      (variable_name)
+      (regex))))

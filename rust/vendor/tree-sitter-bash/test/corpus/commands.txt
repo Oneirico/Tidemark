@@ -991,3 +991,19 @@ bin/ls /usr/bin
     (command_name
       (word))
     (word)))
+
+================================================================================
+Test command comparing with a lone hyphen
+================================================================================
+
+[ "$s" = - ]
+
+--------------------------------------------------------------------------------
+
+(program
+  (test_command
+    (binary_expression
+      (string
+        (simple_expansion
+          (variable_name)))
+      (word))))

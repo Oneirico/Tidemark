@@ -32,3 +32,59 @@ using x = f();
       (call_expression
         (identifier)
         (arguments)))))
+
+================================================================================
+Type arguments on an import type
+================================================================================
+
+type A = import("m").Doc<string>;
+let b: import("m").N.Doc<string>[];
+const c = x as import("m").Doc<T>;
+
+--------------------------------------------------------------------------------
+
+(program
+  (type_alias_declaration
+    (type_identifier)
+    (generic_type
+      (member_expression
+        (call_expression
+          (import)
+          (arguments
+            (string
+              (string_fragment))))
+        (property_identifier))
+      (type_arguments
+        (predefined_type))))
+  (lexical_declaration
+    (variable_declarator
+      (identifier)
+      (type_annotation
+        (array_type
+          (generic_type
+            (member_expression
+              (member_expression
+                (call_expression
+                  (import)
+                  (arguments
+                    (string
+                      (string_fragment))))
+                (property_identifier))
+              (property_identifier))
+            (type_arguments
+              (predefined_type)))))))
+  (lexical_declaration
+    (variable_declarator
+      (identifier)
+      (as_expression
+        (identifier)
+        (generic_type
+          (member_expression
+            (call_expression
+              (import)
+              (arguments
+                (string
+                  (string_fragment))))
+            (property_identifier))
+          (type_arguments
+            (type_identifier)))))))

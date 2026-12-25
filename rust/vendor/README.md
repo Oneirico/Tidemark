@@ -1,19 +1,20 @@
 # Vendored grammars
 
-Four grammars are built from patched copies here, because the released ones
+Five grammars are built from patched copies here, because the released ones
 read valid code as a syntax error and Tidemark's `parse` check then reported
 working files as broken (ADR-0003 §5). Each directory's `TIDEMARK.md` says
 what was patched, how to regenerate it and when to drop it. This file tracks
 where each patch stands upstream, so the next grammar bump knows what it can
 drop (#96).
 
-Checked 2026-12-14. No grammar has released since the commit vendored here:
+Checked 2026-12-14; Go, and the patches of #174, 2026-12-25. No grammar has released since the commit vendored here:
 
 | Grammar | Vendored | Upstream's latest release | Upstream's default branch |
 |---|---|---|---|
 | typescript | `75b3874` (master after v0.23.2) | v0.23.2 (2024-11-11) | `75b3874`, unchanged |
 | javascript | `44c892e` (v0.25.0) | v0.25.0 (2025-09-01) | `58404d8`, CI changes only |
 | bash | `a06c2e4` (v0.25.1) | v0.25.1 (2025-12-02) | `a06c2e4`, unchanged |
+| go | `1547678` (v0.25.0) | v0.25.0 (2025-08-29) | `2346a3a`, no fix |
 | julia | v0.23.1 | v0.25.0 (2025-11-08), neither fix, changed trees | `e0f9dcd`, v0.25.0 |
 
 So no vendored copy can be dropped yet.
@@ -32,11 +33,20 @@ not open issues or pull requests on another project's repository).
 | typescript | `import('m').T` as a primary type (ours) | PR tree-sitter-typescript#384, open; fixes issue #352 | none: wait for it |
 | typescript | `using` as a plain name (ours) | issue tree-sitter-typescript#380, open; no PR | open the PR: [draft](upstream/typescript-using-name.md) |
 | typescript | a bare `&` in JSX text (ours) | PR tree-sitter-typescript#371, open; the same fix, not ours | none: wait for it |
+| typescript | type arguments on an import type, `import("m").Doc<string>` (ours, #174) | PR tree-sitter-typescript#365, open, fixes issue #322; another tree: the arguments inside the `member_expression` | none: wait for it; no check reads the difference |
+| typescript | a bare `&` in a JSX attribute's string (ours, #174) | none; issue #279 closed for `& ` alone | with the JavaScript one: [draft](upstream/javascript-jsx-attribute-ampersand.md) |
 | javascript | `using` as a plain name (ours) | none | open the PR: [draft](upstream/javascript-using-name.md) |
 | javascript | a bare `&` in JSX text (ours) | PR tree-sitter-javascript#388, open, fixes issue #366; the same fix, not ours | none: wait for it |
+| javascript | a bare `&` in a JSX attribute's string (ours, #174) | none; PR #305, merged, allowed `& ` alone | open the PR: [draft](upstream/javascript-jsx-attribute-ampersand.md) |
+| go | `new` with a value, Go 1.26 (#174) | PR tree-sitter-go#202, open, fixes issue #201; the same fix, not ours | none: wait for it |
 | bash | `( ) \| < > & ;` literal in an expansion's word (ours) | issue tree-sitter-bash#267 (`;`), open; PR #369 fixes `;` only, open | open the PR: [draft](upstream/bash-expansion-word.md) |
 | bash | `10#$d`, a base before a simple expansion (ours) | issue tree-sitter-bash#351, open; PR #377 closed unmerged | open the PR: [draft](upstream/bash-number-base.md) |
 | bash | a here-string after a file redirect (ours) | issues tree-sitter-bash#232, #282, open; PR #373 closed unmerged | open the PR: [draft](upstream/bash-herestring.md) |
+| bash | `${d:$off}`, an offset that is a variable (#174) | PR tree-sitter-bash#368, open; the same fix, not ours | none: wait for it |
+| bash | `for o do` (ours, #174) | PR tree-sitter-bash#368, open, with more forms | none: wait for it |
+| bash | `${X%]}`, a `]` in a removed pattern (ours, #174) | none | open the PR: [draft](upstream/bash-closing-bracket.md) |
+| bash | `*"$b"/*)`, a path after a quoted part of a pattern (ours, #174) | issue tree-sitter-bash#382 (2), open | open the PR: [draft](upstream/bash-pattern-path.md) |
+| bash | `[ "$s" = - ]` (ours, #174) | issue tree-sitter-bash#349 (4), open | open the PR: [draft](upstream/bash-test-hyphen.md) |
 | julia | assignments among a macro call's arguments (ours) | none | open the PR: [draft](upstream/julia-macro-assignment.md) |
 | julia | quoted keywords, `:for`, `:begin`, `:end` (ours) | issue tree-sitter-julia#104, open | open the PR: [draft](upstream/julia-quoted-keyword.md) |
 
