@@ -144,6 +144,12 @@ versions: [docs/releasing.md](docs/releasing.md).
   keeps its kind and key. Record today's count with
   `tidemark baseline --accept-new` in a reviewed change.
   [What passes](docs/checks.md#python-tests-that-cannot-fail).
+- **Expect `test-assertions` findings for JavaScript and TypeScript tests whose
+  `try` swallows every assertion** (#184): `caught`, medium, keyed by the test,
+  as in Python. Let the failure out of the handler, or keep only the call that
+  may throw in the `try` and assert after it. Record today's count with
+  `tidemark baseline --accept-new` in a reviewed change.
+  [What passes](docs/checks.md#javascript-and-typescript-tests-that-cannot-fail).
 
 ### Added
 - **`report --since <window>` lists the files that change together** (#147):

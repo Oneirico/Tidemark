@@ -1,5 +1,7 @@
 //! A Python test whose own `try` swallows every assertion in it (see
 //! ../../testing.rs, `Hollow`).
+use std::collections::HashSet;
+
 use tree_sitter::Node;
 
 use crate::lang::text_of;
@@ -18,7 +20,7 @@ enum Thrown<'s> {
 
 /// Whether nothing in `body` can fail the test: every assertion (`sites`) is
 /// caught, and so is whatever else would fail it, in a handler or after it.
-pub(super) fn caught(body: Node, sites: &[Node], text: &str) -> bool {
+pub(super) fn caught(body: Node, sites: &[Node], text: &str, _names: &HashSet<&str>) -> bool {
     let site = |s: &Node| {
         let thrown = if text_of(s, text).starts_with("pytest.") { Thrown::Base } else { Thrown::Assertion };
         swallowed(*s, body, thrown, text)

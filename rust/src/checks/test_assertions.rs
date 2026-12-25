@@ -9,7 +9,7 @@
 //!   replaced a later function of the same name takes the test's place, so it
 //!            never runs — medium (Python, #168);
 //!   caught   every assertion is in a `try` that swallows its failure —
-//!            medium (Python, #168).
+//!            medium (Python, #168; JavaScript and TypeScript, #184).
 //!
 //! A test is reported once, as the first of these that it is.
 //!
@@ -192,6 +192,8 @@ fn judge(
     imported: &HashSet<String>,
 ) -> Vec<Finding> {
     let Ok(trivial) = Regex::new(asserts.trivial) else { return Vec::new() };
+    // Read once a file: a test's own look at it would be quadratic.
+    let names = names(file, tree);
     let mut out = Vec::new();
     for Asserted { test, said, nodes } in asserted(file, tree, asserts, configured, imported) {
         let name = test.name.clone().unwrap_or_else(|| "<unnamed>".to_owned());
@@ -208,7 +210,7 @@ fn judge(
             out.push(finding("trivial", Severity::Low, message));
         } else {
             let real = nodes.iter().zip(&said).filter(|(_, s)| !trivial.is_match(s)).map(|(n, _)| *n).collect();
-            if let Some((rule, why)) = hollow(file, &test, real) {
+            if let Some((rule, why)) = hollow(file, &test, real, &names) {
                 out.push(finding(rule, Severity::Medium, format!("\"{name}\" {why}")));
             }
         }
@@ -218,15 +220,27 @@ fn judge(
 
 /// Why a test cannot fail though its assertions (`real`) could, where its
 /// language says: (rule, why).
-fn hollow(file: &SourceFile, test: &Test, real: Vec<Node>) -> Option<(&'static str, &'static str)> {
+fn hollow(
+    file: &SourceFile,
+    test: &Test,
+    real: Vec<Node>,
+    names: &HashSet<&str>,
+) -> Option<(&'static str, &'static str)> {
     let cap = file.pack.caps.testing?.hollow?;
-    if (cap.replaced)(test.node, &file.text) {
+    if cap.replaced.is_some_and(|replaced| replaced(test.node, &file.text)) {
         return Some(("replaced", "never runs — a later function of the same name replaces it; rename one of them"));
     }
-    (cap.caught)(test.body?, &real, &file.text).then_some((
+    (cap.caught)(test.body?, &real, &file.text, names).then_some((
         "caught",
         "cannot fail — every assertion is in a `try` that swallows its failure; let the failure out of the handler",
     ))
+}
+
+/// What the file calls the things that decide whether its assertions throw.
+fn names<'f>(file: &'f SourceFile, tree: &Tree) -> HashSet<&'f str> {
+    let Some(query) = file.pack.caps.testing.and_then(|c| c.hollow?.names) else { return HashSet::new() };
+    let found = captures(file.pack, &file.rel, tree, &file.text, query);
+    found.iter().filter_map(|m| Some(text_of(&m.get("name")?, &file.text))).collect()
 }
 
 fn sites<'t>(file: &SourceFile, tree: &'t Tree, asserts: &Asserts) -> Vec<Site<'t>> {
@@ -285,5 +299,7 @@ mod imported;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_caught;
 #[cfg(test)]
 mod tests_hollow;
