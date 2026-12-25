@@ -7,13 +7,14 @@ use std::path::{Component, Path};
 
 use serde_json::{Map, Value, json};
 
-use super::super::base::in_files;
 use super::super::explain;
-use super::super::{Format, VERSION, ages, baseline_path, error_text, judged, parse_args, render, repository_files};
+use super::super::{
+    Format, VERSION, ages, baseline_path, error_text, judged, parse_args, renames, render, repository_files,
+};
 use super::{Failure, INVALID_PARAMS};
 use crate::checks::finding::Finding;
 use crate::engine::Error;
-use crate::engine::baseline::{compare, compare_floors, read_baseline};
+use crate::engine::baseline::{compare, compare_floors, in_files, read_baseline};
 use crate::engine::config::load_config;
 use crate::engine::run::{RunOptions, Tree, run_with};
 use crate::report::{Changed, Mark, View, explained_text};
@@ -168,8 +169,11 @@ fn of_files(root: &Path, files: &BTreeSet<String>, only: Option<Vec<String>>, fo
         ..RunOptions::default()
     };
     let mut run = run_with(root, config, Tree::Disk, &options)?;
-    let was = read_baseline(&baseline_path(root))?.map(|b| in_files(b, Some(files)));
+    let whole = read_baseline(&baseline_path(root))?;
+    let was = whole.clone().map(|b| in_files(b, Some(files)));
     let shrunk = compare(&mut run.findings, was.as_ref(), Some(&run.ran));
+    let fresh = run.findings.iter().any(Finding::is_new);
+    let renamed = renames::hint(root, &run, whole.as_ref(), fresh, Some(files));
     let mut findings: Vec<Finding> = std::mem::take(&mut run.findings);
     findings.extend(compare_floors(&run.floors, was.as_ref(), Some(&run.ran)));
     let shown = root.display().to_string();
@@ -198,6 +202,7 @@ fn of_files(root: &Path, files: &BTreeSet<String>, only: Option<Vec<String>>, fo
         coverage: run.coverage.as_ref(),
         inventory: None,
         report_only: &run.report_only,
+        renamed: renamed.as_ref(),
     };
     Ok(render(format, &view))
 }

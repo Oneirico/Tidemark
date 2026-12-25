@@ -15,7 +15,7 @@ an agent takes its exit 2 for findings.
 |---|---|
 | `check` (default) | Fails (exit 1) on a finding that is new since the baseline, or a measured one (a file's length) that grew |
 | `report` | Same run, never fails; new findings tagged |
-| `baseline` | Lowers the mark to what is left. Shrink-only; `--accept-new` raises it, visibly, in the baseline's diff |
+| `baseline` | Lowers the mark to what is left. Shrink-only; a renamed file's mark [moves with it](adopting.md#when-a-file-is-renamed), and each move is named; `--accept-new` raises it, visibly, in the baseline's diff |
 | `init` | Writes a starter `.tidemark/config.json` naming every check, records the first baseline, suggests your own domains. `--own-domain a.com,b.com`; `--force` to start over |
 | `merge-baseline <ancestor> <ours> <theirs>` | git's merge driver for `.tidemark/baseline.json` (#90): merges the three versions entry by entry and writes the result over `<ours>`. Exit 1 leaves conflict markers where both sides moved an entry in ways that cannot both hold. `init` prints the two lines that wire it up: [adopting § When the baseline conflicts](adopting.md#when-the-baseline-conflicts) |
 | `checks` | Lists the checks and the practice each serves ([the checks](checks.md)) |
@@ -85,6 +85,13 @@ the working tree is diffed, so no filter or hook of the repository runs) and
 judge only what git tracks or would track: an ignored build output is not in
 any commit. The JSON says what was judged against: `"mark": { "kind": "commit", "commit", "ref" }`
 or `{ "kind": "baseline", "path" }`.
+
+When renames are behind new findings, the JSON of `check` and `report` adds
+`"renames": { "pending", "explained", "followed" }`: the renames the baseline
+has not followed yet (`{ "from", "to", "entries", "floors" }`), how many of the
+new findings are their recorded debt, and, with `--base`, the renames since
+that commit whose mark was read under the new path. The findings themselves
+stay `new` in every format until `tidemark baseline` moves the mark.
 
 ### Files that change together
 

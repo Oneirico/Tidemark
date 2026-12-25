@@ -8,6 +8,7 @@ use std::process::ExitCode;
 
 use crate::checks::finding::Finding;
 use crate::engine::Error;
+use crate::engine::baseline::moves::Carried;
 use crate::engine::baseline::{
     Baseline, compare, compare_floors, next_entries, next_floors, read_baseline, write_baseline,
 };
@@ -31,6 +32,7 @@ mod merge;
 mod mutate;
 mod nearest;
 mod overview;
+mod renames;
 mod schema;
 mod since;
 
@@ -206,10 +208,12 @@ fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
     let path = baseline_path(&args.root);
     let was = read_baseline(&path)?;
     let shrunk = compare(&mut run.findings, was.as_ref(), Some(&run.ran));
-    let fell = compare_floors(&run.floors, was.as_ref(), Some(&run.ran));
     if args.command == Command::Baseline {
-        return write_mark(args, &path, &run, was.as_ref(), fell.len()).map(|code| (code, None));
+        return write_mark(args, &path, run, was).map(|code| (code, None));
     }
+    let fell = compare_floors(&run.floors, was.as_ref(), Some(&run.ran));
+    let fresh = run.findings.iter().chain(&fell).any(Finding::is_new);
+    let renamed = renames::hint(&args.root, &run, was.as_ref(), fresh, None);
     let gating = args.command == Command::Check;
     // A count that fell is not a finding in a file; it is shown, and gates, like one.
     let mut findings: Vec<Finding> = std::mem::take(&mut run.findings);
@@ -236,6 +240,7 @@ fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         coverage: run.coverage.as_ref(),
         inventory: Some(&run.sources),
         report_only: &run.report_only,
+        renamed: renamed.as_ref(),
     };
     let body = render(args.format, &view);
     Ok((u8::from(view.failed()), Some(body)))
@@ -248,15 +253,26 @@ pub(crate) fn repository_files(root: &Path) -> Result<Option<BTreeSet<String>>, 
     git::repository_files(root).map_err(|e| Error::Config(e.0))
 }
 
-/// `baseline`: lower the mark to what is left; raise it only with `--accept-new`.
-fn write_mark(args: &Args, path: &Path, run: &RunResult, was: Option<&Baseline>, fell: usize) -> Result<u8, Error> {
+/// `baseline`: move the debt of renamed files with them (#176), lower the mark
+/// to what is left; raise it only with `--accept-new`.
+fn write_mark(args: &Args, path: &Path, mut run: RunResult, was: Option<Baseline>) -> Result<u8, Error> {
+    let (was, carried) = match was {
+        Some(was) => {
+            let (was, carried) = renames::moved(&args.root, &run, was);
+            (Some(was), carried)
+        }
+        None => (None, Vec::new()),
+    };
+    let was = was.as_ref();
+    compare(&mut run.findings, was, Some(&run.ran));
+    let fell = compare_floors(&run.floors, was, Some(&run.ran)).len();
     let ran = Some(run.ran.as_slice());
     let next = Baseline {
         entries: next_entries(&run.findings, was, args.accept_new, ran),
         floors: next_floors(&run.floors, was, args.accept_new, ran),
     };
     write_baseline(path, &next)?;
-    let mut out = String::new();
+    let mut out: String = carried.iter().map(moved_line).collect();
     if fell > 0 && !args.accept_new {
         out.push_str(&format!(
             "tidemark: {fell} count{} fell below {} floor and {} NOT lowered (use --accept-new)\n",
@@ -285,6 +301,13 @@ fn write_mark(args: &Args, path: &Path, run: &RunResult, was: Option<&Baseline>,
         )),
     }
     print(&out)
+}
+
+/// What moved with one renamed file.
+fn moved_line(c: &Carried) -> String {
+    let entries = format!("{} entr{}", c.entries, if c.entries == 1 { "y" } else { "ies" });
+    let floors = if c.floors == 0 { String::new() } else { format!(", {} floor{}", c.floors, plural(c.floors)) };
+    format!("tidemark: renamed {} -> {}: its mark moved with it ({entries}{floors})\n", c.from, c.to)
 }
 
 #[cfg(test)]

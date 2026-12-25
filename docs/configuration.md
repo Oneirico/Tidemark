@@ -193,7 +193,9 @@ mode lasts, nothing it finds gates, the ceiling included.
 `.tidemark/baseline.json` is the mark: the findings the repository had when it
 was recorded, keyed by what was found, never by line. `tidemark baseline`
 lowers it to what is left; `--accept-new` raises it in a diff a reviewer
-reads. Commit it with the change that moved it. When to do which:
+reads. Commit it with the change that moved it. A renamed file's entries and
+floors go to its new path, their counts and sizes unchanged:
+[when a file is renamed](adopting.md#when-a-file-is-renamed). When to do which:
 [adopting §5](adopting.md#5-living-with-it).
 
 It is written one entry and one floor per line, sorted by key, so that two
@@ -215,7 +217,8 @@ pass. With `baseline.strict` (or `check --strict` for one run), `check` fails
 while an entry that fell is still recorded at its old, higher value, names
 each such entry, and prints the fix: `tidemark baseline`, which is
 shrink-only, so strict mode costs a commit, never a decision. An entry whose
-file was deleted counts the same: it fell to nothing. Strict mode judges the
+file was deleted counts the same: it fell to nothing. So does one whose file
+was renamed, until `tidemark baseline` moves it. Strict mode judges the
 baseline file over the whole tree: `check --base` (a commit's mark, which no
 `tidemark baseline` lowers) and `check --changed` (an edit hook, mid-fix) are
 not affected; `report` never fails. A package config cannot set it.

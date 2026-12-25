@@ -115,6 +115,20 @@ versions: [docs/releasing.md](docs/releasing.md).
   and `tidemark version`. An unknown command or option names the nearest real
   one. A usage or list cut short by `| head` is no error.
 
+### Fixed
+- **A renamed file keeps its recorded debt** (#176). `tidemark baseline` moves
+  the entries and floors of a file that is gone to the new file with the same
+  or nearly the same content, one to one, and names each move; it used to drop
+  them. The mark does not rise: what the new file adds is new and not
+  recorded. Until then `check`, `check --base`, the hooks and the MCP server
+  still fail, and now name the rename, how much of what is new is that debt,
+  and the command; the JSON has it as `renames`. `check --base` then follows
+  the rename too. A copy, a split and a file only a little alike are no
+  renames. The old content is read from git's objects, so nothing changes
+  outside git or in a clone without the history. The baseline file's format
+  does not change:
+  [what counts, and what is not followed](docs/adopting.md#when-a-file-is-renamed).
+
 ### Changed
 - `style-literals` names the token a hand-typed value equals (#146):
   `` `color: #1a2b3c`: this is `--ink`; take it from the token ``. Existing

@@ -21,10 +21,12 @@ mod json;
 mod markdown;
 mod overview;
 mod overview_html;
+mod renamed;
 mod report_only;
 mod sarif;
 mod strict;
 mod text;
+mod unread;
 
 pub use coupling::{Coupled, Coupling, Pair};
 pub use explain::explained_text;
@@ -35,6 +37,7 @@ pub use overview::{overview_json, overview_text};
 pub use overview_html::overview_html;
 #[cfg(test)]
 pub(crate) use overview_html::tests as overview_html_tests;
+pub use renamed::Renamed;
 pub use sarif::sarif;
 pub use text::{summary, text};
 
@@ -76,6 +79,8 @@ pub struct View<'a> {
     pub inventory: Option<&'a [SourceFile]>,
     /// The checks in report-only mode, and those whose end date passed (#91).
     pub report_only: &'a [ReportOnlyCheck],
+    /// The renames behind some of the new findings (#176).
+    pub renamed: Option<&'a Renamed>,
 }
 
 impl View<'_> {
@@ -287,6 +292,7 @@ pub(crate) mod fixture {
             coverage: None,
             inventory: None,
             report_only: &[],
+            renamed: None,
         }
     }
 }

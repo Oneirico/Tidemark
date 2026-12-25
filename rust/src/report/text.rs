@@ -2,15 +2,15 @@
 use std::collections::BTreeMap;
 
 use super::coupling::coupling_text;
+use super::renamed::renamed_text;
 use super::report_only::report_only_text;
 use super::strict::stale_text;
+use super::unread::{unmeasured_text, unread_text};
 use super::{
     Changed, Follows, HotWindow, Hotspot, Mark, Records, View, against, counts, plural, short, sorted, total_waived,
 };
 use crate::checks::finding::Finding;
-use crate::engine::coverage::Shares;
 use crate::engine::health::{Health, lowest};
-use crate::engine::languages::unread;
 use crate::engine::run::waiver_rates;
 
 // A rule needs a few waivers before its rate says anything.
@@ -65,6 +65,7 @@ fn footer(view: &View, fresh: usize) -> Vec<String> {
         lines
             .push(format!("  {} baseline entries fell — run `tidemark baseline` to lower the mark", view.shrunk.len()));
     }
+    lines.extend(renamed_text(view));
     if view.gating && fresh > 0 {
         lines.push(format!(
             "  FAIL: {fresh} new finding{}. Fix each, or waive one with `tidemark: allow <check> <reason>`; `tidemark explain <check>` says what a check wants.",
@@ -91,6 +92,7 @@ fn changed_text(view: &View, changed: &Changed) -> String {
         let place = if f.line > 0 { format!("{}:{}", f.file, f.line) } else { f.file.clone() };
         lines.push(format!("  {place}  {}  [{}/{}]", f.message, f.check, f.rule));
     }
+    lines.extend(renamed_text(view));
     if view.gating {
         lines.push(
             "Fix these before going on; a deliberate exception takes `tidemark: allow <check> <reason>` on the line. `tidemark explain <check>` says what a check wants."
@@ -178,33 +180,6 @@ fn health_text(health: &Health) -> Vec<String> {
             f.deductions.iter().map(|d| format!("{} {}/{} −{}", d.rule, d.measure, d.limit, d.points)).collect();
         lines.push(format!("  {:>4.1}  {file}:{} {}()  — {}", f.score, f.line, f.key, why.join(", ")));
     }
-    lines
-}
-
-// A layer that says no line's test leaves padding unjudged there (#106):
-// said in the gate as well, so a pass never hides it.
-fn unmeasured_text(shares: &Shares) -> Vec<String> {
-    let names: Vec<&str> = shares.layers.iter().filter(|l| !l.per_test).map(|l| l.name.as_str()).collect();
-    if names.is_empty() {
-        return Vec::new();
-    }
-    let names = names.join(", ");
-    vec![format!(
-        "
-coverage/padded unmeasured in {names}: no per-test coverage (coverage.layers.<name>.tests)"
-    )]
-}
-
-/// Once per run (#89): the checks that skipped a language the run read, so
-/// no findings there is not taken for clean.
-fn unread_text(view: &View) -> Vec<String> {
-    let skipped = unread(view.ran, view.inventory.unwrap_or_default());
-    if skipped.is_empty() {
-        return Vec::new();
-    }
-    let mut lines =
-        vec!["\nnot read (the language's pack lacks what the check needs; docs/checks.md#languages)".to_owned()];
-    lines.extend(skipped.into_iter().map(|(check, packs)| format!("  {check}: {}", packs.join(", "))));
     lines
 }
 

@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use super::{
-    Changed, Counts, Coupling, Follows, HotWindow, Hotspot, Mark, Records, View, counts, sorted, summary, total_waived,
+    Changed, Counts, Coupling, Follows, HotWindow, Hotspot, Mark, Records, Renamed, View, counts, sorted, summary,
+    total_waived,
 };
 use crate::checks::dependencies::{NewDependency, new_dependencies_of};
 use crate::checks::finding::Finding;
@@ -108,6 +109,9 @@ struct Scorecard<'a> {
     /// Every file the run read, with its code lines (#70).
     #[serde(skip_serializing_if = "Option::is_none")]
     inventory: Option<Vec<FileEntry<'a>>>,
+    /// The renames behind some of the new findings (#176).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    renames: Option<&'a Renamed>,
 }
 
 #[derive(Serialize)]
@@ -173,6 +177,7 @@ pub fn json(view: &View) -> String {
         health: view.health,
         coverage: view.coverage,
         inventory: view.inventory.map(inventory),
+        renames: view.renamed,
     };
     // Serialising plain structs of strings and numbers cannot fail; an empty
     // object would still be valid JSON if it somehow did.

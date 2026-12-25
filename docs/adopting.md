@@ -271,6 +271,7 @@ jobs:
 | The finding is right but this line is the exception | `// tidemark: allow <check> <reason>` on the line or alone on the line above. The reason is required and will be read. |
 | The finding is wrong | A Tidemark bug: open an issue. Waive with a reason that says "false positive, Oneirico/tidemark#N". |
 | You cleaned something up | `tidemark baseline` lowers the mark — commit it with the cleanup. `check` reminds you when entries fell; in [strict mode](configuration.md#strict-mode) it fails until you do. |
+| You renamed or moved a file, and its old debt comes back as new | `tidemark baseline` moves its mark to the new path — commit it with the rename: [below](#when-a-file-is-renamed). Not `--accept-new`, which would also record what is really new. |
 | A deliberate, reviewed decision to take on new debt | `tidemark baseline --accept-new`. It shows in the baseline's diff; the reviewer decides. Never to get past red. |
 | `.tidemark/baseline.json` conflicts when you merge the base branch | Take the base branch's file, then run `tidemark baseline`: [below](#when-the-baseline-conflicts). |
 | A rule's waiver rate passes 10 % | The text report warns. That rule is probably wrong for you — tell us, and switch it off until it is fixed. |
@@ -281,6 +282,66 @@ as the last `tidemark baseline`; strict mode makes the cleanup's own pull
 request lower the mark, instead of leaving the slack for the next change to
 spend. Leave it off while the baseline is still moving every day, and turn it
 on in a pull request of its own that runs `tidemark baseline` first.
+
+### When a file is renamed
+
+A finding is recorded for its file's path, so after a `git mv` all of the
+file's debt looks new, and a test file's tests look gone. `tidemark check`
+fails, names the rename and how many of the new findings are that debt.
+`tidemark baseline` then moves the file's entries and floors to the new path
+and names each move:
+
+```text
+tidemark: renamed src/old.ts -> src/new.ts: its mark moved with it (3 entries, 1 floor)
+```
+
+Commit the baseline with the rename. The mark does not rise: a moved entry
+keeps the count and the size it had, and what the new file has beyond that is
+new and not recorded. Debt `--accept-new` refuses to record (a hidden `bidi`
+character) moves too, when the baseline already held it, and no more of it.
+
+**What counts as a rename.** The old file is gone, and a file that was not
+there before has the same content, or at least 75 % of it: the lines both
+hold, by length, over the larger file. Lines of brackets, indentation and line
+endings do not count. Below 20 lines that say something, only identical
+content is a rename, as small files share most of their boilerplate. One file
+moves to one file, the most alike first. So none of these is a rename:
+
+- a copy, where the old file still exists;
+- two files that swapped their contents, or a file moved over another one;
+- a file split into parts, unless one part keeps 75 % of it: that part has the
+  mark, and debt in the others is new.
+
+**Where the old content comes from.** Git's objects, never a diff: `HEAD`
+while the rename is not committed; after that, the newest of the last 20
+commits of `.tidemark/baseline.json` that still had the old path. So a rename
+can be committed first and the baseline moved later. Edits made between that
+commit and now count against the 75 %: commit the moved baseline with the
+rename, and edit after. Outside git, or when the clone does not hold that
+commit, no rename is seen and old debt looks new, as it did before. CI's
+default checkout has one commit, so `check` there may fail without naming the
+rename; run it in a full clone, or set `fetch-depth: 0`.
+
+**Findings about several files** follow a rename of any of them: a copied
+function, an import cycle, and a finding that names another file (`shapes`,
+`source-pins`, the `doc-*` checks). A renamed file's own relative imports
+(`layers`, `deferred-imports`, `test-mocks`) are followed when the new folder
+changes `../db/x` to `../../db/x`. These are not followed, and come back as
+new:
+
+- an entry of a file that was not renamed, for an import whose spelling
+  changed because the file it imports was;
+- an import that is no `./` or `../` path (Python's `..db`, Rust's `super::`)
+  and is spelled anew after the move;
+- an entry of an imported tool whose fingerprint holds the path;
+- an entry keyed by a folder's name (`spec-folding`) when the folder is renamed.
+
+**`check --base`** follows renames since that commit in the same way, once the
+baseline file has: until `tidemark baseline` has moved the mark, both fail and
+name the rename. **`merge-baseline`** knows nothing of renames and needs not
+to: the branch that moved the mark removed the old entries and added the new
+ones. Where the other branch added or raised an entry of the old path, run
+`tidemark baseline` after the merge, as below.
 
 ### When the baseline conflicts
 

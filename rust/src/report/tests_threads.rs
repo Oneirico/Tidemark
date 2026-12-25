@@ -33,6 +33,7 @@ fn shown(root: &Path, run: &RunResult) -> (String, String, String, String) {
         coverage: run.coverage.as_ref(),
         inventory: None,
         report_only: &[],
+        renamed: None,
     };
     (json(&view), sarif(&view), text(&view), format!("{:?}", run.floors))
 }
