@@ -160,6 +160,44 @@ fn a_secret_scanners_findings_are_high_whatever_it_says_unless_the_config_names_
     assert_eq!(severities("gitleaks", &named), [High, High, High, Low]);
 }
 
+/// gitleaks' fingerprints, as it writes them reading files (`commit` empty)
+/// or history.
+fn gitleaks_at(line: u32, commit: &str, author: &str) -> Value {
+    let fps = json!({ "commitSha": commit, "email": "", "author": author, "date": "", "commitMessage": "" });
+    with(result("github-pat", "a.js", line), json!({ "partialFingerprints": fps }))
+}
+
+#[test]
+fn a_secret_scanners_empty_fingerprints_leave_the_key_to_a_hash_of_the_line() {
+    let keys = |text: &str, lines: &[u32]| -> Vec<String> {
+        let tmp = Tmp::new(&[("a.js", text)]);
+        let results = lines.iter().map(|l| gitleaks_at(*l, "", "")).collect();
+        tmp.findings(&log("gitleaks", results, json!([]))).into_iter().map(|f| f.key).collect()
+    };
+    let was = keys("const a = 'one';\nconst b = 'two';\n", &[1, 2]);
+    assert_ne!(was[0], was[1], "two secrets of one rule in one file");
+    assert!(was.iter().all(|k| k.len() == 17 && k.starts_with('#')), "never the line itself: {was:?}");
+    let replaced = keys("const a = 'one';\nconst b = 'three';\n", &[1, 2]);
+    assert_eq!(replaced[0], was[0]);
+    assert_ne!(replaced[1], was[1], "another secret in its place is new");
+    let moved = keys("\n\nconst b = 'two';\nconst a = 'one';\n", &[4, 3]);
+    assert_eq!(moved, was, "a secret whose line only moved is not");
+    // The nearest tool that is no secret scanner keeps the line, as before.
+    let tmp = Tmp::new(&[("a.js", "const a = 'one';\n")]);
+    let plain = tmp.findings(&log("semgrep", vec![gitleaks_at(1, "", "")], json!([])));
+    assert_eq!(plain[0].key, "const a = 'one';");
+}
+
+#[test]
+fn a_secret_found_in_history_is_keyed_by_its_commit_not_its_author() {
+    let tmp = Tmp::new(&[]);
+    let doc = log("gitleaks", vec![gitleaks_at(1, "c0ffee", "ana"), gitleaks_at(9, "decade", "ana")], json!([]));
+    let keys: Vec<String> = tmp.findings(&doc).into_iter().map(|f| f.key).collect();
+    assert_eq!(keys, ["c0ffee", "decade"]);
+    let other = tmp.findings(&log("semgrep", vec![gitleaks_at(1, "c0ffee", "ana")], json!([])));
+    assert_eq!(other[0].key, "ana", "another tool: its first fingerprint by name");
+}
+
 #[test]
 fn a_level_outside_sarifs_enumeration_is_an_error() {
     let tmp = Tmp::new(&[]);

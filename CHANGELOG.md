@@ -169,6 +169,17 @@ versions: [docs/releasing.md](docs/releasing.md).
   wrote; gitleaks writes none, so its findings were medium. The counts by
   severity move; no key changes, so no baseline does. `sarif.<driver>.severity` still lowers one
   rule. [The order](docs/wrapped-tools.md#severity).
+- **Record a secret scanner's entries again if the baseline holds any**
+  (#201), which it does only where `sarif.<driver>.noAccept` is `false`. The
+  key of a gitleaks, trufflehog or detect-secrets finding is now a hash of
+  the flagged line (`#` and 16 hex digits), or the commit for a secret found
+  in history. It was gitleaks' first fingerprint by name: empty when it read
+  files, so every secret of one rule in a file shared one entry and another
+  secret in the place of one passed; the commit's author when it read
+  history. The old entries fall and each secret is new once: review them and
+  run `tidemark baseline --accept-new`. `BASELINE_VERSION` stays 2. For every
+  other tool a fingerprint with no value is now skipped, and nothing else
+  changes.
 
 ### Added
 - **The JSON report says what made it** (#194): `"format":

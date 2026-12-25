@@ -7,7 +7,8 @@
 //!            baseline entries and a run that does not import it leaves them alone;
 //!   rule     the result's ruleId;
 //!   key      the result's partialFingerprints when it has them, else the text
-//!            of the flagged source line, never its line number;
+//!            of the flagged source line, never its line number; for a secret
+//!            scanner the commit it names, else a hash of that line (#201);
 //!   severity the config's; else high for a secret scanner, which says none
 //!            (#195); else the rule's `security-severity` (CVSS-like), else
 //!            `level` (error → high, warning → medium, note → low).
@@ -101,6 +102,7 @@ fn text_of(v: &Value, pointer: &str) -> Option<String> {
 /// One run's results.
 mod read {
     use super::{Finding, Path, SarifSettings, Severity, Value, stable_rule_id, text_of};
+    use crate::checks::shingles::fnv1a;
     use std::collections::BTreeMap;
 
     pub(super) type Lines = BTreeMap<String, Vec<String>>;
@@ -129,7 +131,10 @@ mod read {
                 None if secrets => Severity::High,
                 None => severity_of(r, rule).map_err(at)?,
             };
-            let key = key_of(root, r, &file, line, lines).map_err(at)?;
+            let key = match fingerprint_of(r, secrets).map_err(at)? {
+                Some(print) => print,
+                None => line_key(source_line(root, &file, line, lines), r, secrets),
+            };
             let message = text_of(r, "/message/text")
                 .or_else(|| rule.and_then(|x| text_of(x, "/shortDescription/text")))
                 .unwrap_or_else(|| rule_id.to_owned());
@@ -200,23 +205,31 @@ mod read {
         })
     }
 
-    /// The fingerprint when there is one, else the flagged line's text, else the message.
-    fn key_of(root: &Path, r: &Value, file: &str, line: u32, lines: &mut Lines) -> Result<String, String> {
-        if let Some(fps) = r.get("partialFingerprints") {
-            let fps = fps.as_object().ok_or("partialFingerprints is not an object")?;
-            if let Some((name, v)) = fps.iter().min_by(|a, b| a.0.cmp(b.0)) {
-                return v
-                    .as_str()
-                    .map(str::to_owned)
-                    .ok_or_else(|| format!("partialFingerprints.{name} is not a string"));
-            }
-        }
-        let text = source_line(root, file, line, lines);
-        Ok(if text.is_empty() {
+    /// The fingerprint that is the key, when one has a value. One with none
+    /// names nothing: gitleaks writes all of its empty when it reads files and
+    /// not history.
+    fn fingerprint_of(r: &Value, secrets: bool) -> Result<Option<String>, String> {
+        let Some(fps) = r.get("partialFingerprints") else { return Ok(None) };
+        let fps = fps.as_object().ok_or("partialFingerprints is not an object")?;
+        let given = || fps.iter().filter(|(_, v)| v.as_str().is_none_or(|s| !s.trim().is_empty()));
+        // Of a secret found in history, the commit says which it is; the first
+        // by name would be the author, who is not what was found.
+        let commit = given().find(|(name, _)| secrets && name.as_str() == "commitSha");
+        let Some((name, v)) = commit.or_else(|| given().min_by(|a, b| a.0.cmp(b.0))) else { return Ok(None) };
+        v.as_str().map(|s| Some(s.to_owned())).ok_or_else(|| format!("partialFingerprints.{name} is not a string"))
+    }
+
+    /// Without a fingerprint: the flagged line's text, else the message.
+    fn line_key(text: String, r: &Value, secrets: bool) -> String {
+        if text.is_empty() {
             text_of(r, "/message/text").unwrap_or_default().chars().take(160).collect()
+        } else if secrets {
+            // The line holds the secret, and a key is written into the baseline
+            // and every report: its hash tells two secrets apart as well.
+            format!("#{:016x}", fnv1a(text.as_bytes()))
         } else {
             text
-        })
+        }
     }
 
     /// The flagged line, trimmed, its whitespace collapsed. Never read from

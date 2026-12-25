@@ -14,7 +14,7 @@ tidemark check --import semgrep.sarif --import bandit.sarif
 |---|---|
 | `runs[].tool.driver.name` | the check: `sarif:semgrep-oss`, `sarif:gitleaks` |
 | `ruleId` | the rule |
-| `partialFingerprints` | the key — else the flagged source line's text, never its number |
+| `partialFingerprints` | the key: the first by name that has a value, else the flagged source line's text, never its number. For a secret scanner, [the commit or a hash of the line](#gitleaks--secrets-25) |
 | `security-severity`, else `level` | the severity: [the order](#severity) |
 
 Per tool, in `.tidemark/config.json`:
@@ -129,6 +129,14 @@ A secret scanner's findings are **never recorded by `--accept-new`**: a
 baselined secret is still a leaked secret. Remove it (and rotate it), or — for
 a value that is not a secret, such as a documented example key or a public
 site key — waive the line with a reason.
+
+A secret's key (#201) is a hash of the flagged line's text, `#` and 16 hex
+digits: the line holds the secret, and a key is written into the baseline and
+every report. Two secrets of one rule in one file are two entries, another
+secret in the place of one is new, and a line that only moved is not. A secret
+gitleaks found in history is keyed by the commit it names. gitleaks'
+fingerprints are not used otherwise: reading files it writes them all empty,
+and the first by name is the commit's author.
 
 ### jscpd — duplicated code (#50)
 
