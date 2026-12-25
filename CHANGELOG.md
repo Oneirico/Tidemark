@@ -64,6 +64,12 @@ versions: [docs/releasing.md](docs/releasing.md).
   errors. With a strict baseline, run `tidemark baseline`. The other checks now
   read those files whole, so findings may appear there; record today's count
   with `tidemark baseline --accept-new` in a reviewed change.
+- **Expect `test-assertions` findings for assertions that are never made**
+  (#219). The new kind `unfinished` (medium, keyed by the test; JavaScript and
+  TypeScript) is an `expect(x)` with no matcher, or with one that is not called:
+  `expect(save).toHaveBeenCalled;`. Such a statement checks nothing. Finish it; a
+  test that then fails was hiding a fault.
+  [What passes](docs/checks.md#javascript-and-typescript-tests-that-cannot-fail).
 - **Expect `test-assertions` findings for assertions a test does not wait for**
   (#213). The new kind `unawaited` (medium, keyed by the test; JavaScript and
   TypeScript) is an assertion that is a promise with no `await`:

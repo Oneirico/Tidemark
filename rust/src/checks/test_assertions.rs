@@ -10,6 +10,8 @@
 //!            never runs — medium (Python, #168);
 //!   caught   every assertion is in a `try` that swallows its failure —
 //!            medium (Python, #168; JavaScript and TypeScript, #184);
+//!   unfinished an assertion is written and never made (`expect(x);`) —
+//!            medium (JavaScript and TypeScript, #219);
 //!   unawaited an assertion is a promise the test does not wait for —
 //!            medium (JavaScript and TypeScript, #213).
 //!
@@ -47,7 +49,7 @@ impl Check for TestAssertions {
         "Every test asserts something"
     }
     fn description(&self) -> &'static str {
-        "Tests with no assertion, only assertions that cannot fail usefully, whose failure a `try` swallows or that the test does not wait for, and tests a later function of the same name replaces."
+        "Tests with no assertion, only assertions that cannot fail usefully, whose failure a `try` swallows, that are never made or that the test does not wait for, and tests a later function of the same name replaces."
     }
     fn reads(&self) -> super::Reads {
         super::Reads::Code(&[super::Need::ASSERTS])
@@ -214,6 +216,10 @@ fn judge(
             let real = nodes.iter().zip(&said).filter(|(_, s)| !trivial.is_match(s)).map(|(n, _)| *n).collect();
             if let Some((rule, why)) = hollow(file, &test, real, &known) {
                 out.push(finding(rule, Severity::Medium, format!("\"{name}\" {why}")));
+            } else if let Some((at, said)) = nodes.iter().zip(&said).find(|(n, _)| known.unfinished.contains(&n.id())) {
+                let what: String = said.chars().take(60).collect();
+                let message = format!("\"{name}\" never finishes `{what}`, so it checks nothing; call a matcher on it");
+                out.push(Finding { line: line_of(at), ..finding("unfinished", Severity::Medium, message) });
             } else if let Some((at, said)) = unawaited(file, &nodes, &said, &known) {
                 let what: String = said.chars().take(60).collect();
                 let message =
@@ -259,6 +265,8 @@ struct Known<'f> {
     names: HashSet<&'f str>,
     /// The functions a later one replaces, by node id.
     replaced: HashSet<usize>,
+    /// The assertions never made, by the id of their whole chain.
+    unfinished: HashSet<usize>,
 }
 
 impl<'f> Known<'f> {
@@ -269,6 +277,7 @@ impl<'f> Known<'f> {
         Known {
             names: found.iter().filter_map(|m| Some(text_of(&m.get("name")?, &file.text))).collect(),
             replaced: cap.and_then(|c| c.replaced).map(|of| of(tree, &file.text)).unwrap_or_default(),
+            unfinished: cap.and_then(|c| c.unfinished).map(|of| of(tree, &file.text)).unwrap_or_default(),
         }
     }
 }
@@ -342,3 +351,5 @@ mod tests_caught;
 mod tests_hollow;
 #[cfg(test)]
 mod tests_unawaited;
+#[cfg(test)]
+mod tests_unfinished;
