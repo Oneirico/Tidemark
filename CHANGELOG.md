@@ -47,6 +47,13 @@ versions: [docs/releasing.md](docs/releasing.md).
   errors. With a strict baseline, run `tidemark baseline`. The other checks now
   read those files whole, so findings may appear there; record today's count
   with `tidemark baseline --accept-new` in a reviewed change.
+- **Expect `test-assertions` findings for assertions a test does not wait for**
+  (#213). The new kind `unawaited` (medium, keyed by the test; JavaScript and
+  TypeScript) is an assertion that is a promise with no `await`:
+  `expect(p).rejects.toThrow()`, `assert.rejects(p)`, or Playwright's
+  `expect(page.getByText("x")).toBeVisible()`. The test can pass before it is
+  decided. Await it; a test that then fails was hiding a fault.
+  [What passes](docs/checks.md#javascript-and-typescript-tests-that-cannot-fail).
 - **Expect `style-literals` findings in template strings** (#151). The check
   now reads CSS written in TypeScript and JavaScript: a template tagged with
   what a style library exports (`` css`…` ``, `` styled.div`…` ``,

@@ -82,11 +82,14 @@ pub struct Hollow {
     /// None for a language where no condition is judged.
     pub always: Option<&'static Always>,
     /// The names, as `@name`, that show what a file's assertions are where
-    /// that decides whether they throw; None where they always do.
-    pub names: Option<&'static str>,
+    /// that decides whether they throw or are waited for.
+    pub names: &'static [&'static str],
     /// Whether nothing in a test's body can fail it, given the assertions in
     /// it and the file's `names`: a `try` around each swallows its failure.
     pub caught: fn(Node, &[Node], &str, &HashSet<&str>) -> bool,
+    /// Whether an assertion, as its whole chain, is a promise nothing waits
+    /// for, given the file's `names` (#213). None where none is a promise.
+    pub unawaited: Option<fn(Node, &str, &HashSet<&str>) -> bool>,
     /// The file's functions, by node id, whose place a later one of the same
     /// name takes, so that a test among them never runs. None where a test is
     /// not defined by its name.

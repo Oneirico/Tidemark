@@ -118,7 +118,6 @@ fn an_assertion_no_try_stops_passes() {
         "try { expect.soft(f()).toBe(1); } catch {}",
         "try { await expect(f()).toBe(1); expect.soft(g()).toBe(1); } catch {}",
         // Fails after the `try` is left.
-        "try { expect(f()).resolves.toBe(1); } catch {}",
         "try { return expect(f()).rejects.toThrow('x'); } catch {}",
         // Runs elsewhere.
         "try { server.on('call', (r) => { expect(r).toBe(1); }); } catch {}",
@@ -134,6 +133,9 @@ fn an_assertion_no_try_stops_passes() {
     ] {
         assert_eq!(test(body), NOTHING, "{body}");
     }
+    // Not caught, and not waited for either (#213).
+    let floats = "try { expect(f()).resolves.toBe(1); } catch {}";
+    assert_eq!(test(floats), ["a.test.ts:unawaited:x"]);
 }
 
 #[test]
