@@ -21,7 +21,7 @@ pub struct Rename {
 /// Measured (#176) on 502 published crates, each file against the closest
 /// other file beside it, and on this repository's 16 renames. At 75 %, 1.7 % of
 /// the files of 50 lines and more have an unrelated look-alike (3.9 % at 60 %),
-/// and 13 of the 16 renames are seen; a file split in half shares half.
+/// and 11 of the 16 renames are seen; a file split in half shares half.
 const ALIKE_PERCENT: usize = 75;
 
 /// Below this many lines that say something, only identical content counts:
