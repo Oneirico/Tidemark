@@ -86,3 +86,287 @@ A bare ampersand in a JSX attribute's string
         (property_identifier)
         (string
           (string_fragment))))))
+
+================================================================================
+A statement that starts with a bracket after an import or export
+================================================================================
+
+import { a } from 'x'
+(async () => {})()
+import 'y' // c
+[1].map(a)
+export * from 'z'
+`a`
+export { a }
+(1)
+
+--------------------------------------------------------------------------------
+
+(program
+  (import_statement
+    (import_clause
+      (named_imports
+        (import_specifier
+          (identifier))))
+    (string
+      (string_fragment)))
+  (expression_statement
+    (call_expression
+      (parenthesized_expression
+        (arrow_function
+          (formal_parameters)
+          (statement_block)))
+      (arguments)))
+  (import_statement
+    (string
+      (string_fragment)))
+  (comment)
+  (expression_statement
+    (call_expression
+      (member_expression
+        (array
+          (number))
+        (property_identifier))
+      (arguments
+        (identifier))))
+  (export_statement
+    (string
+      (string_fragment)))
+  (expression_statement
+    (template_string
+      (string_fragment)))
+  (export_statement
+    (export_clause
+      (export_specifier
+        (identifier))))
+  (expression_statement
+    (parenthesized_expression
+      (number))))
+
+================================================================================
+What continues an import or export on the next line
+================================================================================
+
+import d from './d.json'
+with { type: 'json' }
+export { a }
+from 'x'
+export { b }
+from.x()
+
+--------------------------------------------------------------------------------
+
+(program
+  (import_statement
+    (import_clause
+      (identifier))
+    (string
+      (string_fragment))
+    (import_attribute
+      (object
+        (pair
+          (property_identifier)
+          (string
+            (string_fragment))))))
+  (export_statement
+    (export_clause
+      (export_specifier
+        (identifier)))
+    (string
+      (string_fragment)))
+  (export_statement
+    (export_clause
+      (export_specifier
+        (identifier))))
+  (expression_statement
+    (call_expression
+      (member_expression
+        (identifier)
+        (property_identifier))
+      (arguments))))
+
+================================================================================
+A bare declaration before a line that starts with a bracket
+================================================================================
+
+let argv
+[a, argv] = f()
+var self
+(function () {})()
+let b
+= 1
+
+--------------------------------------------------------------------------------
+
+(program
+  (lexical_declaration
+    (variable_declarator
+      (identifier)))
+  (expression_statement
+    (assignment_expression
+      (array_pattern
+        (identifier)
+        (identifier))
+      (call_expression
+        (identifier)
+        (arguments))))
+  (variable_declaration
+    (variable_declarator
+      (identifier)))
+  (expression_statement
+    (call_expression
+      (parenthesized_expression
+        (function_expression
+          (formal_parameters)
+          (statement_block)))
+      (arguments)))
+  (lexical_declaration
+    (variable_declarator
+      (identifier)
+      (number))))
+
+================================================================================
+A class field without a value before a computed one
+================================================================================
+
+class C {
+  #a
+  [b] = 1
+}
+
+--------------------------------------------------------------------------------
+
+(program
+  (class_declaration
+    (identifier)
+    (class_body
+      (field_definition
+        (private_property_identifier))
+      (field_definition
+        (computed_property_name
+          (identifier))
+        (number)))))
+
+================================================================================
+A name that starts with in
+================================================================================
+
+let a = 1
+in2(3)
+let b = c
+in d
+
+--------------------------------------------------------------------------------
+
+(program
+  (lexical_declaration
+    (variable_declarator
+      (identifier)
+      (number)))
+  (expression_statement
+    (call_expression
+      (identifier)
+      (arguments
+        (number))))
+  (lexical_declaration
+    (variable_declarator
+      (identifier)
+      (binary_expression
+        (identifier)
+        (identifier)))))
+
+================================================================================
+Import attributes on a re-export
+================================================================================
+
+export { default as d } from './d.json' with { type: 'json' };
+export * as n from './d.json' with { type: 'json' };
+
+--------------------------------------------------------------------------------
+
+(program
+  (export_statement
+    (export_clause
+      (export_specifier
+        (identifier)))
+    (string
+      (string_fragment))
+    (import_attribute
+      (object
+        (pair
+          (property_identifier)
+          (string
+            (string_fragment))))))
+  (export_statement
+    (namespace_export
+      (identifier))
+    (string
+      (string_fragment))
+    (import_attribute
+      (object
+        (pair
+          (property_identifier)
+          (string
+            (string_fragment)))))))
+
+================================================================================
+Keywords as exported names
+================================================================================
+
+export { _null as null, a as function, b as default };
+import { null as n } from 'x';
+
+--------------------------------------------------------------------------------
+
+(program
+  (export_statement
+    (export_clause
+      (export_specifier
+        (identifier)
+        (identifier))
+      (export_specifier
+        (identifier)
+        (identifier))
+      (export_specifier
+        (identifier))))
+  (import_statement
+    (import_clause
+      (named_imports
+        (import_specifier
+          (identifier)
+          (identifier))))
+    (string
+      (string_fragment))))
+
+================================================================================
+Keywords as JSX attribute names
+================================================================================
+
+const a = <label for="x" class="y" xlink:for="z">hi</label>;
+
+--------------------------------------------------------------------------------
+
+(program
+  (lexical_declaration
+    (variable_declarator
+      (identifier)
+      (jsx_element
+        (jsx_opening_element
+          (identifier)
+          (jsx_attribute
+            (property_identifier)
+            (string
+              (string_fragment)))
+          (jsx_attribute
+            (property_identifier)
+            (string
+              (string_fragment)))
+          (jsx_attribute
+            (jsx_namespace_name
+              (identifier)
+              (identifier))
+            (string
+              (string_fragment))))
+        (jsx_text)
+        (jsx_closing_element
+          (identifier))))))
