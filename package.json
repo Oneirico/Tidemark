@@ -13,6 +13,6 @@
     "bench": "node scripts/bench.mjs",
     "docs:languages": "node scripts/languages.mjs",
     "test:semgrep": "semgrep --test --metrics=off rules/semgrep",
-    "precommit:check": "(cd rust && cargo fmt --check && cargo clippy --quiet --all-targets -- -D warnings && sh licences.sh && cargo test --quiet) && npm test && npm run check"
+    "precommit:check": "(cd rust && cargo fmt --check && cargo clippy --quiet --all-targets -- -D warnings && sh licences.sh && cargo test --quiet) && npm test && npm run check && node .claude/hooks/checked-before-push.mjs --stamp"
   }
 }
