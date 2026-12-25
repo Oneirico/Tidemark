@@ -155,3 +155,53 @@ fn settings_are_refused_by_name() {
     assert!(bad(json!({ "amendment": "(?=x)" })).is_err_and(|e| e.starts_with("amendment: not a pattern")));
     assert_eq!(git_limits(&Map::new()), (30, 5));
 }
+
+#[test]
+fn a_claim_wrapped_over_lines_is_read_whole_and_reported_where_it_starts() {
+    let new = "**Status:** Accepted\n\nSupersedes ADR-0028.\n";
+    for claim in [
+        "Superseded\nby ADR-0031",
+        "Superseded by\n[ADR-0031](adr-0031-no-cache.md)",
+        "**Superseded by\nADR-0031: no cache**",
+    ] {
+        let old = format!("**Status:** Accepted\n\nWe cache. It is fast.\n{claim}.\n");
+        let found = run_on(&decisions(&[]), &[(OLD, &old), (NEW, new)], json!({}));
+        let told: Vec<(&str, u32)> = found.iter().map(|f| (f.rule.as_str(), f.line)).collect();
+        assert_eq!(told, [("status-body", 4)], "{claim}");
+    }
+    let one_way = run_on(
+        &decisions(&[]),
+        &[(OLD, "**Status:** Superseded\n"), (NEW, "**Status:** Accepted\n\nThis\nsupersedes\nADR-0028.\n")],
+        json!({}),
+    );
+    assert_eq!(one_way.iter().map(|f| (f.rule.as_str(), f.line)).collect::<Vec<_>>(), [("one-way", 4)]);
+}
+
+#[test]
+fn a_record_on_a_line_of_its_own_is_not_what_the_line_above_claims() {
+    for apart in [
+        "- Superseded by\n- ADR-0031",
+        "Superseded by a cache.\nADR-0031 has the numbers",
+        "| Superseded by |\n| ADR-0031 |",
+        "Superseded by: nothing\nRelated: ADR-0031",
+        "Superseded by\n\nADR-0031",
+    ] {
+        let old = format!("**Status:** Accepted\n\n{apart}\n");
+        assert!(keys(&[(OLD, &old), (NEW, "**Status:** Accepted\n\nSee ADR-0028.\n")]).is_empty(), "{apart}");
+    }
+}
+
+#[test]
+fn a_record_named_before_the_verb_is_not_superseded_by_a_wrapped_sentence() {
+    let of = |text: &str| keys(&[(OLD, "**Status:** Accepted\n"), (NEW, &format!("**Status:** Accepted\n\n{text}\n"))]);
+    assert!(of("ADR-0028 is an alternative,\nnot a superseding decision.").is_empty());
+    assert_eq!(of("This is a decision, superseding\nADR-0028."), [format!("{NEW}:one-way:{OLD}")]);
+}
+
+#[test]
+fn a_claim_one_line_makes_is_reported_once() {
+    let old = "**Status:** Accepted\n\nWe cache, though\nsuperseded by ADR-0031 in\npart.\n";
+    let found = run_on(&decisions(&[]), &[(OLD, old), (NEW, "**Status:** Accepted\n")], json!({}));
+    let told: Vec<(&str, u32)> = found.iter().map(|f| (f.rule.as_str(), f.line)).collect();
+    assert_eq!(told, [("status-body", 3), ("one-way", 3)]);
+}

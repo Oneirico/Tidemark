@@ -10,7 +10,11 @@
 //!                    medium; inside an abstract method it is the contract;
 //!   empty-body       a function whose whole body does nothing, where the pack
 //!                    says what that is (Python's `pass`): low;
-//!   placeholder      "lorem ipsum" in code, not a comment: low.
+//!   placeholder      "lorem ipsum" in code, not a comment, a line break in it
+//!                    or not: low.
+//!
+//! A marker is judged by its own line. Reading its sentence on (#162) raised 5
+//! of 1,304 on public repositories to medium, and all 5 wrongly.
 //!
 //! Runtime code only: tests and fixtures stub on purpose.
 use serde_json::{Map, Value};
@@ -124,19 +128,29 @@ fn markers(file: &SourceFile) -> Vec<Finding> {
 /// "lorem ipsum" left in a string or markup: comments are blanked from the
 /// code view, so what is left is something a user would see.
 fn placeholders(file: &SourceFile) -> Vec<Finding> {
-    let placeholder = |l: &String| {
+    let code = file.code();
+    let placeholder = |row: usize, l: &str| {
         let l = l.to_ascii_lowercase();
-        l.match_indices("lorem").any(|(i, _)| {
-            let after = l.get(i.saturating_add(5)..).unwrap_or_default();
-            after.starts_with(char::is_whitespace) && after.trim_start().starts_with("ipsum")
-        })
+        let wrapped = l.trim_end().ends_with("lorem") && code.get(row + 1).is_some_and(|next| goes_on(&l, next));
+        wrapped
+            || l.match_indices("lorem").any(|(i, _)| {
+                let after = l.get(i.saturating_add(5)..).unwrap_or_default();
+                after.starts_with(char::is_whitespace) && after.trim_start().starts_with("ipsum")
+            })
     };
     let message = "placeholder text in runtime code";
-    (file.code().iter().enumerate().filter(|(_, l)| placeholder(l)))
+    (code.iter().enumerate().filter(|(row, l)| placeholder(*row, l)))
         .map(|(i, _)| {
             Finding::new("stubs", "placeholder", Severity::Low, &file.rel, line_of(i), "lorem-ipsum", message)
         })
         .collect()
+}
+
+/// Whether a line that ends with "lorem" goes on as "ipsum …" on the `next`:
+/// not a list of words, one a line.
+fn goes_on(line: &str, next: &str) -> bool {
+    let next = next.trim().to_ascii_lowercase();
+    next.starts_with("ipsum") && !(line.trim() == "lorem" && next == "ipsum")
 }
 
 /// The function `node` is in, if the pack can say.

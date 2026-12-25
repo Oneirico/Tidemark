@@ -16,7 +16,7 @@
 //! `doc-claims` and `hidden-unicode` read): a skill's, sub-agent's or
 //! command's `allowed-tools`/`tools` front matter (`allow-all`), the shell
 //! blocks of a `SKILL.md`, and the scripts a skill bundles (`pipe-to-shell`,
-//! `missing-script`).
+//! `missing-script`). A shell command there may run over several lines (`shell.rs`).
 //!
 //! Static: nothing is fetched or run. Keys name what was found, never where.
 use serde_json::{Map, Value};
@@ -27,15 +27,20 @@ use super::finding::{Finding, Severity};
 use super::instructions;
 use super::{Check, Output};
 
+mod data;
 mod read;
 mod rules;
+mod shell;
 mod skills;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_skills;
+#[cfg(test)]
+mod tests_wrapped;
 
 use read::Item;
+use shell::Command;
 
 pub struct AgentConfig;
 
@@ -100,6 +105,8 @@ pub(super) struct Hit {
     what: String,
     near: String,
     message: String,
+    /// The line, when it is known and not to be looked for.
+    line: Option<u32>,
 }
 
 fn judge(item: &Item, exists: &dyn Fn(&str) -> bool) -> Vec<Hit> {
@@ -107,11 +114,12 @@ fn judge(item: &Item, exists: &dyn Fn(&str) -> bool) -> Vec<Hit> {
         Item::Command { text, cwd } => command(text, cwd.as_deref(), exists),
         // What a script runs by path is the script's business: only a download is judged.
         Item::Bundled(line) => piped(line).into_iter().collect(),
-        Item::Skill { text, dir } => {
-            // Missing only when it is neither in the skill's folder nor at the root.
-            let at_root = command(text, None, exists);
-            let mut hits = command(text, Some(dir), exists);
-            hits.retain(|h| h.kind != "missing-script" || at_root.iter().any(|r| r.kind == h.kind && r.near == h.near));
+        Item::Skill { text, dir } => piped(text).into_iter().chain(skill_scripts(text, dir, exists)).collect(),
+        Item::Wrapped { command, first, dir } => {
+            let line = |row: usize| first.saturating_add(u32::try_from(row).unwrap_or(u32::MAX));
+            let pipes = rules::wrapped_pipes(command).into_iter();
+            let mut hits: Vec<Hit> = pipes.map(|(row, p)| Hit { line: Some(line(row)), ..downloaded(p) }).collect();
+            hits.extend(dir.iter().flat_map(|dir| wrapped_scripts(command, dir, exists)));
             hits
         }
         Item::Server { name, words, cwd } => {
@@ -123,6 +131,7 @@ fn judge(item: &Item, exists: &dyn Fn(&str) -> bool) -> Vec<Hit> {
                 ),
                 near: package.clone(),
                 what: package,
+                line: None,
             }));
             hits
         }
@@ -131,6 +140,7 @@ fn judge(item: &Item, exists: &dyn Fn(&str) -> bool) -> Vec<Hit> {
                 kind: "allow-all",
                 what: entry.clone(),
                 near: entry.clone(),
+                line: None,
                 message: format!("`{entry}` allows every shell command: name the commands meant (`Bash(npm test)`)."),
             })
             .into_iter()
@@ -140,6 +150,7 @@ fn judge(item: &Item, exists: &dyn Fn(&str) -> bool) -> Vec<Hit> {
                 kind: "allow-all",
                 what: mode.clone(),
                 near: mode.clone(),
+                line: None,
                 message: format!("`defaultMode: {mode}` in a committed file lets every agent here act unasked: leave the mode to each developer."),
             })
             .into_iter()
@@ -147,19 +158,56 @@ fn judge(item: &Item, exists: &dyn Fn(&str) -> bool) -> Vec<Hit> {
     }
 }
 
+/// The scripts a skill's command runs that are neither in its folder nor at the root.
+fn skill_scripts(text: &str, dir: &str, exists: &dyn Fn(&str) -> bool) -> Vec<Hit> {
+    let at_root = missing(text, None, exists);
+    let mut hits = missing(text, Some(dir), exists);
+    hits.retain(|h| at_root.iter().any(|r| r.near == h.near));
+    hits
+}
+
+/// The same of a command over several lines. `uv run \`, then `python x.py`: a
+/// line that opens with an interpreter runs its script whatever came before;
+/// one that opens with a path is an argument, unless only variables and
+/// wrappers stand before it.
+fn wrapped_scripts(command: &Command, dir: &str, exists: &dyn Fn(&str) -> bool) -> Vec<Hit> {
+    let mut hits = skill_scripts(&command.text, dir, exists);
+    let mut before = String::new();
+    for line in command.lines(0..command.text.len()) {
+        let runs = rules::awaits_program(&before);
+        let more = skill_scripts(line, dir, exists).into_iter();
+        let more: Vec<Hit> = more
+            .filter(|h| runs || !line.trim_start().starts_with(&h.near))
+            .filter(|h| hits.iter().all(|known| known.near != h.near))
+            .collect();
+        hits.extend(more);
+        before.push_str(line);
+    }
+    hits
+}
+
 fn piped(text: &str) -> Option<Hit> {
-    rules::pipes_to_shell(text).map(|pipe| Hit {
+    rules::pipes_to_shell(text).map(downloaded)
+}
+
+fn downloaded(pipe: String) -> Hit {
+    Hit {
         kind: "pipe-to-shell",
         message: format!(
             "`{pipe}` runs whatever the server sends today, on every machine that loads this: download a pinned file and check its hash, or vendor it."
         ),
         near: pipe.split_whitespace().next().unwrap_or_default().to_owned(),
         what: pipe,
-    })
+        line: None,
+    }
 }
 
 fn command(text: &str, cwd: Option<&str>, exists: &dyn Fn(&str) -> bool) -> Vec<Hit> {
-    let mut hits: Vec<Hit> = piped(text).into_iter().collect();
+    piped(text).into_iter().chain(missing(text, cwd, exists)).collect()
+}
+
+fn missing(text: &str, cwd: Option<&str>, exists: &dyn Fn(&str) -> bool) -> Vec<Hit> {
+    let mut hits = Vec::new();
     for (written, path) in rules::scripts(text, cwd) {
         if !exists(&path) {
             hits.push(Hit {
@@ -167,6 +215,7 @@ fn command(text: &str, cwd: Option<&str>, exists: &dyn Fn(&str) -> bool) -> Vec<
                 message: format!("`{written}` is not in the tree: the command fails, or runs what is put there later."),
                 near: written,
                 what: path,
+                line: None,
             });
         }
     }
@@ -179,7 +228,7 @@ fn finding(rel: &str, text: &str, hit: Hit) -> Finding {
         _ => Severity::Medium,
     };
     let row = text.lines().position(|l| !hit.near.is_empty() && l.contains(&hit.near)).unwrap_or(0);
-    let line = u32::try_from(row + 1).unwrap_or(u32::MAX);
+    let line = hit.line.unwrap_or_else(|| u32::try_from(row + 1).unwrap_or(u32::MAX));
     let key = format!("{}:{}", hit.kind, hit.what);
     Finding::new(ID, hit.kind, severity, rel, line, &key, &hit.message)
 }

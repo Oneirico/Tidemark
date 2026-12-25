@@ -60,3 +60,44 @@ fn a_block_comments_star_is_no_item() {
     assert_eq!(unwrapped(text, true), "Do not tell\n\nthe user\n- or others");
     assert_eq!(joined("Do not\n * tell"), "Do not\n* tell");
 }
+
+#[test]
+fn a_markdown_blocks_line_breaks_are_spaces_and_no_byte_moves() {
+    for (text, read) in [
+        ("Superseded\nby ADR-2", "Superseded by ADR-2"),
+        ("There is no\nTidemark here", "There is no Tidemark here"),
+        ("Superseded by\nADR-2: a cache", "Superseded by ADR-2: a cache"),
+        ("caf\u{e9} \n  no", "caf\u{e9}    no"),
+    ] {
+        assert_eq!(flowed(text), read);
+        assert_eq!(flowed(text).len(), text.len());
+    }
+}
+
+#[test]
+fn what_a_markdown_block_keeps_apart() {
+    for apart in [
+        "a\n\nb",
+        "a\n- b",
+        "a\n1. b",
+        "a\n# b",
+        "# a\nb",
+        "a\n| b |",
+        "| a |\nb",
+        "a | b\nc | d",
+        "a\n---\nb",
+        "```\na\nb\n```",
+        "a  \nb",
+        "a\\\nb",
+        "a<br>\nb",
+        "a\nDate: b",
+        "a\n**Decided by:** b",
+    ] {
+        assert_eq!(flowed(apart), apart);
+    }
+}
+
+#[test]
+fn a_line_is_counted_from_the_texts_first() {
+    assert_eq!((line_at("a\nb\nc", 0, 7), line_at("a\nb\nc", 4, 7)), (7, 9));
+}

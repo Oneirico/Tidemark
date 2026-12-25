@@ -2,7 +2,10 @@
 //! no package is looked up.
 use std::sync::LazyLock;
 
-use regex::Regex;
+use regex::{Match, Regex};
+
+use super::data::only_reads;
+use super::shell::Command;
 
 /// A download piped into a shell or an interpreter, `sudo` or a path before it.
 static PIPED: LazyLock<Option<Regex>> = LazyLock::new(|| {
@@ -17,10 +20,32 @@ static SUBSTITUTED: LazyLock<Option<Regex>> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(?:sh|bash|zsh|dash|ksh|source|eval)\b[^|;&]*?(?:<\(|\$\(|`)\s*(?:curl|wget)\b[^)`]*").ok()
 });
 
+/// Whether what the download is piped into, with `rest` after it, takes it as data.
+fn reads_data(found: &str, rest: &str) -> bool {
+    found.rsplit_once('|').is_some_and(|(_, interpreter)| only_reads(interpreter, rest))
+}
+
 /// The download and what runs it, spaces collapsed, if `text` has one.
 pub fn pipes_to_shell(text: &str) -> Option<String> {
-    let found = [&PIPED, &SUBSTITUTED].into_iter().find_map(|re| re.as_ref()?.find(text))?;
-    Some(found.as_str().split_whitespace().collect::<Vec<_>>().join(" "))
+    let runs = |m: &Match| !reads_data(m.as_str(), text.get(m.end()..).unwrap_or_default());
+    let found = [&PIPED, &SUBSTITUTED].into_iter().find_map(|re| re.as_ref()?.find_iter(text).find(runs))?;
+    Some(collapsed(found.as_str()))
+}
+
+/// The same, of each download that a line break falls inside, with the 0-based
+/// line it starts on. Not one that a line of it says alone: that line is read too.
+pub fn wrapped_pipes(command: &Command) -> Vec<(usize, String)> {
+    let found =
+        [&PIPED, &SUBSTITUTED].into_iter().filter_map(|re| re.as_ref()).flat_map(|re| re.find_iter(&command.code));
+    found
+        .filter(|m| !reads_data(m.as_str(), command.text.get(m.end()..).unwrap_or_default()))
+        .filter(|m| command.lines(m.range()).all(|line| pipes_to_shell(line).is_none()))
+        .filter_map(|m| Some((command.row(m.start()), collapsed(command.text.get(m.range())?))))
+        .collect()
+}
+
+fn collapsed(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// Programs that run the script named as their first argument.
@@ -47,6 +72,13 @@ pub fn scripts(text: &str, cwd: Option<&str>) -> Vec<(String, String)> {
     let unquoted: String = text.chars().filter(|c| !matches!(c, '"' | '\'')).collect();
     let segments = unquoted.split(['|', ';', '&', '(', ')', '<', '>', '`', '\n']);
     segments.filter_map(run_by).filter_map(|word| Some((word.to_owned(), script(word, cwd)?))).collect()
+}
+
+/// Whether what `before` ends with leaves the next word to name a program: the
+/// start of a command, or `sudo A=1 B=2`.
+pub fn awaits_program(before: &str) -> bool {
+    let last = before.rsplit(['|', ';', '&', '(']).next().unwrap_or_default();
+    last.split_whitespace().all(|w| WRAPPERS.contains(&w) || w.contains('='))
 }
 
 /// The word of one simple command that names what it runs from a file.

@@ -183,6 +183,14 @@ fn placeholder_text_in_a_string_or_markup_but_not_in_a_comment() {
 }
 
 #[test]
+fn placeholder_text_wrapped_over_lines_but_not_a_list_of_words() {
+    let wrapped = "const a = `\n  Lorem\n  ipsum dolor\n  sit`;\nconst b = <p>x lorem\n  ipsum</p>;\n";
+    assert_eq!(got(&run(&[("a.tsx", wrapped)])), ["a.tsx:2:placeholder:low", "a.tsx:5:placeholder:low"]);
+    let words = "const a = `\nlorem\nipsum\ndolor`;\nconst b = ['lorem',\n  'ipsum'];\nconst c = `lorem\n\nipsum x`;\n";
+    assert!(run(&[("a.ts", words)]).is_empty());
+}
+
+#[test]
 fn settings_are_refused() {
     let mut s = Map::new();
     assert_eq!(Stubs.validate(&s), Ok(()));

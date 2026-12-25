@@ -114,3 +114,32 @@ fn settings_are_checked() {
     assert!(check(serde_json::json!({ "maxBytes": 0 })).is_err());
     assert!(check(serde_json::json!({ "limit": 1 })).is_err());
 }
+
+#[test]
+fn a_placeholder_wrapped_over_lines_fails_where_it_opens() {
+    let doc = "# Agents\n\nBuild it.\nThis is <the\nproject name> and\n- <what it\n  does>.\n";
+    assert_eq!(
+        findings(&[("AGENTS.md", doc)]),
+        ["AGENTS.md:4 placeholder:<the project name>", "AGENTS.md:6 placeholder:<what it does>"]
+    );
+    let waived = "# Agents\n\nThis is <the <!-- tidemark: allow agent-instructions filled in by the installer -->\n\nIt is <a\nname>. <!-- none -->\n";
+    assert_eq!(findings(&[("AGENTS.md", waived)]), ["AGENTS.md:5 placeholder:<a name>"]);
+    let above =
+        "# Agents\n\n<!-- tidemark: allow agent-instructions filled in by the installer -->\nIt is <a\nname>.\n";
+    assert_eq!(findings(&[("AGENTS.md", above)]), NONE);
+}
+
+#[test]
+fn an_angle_bracket_that_another_paragraph_or_code_closes_opens_no_placeholder() {
+    for doc in [
+        "When it is <the\n\nname> it.\n",
+        "When it is <the  \nname> it.\n",
+        "- it is <the\n- name> it\n",
+        "| <the |\n| name> |\n",
+        "Run `x --id <the\nname>` now.\n",
+        "<a\nhref=\"x\">y</a>\n",
+        "```\n<the\nname>\n```\n",
+    ] {
+        assert_eq!(findings(&[("AGENTS.md", doc)]), NONE, "{doc}");
+    }
+}

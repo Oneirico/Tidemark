@@ -7,7 +7,8 @@
 //!   loads nothing. Keyed by the path;
 //! - `placeholder`: a line still holding a template's placeholder —
 //!   angle-bracketed prose (`<project name>`), or `TODO`/`TBD` standing alone
-//!   as content. Keyed by the placeholder;
+//!   as content. The brackets may close on a later line of the paragraph.
+//!   Keyed by the placeholder;
 //! - `size`: the bytes an agent loads at start-up — a root instruction file
 //!   plus everything it imports, transitively, each file once — over
 //!   `maxBytes`. Measured like `size`: the baseline keeps it, and it may only
@@ -24,7 +25,7 @@ use super::fields::{Problems, integer, list};
 use super::finding::{Finding, Severity};
 use super::instructions;
 use super::{Check, Output};
-use crate::lang::markdown::{self, Kind};
+use crate::lang::markdown::{self, Block, Kind};
 
 mod imports;
 mod placeholders;
@@ -152,15 +153,17 @@ fn loaded(ctx: &Ctx, read: &BTreeMap<String, String>, root: &str) -> u64 {
     bytes
 }
 
+/// `text`'s blocks of prose: not code, HTML comments or link definitions.
+fn blocks(text: &str) -> Vec<Block> {
+    let code = |b: &Block| matches!(b.kind, Kind::Code { .. } | Kind::Html | Kind::Definitions | Kind::Break);
+    markdown::read(text).blocks.into_iter().filter(|b| !code(b)).collect()
+}
+
 /// Each line of `text`'s prose, by its 1-based line number, with code spans
 /// blanked: not fenced or indented code, HTML or link definitions.
 fn prose(text: &str) -> Vec<(u32, String)> {
-    let doc = markdown::read(text);
     let mut out = Vec::new();
-    for block in &doc.blocks {
-        if matches!(block.kind, Kind::Code { .. } | Kind::Html | Kind::Definitions | Kind::Break) {
-            continue;
-        }
+    for block in blocks(text) {
         for (i, line) in block.text.split('\n').enumerate() {
             let at = block.lines.start.saturating_add(u32::try_from(i).unwrap_or(u32::MAX));
             out.push((at, without_code(line)));
@@ -169,14 +172,15 @@ fn prose(text: &str) -> Vec<(u32, String)> {
     out
 }
 
-/// `line` with each code span's backticks and contents blanked to spaces.
-fn without_code(line: &str) -> String {
-    let mut out = String::with_capacity(line.len());
+/// `text` with each code span's backticks and contents blanked to spaces, its
+/// line breaks kept.
+fn without_code(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
     let mut open: Option<usize> = None;
-    let mut chars = line.chars().peekable();
+    let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
         if c != '`' {
-            out.push(if open.is_some() { ' ' } else { c });
+            out.push(if open.is_some() && c != '\n' { ' ' } else { c });
             continue;
         }
         let mut run = 1;

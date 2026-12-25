@@ -1,7 +1,10 @@
-//! A description as sentences: prose is wrapped at some width, so a line
-//! break inside a paragraph is a space to whoever reads it (#160). What ends
-//! a paragraph still ends a line: an empty line, a list item, a heading, a
-//! table row, a fence, a section (`Args:`) and each parameter in one.
+//! Prose as sentences: it is wrapped at some width, so a line break inside a
+//! paragraph is a space to whoever reads it (#160, #162). What ends a
+//! paragraph still ends a line: an empty line, a list item, a heading, a table
+//! row, a fence. Two readings, for two kinds of text: `unwrapped` for what is
+//! written in code, a description or a comment, where a section (`Args:`), each
+//! parameter in one and a capitalised line stand apart; `flowed` for a block
+//! the Markdown reader has already cut out.
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -31,6 +34,12 @@ static STANDS_IN: LazyLock<Option<Regex>> = LazyLock::new(|| {
 /// A line of a rule, a heading's underline or a table's: no words.
 static RULE: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"^[-=~*_|:+\s]{3,}$").ok());
 
+/// A field, alone on its line in a record's header: `Date: …`, `**Status:** …`.
+static FIELD: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r"^[*_]*[A-Z][A-Za-z ]{0,30}[*_]*:(?:[*_\s]|$)").ok());
+/// A line break the writer asked for.
+const HARD: [&str; 4] = ["  ", "\\", "<br>", "<br/>"];
+
 fn is(re: &LazyLock<Option<Regex>>, line: &str) -> bool {
     re.as_ref().is_some_and(|r| r.is_match(line))
 }
@@ -52,11 +61,17 @@ struct Bounds {
 }
 
 impl Reader {
-    fn bounds(&mut self, line: &str) -> Bounds {
+    /// Whether `line` is no part of a paragraph.
+    fn alone(&mut self, line: &str) -> bool {
         let fence = line.starts_with("```") || line.starts_with("~~~");
-        let rule = is(&RULE, line);
-        let alone = [line.is_empty(), fence, self.fenced, rule].contains(&true);
+        let alone = [line.is_empty(), fence, self.fenced, is(&RULE, line)].contains(&true);
         self.fenced ^= fence;
+        alone
+    }
+
+    fn bounds(&mut self, line: &str) -> Bounds {
+        let rule = is(&RULE, line);
+        let alone = self.alone(line);
         let titled = is(&SECTION, line);
         self.section |= titled || rule;
         let parameter = self.section && is(&ENTRY, line);
@@ -81,8 +96,7 @@ pub fn unwrapped(text: &str, starred: bool) -> String {
         let bounds = reader.bounds(line);
         let goes_on = open.filter(|(paragraph, last)| {
             let since = |at: usize| out.get(at..).unwrap_or_default();
-            let columns = since(*last).contains('|') && line.contains('|');
-            !(bounds.opens || columns || reader.section && stands_in(since(*paragraph), line))
+            !(bounds.opens || columns(since(*last), line) || reader.section && stands_in(since(*paragraph), line))
         });
         if !out.is_empty() {
             out.push(if goes_on.is_some() { ' ' } else { '\n' });
@@ -92,6 +106,37 @@ pub fn unwrapped(text: &str, starred: bool) -> String {
         open = (!bounds.closes).then_some((goes_on.map_or(start, |(paragraph, _)| paragraph), start));
     }
     out
+}
+
+/// Two rows of a table written without its outer `|`.
+fn columns(last: &str, line: &str) -> bool {
+    last.contains('|') && line.contains('|')
+}
+
+/// `text`, Markdown prose, with each line break inside a paragraph as a space:
+/// byte for byte as long, so an offset in one is an offset in the other.
+pub fn flowed(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut reader = Reader::default();
+    let mut last: Option<&str> = None;
+    for raw in text.split('\n') {
+        let line = raw.trim();
+        let alone = reader.alone(line);
+        if let Some(last) = last {
+            let ended = last.is_empty() || last.starts_with(['#', '|']) || HARD.iter().any(|h| last.ends_with(h));
+            let opens = [alone, is(&OPENS, line), is(&FIELD, line), columns(last, line)].contains(&true);
+            out.push(if ended || opens { '\n' } else { ' ' });
+        }
+        out.push_str(raw);
+        last = Some(if alone { "" } else { raw });
+    }
+    out
+}
+
+/// The line `at` is on in `text`, whose first line is `first`.
+pub fn line_at(text: &str, at: usize, first: u32) -> u32 {
+    let breaks = text.get(..at).unwrap_or_default().matches('\n').count();
+    first.saturating_add(u32::try_from(breaks).unwrap_or(u32::MAX))
 }
 
 /// Whether the paragraph so far opens by naming a default with `line` added.

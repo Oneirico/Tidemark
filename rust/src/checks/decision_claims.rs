@@ -25,7 +25,7 @@ use super::context::Ctx;
 use super::documents::{Decisions, Status};
 use super::fields::{Problems, list};
 use super::finding::{Finding, Severity};
-use super::{Check, Output};
+use super::{Check, Output, wrapped};
 use crate::lang::markdown::{Block, Document, Kind};
 use claims::{Claim, What};
 use manifests::Known;
@@ -189,8 +189,21 @@ pub(super) fn missing<'d>(
 /// is absent on purpose; "every product's `docs/kb/`" is another repository's.
 const NOT_HERE: [&str; 4] = ["no", "not", "without", "never"];
 
+/// The words before a name in its block, a paragraph's line break as the space
+/// it is: "there is no", then the name on the next line. From two lines above,
+/// which is further than any word asked for is.
+pub(super) fn before(block: &Block, claim: &Claim) -> String {
+    let (above, after) = block.text.split_at_checked(claim.at).unwrap_or_default();
+    let start = above.rmatch_indices('\n').nth(2).map_or(0, |(i, _)| i + 1);
+    let end = claim.at + after.find('\n').unwrap_or(after.len());
+    let mut text = wrapped::flowed(block.text.get(start..end).unwrap_or_default());
+    text.truncate(claim.at - start);
+    text
+}
+
 pub(super) fn disowned(block: &Block, claim: &Claim) -> bool {
-    let before = block.text.get(..claim.at).unwrap_or_default().trim_end_matches(['`', '[', ' ']);
+    let before = before(block, claim);
+    let before = before.trim_end_matches(['`', '[', ' ']);
     let word = before.rsplit(|c: char| c.is_whitespace() || c == '(').next().unwrap_or_default().to_lowercase();
     NOT_HERE.contains(&word.as_str()) || word.ends_with("'s") || word.ends_with("’s")
 }

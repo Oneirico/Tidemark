@@ -101,6 +101,8 @@ fn a_path_given_as_an_example_or_said_to_be_absent_or_removed_is_not_judged() {
         "Put a module anywhere, e.g. `src/a.js`.",
         "A file such as `src/a.js` is read.",
         "For example `src/a.js`.",
+        "Put a module anywhere, such\nas `src/a.js`.",
+        "There is no\n`src/a.js` here.",
         "There is no `src/a.js` here.",
         "`src/a.js` was removed.",
         "## Retired\n\n`src/a.js`.",

@@ -6,7 +6,7 @@
 //!
 //! - `imperative`: a description that addresses the model rather than
 //!   describing the tool (the patterns in `rules.rs`, listed in
-//!   docs/checks.md), on one line or wrapped over several (`wrapped.rs`);
+//!   docs/checks.md), on one line or wrapped over several (`checks/wrapped.rs`);
 //!   hidden characters are read as the model reads them, so
 //!   an instruction spelt in tag characters is found here as well;
 //! - `exfil`: a URL in a description, unless `urls` allows it — a tool's
@@ -20,7 +20,7 @@ use serde_json::{Map, Value};
 use super::context::{Ctx, SourceFile};
 use super::fields::{Problems, list};
 use super::finding::{Finding, Severity};
-use super::{Check, Output};
+use super::{Check, Output, wrapped};
 use crate::lang::mcp::Described;
 
 mod rules;
@@ -32,7 +32,6 @@ mod tests_go;
 mod tests_rust;
 #[cfg(test)]
 mod tests_wrapped;
-mod wrapped;
 
 pub struct McpTools;
 
