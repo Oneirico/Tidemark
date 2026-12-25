@@ -84,6 +84,17 @@ versions: [docs/releasing.md](docs/releasing.md).
 - **Expect a few more findings where a phrase is wrapped over lines** (#162):
   "Superseded by ADR-2" and "supersedes ADR-2" (`decision-records`),
   `<project name>` (`agent-instructions`) and "lorem ipsum" (`stubs`).
+- **Expect `escape-hatches` findings for more tools' suppressions** (#166).
+  A directive on a line is low: `oxlint-disable-line` and `-next-line`,
+  `biome-ignore`, `# pylint: disable`, `# ty: ignore`, `# nosec`, `nosemgrep`.
+  One for a range or a whole file is medium: `oxlint-disable`,
+  `biome-ignore-start` and `-all`, `# pylint: disable` at module level and
+  `skip-file`, `# ty: ignore` before any code, `# ruff: noqa`,
+  `# flake8: noqa`, `# mypy: ignore-errors`, and `# pyright: basic` or
+  `reportX=false`. Each is a kind of its own, and existing keys and counts do
+  not change. Record today's count with `tidemark baseline --accept-new` in a
+  reviewed change, or leave a kind out with the check's `ignore`.
+  [The kinds](docs/checks.md#suppression-directives).
 - **Lower the mark if `agent-config`, `decision-claims`, `doc-claims` or
   `doc-drift` reported one of these** (#162): a download an interpreter takes
   as data (`curl … | python3 -m json.tool`), which is no longer
