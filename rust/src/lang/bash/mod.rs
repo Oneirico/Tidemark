@@ -42,6 +42,7 @@ pub static BASH: Pack = Pack {
         literals: None,
         classes: None,
         mcp: None,
+        routes: None,
     },
 };
 

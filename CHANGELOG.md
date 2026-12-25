@@ -8,6 +8,23 @@ versions: [docs/releasing.md](docs/releasing.md).
 ## [Unreleased]
 
 ### Adopters must
+- **Expect findings from the new check `http-api`** (#202) in a repository
+  that registers HTTP routes in JavaScript or TypeScript (Fastify, Express,
+  Koa's router, Hono). It judges an API's design from the routes: a verb the
+  method already says in a path (`crud-verb`), a GET that names a change
+  (`unsafe-get`) or reads a body (`get-with-body`), a request body handed on
+  with no schema (`unchecked-body`), all medium; an action after an
+  identifier (`action`), a POST to one item (`post-to-item`), a trailing
+  slash and paths in mixed case, all low. And once for the repository,
+  `undescribed` (medium): routes, and no OpenAPI description, neither an
+  `openapi.*` or `swagger.*` file nor a package that generates one. To look
+  before it gates, put it in report-only mode with an end date
+  (`"http-api": { "mode": "report-only", "until": "YYYY-MM-DD" }`); then
+  record today's count with `tidemark baseline --accept-new` in a reviewed
+  change. `allow` takes the words an API has in its paths by design,
+  `descriptions` a description under another name, `ignore` a rule the
+  repository does not hold itself to.
+  [The rules](docs/checks.md#the-rules-of-http-api).
 - **Expect `style-literals` findings for tokens nothing defines** (#146). The
   new kind `undefined-token` (medium, keyed by the token) is `var(--x)`
   without a fallback, in a stylesheet or a style object, where nothing in the

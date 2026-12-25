@@ -23,6 +23,7 @@ pub mod mutation;
 pub mod packages;
 mod query;
 pub mod records;
+pub mod routes;
 pub mod seams;
 pub mod shape;
 pub mod styles;
