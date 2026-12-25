@@ -329,7 +329,7 @@ impl Read<'_, '_> {
     fn only_mocks(&self, tests: Vec<Asserted>) -> Vec<Finding> {
         let Ok(on_mock) = Regex::new(self.mocks.on_mock) else { return Vec::new() };
         let mut out = Vec::new();
-        for Asserted { test, said } in tests {
+        for Asserted { test, said, .. } in tests {
             if said.is_empty() || !said.iter().all(|s| on_mock.is_match(s)) {
                 continue;
             }

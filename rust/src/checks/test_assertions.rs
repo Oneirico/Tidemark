@@ -5,7 +5,13 @@
 //!
 //!   none     no assertion in the test's body — medium;
 //!   trivial  only assertions that cannot fail usefully (`toBeDefined()`,
-//!            `toBeTruthy()`, `assert True`, `assert.ok(true)`) — low.
+//!            `toBeTruthy()`, `assert True`, `assert.ok(true)`) — low;
+//!   replaced a later function of the same name takes the test's place, so it
+//!            never runs — medium (Python, #168);
+//!   caught   every assertion is in a `try` that swallows its failure —
+//!            medium (Python, #168).
+//!
+//! A test is reported once, as the first of these that it is.
 //!
 //! Julia's tests are assertions (`@test`), so there is nothing to check.
 //! Helpers that assert on a test's behalf are named in `assertions` — and
@@ -39,7 +45,7 @@ impl Check for TestAssertions {
         "Every test asserts something"
     }
     fn description(&self) -> &'static str {
-        "Tests with no assertion, or only assertions that cannot fail usefully."
+        "Tests with no assertion, only assertions that cannot fail usefully or whose failure a `try` swallows, and tests a later function of the same name replaces."
     }
     fn reads(&self) -> super::Reads {
         super::Reads::Code(&[super::Need::ASSERTS])
@@ -110,10 +116,11 @@ impl Rules<'_> {
     }
 }
 
-/// A test, and its assertions: each whole chain's text, whitespace collapsed.
+/// A test, and its assertions: each whole chain, and its text, whitespace collapsed.
 pub(super) struct Asserted<'t> {
     pub test: Test<'t>,
     pub said: Vec<String>,
+    nodes: Vec<Node<'t>>,
 }
 
 /// Every test with a body, and what it asserts — directly, or through a
@@ -136,14 +143,14 @@ pub(super) fn asserted<'t>(
     for test in tests {
         let Some(body) = test.body else { continue };
         let mut seen = HashSet::new();
-        let said = sites
+        let nodes: Vec<Node> = sites
             .iter()
             .filter(|s| within(&s.node, Span::of(&body)) && rules.asserts(s))
             .map(|s| chain_of(s.node))
             .filter(|c| seen.insert(c.id()))
-            .map(|n| collapse(text_of(&n, &file.text)))
             .collect();
-        out.push(Asserted { test, said });
+        let said = nodes.iter().map(|n| collapse(text_of(n, &file.text))).collect();
+        out.push(Asserted { test, said, nodes });
     }
     out
 }
@@ -186,8 +193,8 @@ fn judge(
 ) -> Vec<Finding> {
     let Ok(trivial) = Regex::new(asserts.trivial) else { return Vec::new() };
     let mut out = Vec::new();
-    for Asserted { test, said } in asserted(file, tree, asserts, configured, imported) {
-        let name = test.name.unwrap_or_else(|| "<unnamed>".to_owned());
+    for Asserted { test, said, nodes } in asserted(file, tree, asserts, configured, imported) {
+        let name = test.name.clone().unwrap_or_else(|| "<unnamed>".to_owned());
         let line = u32::try_from(test.node.start_position().row.saturating_add(1)).unwrap_or(u32::MAX);
         let finding =
             |rule, severity, message: String| Finding::new(ID, rule, severity, &file.rel, line, &name, &message);
@@ -199,9 +206,27 @@ fn judge(
             let what: String = said.first().map(|s| s.chars().take(60).collect()).unwrap_or_default();
             let message = format!("\"{name}\" asserts only what cannot fail usefully ({what})");
             out.push(finding("trivial", Severity::Low, message));
+        } else {
+            let real = nodes.iter().zip(&said).filter(|(_, s)| !trivial.is_match(s)).map(|(n, _)| *n).collect();
+            if let Some((rule, why)) = hollow(file, &test, real) {
+                out.push(finding(rule, Severity::Medium, format!("\"{name}\" {why}")));
+            }
         }
     }
     out
+}
+
+/// Why a test cannot fail though its assertions (`real`) could, where its
+/// language says: (rule, why).
+fn hollow(file: &SourceFile, test: &Test, real: Vec<Node>) -> Option<(&'static str, &'static str)> {
+    let cap = file.pack.caps.testing?.hollow?;
+    if (cap.replaced)(test.node, &file.text) {
+        return Some(("replaced", "never runs — a later function of the same name replaces it; rename one of them"));
+    }
+    (cap.caught)(test.body?, &real, &file.text).then_some((
+        "caught",
+        "cannot fail — every assertion is in a `try` that swallows its failure; let the failure out of the handler",
+    ))
 }
 
 fn sites<'t>(file: &SourceFile, tree: &'t Tree, asserts: &Asserts) -> Vec<Site<'t>> {
@@ -260,3 +285,5 @@ mod imported;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_hollow;

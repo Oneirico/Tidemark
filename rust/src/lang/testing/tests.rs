@@ -10,6 +10,7 @@ fn every_query_compiles_on_every_grammar_of_its_pack() {
         let mut queries = vec![cap.equality, cap.golden.missing, cap.golden.write, cap.sleeps, cap.snapshots];
         queries.extend(cap.asserts.map(|a| a.query));
         queries.extend(cap.mocks.iter().flat_map(|m| [m.calls, m.bindings]));
+        queries.extend(cap.hollow.iter().flat_map(|h| [h.conditions, h.rebinds]));
         for ext in pack.extensions {
             for q in &queries {
                 if let Err(e) = compile(pack, &format!("a{ext}"), q) {

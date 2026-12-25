@@ -14,6 +14,7 @@ pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
     snapshots: SNAPSHOTS,
     mocks: None,
     runs: None,
+    hollow: None,
 });
 
 /// `@test a == b`, and `@test(a == b)`.

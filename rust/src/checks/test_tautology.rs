@@ -10,6 +10,9 @@
 //!                  Not a member of a name the file assigns: `out.TMPDIR`,
 //!                  after `const out = judgeEnv(…)`, is what the code made of
 //!                  its input (#115);
+//!   always-true    a condition that holds whatever the code does
+//!                  (`assert x == 2 or True`, `assert len(x) >= 0`), in
+//!                  Python (#168) — low;
 //!   self-golden    a test that writes its golden fixture when the fixture is
 //!                  missing, then compares the code with what the code just
 //!                  wrote — medium: delete the fixture and the test passes.
@@ -50,7 +53,7 @@ impl Check for TestTautology {
         "Tests can fail"
     }
     fn description(&self) -> &'static str {
-        "Assertions of an expression against itself, of a constant against its own literal, and golden fixtures a test regenerates when missing."
+        "Assertions of an expression against itself, of a constant against its own literal, of a condition that is always true, and golden fixtures a test regenerates when missing."
     }
     fn reads(&self) -> super::Reads {
         super::Reads::Code(&[super::Need::TESTING])
@@ -74,7 +77,8 @@ impl Check for TestTautology {
         let mut out = Vec::new();
         for file in ctx.files.iter().filter(|f| f.is_test) {
             let Some(cap) = file.pack.caps.testing else { continue };
-            out.extend(equalities(file, cap).into_iter().chain(goldens(file, cap)).map(Output::Finding));
+            let found = equalities(file, cap).into_iter().chain(conditions(file, cap)).chain(goldens(file, cap));
+            out.extend(found.map(Output::Finding));
         }
         out
     }
@@ -143,6 +147,21 @@ fn tautology(a: &str, b: &str, assigned: &dyn Fn(&str) -> bool) -> Option<(&'sta
     Some(("constant-echo", name.to_owned(), message))
 }
 
+fn conditions(file: &SourceFile, cap: &Testing) -> Vec<Finding> {
+    let (Some(tree), Some(hollow)) = (&file.parsed().tree, cap.hollow) else { return Vec::new() };
+    let builtin = captures(file.pack, &file.rel, tree, &file.text, hollow.rebinds).is_empty();
+    let mut out = Vec::new();
+    for m in captures(file.pack, &file.rel, tree, &file.text, hollow.conditions) {
+        let (Some(assert), Some(condition)) = (m.get("assert"), m.get("condition")) else { continue };
+        let Some(condition) = (hollow.always)(condition, &file.text, builtin) else { continue };
+        let key = norm(text_of(&condition, &file.text));
+        let shown: String = text_of(&condition, &file.text).chars().take(60).collect();
+        let message = format!("`{shown}` is always true — the assertion cannot fail");
+        out.push(Finding::new(ID, "always-true", Severity::Low, &file.rel, line_of(&assert), &key, &message));
+    }
+    out
+}
+
 fn goldens(file: &SourceFile, cap: &Testing) -> Vec<Finding> {
     let Some(tree) = &file.parsed().tree else { return Vec::new() };
     let writes: Vec<_> = captures(file.pack, &file.rel, tree, &file.text, cap.golden.write)
@@ -166,3 +185,5 @@ fn goldens(file: &SourceFile, cap: &Testing) -> Vec<Finding> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_always;

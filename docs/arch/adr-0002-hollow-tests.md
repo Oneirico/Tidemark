@@ -40,7 +40,7 @@ Five checks, each a pure function of the files, over TS/JS, Python and Julia:
 |---|---|---|
 | `source-pins` | a test asserts that ONE production file's text **contains** something, the file being read by a literal path or through a helper or variable derived from one | the target path; measure = pins |
 | `dark-tests` | tests skipped unless an environment variable is set, where no CI file names it | the variable; measure = tests gated |
-| `test-tautology` | `self-equal`, `constant-echo`, `self-golden` | the expression / constant / fixture |
+| `test-tautology` | `self-equal`, `constant-echo`, `self-golden`; `always-true` in Python (#168) | the expression / constant / fixture / condition |
 | `test-sleeps` | a fixed sleep in a test | the sleep as written |
 | `test-only-code` | a runtime module that tests import and nothing else does | the module |
 
