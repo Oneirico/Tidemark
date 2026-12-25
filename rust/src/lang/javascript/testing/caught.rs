@@ -134,6 +134,16 @@ impl<'s> Told<'s> {
         }
     }
 
+    /// `callee` is given `args` after the `try`, and may fail over what they hold.
+    fn give(&mut self, callee: Node, args: Node, place: Place, text: &'s str) {
+        if place.covered || place.handling || only_says(callee, text) {
+            return;
+        }
+        let mut cursor = args.walk();
+        let names = args.named_children(&mut cursor).filter(|a| a.kind() == "identifier");
+        self.given.extend(names.map(|a| text_of(&a, text)));
+    }
+
     /// Whether nobody hears of the failure: no caller, no callback.
     fn nobody(&self, names: &HashSet<&str>, test: usize) -> bool {
         // `expect` as a parameter is the runner's own, which may only record.
@@ -273,11 +283,7 @@ fn calls<'s>(call: Node, place: Place, text: &'s str, told: &mut Told<'s>) -> bo
         return false;
     };
     signals(args, place, text, told);
-    if !place.covered && !place.handling && !only_says(callee, text) {
-        let mut cursor = args.walk();
-        let names = args.named_children(&mut cursor).filter(|a| a.kind() == "identifier");
-        told.given.extend(names.map(|a| text_of(&a, text)));
-    }
+    told.give(callee, args, place, text);
     match callee.kind() {
         "identifier" => {
             let name = text_of(&callee, text);
