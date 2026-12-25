@@ -2,6 +2,8 @@
 //! and the shapes of a test that cannot fail (`test-count`, `test-assertions`,
 //! `test-sleeps`, `test-tautology`, `test-mirror`, `test-mocks`, `property-runs`). Read from the tree, so a test named in a
 //! comment or a string is not a test.
+use std::collections::HashSet;
+
 use tree_sitter::{Node, Tree};
 
 use super::Pack;
@@ -77,21 +79,30 @@ pub struct Spies {
 /// The shapes of a test that cannot fail that only the language's own rules
 /// tell from one that can (#168).
 pub struct Hollow {
+    /// None for a language where no condition is judged.
+    pub always: Option<&'static Always>,
+    /// The names, as `@name`, that show what a file's assertions are where
+    /// that decides whether they throw; None where they always do.
+    pub names: Option<&'static str>,
+    /// Whether nothing in a test's body can fail it, given the assertions in
+    /// it and the file's `names`: a `try` around each swallows its failure.
+    pub caught: fn(Node, &[Node], &str, &HashSet<&str>) -> bool,
+    /// Whether a later function of the same name takes the test's place, so
+    /// that it never runs. None where a test is not defined by its name.
+    pub replaced: Option<fn(Node, &str) -> bool>,
+}
+
+/// Conditions that hold whatever the code does.
+pub struct Always {
     /// An assertion that something is true, as `@assert`, and what, as `@condition`.
     pub conditions: &'static str,
-    /// Where a file gives a builtin that `always` relies on (Python's `len`)
+    /// Where a file gives a builtin that `holds` relies on (Python's `len`)
     /// a meaning of its own.
     pub rebinds: &'static str,
     /// A condition that holds whatever the code does (`x == 2 or True`),
     /// without the parentheses around it; None for one that may not. The last
     /// argument says that the file has no `rebinds`.
-    pub always: for<'t> fn(Node<'t>, &str, bool) -> Option<Node<'t>>,
-    /// Whether nothing in a test's body can fail it, given the assertions in
-    /// it: a `try` around each swallows its failure.
-    pub caught: fn(Node, &[Node], &str) -> bool,
-    /// Whether a later function of the same name takes the test's place, so
-    /// that it never runs.
-    pub replaced: fn(Node, &str) -> bool,
+    pub holds: for<'t> fn(Node<'t>, &str, bool) -> Option<Node<'t>>,
 }
 
 /// A test that writes its expected file when the file is missing.

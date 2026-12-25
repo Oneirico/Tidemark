@@ -170,7 +170,7 @@ A test suite that can still fail: no deleted tests, no assertions that cannot fa
 | Check | Finds | Practice |
 |---|---|---|
 | `test-count` | A test file's number of tests falling — a test deleted to get to green | Implement TDD; automate test checks |
-| `test-assertions` | Tests that assert nothing, or only what cannot fail (`toBeDefined()`, `assert True`). In Python also a test whose every assertion is in a `try` that swallows its failure (`caught`), and one a later function of the same name in the same module or class replaces, so it never runs (`replaced`): [what passes](#python-tests-that-cannot-fail) | Consistent testing strategy |
+| `test-assertions` | Tests that assert nothing, or only what cannot fail (`toBeDefined()`, `assert True`). In Python and TS/JS also a test whose every assertion is in a `try` that swallows its failure (`caught`: what passes in [Python](#python-tests-that-cannot-fail) and in [TS/JS](#javascript-and-typescript-tests-that-cannot-fail)), and in Python one a later function of the same name in the same module or class replaces, so it never runs (`replaced`) | Consistent testing strategy |
 | `source-pins` | A test that reads one production file as text and asserts it *contains* something — it passes when the line becomes conditional. Bans (`doesNotMatch`) and walks over a whole tree are guardrails and pass. Python, TS/JS, Julia, Rust (`include_str!`, `include_bytes!`, `fs::read*` of a literal path, asserted with `assert!` and its family; `assert!(!…)` is a ban) and Go (`os.ReadFile` of a literal `.go` path, asserted with testify or an `if … { t.Error(…) }`; `Not…`, `False` and an `if` on the text being there are bans) | Test behaviour, not spelling ([ADR-0002](arch/adr-0002-hollow-tests.md)) |
 | `dark-tests` | Tests skipped unless an environment variable is set that no CI file names — they run nowhere. Python, TS/JS, Julia, Rust and Go: a Go test that skips or returns when an `os.Getenv` or `os.LookupEnv` variable is unset (through a helper that calls `t.Skip` too), and a `_test.go` file whose `//go:build` line requires one tag of the repository's own that no CI file passes with `-tags` (keyed by the tag); a Rust test that returns early when a variable is unset (`if env::var("X").is_err() { return; }`, `let Ok(x) = env::var("X") else { return };`), and a bare `#[ignore]` unless a CI file passes `--ignored` or `--include-ignored`; `#[ignore = "why"]` gives its reason and is not reported. Rust tests are read in the files `tests` names, not inline `#[cfg(test)]` modules of runtime files | Automate test checks |
 | `test-tautology` | An expression asserted equal to itself, a constant to its own literal, in Python a condition that is always true (`x == 2 or True`, `len(x) >= 0`: `always-true`), a golden fixture the test rewrites when missing | Tests that can fail |
@@ -181,8 +181,9 @@ A test suite that can still fail: no deleted tests, no assertions that cannot fa
 
 ### Python tests that cannot fail
 
-Three kinds are read in Python only. A test is reported by `test-assertions`
-once, under the first that applies of `none`, `trivial`, `replaced`, `caught`.
+`always-true` and `replaced` are read in Python only. A test is reported by
+`test-assertions` once, under the first that applies of `none`, `trivial`,
+`replaced`, `caught`.
 
 - **`always-true`** (`test-tautology`, low, keyed by the condition): `assert`
   or `self.assertTrue` of an `or` with a constant that counts as true (`True`,
@@ -203,6 +204,29 @@ once, under the first that applies of `none`, `trivial`, `replaced`, `caught`.
   `try` pass, and so does a test that something keeps before it is replaced: a
   decorator (`@test()`, `@overload`, any but pytest's marks, `patch`,
   unittest's skips and Hypothesis's) or a statement that names it.
+
+### JavaScript and TypeScript tests that cannot fail
+
+**`caught`** (`test-assertions`, medium, keyed by the test): every assertion is
+an `expect` or `assert` in the block of a `try` whose `catch` lets nothing out.
+A test passes when something may still fail it:
+
+- **The handler**: it throws, asserts, calls a function whose name starts with
+  `fail`, or gives the error to a function of its own (`handle(e)`), unless
+  that is named for logging. `expect(true).toBe(true)` is no assertion.
+- **The rest of the test**: an assertion or a `throw` outside the block,
+  `expect.assertions(n)`, a returned promise, or a wait or query that throws
+  (`waitFor…`, `getBy…`, `findBy…`).
+- **What hears of the failure**: `done(e)`, `reject(e)`, a `done()` or
+  `resolve()` called only when nothing failed, a value the function that holds
+  the `try` returns, a variable the test does not declare (`errors.push(e)`),
+  or a `while` loop that tries again.
+- **An assertion no `try` stops**: `expect.soft`, a promise not awaited
+  (`expect(p).resolves…`), or one in a callback inside the block.
+
+Jasmine's global `expect` records a failure and does not throw. So a file is
+read only where it imports or declares its `expect` or `assert`, or uses
+`jest.` or `vi.`. A promise's own `.catch(() => {})` is not read.
 
 ## Documents
 

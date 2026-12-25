@@ -148,12 +148,14 @@ fn tautology(a: &str, b: &str, assigned: &dyn Fn(&str) -> bool) -> Option<(&'sta
 }
 
 fn conditions(file: &SourceFile, cap: &Testing) -> Vec<Finding> {
-    let (Some(tree), Some(hollow)) = (&file.parsed().tree, cap.hollow) else { return Vec::new() };
-    let builtin = captures(file.pack, &file.rel, tree, &file.text, hollow.rebinds).is_empty();
+    let (Some(tree), Some(always)) = (&file.parsed().tree, cap.hollow.and_then(|h| h.always)) else {
+        return Vec::new();
+    };
+    let builtin = captures(file.pack, &file.rel, tree, &file.text, always.rebinds).is_empty();
     let mut out = Vec::new();
-    for m in captures(file.pack, &file.rel, tree, &file.text, hollow.conditions) {
+    for m in captures(file.pack, &file.rel, tree, &file.text, always.conditions) {
         let (Some(assert), Some(condition)) = (m.get("assert"), m.get("condition")) else { continue };
-        let Some(condition) = (hollow.always)(condition, &file.text, builtin) else { continue };
+        let Some(condition) = (always.holds)(condition, &file.text, builtin) else { continue };
         let key = norm(text_of(&condition, &file.text));
         let shown: String = text_of(&condition, &file.text).chars().take(60).collect();
         let message = format!("`{shown}` is always true — the assertion cannot fail");

@@ -1,7 +1,7 @@
 //! The `testing` capability for JavaScript and TypeScript (see ../testing.rs).
 use tree_sitter::Node;
 
-use crate::lang::testing::{Asserts, Golden, Mocks, Spies, Test, Testing};
+use crate::lang::testing::{Asserts, Golden, Hollow, Mocks, Spies, Test, Testing};
 use crate::lang::text_of;
 
 pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
@@ -22,7 +22,7 @@ pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
         restores: RESTORES,
     }),
     runs: Some(RUNS),
-    hollow: None,
+    hollow: Some(&Hollow { always: None, names: Some(caught::NAMES), caught: caught::caught, replaced: None }),
 });
 
 /// Calls, and `.should` chains, which assert without a call of their own.
@@ -255,5 +255,6 @@ const SNAPSHOTS: &str = r#"
     (#match? @_m "^(?:toMatch|toThrowErrorMatching)(?:Inline)?Snapshot$|^toMatchFileSnapshot$"))) @snapshot
 "#;
 
+mod caught;
 #[cfg(test)]
 mod tests;
