@@ -43,7 +43,7 @@
                   "type": "array"
                 },
                 "files": {
-                  "description": "Globs of the agent settings files to read. Replaces the default list (`.claude/settings.json`, `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, `.gemini/settings.json`).",
+                  "description": "Globs of the agent settings files to read. Replaces the default list (`.claude/settings.json`, `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, `.gemini/settings.json`, `.codex/hooks.json`, `**/hooks/hooks.json`).",
                   "items": {
                     "type": "string"
                   },

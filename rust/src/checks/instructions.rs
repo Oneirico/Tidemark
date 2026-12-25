@@ -30,9 +30,17 @@ pub const FILES: [&str; 11] = [
 
 /// The committed agent settings whose format is documented: Claude Code's
 /// project settings and MCP servers, and the MCP files of Cursor, VS Code and
-/// Gemini CLI. A local settings file is a developer's own and is not committed.
-pub const SETTINGS: [&str; 5] =
-    [".claude/settings.json", ".mcp.json", ".cursor/mcp.json", ".vscode/mcp.json", ".gemini/settings.json"];
+/// Gemini CLI, Codex's hooks, and the hooks of a plugin, whose folder may be
+/// anywhere. A local settings file is a developer's own and is not committed.
+pub const SETTINGS: [&str; 7] = [
+    ".claude/settings.json",
+    ".mcp.json",
+    ".cursor/mcp.json",
+    ".vscode/mcp.json",
+    ".gemini/settings.json",
+    ".codex/hooks.json",
+    "**/hooks/hooks.json",
+];
 
 /// The globs under `key` in `settings`, or `default` when it is not given.
 pub fn globs(settings: &Map<String, Value>, key: &str, default: &[&str]) -> Vec<String> {

@@ -35,6 +35,8 @@ mod skills;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_hooks;
+#[cfg(test)]
 mod tests_lines;
 #[cfg(test)]
 mod tests_skills;
@@ -75,7 +77,7 @@ impl Check for AgentConfig {
     }
     fn settings(&self) -> Value {
         serde_json::json!({
-            FILES: list("Globs of the agent settings files to read. Replaces the default list (`.claude/settings.json`, `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, `.gemini/settings.json`)."),
+            FILES: list("Globs of the agent settings files to read. Replaces the default list (`.claude/settings.json`, `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, `.gemini/settings.json`, `.codex/hooks.json`, `**/hooks/hooks.json`)."),
             INSTRUCTIONS: list("Globs of the files agents load as instructions, whose front matter, shell blocks and bundled scripts are read. Replaces the default list, the one doc-claims and hidden-unicode read (AGENTS.md, CLAUDE.md, .claude/skills/**, .claude/agents, .claude/commands, …)."),
         })
     }
@@ -89,7 +91,7 @@ impl Check for AgentConfig {
         let placed =
             |rel: &str, text: &str| skills::items(rel, text, &skills).into_iter().map(|(row, i)| (Some(row), i));
         let read = configs.into_iter().map(|(rel, text)| {
-            let items: Vec<_> = read::items(&text).into_iter().map(|item| (None, item)).collect();
+            let items: Vec<_> = read::items(&rel, &text).into_iter().map(|item| (None, item)).collect();
             (items, rel, text)
         });
         let taught = taught.into_iter().map(|(rel, text)| (placed(&rel, &text).collect(), rel, text));
@@ -119,6 +121,12 @@ pub(super) struct Hit {
 fn judge(item: &Item, exists: &dyn Fn(&str) -> bool) -> Vec<Hit> {
     match item {
         Item::Command { text, cwd } => command(text, cwd.as_deref(), exists),
+        Item::Plugin { text, roots } => {
+            let scripts = rules::plugin_scripts(text, roots).into_iter();
+            let absent = scripts.filter(|(_, paths)| !paths.iter().any(|p| exists(p)));
+            let absent = absent.filter_map(|(written, paths)| Some(not_there(written, paths.into_iter().next()?)));
+            piped(text).into_iter().chain(absent).collect()
+        }
         // What a script runs by path is the script's business: only a download is judged.
         Item::Bundled(line) => piped(line).into_iter().collect(),
         Item::Skill { text, dir } => piped(text).into_iter().chain(skill_scripts(text, dir, exists)).collect(),
@@ -217,16 +225,20 @@ fn missing(text: &str, cwd: Option<&str>, exists: &dyn Fn(&str) -> bool) -> Vec<
     let mut hits = Vec::new();
     for (written, path) in rules::scripts(text, cwd) {
         if !exists(&path) {
-            hits.push(Hit {
-                kind: "missing-script",
-                message: format!("`{written}` is not in the tree: the command fails, or runs what is put there later."),
-                near: written,
-                what: path,
-                line: None,
-            });
+            hits.push(not_there(written, path));
         }
     }
     hits
+}
+
+fn not_there(written: String, path: String) -> Hit {
+    Hit {
+        kind: "missing-script",
+        message: format!("`{written}` is not in the tree: the command fails, or runs what is put there later."),
+        near: written,
+        what: path,
+        line: None,
+    }
 }
 
 /// `from`: the 0-based row what was judged starts on. A settings file is read as

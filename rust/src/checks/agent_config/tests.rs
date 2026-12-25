@@ -41,7 +41,7 @@ pub(super) fn findings(files: &[(&str, &str)]) -> Vec<String> {
     findings_with(files, "{}")
 }
 
-fn hook(command: &str) -> String {
+pub(super) fn hook(command: &str) -> String {
     let command = serde_json::to_string(command).unwrap();
     format!(
         "{{\n  \"hooks\": {{\n    \"PreToolUse\": [\n      {{ \"matcher\": \"Bash\", \"hooks\": [\n        {{ \"type\": \"command\", \"command\": {command} }}\n      ] }}\n    ]\n  }}\n}}\n"

@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 
 use regex::{Match, Regex};
 
-use super::data::only_reads;
+use super::data::{only_prints, only_reads};
 use super::shell::Command;
 
 /// A download piped into a shell or an interpreter, `sudo` or a path before it.
@@ -27,7 +27,8 @@ fn reads_data(found: &str, rest: &str) -> bool {
 
 /// The download and what runs it, spaces collapsed, if `text` has one.
 pub fn pipes_to_shell(text: &str) -> Option<String> {
-    let runs = |m: &Match| !reads_data(m.as_str(), text.get(m.end()..).unwrap_or_default());
+    let runs =
+        |m: &Match| !reads_data(m.as_str(), text.get(m.end()..).unwrap_or_default()) && !only_prints(text, m.range());
     let found = [&PIPED, &SUBSTITUTED].into_iter().find_map(|re| re.as_ref()?.find_iter(text).find(runs))?;
     Some(collapsed(found.as_str()))
 }
@@ -64,14 +65,31 @@ const BUILT: &[&str] = &["node_modules", "dist", "build", "out", "target", ".ven
 /// The variables a hook or a server is given for the project's root.
 const ROOT: &[&str] = &["$CLAUDE_PROJECT_DIR/", "${CLAUDE_PROJECT_DIR}/", "${workspaceFolder}/", "$PWD/", "${PWD}/"];
 
+/// What ends one simple command and starts the next.
+const SEPARATORS: [char; 9] = ['|', ';', '&', '(', ')', '<', '>', '`', '\n'];
+
 /// `(as written, path from the root)` of each script `text` runs from the
 /// repository: a program given by a path (`./x.sh`), or the script an
 /// interpreter is given (`node x.mjs`). A program named without a `/` is
 /// looked up on `PATH`, and a file a command only reads or writes is not run.
 pub fn scripts(text: &str, cwd: Option<&str>) -> Vec<(String, String)> {
     let unquoted: String = text.chars().filter(|c| !matches!(c, '"' | '\'')).collect();
-    let segments = unquoted.split(['|', ';', '&', '(', ')', '<', '>', '`', '\n']);
+    let segments = unquoted.split(SEPARATORS);
     segments.filter_map(run_by).filter_map(|word| Some((word.to_owned(), script(word, cwd)?))).collect()
+}
+
+/// The variable a plugin's hook is given for the plugin's root.
+const PLUGIN_ROOT: &[&str] = &["$CLAUDE_PLUGIN_ROOT/", "${CLAUDE_PLUGIN_ROOT}/"];
+
+/// The scripts a plugin's hook runs from the plugin's root, as written, each
+/// with its path from every one of `roots`.
+pub fn plugin_scripts(text: &str, roots: &[String]) -> Vec<(String, Vec<String>)> {
+    let unquoted: String = text.chars().filter(|c| !matches!(c, '"' | '\'')).collect();
+    let words = unquoted.split(SEPARATORS).filter_map(run_by);
+    let from_root = words.filter_map(|w| Some((w, PLUGIN_ROOT.iter().find_map(|r| w.strip_prefix(r))?)));
+    from_root
+        .map(|(word, rest)| (word.to_owned(), roots.iter().filter_map(|root| script(rest, Some(root))).collect()))
+        .collect()
 }
 
 /// Whether what `before` ends with leaves the next word to name a program: the
