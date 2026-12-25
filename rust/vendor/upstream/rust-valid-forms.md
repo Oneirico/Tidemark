@@ -23,5 +23,5 @@ The parser grows by under 2 %.
 
 Test: one corpus case for each. With the fixes of #271, #281, #282, #312, #317
 and #319, over the 25,530 Rust files of a cargo registry, files with an error
-went from 2,107 to 95 and none gained one; the clean files' trees are the same
+went from 2,127 to 97 and none gained one; the clean files' trees are the same
 but for `where (): …`, which was a tuple type with a missing name.

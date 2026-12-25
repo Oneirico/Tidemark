@@ -31,8 +31,8 @@ corpus). `src/` is generated; nothing else differs from upstream.
 Left as they are: `safe fn` in an `unsafe extern` block (PR #256 makes `safe` a
 keyword), `parse::<raw>()`, `try!(…)`, and a `$` alone among a macro's tokens.
 
-Checked: over the 25,530 Rust files of the crates in a cargo registry, 2,107 had
-a syntax error and 95 have one now; none gained one. Of the clean ones, 18 have
+Checked: over the 25,530 Rust files of the crates in a cargo registry, 2,127 had
+a syntax error and 97 have one now; none gained one. Of the clean ones, 18 have
 a different tree, each at `where (): …`: the released grammar read a tuple type
 with a missing name (no error node), the patched one a unit type.
 
