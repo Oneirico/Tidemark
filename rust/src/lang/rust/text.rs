@@ -40,6 +40,7 @@ pub(in crate::lang) static CAP: Option<&Text> = Some(&Text {
     assignment,
     comparison,
     handler: Some(handler),
+    handler_calls: None,
     in_test: Some(in_test),
 });
 

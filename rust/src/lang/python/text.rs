@@ -2,6 +2,7 @@
 use tree_sitter::Node;
 
 mod directives;
+mod suppress;
 mod typing;
 
 use crate::lang::modules::inside;
@@ -18,6 +19,7 @@ pub(in crate::lang) static CAP: Option<&Text> = Some(&Text {
     assignment,
     comparison,
     handler: Some(handler),
+    handler_calls: Some(suppress::suppressed),
     in_test: None,
 });
 

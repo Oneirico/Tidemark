@@ -95,6 +95,12 @@ versions: [docs/releasing.md](docs/releasing.md).
   not change. Record today's count with `tidemark baseline --accept-new` in a
   reviewed change, or leave a kind out with the check's `ignore`.
   [The kinds](docs/checks.md#suppression-directives).
+- **Expect `error-handling` findings for `contextlib.suppress(Exception)`**
+  (#167). A `with` block under `suppress` of `Exception` or `BaseException`,
+  alone or among others, is `swallowed`, high, as `except Exception: pass` is,
+  and one step lower with a comment that gives the reason. It is known by its
+  import, under any name. Name the exception that is expected
+  (`suppress(FileNotFoundError)` passes), or waive it on its line saying why.
 - **Lower the mark if `agent-config`, `decision-claims`, `doc-claims` or
   `doc-drift` reported one of these** (#162): a download an interpreter takes
   as data (`curl … | python3 -m json.tool`), which is no longer
