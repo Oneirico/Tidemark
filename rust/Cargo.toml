@@ -21,7 +21,8 @@ tree-sitter-javascript = { path = "vendor/tree-sitter-javascript" }
 # Patched copy of the official grammar: vendor/tree-sitter-julia/TIDEMARK.md
 tree-sitter-julia = { path = "vendor/tree-sitter-julia" }
 tree-sitter-python = "0.25.0"
-tree-sitter-rust = "0.24.2"
+# Patched copy of the official grammar: vendor/tree-sitter-rust/TIDEMARK.md
+tree-sitter-rust = { path = "vendor/tree-sitter-rust" }
 # Patched copy of the official grammar: vendor/tree-sitter-typescript/TIDEMARK.md
 tree-sitter-typescript = { path = "vendor/tree-sitter-typescript" }
 

@@ -18,6 +18,9 @@ mod seams;
 mod testing;
 mod text;
 
+#[cfg(test)]
+mod tests;
+
 pub static RUST: Pack = Pack {
     id: "rust",
     extensions: &[".rs"],

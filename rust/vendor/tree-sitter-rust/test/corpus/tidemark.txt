@@ -1,0 +1,372 @@
+================================================================================
+An attribute on a field of a struct pattern
+================================================================================
+
+fn f(s: S) {
+    let S { a, #[cfg(unix)] b } = s;
+    match s {
+        S { #[allow(unused)] a, #[cfg(unix)] ref b, #[cfg(unix)] c: 3, .. } => a,
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (block
+      (let_declaration
+        (struct_pattern
+          (type_identifier)
+          (field_pattern
+            (shorthand_field_identifier))
+          (field_pattern
+            (attribute_item
+              (attribute
+                (identifier)
+                (token_tree
+                  (identifier))))
+            (shorthand_field_identifier)))
+        (identifier))
+      (expression_statement
+        (match_expression
+          (identifier)
+          (match_block
+            (match_arm
+              (match_pattern
+                (struct_pattern
+                  (type_identifier)
+                  (field_pattern
+                    (attribute_item
+                      (attribute
+                        (identifier)
+                        (token_tree
+                          (identifier))))
+                    (shorthand_field_identifier))
+                  (field_pattern
+                    (attribute_item
+                      (attribute
+                        (identifier)
+                        (token_tree
+                          (identifier))))
+                    (shorthand_field_identifier))
+                  (field_pattern
+                    (attribute_item
+                      (attribute
+                        (identifier)
+                        (token_tree
+                          (identifier))))
+                    (field_identifier)
+                    (integer_literal))
+                  (remaining_field_pattern)))
+              (identifier))))))))
+
+================================================================================
+An extern type with a visibility
+================================================================================
+
+extern "C" {
+    pub type F;
+    type G;
+    #[doc = "x"]
+    pub(crate) type H;
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (foreign_mod_item
+    (extern_modifier
+      (string_literal
+        (string_content)))
+    (declaration_list
+      (associated_type
+        (visibility_modifier)
+        (type_identifier))
+      (associated_type
+        (type_identifier))
+      (attribute_item
+        (attribute
+          (identifier)
+          (string_literal
+            (string_content))))
+      (associated_type
+        (visibility_modifier
+          (crate))
+        (type_identifier)))))
+
+================================================================================
+A lifetime first in a trait object
+================================================================================
+
+type F = dyn 'static + Fn(u8) -> bool;
+fn f(x: Box<dyn 'a + Send + Fn(&str)>) {}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (type_item
+    (type_identifier)
+    (bounded_type
+      (dynamic_type
+        (lifetime
+          (identifier)))
+      (function_type
+        (type_identifier)
+        (parameters
+          (primitive_type))
+        (primitive_type))))
+  (function_item
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (bounded_type
+              (bounded_type
+                (dynamic_type
+                  (lifetime
+                    (identifier)))
+                (type_identifier))
+              (function_type
+                (type_identifier)
+                (parameters
+                  (reference_type
+                    (primitive_type)))))))))
+    (block)))
+
+================================================================================
+Empty generic lists
+================================================================================
+
+fn g<>(c: &C<>) {
+    g::<>();
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    (identifier)
+    (type_parameters)
+    (parameters
+      (parameter
+        (identifier)
+        (reference_type
+          (generic_type
+            (type_identifier)
+            (type_arguments)))))
+    (block
+      (expression_statement
+        (call_expression
+          (generic_function
+            (identifier)
+            (type_arguments))
+          (arguments))))))
+
+================================================================================
+A negative constant argument
+================================================================================
+
+type Hours = RangedI8<-25, 25>;
+let x = RangedI16::<-5, 5>::new();
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (type_item
+    (type_identifier)
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (negative_literal
+          (integer_literal))
+        (integer_literal))))
+  (let_declaration
+    (identifier)
+    (call_expression
+      (scoped_identifier
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (negative_literal
+              (integer_literal))
+            (integer_literal)))
+        (identifier))
+      (arguments))))
+
+================================================================================
+A type with a turbofish
+================================================================================
+
+fn f() {
+    x as *const Gray::<T>;
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    (identifier)
+    (parameters)
+    (block
+      (expression_statement
+        (type_cast_expression
+          (identifier)
+          (pointer_type
+            (generic_type
+              (type_identifier)
+              (type_arguments
+                (type_identifier)))))))))
+
+================================================================================
+A unit type in a where clause
+================================================================================
+
+fn f() where (): Same<T>, (A, B): Copy {}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    (identifier)
+    (parameters)
+    (where_clause
+      (where_predicate
+        (unit_type)
+        (trait_bounds
+          (generic_type
+            (type_identifier)
+            (type_arguments
+              (type_identifier)))))
+      (where_predicate
+        (tuple_type
+          (type_identifier)
+          (type_identifier))
+        (trait_bounds
+          (type_identifier))))
+    (block)))
+
+================================================================================
+A unit struct with a where clause
+================================================================================
+
+struct S<T> where T: Copy;
+struct U;
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_item
+    (type_identifier)
+    (type_parameters
+      (type_parameter
+        (type_identifier)))
+    (where_clause
+      (where_predicate
+        (type_identifier)
+        (trait_bounds
+          (type_identifier)))))
+  (struct_item
+    (type_identifier)))
+
+================================================================================
+A trailing comma after a closure's parameters
+================================================================================
+
+let f = |a: u8, b,| a;
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    (identifier)
+    (closure_expression
+      (closure_parameters
+        (parameter
+          (identifier)
+          (primitive_type))
+        (identifier))
+      (identifier))))
+
+================================================================================
+A cast before a less-or-equal
+================================================================================
+
+let x = a as u32 <= b;
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    (identifier)
+    (binary_expression
+      (type_cast_expression
+        (identifier)
+        (primitive_type))
+      (identifier))))
+
+================================================================================
+A macro named as a primitive type
+================================================================================
+
+let x = str!["a"];
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    (identifier)
+    (macro_invocation
+      (identifier)
+      (token_tree
+        (string_literal
+          (string_content))))))
+
+================================================================================
+A captured pattern named raw
+================================================================================
+
+match k {
+    raw @ (A | B) => raw,
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (match_expression
+      (identifier)
+      (match_block
+        (match_arm
+          (match_pattern
+            (captured_pattern
+              (identifier)
+              (tuple_pattern
+                (or_pattern
+                  (identifier)
+                  (identifier)))))
+          (identifier))))))
+
+================================================================================
+A tilde in a macro's tokens
+================================================================================
+
+m!(a ~ b => ~c);
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (macro_invocation
+      (identifier)
+      (token_tree
+        (identifier)
+        (identifier)
+        (identifier)))))

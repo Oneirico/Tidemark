@@ -28,6 +28,14 @@ versions: [docs/releasing.md](docs/releasing.md).
   most from `complexity`, `size` and `tag-dispatch`, which may also count one
   more place for a finding in another file. Record today's count with
   `tidemark baseline --accept-new` in a reviewed change.
+- **Lower the mark if `parse` reported valid Rust** (#204): an attribute on a
+  field of a struct pattern (`S { a, #[cfg(unix)] b }`), `pub type F;` in an
+  `extern` block, `dyn 'static + Fn()`, empty generic lists (`C<>`, `g::<>()`),
+  a negative constant argument (`R<-25, 25>`), `struct S<T> where T: Copy;`,
+  `|a, b,| a`, `a as u32 <= b` and `str![…]` are no longer syntax errors. With a
+  strict baseline, run `tidemark baseline`. The other checks now read those
+  files whole, so **expect findings there they could not see**; record today's
+  count with `tidemark baseline --accept-new` in a reviewed change.
 - **Expect `style-literals` findings in template strings** (#151). The check
   now reads CSS written in TypeScript and JavaScript: a template tagged with
   what a style library exports (`` css`…` ``, `` styled.div`…` ``,
