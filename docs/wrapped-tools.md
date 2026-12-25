@@ -10,6 +10,9 @@ import a tool leaves that tool's entries alone.
 tidemark check --import semgrep.sarif --import bandit.sarif
 ```
 
+One file to each `--import`: a comma-separated list is read as one file name
+and fails with "No such file or directory".
+
 | SARIF says | Tidemark uses |
 |---|---|
 | `runs[].tool.driver.name` | the check: `sarif:semgrep-oss`, `sarif:gitleaks` |
@@ -236,7 +239,7 @@ token that can read the repository's settings — `repo_token` with a
 fine-grained PAT — and `publish_results` must stay off. Without it those
 checks report "inconclusive" rather than failing.
 
-**From the command line** (#197), outside the Action, SARIF needs three things
+**From the command line** (#197), outside the Action, SARIF needs two things
 together:
 
 ```bash
@@ -244,16 +247,17 @@ ENABLE_SARIF=1 GITHUB_AUTH_TOKEN="$TOKEN" scorecard \
   --repo=github.com/<owner>/<repository> \
   --format=sarif \
   --policy=scorecard-policy.yml \
-  --checks=Token-Permissions,Pinned-Dependencies,Dangerous-Workflow,Binary-Artifacts \
   > scorecard.sarif
 tidemark check --import scorecard.sarif
 ```
 
-- `ENABLE_SARIF=1`: without it `--format=sarif` and `--policy` are refused.
+- `ENABLE_SARIF=1`: without it the run ends with "unknown flag: --policy".
 - `--policy`: SARIF reports a check that scores under its policy, so there is
   no SARIF without one. The run ends with "missing policy for check: …".
-- `--checks`, naming the checks the policy has and no other: a check that ran
-  without a policy ends the run the same way.
+
+The run is then of the checks the policy names and no other, so `--checks` is
+not needed. Given, it may only name checks the policy has: one it does not
+have ends the run with "checks don't have policies".
 
 The policy gives each check the score it must reach:
 
@@ -267,8 +271,8 @@ policies:
   Binary-Artifacts:    { score: 10, mode: enforced }
 ```
 
-`mode: disabled` keeps a check in the file and out of the results. The check
-names are Scorecard's, with their hyphens.
+The check names are Scorecard's, with their hyphens. A Scorecard finding names
+no file: its location reads "no file associated with this alert".
 
 SARIF does not carry the scores: a check at 9 and one at 3 are each one
 finding or none, by the policy. The thresholds are therefore the policy's to
