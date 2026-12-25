@@ -269,6 +269,39 @@ fn calls<'s>(call: Node, place: Place, text: &'s str, told: &mut Told<'s>) -> bo
     else {
         return false;
     };
+    signals(args, place, text, told);
+    match callee.kind() {
+        "identifier" => {
+            let name = text_of(&callee, text);
+            let given = args.named_child_count() > 0;
+            if given {
+                told.answers.push((name, place.scope));
+            } else {
+                told.hear(name, place);
+            }
+            let handled = given && place.handling && !place.covered;
+            handled && !starts(name, SAYS) || stops(name, place)
+        }
+        "member_expression" => {
+            let part = |field| callee.child_by_field_name(field);
+            let (Some(object), Some(property)) = (part("object"), part("property")) else { return false };
+            let name = text_of(&property, text);
+            if matches!(name, "push" | "add" | "set" | "unshift") {
+                told.write(object, place, text);
+            }
+            match text_of(&object, text) {
+                "console" => false,
+                "expect" if RECORDS.contains(&name) => true,
+                "expect" | "assert" => !place.covered,
+                _ => stops(name, place),
+            }
+        }
+        _ => false,
+    }
+}
+
+/// Notes each of `SIGNALS` that is passed on: `server.close(done)`.
+fn signals<'s>(args: Node, place: Place, text: &'s str, told: &mut Told<'s>) {
     let mut cursor = args.walk();
     for arg in args.named_children(&mut cursor).filter(|a| a.kind() == "identifier") {
         let name = text_of(&arg, text);
@@ -276,32 +309,19 @@ fn calls<'s>(call: Node, place: Place, text: &'s str, told: &mut Told<'s>) -> bo
             told.hear(name, place);
         }
     }
-    let object = callee.child_by_field_name("object").map(|o| text_of(&o, text));
-    let name = match callee.kind() {
-        "identifier" => text_of(&callee, text),
-        "member_expression" => callee.child_by_field_name("property").map_or("", |p| text_of(&p, text)),
-        _ => return false,
-    };
+}
+
+/// Whether a function called `name` can fail the test from `place`. No `try`
+/// stops `done.fail(e)`, `t.fail()`, `reject(e)` or `process.exit(1)`.
+fn stops(name: &str, place: Place) -> bool {
+    starts(name, &["fail"]) || matches!(name, "exit" | "reject") || !place.covered && starts(name, ASSERTING)
+}
+
+/// Whether `name` starts with one of `words`, whatever its case and
+/// underscores before it.
+fn starts(name: &str, words: &[&str]) -> bool {
     let said = name.trim_start_matches('_').to_lowercase();
-    if let Some(of) = callee.child_by_field_name("object") {
-        if matches!(name, "push" | "add" | "set" | "unshift") {
-            told.write(of, place, text);
-        }
-    } else if args.named_child_count() == 0 {
-        told.hear(name, place);
-    } else if place.handling && !place.covered && !SAYS.iter().any(|word| said.starts_with(word)) {
-        return true;
-    } else {
-        told.answers.push((name, place.scope));
-    }
-    match object {
-        Some("console") => false,
-        Some("expect") if RECORDS.contains(&name) => true,
-        Some("expect" | "assert") => !place.covered,
-        // `done.fail(e)`, `t.fail()`, `reject(e)`, `process.exit(1)`: no `try` stops these.
-        _ if said.starts_with("fail") || matches!(said.as_str(), "exit" | "reject") => true,
-        _ => !place.covered && ASSERTING.iter().any(|word| said.starts_with(word)),
-    }
+    words.iter().any(|word| said.starts_with(word))
 }
 
 /// Whether `call` is an assertion that cannot fail.
