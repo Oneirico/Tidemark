@@ -193,7 +193,7 @@ A test suite that can still fail: no deleted tests, no assertions that cannot fa
 | Check | Finds | Practice |
 |---|---|---|
 | `test-count` | A test file's number of tests falling — a test deleted to get to green | Implement TDD; automate test checks |
-| `test-assertions` | Tests that assert nothing, or only what cannot fail (`toBeDefined()`, `assert True`). In Python and TS/JS also a test whose every assertion is in a `try` that swallows its failure (`caught`: what passes in [Python](#python-tests-that-cannot-fail) and in [TS/JS](#javascript-and-typescript-tests-that-cannot-fail)), in TS/JS one with an assertion it does not wait for (`unawaited`), and in Python one a later function of the same name in the same module or class replaces, so it never runs (`replaced`) | Consistent testing strategy |
+| `test-assertions` | Tests that assert nothing, or only what cannot fail (`toBeDefined()`, `assert True`). In Python and TS/JS also a test whose every assertion is in a `try` that swallows its failure (`caught`: what passes in [Python](#python-tests-that-cannot-fail) and in [TS/JS](#javascript-and-typescript-tests-that-cannot-fail)), in TS/JS one with an assertion that is never made (`unfinished`) or that it does not wait for (`unawaited`), and in Python one a later function of the same name in the same module or class replaces, so it never runs (`replaced`) | Consistent testing strategy |
 | `source-pins` | A test that reads one production file as text and asserts it *contains* something — it passes when the line becomes conditional. Bans (`doesNotMatch`) and walks over a whole tree are guardrails and pass. Python, TS/JS, Julia, Rust (`include_str!`, `include_bytes!`, `fs::read*` of a literal path, asserted with `assert!` and its family; `assert!(!…)` is a ban) and Go (`os.ReadFile` of a literal `.go` path, asserted with testify or an `if … { t.Error(…) }`; `Not…`, `False` and an `if` on the text being there are bans) | Test behaviour, not spelling ([ADR-0002](arch/adr-0002-hollow-tests.md)) |
 | `dark-tests` | Tests skipped unless an environment variable is set that no CI file names — they run nowhere. Python, TS/JS, Julia, Rust and Go: a Go test that skips or returns when an `os.Getenv` or `os.LookupEnv` variable is unset (through a helper that calls `t.Skip` too), and a `_test.go` file whose `//go:build` line requires one tag of the repository's own that no CI file passes with `-tags` (keyed by the tag); a Rust test that returns early when a variable is unset (`if env::var("X").is_err() { return; }`, `let Ok(x) = env::var("X") else { return };`), and a bare `#[ignore]` unless a CI file passes `--ignored` or `--include-ignored`; `#[ignore = "why"]` gives its reason and is not reported. Rust tests are read in the files `tests` names, not inline `#[cfg(test)]` modules of runtime files | Automate test checks |
 | `test-tautology` | An expression asserted equal to itself, a constant to its own literal, in Python a condition that is always true (`x == 2 or True`, `len(x) >= 0`: `always-true`), a golden fixture the test rewrites when missing | Tests that can fail |
@@ -251,6 +251,15 @@ A test passes when something may still fail it:
 Jasmine's global `expect` records a failure and does not throw. So a file is
 read only where it imports or declares its `expect` or `assert`, or uses
 `jest.` or `vi.`. A promise's own `.catch(() => {})` is not read.
+
+**`unfinished`** (`test-assertions`, medium, keyed by the test, reported at the
+first such assertion): a statement that is only `expect(x)`, `expect.soft(x)` or
+`expect.poll(f)`, awaited or not, with or without `.not`, `.resolves` or
+`.rejects`, and at most a matcher that is not called
+(`expect(save).toHaveBeenCalled`). It checks nothing. chai's assertions that are
+made when read (`expect(x).to.be.true`) pass, and so does an `expect` that
+asserts by itself: one the file defines (`expect(result, 1)`), or never uses with
+anything after it.
 
 **`unawaited`** (`test-assertions`, medium, keyed by the test, reported at the
 first such assertion): an assertion that is a promise, as a statement of its

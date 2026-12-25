@@ -27,6 +27,7 @@ pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
         names: &[],
         caught: caught::caught,
         unawaited: None,
+        unfinished: None,
         replaced: Some(replaced::replaced),
     }),
 });

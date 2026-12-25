@@ -93,6 +93,9 @@ pub struct Hollow {
     /// Whether an assertion, as its whole chain, is a promise nothing waits
     /// for, given the file's `names` (#213). None where none is a promise.
     pub unawaited: Option<Unawaited>,
+    /// The file's assertions, by the id of their whole chain, that are written
+    /// and never made (#219). None where such a statement is not read.
+    pub unfinished: Option<fn(&Tree, &str) -> HashSet<usize>>,
     /// The file's functions, by node id, whose place a later one of the same
     /// name takes, so that a test among them never runs. None where a test is
     /// not defined by its name.

@@ -27,6 +27,7 @@ pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
         names: &[caught::NAMES, unawaited::NAMES],
         caught: caught::caught,
         unawaited: Some(unawaited::unawaited),
+        unfinished: Some(unfinished::unfinished),
         replaced: None,
     }),
 });
@@ -265,3 +266,4 @@ mod caught;
 #[cfg(test)]
 mod tests;
 mod unawaited;
+mod unfinished;
