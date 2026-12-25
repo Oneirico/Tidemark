@@ -2158,22 +2158,24 @@ cat <<é
 A redirect in a test is of one command
 ================================================================================
 
-[ "$r" ] && return 0
+[ "$r" ] && a >f
 ls
 [ "$a" > "$b" ]
 
 --------------------------------------------------------------------------------
 
 (program
-  (list
-    (test_command
-      (string
-        (simple_expansion
-          (variable_name))))
-    (command
-      (command_name
-        (word))
-      (number)))
+  (redirected_statement
+    (list
+      (test_command
+        (string
+          (simple_expansion
+            (variable_name))))
+      (command
+        (command_name
+          (word))))
+    (file_redirect
+      (word)))
   (command
     (command_name
       (word)))

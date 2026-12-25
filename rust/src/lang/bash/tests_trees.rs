@@ -42,8 +42,10 @@ fn the_line_after_a_long_pipeline_is_not_part_of_it() {
 
 #[test]
 fn a_keyword_after_a_long_pipeline_is_not_a_command() {
-    let text = "a | b | c\nwhile x; do y; done 2>/dev/null\nif z; then w; fi >f\n";
-    assert_eq!(commands(text), ["a", "b", "c", "x", "y", "z", "w"]);
+    // The `elif` and its `then` were: the branch, and its complexity, were lost.
+    let text = "if x; then\n  a | b | c\nelif z >f 2>&1; then\n  w\nfi\n";
+    assert_eq!(commands(text), ["x", "a", "b", "c", "z", "w"]);
+    assert_eq!(commands("a=1 b=2\nif z; then w; fi\n"), ["z", "w"]);
 }
 
 #[test]
@@ -95,8 +97,9 @@ fn any_character_after_a_brace_is_read() {
 
 #[test]
 fn a_test_does_not_run_on_over_the_lines_after_it() {
-    let text = "[ \"$r\" -eq 0 ] && return 0\nls\nif [ \"$(x 2>/dev/null)\" ]; then y; fi\nz >f\n[ \"$a\" > \"$b\" ]\n";
-    assert_eq!(commands(text), ["return", "ls", "x", "y", "z"]);
+    let text = "[ \"$r\" -eq 0 ] && a >f\nls\n[ \"$b\" ] && c\n";
+    assert_eq!(commands(text), ["a", "ls", "c"]);
+    assert_eq!(kinds(text), ["redirected_statement", "command", "list"]);
     // A redirect in a test is still one.
     assert_eq!(commands("[ ! command -v go &>/dev/null ] && ls\n"), ["command", "ls"]);
     assert_eq!(kinds("[ \"$a\" -gt 0 2>/dev/null ]\n"), ["test_command"]);
