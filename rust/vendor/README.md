@@ -48,7 +48,7 @@ not open issues or pull requests on another project's repository).
 | bash | `*"$b"/*)`, a path after a quoted part of a pattern (ours, #174) | issue tree-sitter-bash#382 (2), open | open the PR: [draft](upstream/bash-pattern-path.md) |
 | bash | `[ "$s" = - ]` (ours, #174) | issue tree-sitter-bash#349 (4), open | open the PR: [draft](upstream/bash-test-hyphen.md) |
 | bash | the forms of #188: `{ …; } <<<x`, `<<E &`, `<>`, `0x${b}`, `*"a"*"b"*`, escaped quotes in an expansion's word, `${X/]/y}`, `[ -w ~ ]`, `[ a \< b ]` (ours) | `<>`: issue tree-sitter-bash#352, PR #368; `<<E;` and `<<E &`: issue #346, PRs #355 and #356, all open; the others none found | open the PRs for the others: [draft](upstream/bash-valid-forms.md) |
-| bash | `for o in; do`, `${d:$i+1}` (ours, #188) | PR tree-sitter-bash#368, open, has a `$name` offset; neither form found elsewhere | open the PR with the others: [draft](upstream/bash-valid-forms.md) |
+| bash | `for o in; do`, `${d:$i+1}` (ours, #188) | PR tree-sitter-bash#368, open, has the empty list; its offset takes `$i` but no arithmetic on it | the list: none, wait for it; the offset: open the PR |
 | julia | assignments among a macro call's arguments (ours) | none | open the PR: [draft](upstream/julia-macro-assignment.md) |
 | julia | quoted keywords, `:for`, `:begin`, `:end` (ours) | issue tree-sitter-julia#104, open | open the PR: [draft](upstream/julia-quoted-keyword.md) |
 
