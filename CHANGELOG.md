@@ -231,6 +231,10 @@ versions: [docs/releasing.md](docs/releasing.md).
   one. A usage or list cut short by `| head` is no error.
 
 ### Fixed
+- **`check --changed` and the edit hook work before a repository's first
+  commit** (#215): every file git tracks or would track counts as changed. They
+  stopped with `"HEAD" is not a commit in this repository`, so in a new project
+  an agent got that after every edit and no finding.
 - **A Git LFS pointer is no longer a syntax error** (#211). A checkout that did
   not fetch a file's content, as GitHub's does not by default, has a pointer
   under the file's name, and `bundle.js` was reported by `parse`. A pointer is

@@ -2,7 +2,7 @@
 //! touched (#52), how often a file changed since then (#53) and which files
 //! change together (#147). Reached only from the CLI.
 //!
-//! Only object reads — `rev-parse`, `ls-tree`, `cat-file`, `log`, `ls-files`,
+//! Only object reads — `rev-parse`, `symbolic-ref` of one name, `ls-tree`, `cat-file`, `log`, `ls-files`,
 //! and `hash-object --no-filters` without `-w` — never a diff of the working
 //! tree or the index: that would run the repository's clean filters, textconv
 //! drivers and fsmonitor, which are programs the repository names. Which files
@@ -97,6 +97,14 @@ pub fn resolve_commit(root: &Path, name: &str) -> Result<String, GitError> {
         return Err(refused());
     }
     Ok(id)
+}
+
+/// Whether HEAD is on a branch that has no commit yet (#215): a new
+/// repository, or an orphan branch. Not one whose commit is missing: a branch
+/// that names one has a commit, found or not.
+pub fn unborn(root: &Path) -> bool {
+    let answers = |args: &[&str]| git(root, args, None).is_ok();
+    answers(&["symbolic-ref", "--quiet", "HEAD"]) && !answers(&["rev-parse", "--verify", "--quiet", "HEAD"])
 }
 
 /// `ls-tree -r -z --long`: path → blob, for blob entries only.
