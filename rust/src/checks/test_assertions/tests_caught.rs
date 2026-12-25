@@ -35,6 +35,7 @@ fn a_test_whose_every_assertion_is_swallowed_is_caught() {
         "catch (e) { assert.ok( true ); }",
         "catch {} finally { close(); }",
         "catch (e) { const seen = []; seen.push(e); }",
+        "catch (e) { seen.push(e); } const seen = []; console.log(seen); logger.warn(seen);",
         // A failure shown as a skip never turns the run red.
         "catch (e) { ctx.skip(); }",
     ] {
@@ -87,6 +88,9 @@ fn a_failure_looked_at_later_passes() {
         "catch {} finally { expect(closed).toBe(true); }",
         "catch (e) { failed = e; } if (failed) throw failed;",
         "catch (e) { error = e; } expect(error).toBeUndefined();",
+        // A function given what the handler kept may throw it.
+        "catch (e) { seen.push(e); } const seen = []; report(seen);",
+        "catch (e) { first = e; } let first; if (first) helpers.raise(first);",
         // What the file holds, an `afterAll` may assert on.
         "catch (e) { errors.push(e); }",
         "catch (e) { failed = true; }",

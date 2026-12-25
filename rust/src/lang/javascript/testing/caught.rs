@@ -81,6 +81,8 @@ struct Told<'s> {
     /// Variables the test declares, and those a handler writes to.
     declared: HashSet<&'s str>,
     written: HashSet<&'s str>,
+    /// Variables given to a function that may fail over them: `report(errors)`.
+    given: HashSet<&'s str>,
 }
 
 /// Whether nothing in `body` can fail the test: every assertion (`sites`) is
@@ -152,6 +154,7 @@ impl<'s> Told<'s> {
             && self.returns.is_disjoint(&self.swallows)
             // `errors.push(e)` on what the file holds: an `afterAll` may look at it.
             && self.written.iter().all(|name| self.declared.contains(name) || self.params.contains(name))
+            && self.written.is_disjoint(&self.given)
     }
 }
 
@@ -270,6 +273,11 @@ fn calls<'s>(call: Node, place: Place, text: &'s str, told: &mut Told<'s>) -> bo
         return false;
     };
     signals(args, place, text, told);
+    if !place.covered && !place.handling && !only_says(callee, text) {
+        let mut cursor = args.walk();
+        let names = args.named_children(&mut cursor).filter(|a| a.kind() == "identifier");
+        told.given.extend(names.map(|a| text_of(&a, text)));
+    }
     match callee.kind() {
         "identifier" => {
             let name = text_of(&callee, text);
@@ -309,6 +317,13 @@ fn signals<'s>(args: Node, place: Place, text: &'s str, told: &mut Told<'s>) {
             told.hear(name, place);
         }
     }
+}
+
+/// `console.warn`, `logger.error`, `printAll`: whatever it is given, it throws nothing.
+fn only_says(callee: Node, text: &str) -> bool {
+    let of = callee.child_by_field_name("object").unwrap_or(callee);
+    let name = text_of(&of, text);
+    name == "console" || starts(name, SAYS)
 }
 
 /// Whether a function called `name` can fail the test from `place`. No `try`

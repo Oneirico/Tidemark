@@ -219,8 +219,9 @@ A test passes when something may still fail it:
   (`waitFor…`, `getBy…`, `findBy…`).
 - **What hears of the failure**: `done(e)`, `reject(e)`, a `done()` or
   `resolve()` called only when nothing failed, a value the function that holds
-  the `try` returns, a variable the test does not declare (`errors.push(e)`),
-  or a `while` loop that tries again.
+  the `try` returns, a variable the test does not declare (`errors.push(e)`)
+  or gives to a function afterwards (`report(errors)`, not a log), or a
+  `while` loop that tries again.
 - **An assertion no `try` stops**: `expect.soft`, a promise not awaited
   (`expect(p).resolves…`), or one in a callback inside the block.
 
