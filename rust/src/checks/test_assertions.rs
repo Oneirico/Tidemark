@@ -9,7 +9,9 @@
 //!   replaced a later function of the same name takes the test's place, so it
 //!            never runs — medium (Python, #168);
 //!   caught   every assertion is in a `try` that swallows its failure —
-//!            medium (Python, #168; JavaScript and TypeScript, #184).
+//!            medium (Python, #168; JavaScript and TypeScript, #184);
+//!   unawaited an assertion is a promise the test does not wait for —
+//!            medium (JavaScript and TypeScript, #213).
 //!
 //! A test is reported once, as the first of these that it is.
 //!
@@ -45,7 +47,7 @@ impl Check for TestAssertions {
         "Every test asserts something"
     }
     fn description(&self) -> &'static str {
-        "Tests with no assertion, only assertions that cannot fail usefully or whose failure a `try` swallows, and tests a later function of the same name replaces."
+        "Tests with no assertion, only assertions that cannot fail usefully, whose failure a `try` swallows or that the test does not wait for, and tests a later function of the same name replaces."
     }
     fn reads(&self) -> super::Reads {
         super::Reads::Code(&[super::Need::ASSERTS])
@@ -197,7 +199,7 @@ fn judge(
     let mut out = Vec::new();
     for Asserted { test, said, nodes } in asserted(file, tree, asserts, configured, imported) {
         let name = test.name.clone().unwrap_or_else(|| "<unnamed>".to_owned());
-        let line = u32::try_from(test.node.start_position().row.saturating_add(1)).unwrap_or(u32::MAX);
+        let line = line_of(&test.node);
         let finding =
             |rule, severity, message: String| Finding::new(ID, rule, severity, &file.rel, line, &name, &message);
         if said.is_empty() {
@@ -212,10 +214,30 @@ fn judge(
             let real = nodes.iter().zip(&said).filter(|(_, s)| !trivial.is_match(s)).map(|(n, _)| *n).collect();
             if let Some((rule, why)) = hollow(file, &test, real, &known) {
                 out.push(finding(rule, Severity::Medium, format!("\"{name}\" {why}")));
+            } else if let Some((at, said)) = unawaited(file, &nodes, &said, &known) {
+                let what: String = said.chars().take(60).collect();
+                let message =
+                    format!("\"{name}\" does not wait for `{what}`, so it can pass before that is decided; await it");
+                out.push(Finding { line: line_of(at), ..finding("unawaited", Severity::Medium, message) });
             }
         }
     }
     out
+}
+
+fn line_of(node: &Node) -> u32 {
+    u32::try_from(node.start_position().row.saturating_add(1)).unwrap_or(u32::MAX)
+}
+
+/// The first assertion the test does not wait for, and what it says.
+fn unawaited<'n, 't>(
+    file: &SourceFile,
+    nodes: &'n [Node<'t>],
+    said: &'n [String],
+    known: &Known,
+) -> Option<(&'n Node<'t>, &'n String)> {
+    let is = file.pack.caps.testing?.hollow?.unawaited?;
+    nodes.iter().zip(said).find(|(node, _)| is(**node, &file.text, &known.names))
 }
 
 /// Why a test cannot fail though its assertions (`real`) could, where its
@@ -242,8 +264,8 @@ struct Known<'f> {
 impl<'f> Known<'f> {
     fn of(file: &'f SourceFile, tree: &Tree) -> Known<'f> {
         let cap = file.pack.caps.testing.and_then(|c| c.hollow);
-        let query = cap.and_then(|c| c.names);
-        let found = query.map(|q| captures(file.pack, &file.rel, tree, &file.text, q)).unwrap_or_default();
+        let queries = cap.map_or(&[][..], |c| c.names);
+        let found: Vec<_> = queries.iter().flat_map(|q| captures(file.pack, &file.rel, tree, &file.text, q)).collect();
         Known {
             names: found.iter().filter_map(|m| Some(text_of(&m.get("name")?, &file.text))).collect(),
             replaced: cap.and_then(|c| c.replaced).map(|of| of(tree, &file.text)).unwrap_or_default(),
@@ -318,3 +340,5 @@ mod tests;
 mod tests_caught;
 #[cfg(test)]
 mod tests_hollow;
+#[cfg(test)]
+mod tests_unawaited;
