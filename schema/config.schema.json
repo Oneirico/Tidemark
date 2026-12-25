@@ -3016,6 +3016,28 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "tiers": {
+          "additionalProperties": false,
+          "description": "From how many files importing a changed file each tier of the map's `radius` starts (#203); below `low` the tier is `none`. A key left out keeps its default. They must rise: low < medium < high.",
+          "properties": {
+            "high": {
+              "default": 20,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "low": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "medium": {
+              "default": 5,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object"
         }
       },
       "type": "object"

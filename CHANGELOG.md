@@ -159,6 +159,16 @@ versions: [docs/releasing.md](docs/releasing.md).
   [What passes](docs/checks.md#javascript-and-typescript-tests-that-cannot-fail).
 
 ### Added
+- **`tidemark impact` says how much code depends on a change** (#203). A new
+  field of the map, `radius`: per changed file, the files that import it
+  (`direct`, listed), how many depend on it at any depth (`transitive`), and
+  a `tier`, `none`, `low`, `medium` or `high`, read from the direct ones:
+  from 1, 5 and 20 by default, or `impact.tiers` in `.tidemark/config.json`.
+  The change has the highest tier of its files. Test files, helpers and
+  fixtures are not counted, and a deleted file or one the map cannot place
+  has no entry. An added field, so the model is still `tidemark/impact@1`
+  and a consumer that does not know it ignores it; report only, `impact`
+  still never exits 1: [the change map](docs/impact.md#what-depends-on-the-change).
 - **`report --since <window>` lists the files that change together** (#147):
   pairs that 4 or more commits changed both of, half or more of each file's
   own commits, strongest first, and whether an import joins them. Those with

@@ -24,8 +24,11 @@ tidemark impact --base <commit> [--root <dir>] [--output <file>]
   the files that differ from <commit>, the test files that reach them through
   imports, with the path that links each, the changed source no test
   reaches, the changed code whose imports it cannot follow, the imports the
-  graph could not follow, and the rules of
-  .tidemark/config.json → impact.rules that matched. Report only.
+  graph could not follow, the rules of
+  .tidemark/config.json → impact.rules that matched, and the radius: per
+  changed file, the files that import it, how many depend on it at any
+  depth, and a tier (none, low, medium, high) read from the first by
+  impact.tiers, with the highest as the tier of the change. Report only.
 
 Exit: 0 the map was written · 2 usage, config or git error. Never 1.
 ";

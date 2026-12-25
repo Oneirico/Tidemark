@@ -1,7 +1,8 @@
 # The change map — `tidemark impact`
 
 `tidemark impact --base <commit>` answers, for one change: which test files
-must run, and which changed code no test reaches. It writes one JSON
+must run, which changed code no test reaches, and how much code depends on
+what it touched. It writes one JSON
 document, `tidemark/impact@1` ([schema](../schema/impact.schema.json)), and
 never fails a build: exit 0 when the map is written, 2 on a usage, config or
 git error, never 1. Why it is built this way: [ADR-0006](arch/adr-0006-change-map.md).
@@ -82,6 +83,7 @@ An import resolves to a file:
 | `unmapped` | Changed source and support files that an import the map could not follow, built when the code runs (`source "$DIR/x.sh"`), may name: the map cannot say which tests reach them |
 | `unresolved` | Imports the graph could not follow (`file`, `line`, `target`): relative ones, ones naming a workspace package, ones a TypeScript `paths` key matches, ones whose first part is a folder under a `baseUrl` or a local Python package. Where the map is blind |
 | `rules` | Each rule that matched: the changed files, its tests, its suites |
+| `radius` | [What depends on the change](#what-depends-on-the-change): its `tier`, how many `dependents` it has, the `thresholds` the tiers were read with, and per changed file its `tier`, the `direct` files that import it and the `transitive` count |
 
 ```json
 {
@@ -98,13 +100,63 @@ An import resolves to a file:
   "unreached": [],
   "unmapped": [],
   "unresolved": [],
-  "rules": []
+  "rules": [],
+  "radius": {
+    "tier": "low", "dependents": 2,
+    "thresholds": { "low": 1, "medium": 5, "high": 20 },
+    "files": [{ "file": "packages/core/src/money.ts", "tier": "low",
+                "direct": ["apps/web/src/cart.ts", "packages/core/src/index.ts"], "transitive": 2 }]
+  }
 }
 ```
 
 Every list is sorted, and nothing in the map is a time or an absolute path:
 the same trees give the same bytes. A deleted file is in `changed` only:
-never an affected test, never `unreached` or `unmapped`.
+never an affected test, never `unreached` or `unmapped`, and not in `radius`.
+
+## What depends on the change
+
+`radius` says how much code depends on what a change touched, so a person
+knows how closely to read it. A **dependent** is a file the walk passes that
+is not test code: neither a test file nor a helper or fixture (the config's
+`tests`). The tests are in `tests`; this is the code that ships.
+
+Per changed file, in `radius.files`:
+
+| Field | Holds |
+|---|---|
+| `direct` | The files that import it, sorted, in full |
+| `transitive` | How many files depend on it at any depth, the direct ones included, each counted once. There is no cap on depth |
+| `tier` | `none`, `low`, `medium` or `high`, from the number of `direct` |
+
+`radius.tier` is the highest tier of those files, and `radius.dependents` how
+many distinct files depend on any of them, the changed files left out.
+
+The tier is a count against three thresholds, and nothing else: `none` for
+no direct dependent, `low` from 1, `medium` from 5, `high` from 20. Set them
+for a repository in `.tidemark/config.json`; a key left out keeps its
+default, and they must rise:
+
+```json
+"impact": { "tiers": { "low": 3, "medium": 20, "high": 50 } }
+```
+
+`radius.thresholds` repeats the ones a map was read with. The transitive
+count does not move the tier: it follows how deep a repository's layers are.
+
+Who has an entry: a changed `source` or `support` file, and an `other` file
+that a file imports (`./data.json`). A deleted file, a test file and a file
+in `unmapped` have none: of the last the map cannot say what depends on it,
+so it does not say `none`. The counts are a floor wherever `unresolved` is
+not empty, and a link that is not an import is not counted: a rule adds
+tests, not dependents.
+
+What a file's edges are is its language's: a Rust file's parent module
+declares it, so it has that one dependent at least, and the files of a Go
+package depend on one another.
+
+The radius is report only, as the rest: what a tier asks of a review is the
+reader's to decide.
 
 ## Reading the map to select tests
 
@@ -131,6 +183,7 @@ a contract. A consumer may rely on:
 
 - every field above being present, with the meaning written here and in the
   [schema](../schema/impact.schema.json), and every list sorted as stated;
+  `radius` was added after v0.11.0, and a map of an earlier release has none;
 - the same trees, config and Tidemark version giving the same bytes;
 - the exit codes: 0 with a map, 2 without one, never 1.
 

@@ -29,11 +29,33 @@ pub struct ImpactSettings {
     /// Directories bare imports resolve against, beside the manifests' own.
     pub roots: Vec<String>,
     pub rules: Vec<ImpactRule>,
+    /// From how many direct dependents each tier starts (#203).
+    pub tiers: Tiers,
+}
+
+/// The least number of files importing a changed file for each tier of the
+/// change map's radius (ADR-0006 §2.7); below `low` the tier is `none`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Tiers {
+    pub low: usize,
+    pub medium: usize,
+    pub high: usize,
+}
+
+impl Default for Tiers {
+    fn default() -> Tiers {
+        Tiers { low: 1, medium: 5, high: 20 }
+    }
 }
 
 impl Default for ImpactSettings {
     fn default() -> ImpactSettings {
-        ImpactSettings { tests: owned(DEFAULT_IMPACT_TESTS), roots: Vec::new(), rules: Vec::new() }
+        ImpactSettings {
+            tests: owned(DEFAULT_IMPACT_TESTS),
+            roots: Vec::new(),
+            rules: Vec::new(),
+            tiers: Tiers::default(),
+        }
     }
 }
 
@@ -59,8 +81,43 @@ pub(super) fn read_impact(value: &Value, errors: &mut Vec<String>) -> ImpactSett
             "tests" => out.tests = merge_list(DEFAULT_IMPACT_TESTS, strings(v, &at, errors)),
             "roots" => out.roots = strings(v, &at, errors),
             "rules" => out.rules = rules(v, errors),
+            "tiers" => out.tiers = tiers(v, errors),
             _ => errors.push(format!("{at}: unknown setting")),
         }
+    }
+    out
+}
+
+/// The thresholds, a key left out keeping its default. They must rise: a
+/// tier that starts at or below the one beneath it could never be given.
+fn tiers(value: &Value, errors: &mut Vec<String>) -> Tiers {
+    let mut out = Tiers::default();
+    let Some(fields) = value.as_object() else {
+        errors.push("impact.tiers: must be an object".to_owned());
+        return out;
+    };
+    let before = errors.len();
+    for (key, v) in fields {
+        let slot = match key.as_str() {
+            "low" => &mut out.low,
+            "medium" => &mut out.medium,
+            "high" => &mut out.high,
+            _ => {
+                errors.push(format!("impact.tiers.{key}: unknown setting"));
+                continue;
+            }
+        };
+        match v.as_u64().and_then(|n| usize::try_from(n).ok()).filter(|n| *n >= 1) {
+            Some(n) => *slot = n,
+            None => errors.push(format!("impact.tiers.{key}: must be a whole number, at least 1")),
+        }
+    }
+    if errors.len() == before && !(out.low < out.medium && out.medium < out.high) {
+        errors.push(format!(
+            "impact.tiers: must rise, low < medium < high; read low {}, medium {}, high {}",
+            out.low, out.medium, out.high
+        ));
+        return Tiers::default();
     }
     out
 }
@@ -138,6 +195,31 @@ mod tests {
         assert_eq!(s.rules, [rule]);
         let (s, _) = read(json!({ "tests": ["!defaults", "*.check.py"] }));
         assert_eq!(s.tests, ["*.check.py"]);
+    }
+
+    #[test]
+    fn tiers_are_read_one_key_at_a_time_and_refused_unless_they_rise() {
+        let (s, errors) = read(json!({ "tiers": { "high": 50 } }));
+        assert!(errors.is_empty(), "{errors:?}");
+        assert_eq!(s.tiers, Tiers { low: 1, medium: 5, high: 50 });
+        // The nearest one that passes: each one more than the last.
+        let (s, errors) = read(json!({ "tiers": { "low": 1, "medium": 2, "high": 3 } }));
+        assert!(errors.is_empty(), "{errors:?}");
+        assert_eq!(s.tiers, Tiers { low: 1, medium: 2, high: 3 });
+        let (s, errors) = read(json!({ "tiers": { "medium": 20 } }));
+        assert_eq!(errors, ["impact.tiers: must rise, low < medium < high; read low 1, medium 20, high 20"]);
+        assert_eq!(s.tiers, Tiers::default());
+        let (_, errors) = read(json!({ "tiers": { "low": 0, "medium": 2.5, "top": 9, "high": "many" } }));
+        assert_eq!(
+            errors,
+            [
+                "impact.tiers.high: must be a whole number, at least 1",
+                "impact.tiers.low: must be a whole number, at least 1",
+                "impact.tiers.medium: must be a whole number, at least 1",
+                "impact.tiers.top: unknown setting",
+            ]
+        );
+        assert_eq!(read(json!({ "tiers": [1, 5, 20] })).1, ["impact.tiers: must be an object"]);
     }
 
     #[test]
