@@ -51,7 +51,6 @@ module.exports = grammar({
     [$.redirected_statement, $.command],
     [$.redirected_statement, $.command_substitution],
     [$.function_definition, $.command_name],
-    [$.pipeline],
   ],
 
   inline: $ => [
@@ -433,10 +432,12 @@ module.exports = grammar({
 
     pipeline: $ => prec.right(seq(
       $._statement_not_pipeline,
-      repeat1(seq(
+      // left, so that no stage starts a pipeline of its own: the newline after
+      // one is not a terminator inside it, and the next line was lost in it
+      repeat1(prec.left(seq(
         choice('|', '|&'),
         $._statement_not_pipeline,
-      )),
+      ))),
     )),
 
     list: $ => prec.left(-1, seq(
@@ -459,7 +460,7 @@ module.exports = grammar({
 
     test_command: $ => seq(
       choice(
-        seq('[', optional(choice($._expression, $.redirected_statement)), ']'),
+        seq('[', optional(choice($._expression, alias($._test_redirect, $.redirected_statement))), ']'),
         seq(
           '[[',
           choice(
@@ -469,6 +470,13 @@ module.exports = grammar({
           ']]',
         ),
       ),
+    ),
+
+    // `[ "$a" > "$b" ]` is a redirect. Of one command: a list in here took the
+    // `&&` after a `]`, and every line up to the next redirect before one.
+    _test_redirect: $ => seq(
+      field('body', choice($.command, $.negated_command)),
+      field('redirect', repeat1($._redirect)),
     ),
 
     _test_command_binary_expression: $ => prec(PREC.ASSIGN,
@@ -535,7 +543,9 @@ module.exports = grammar({
       )),
     ),
 
-    variable_assignments: $ => seq($.variable_assignment, repeat1($.variable_assignment)),
+    // preferred over a command that takes them as its environment from the line
+    // above: `a=1 b=2`, a newline, then `ls`
+    variable_assignments: $ => prec.dynamic(1, seq($.variable_assignment, repeat1($.variable_assignment))),
 
     subscript: $ => seq(
       field('name', $.variable_name),

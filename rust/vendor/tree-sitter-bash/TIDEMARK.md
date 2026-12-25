@@ -94,6 +94,21 @@ a syntax error, so Tidemark's `parse` check reported working scripts as broken
   of the node); a `]` that closes nothing is itself in `${X/…}` too; a lone `-`
   is not the start of a regex. Draft for upstream:
   [`../upstream/bash-valid-forms.md`](../upstream/bash-valid-forms.md).
+- `src/scanner.c`: the brace scan tests a digit with `iswdigit()` (#189).
+  `isdigit()` is undefined past 255, and with glibc a larger code point reads
+  out of bounds. Upstream: issues #337 and #361, PR #348, the same fix.
+- Trees that were wrong without an error (#192):
+  - `grammar.js`: `pipeline`'s stages are left associative and its conflict is
+    gone, so the line after three or more stages is a statement of its own.
+    Upstream: PR #371, whose form this is, for issues #347 and #366.
+  - `grammar.js`: `variable_assignments` is preferred, so `a=1 b=2` does not take
+    the next line as its command. Upstream: issue #365.
+  - `grammar.js`: a redirect in `[ … ]` is of one command (`_test_redirect`), not
+    of a list, which ran from a `[` over the lines after its `]` to the next
+    redirect before one. Upstream: issue #316.
+  - `src/scanner.c`: a heredoc ends at a line that is its delimiter, not one that
+    starts with it, a `)` or a backquote after it apart; the delimiter is kept
+    as UTF-8. Upstream: issues #367 and #370, PRs #359 and #362.
 - `test/corpus/`: the forms above, in `literals.txt`, `statements.txt` and
   `commands.txt`.
 
@@ -105,11 +120,14 @@ turns each such line into a function before Bash reads the file, and Tidemark
 does the same, in place and byte for byte, before this grammar reads a
 `.bats` file (`lang/bash/bats.rs`). The grammar needs nothing for it.
 
-Checked: the corpus passes (116 of 116, the 100 upstream and the sixteen added).
+Checked: the corpus passes (120 of 120, the 100 upstream and the twenty added).
 For #188, over the same 1,138 scripts of public repositories, ten with a syntax
 error now parse clean and none gained one. Of the clean ones, 17 words in 8
 scripts start one byte earlier, at the backslash the released grammar left out;
-nothing else differs. The generated parser is 4 % larger.
+nothing else differs. The generated parser is 4 % larger. For #192, over the
+same scripts, the trees of 56 clean ones change: 19 commands appear that were
+arguments, 36 words that are keywords, or the head of a loop or a test, are
+commands no longer, no assignment is lost, and no script gains an error.
 For #174, over 1,138 shell scripts of public repositories, 9 with a syntax
 error now parse clean and none of the 1,109 clean ones has a different tree;
 219,000 mutated scripts ran through the parser and scanner under the address
@@ -124,10 +142,8 @@ different tree.
 
 ## Known gaps
 
-A heredoc ends at a line that starts with its delimiter, so `EOF <<<x`
-inside `<<EOF` ends it. The released grammar does the same (`EOF >x` there
-gives no error either); the fix belongs in the heredoc scanner, apart from
-these patches.
+Two assignments with a redirect (`a=1 b=2 >f`) still take the next line as their
+command.
 
 Valid Bash that is still a syntax error: a heredoc's line with more than one
 thing after it (`cat <<A <<B`, `cat <<E; a; b`, `cat <<E | b &`) or with what

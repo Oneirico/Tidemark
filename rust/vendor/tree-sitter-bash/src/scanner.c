@@ -48,7 +48,6 @@ typedef struct {
     bool started;
     bool allows_indent;
     String delimiter;
-    String current_leading_word;
 } Heredoc;
 
 #define heredoc_new()                                                                                                  \
@@ -57,7 +56,6 @@ typedef struct {
         .started = false,                                                                                              \
         .allows_indent = false,                                                                                        \
         .delimiter = array_new(),                                                                                      \
-        .current_leading_word = array_new(),                                                                           \
     };
 
 typedef struct {
@@ -160,6 +158,31 @@ static void deserialize(Scanner *scanner, const char *buffer, unsigned length) {
     }
 }
 
+// Writes a code point as UTF-8, so that a delimiter that is not ASCII keeps its
+// characters: cut to a `char` it matched nothing, or something else.
+static inline unsigned encode_utf8(int32_t c, char out[4]) {
+    if (c < 0x80) {
+        out[0] = (char)c;
+        return 1;
+    }
+    if (c < 0x800) {
+        out[0] = (char)(0xC0 | (c >> 6));
+        out[1] = (char)(0x80 | (c & 0x3F));
+        return 2;
+    }
+    if (c < 0x10000) {
+        out[0] = (char)(0xE0 | (c >> 12));
+        out[1] = (char)(0x80 | ((c >> 6) & 0x3F));
+        out[2] = (char)(0x80 | (c & 0x3F));
+        return 3;
+    }
+    out[0] = (char)(0xF0 | (c >> 18));
+    out[1] = (char)(0x80 | ((c >> 12) & 0x3F));
+    out[2] = (char)(0x80 | ((c >> 6) & 0x3F));
+    out[3] = (char)(0x80 | (c & 0x3F));
+    return 4;
+}
+
 // Ends an unquoted word, a heredoc's delimiter among them: `cat <<EOF;`.
 static inline bool is_metacharacter(int32_t c) {
     return c == ';' || c == '&' || c == '|' || c == '<' || c == '>' || c == '(' || c == ')';
@@ -191,7 +214,11 @@ static bool advance_word(TSLexer *lexer, String *unquoted_word) {
             }
         }
         empty = false;
-        array_push(unquoted_word, lexer->lookahead);
+        char bytes[4];
+        unsigned length = encode_utf8(lexer->lookahead, bytes);
+        for (unsigned i = 0; i < length; i++) {
+            array_push(unquoted_word, bytes[i]);
+        }
         advance(lexer);
     }
     array_push(unquoted_word, '\0');
@@ -234,24 +261,28 @@ static bool scan_heredoc_start(Heredoc *heredoc, TSLexer *lexer) {
     return found_delimiter;
 }
 
+// Whether the line is the heredoc's delimiter and nothing more: `EOFX` or
+// `PY = 1` is part of the body. A `)` or a backquote may close the command
+// substitution around the heredoc on that line.
 static bool scan_heredoc_end_identifier(Heredoc *heredoc, TSLexer *lexer) {
-    reset_string(&heredoc->current_leading_word);
-    // Scan the first 'n' characters on this line, to see if they match the
-    // heredoc delimiter
-    int32_t size = 0;
-    if (heredoc->delimiter.size > 0) {
-        while (lexer->lookahead != '\0' && lexer->lookahead != '\n' &&
-               (int32_t)*array_get(&heredoc->delimiter, size) == lexer->lookahead &&
-               heredoc->current_leading_word.size < heredoc->delimiter.size) {
-            array_push(&heredoc->current_leading_word, lexer->lookahead);
-            advance(lexer);
-            size++;
-        }
+    if (heredoc->delimiter.size == 0) {
+        return false;
     }
-    array_push(&heredoc->current_leading_word, '\0');
-    return heredoc->delimiter.size == 0
-               ? false
-               : strcmp(heredoc->current_leading_word.contents, heredoc->delimiter.contents) == 0;
+    // The delimiter ends with a `\0`, which no character of the line matches.
+    uint32_t at = 0;
+    while (!lexer->eof(lexer) && lexer->lookahead != '\0' && lexer->lookahead != '\n') {
+        char bytes[4];
+        unsigned length = encode_utf8(lexer->lookahead, bytes);
+        if (at + length >= heredoc->delimiter.size ||
+            memcmp(array_get(&heredoc->delimiter, at), bytes, length) != 0) {
+            break;
+        }
+        at += length;
+        advance(lexer);
+    }
+    return at + 1 == heredoc->delimiter.size &&
+           (lexer->eof(lexer) || lexer->lookahead == '\n' || lexer->lookahead == '\r' || lexer->lookahead == ')' ||
+            lexer->lookahead == '`');
 }
 
 static bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer, enum TokenType middle_type,
@@ -517,7 +548,6 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
     if (valid_symbols[HEREDOC_END] && scanner->heredocs.size > 0) {
         Heredoc *heredoc = array_back(&scanner->heredocs);
         if (scan_heredoc_end_identifier(heredoc, lexer)) {
-            array_delete(&heredoc->current_leading_word);
             array_delete(&heredoc->delimiter);
             array_pop(&scanner->heredocs);
             lexer->result_symbol = HEREDOC_END;
@@ -1253,7 +1283,7 @@ brace_start:
         advance(lexer);
         lexer->mark_end(lexer);
 
-        while (isdigit(lexer->lookahead)) {
+        while (iswdigit(lexer->lookahead)) {
             advance(lexer);
         }
 
@@ -1267,7 +1297,7 @@ brace_start:
         }
         advance(lexer);
 
-        while (isdigit(lexer->lookahead)) {
+        while (iswdigit(lexer->lookahead)) {
             advance(lexer);
         }
 
@@ -1307,7 +1337,6 @@ void tree_sitter_bash_external_scanner_destroy(void *payload) {
     Scanner *scanner = (Scanner *)payload;
     for (size_t i = 0; i < scanner->heredocs.size; i++) {
         Heredoc *heredoc = array_get(&scanner->heredocs, i);
-        array_delete(&heredoc->current_leading_word);
         array_delete(&heredoc->delimiter);
     }
     array_delete(&scanner->heredocs);

@@ -178,6 +178,15 @@ versions: [docs/releasing.md](docs/releasing.md).
   one. A usage or list cut short by `| head` is no error.
 
 ### Fixed
+- **A shell script can no longer crash the run on Linux** (#189): a character
+  past U+00FF after a `{` read out of bounds in the Bash grammar's scanner.
+- **Commands in shell scripts that no check saw** (#192). The line after a
+  pipeline of three or more stages (`a | b | c`, then `eval "$q" && d`), or after
+  two assignments (`a=1 b=2`), was read as part of it, and so could be the lines
+  after `[ … ] && …`; a line that only starts
+  with a heredoc's delimiter ended the heredoc; and a delimiter that is not ASCII
+  never did. A script may have findings it had not, and its complexity may
+  change: `while` and `then` were read as commands there.
 - **More valid Bash is no longer a syntax error** (#188): a here-string after
   `{ …; }`, `( … )`, `for` and `case`; `cat <<EOF &` and `cat <<EOF; wait`;
   `exec 3<>f`; `$((0x${b}))`; two quoted parts in one pattern; escaped quotes in
