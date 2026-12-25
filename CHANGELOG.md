@@ -76,6 +76,11 @@ versions: [docs/releasing.md](docs/releasing.md).
   Dockerfiles. A `\` at a line's end, or a `|`, `&&` or `||`, continues the
   command. It is `pipe-to-shell`, high, at the line the download starts on:
   download a pinned file and check its hash, or waive it saying why.
+- **Move an `agent-config` waiver to the command it is about** (#164). A
+  finding in a skill or in a script it bundles was at the first line of the
+  file with the same word, often prose, and is now at the command, the script
+  it names or the tool entry. A waiver beside the command, which did nothing,
+  now works. Keys are the same, so a baseline is too.
 - **Expect a few more findings where a phrase is wrapped over lines** (#162):
   "Superseded by ADR-2" and "supersedes ADR-2" (`decision-records`),
   `<project name>` (`agent-instructions`) and "lorem ipsum" (`stubs`).
