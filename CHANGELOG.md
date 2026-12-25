@@ -178,6 +178,10 @@ versions: [docs/releasing.md](docs/releasing.md).
   one. A usage or list cut short by `| head` is no error.
 
 ### Fixed
+- **`test-assertions` reads a large test file in proportion to its size**
+  (#186): each test was held against every assertion of the file, so 10,000
+  tests in one TypeScript file took 6.5 s, and take 0.4 s now. Findings do not
+  change.
 - **A function can no longer grow unseen up to the largest of its name**
   (#180). An entry whose findings measure differently keeps each measure, as
   `{"n": 2, "m": 41, "ms": [41, 17]}`, and each finding is held to its own:

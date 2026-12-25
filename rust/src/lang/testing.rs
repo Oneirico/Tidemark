@@ -87,9 +87,10 @@ pub struct Hollow {
     /// Whether nothing in a test's body can fail it, given the assertions in
     /// it and the file's `names`: a `try` around each swallows its failure.
     pub caught: fn(Node, &[Node], &str, &HashSet<&str>) -> bool,
-    /// Whether a later function of the same name takes the test's place, so
-    /// that it never runs. None where a test is not defined by its name.
-    pub replaced: Option<fn(Node, &str) -> bool>,
+    /// The file's functions, by node id, whose place a later one of the same
+    /// name takes, so that a test among them never runs. None where a test is
+    /// not defined by its name.
+    pub replaced: Option<fn(&Tree, &str) -> HashSet<usize>>,
 }
 
 /// Conditions that hold whatever the code does.
