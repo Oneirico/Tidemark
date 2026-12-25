@@ -10,7 +10,7 @@
 //! ids with the commit's tree. Nothing here writes to `.git`.
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 mod exec;
 mod history;
@@ -58,6 +58,14 @@ pub fn prefix_of(root: &Path) -> Result<String, GitError> {
         Ok(out) => Ok(text(out)?.trim_end_matches('\n').to_owned()),
         Err(e) => Err(GitError(format!("{} is not inside a git repository ({e})", root.display()))),
     }
+}
+
+/// The `.git` that every worktree of `root`'s repository shares, links resolved.
+pub fn common_dir(root: &Path) -> Result<PathBuf, GitError> {
+    let said = text(git(root, &["rev-parse", "--git-common-dir"], None)?)?;
+    // Relative to `root` in the main checkout, absolute in a worktree.
+    let dir = root.join(said.trim_end_matches(['\r', '\n']));
+    dir.canonicalize().map_err(|e| GitError(format!("{}: {e}", dir.display())))
 }
 
 /// A name a person may give for a commit: a ref, an id, `HEAD~2`. Refused

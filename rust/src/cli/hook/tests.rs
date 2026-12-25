@@ -7,7 +7,7 @@ use super::*;
 fn reads_claude_codes_input_and_takes_anything_else_as_none() {
     assert_eq!(
         parse_input(r#"{"stop_hook_active": true, "cwd": "/w", "hook_event_name": "Stop"}"#),
-        Input { stop_hook_active: true, cwd: Some("/w".to_owned()) }
+        Input { stop_hook_active: true, cwd: Some("/w".to_owned()), file: None }
     );
     for none in ["", "not json", "[]", r#"{"stop_hook_active": "yes", "cwd": ""}"#] {
         assert_eq!(parse_input(none), Input::default(), "{none:?}");
@@ -207,20 +207,10 @@ fn a_second_stop_is_let_through_for_every_agent() {
 }
 
 #[test]
-fn the_root_is_the_agents_cwd_or_the_nearest_tidemark_above_it() {
-    let d = dir(None);
-    std::fs::create_dir_all(d.0.join(".tidemark")).unwrap();
-    std::fs::create_dir_all(d.0.join("sub/deep")).unwrap();
-    let deep = d.0.join("sub/deep").display().to_string();
-    assert_eq!(root_of(Agent::Codex, Some(deep), Path::new("/elsewhere")), d.0);
-    assert_eq!(root_of(Agent::Copilot, None, Path::new("/elsewhere")), PathBuf::from("/elsewhere"));
-}
-
-#[test]
 fn every_agents_malformed_input_is_no_input() {
     // Copilot's agentStop is camelCase but names `stop_hook_active` as the others do.
     let copilot = r#"{"sessionId": "s", "cwd": "/w", "stopReason": "end_turn", "stop_hook_active": true}"#;
-    assert_eq!(parse_input(copilot), Input { stop_hook_active: true, cwd: Some("/w".to_owned()) });
+    assert_eq!(parse_input(copilot), Input { stop_hook_active: true, cwd: Some("/w".to_owned()), file: None });
     for none in ["{", "null", "42", r#"{"cwd": 3, "stop_hook_active": null}"#] {
         assert_eq!(parse_input(none), Input::default(), "{none:?}");
     }

@@ -393,6 +393,10 @@ kept, and running it again changes nothing:
 | `hook write` (before a Write) | With `documents.homes` set: whether the file is new Markdown outside the homes — the same list `doc-homes` reads | Exits 2 and the file is not written; the agent is told where Markdown lives. A file already there, or outside the repository, is let through |
 | `hook stop` (before the agent finishes) | The full `check`, and `check --base $TIDEMARK_BASE` when that is set (the feature's start commit) | Exits 2 once: the agent goes back and fixes it. A second stop is let through, with the findings left for you to decide |
 
+An agent that enters a git worktree during a session is judged there: the tree
+of the file it edited, or else of the folder it is in, when that is a worktree
+of the project's repository. Anywhere else the project's directory is judged.
+
 If Tidemark itself cannot run (a broken config, not a git repository), the
 hook exits 1. Claude Code shows that to you, not to the agent, so the agent
 is not stuck in a loop over something it cannot fix.

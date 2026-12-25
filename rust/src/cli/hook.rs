@@ -20,7 +20,7 @@
 //!
 //! `tidemark init --agent-hooks [--agent …]` writes these where each agent reads them.
 use std::io::{IsTerminal, Read};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
 
 use super::help::{asks_help, unknown_option};
@@ -28,10 +28,12 @@ use super::nearest::{did_you_mean, nearest};
 use super::{error_text, judged, parse_args, said, say};
 
 mod agent;
+mod root;
 mod settings;
 mod write;
 
 pub(super) use agent::{Agent, NAMES};
+use root::root_of;
 pub(super) use settings::{RUNNER, write_agent_hooks};
 
 const USAGE: &str = "\
@@ -56,11 +58,12 @@ Exit, for claude: 0 nothing to fix · 2 findings, on stderr, for the agent ·
 const KINDS: &[&str] = &["edit", "stop", "write"];
 
 /// What the agent says on stdin that the hook reads: every agent here names
-/// these two fields alike.
+/// the first two alike, and Claude Code and Gemini CLI the edited file.
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Input {
     stop_hook_active: bool,
     cwd: Option<String>,
+    file: Option<String>,
 }
 
 /// `{ stop_hook_active, cwd, … }`; anything unreadable is no input.
@@ -69,6 +72,7 @@ fn parse_input(text: &str) -> Input {
     Input {
         stop_hook_active: v.get("stop_hook_active").and_then(serde_json::Value::as_bool).unwrap_or(false),
         cwd: v.get("cwd").and_then(serde_json::Value::as_str).filter(|s| !s.is_empty()).map(str::to_owned),
+        file: write::file_path(&v),
     }
 }
 
@@ -138,20 +142,6 @@ fn parse_hook_args(argv: &[String]) -> Result<(&str, Agent), String> {
     }
 }
 
-/// The repository's root: the agent's own variable, else the directory it
-/// ran in, or the nearest above it with a `.tidemark/` (an agent may start
-/// in a subdirectory), else ours.
-fn root_of(agent: Agent, input_cwd: Option<String>, cwd: &Path) -> PathBuf {
-    if let Some(dir) = agent.root_var().and_then(var) {
-        return PathBuf::from(dir);
-    }
-    let start = input_cwd.map_or_else(|| cwd.to_path_buf(), PathBuf::from);
-    start
-        .ancestors()
-        .find(|d| d.join(crate::engine::config::CONFIG_DIR).is_dir())
-        .map_or(start.clone(), Path::to_path_buf)
-}
-
 /// The runs' worst code and their reports, with the second stop let through.
 fn verdict(kind: &str, runs: Vec<(u8, String)>, stop_hook_active: bool) -> (u8, String) {
     let worst = runs.iter().map(|r| r.0).max().unwrap_or(0);
@@ -181,7 +171,7 @@ pub(super) fn main(argv: &[String], cwd: &Path) -> ExitCode {
     };
     let text = stdin_text();
     let input = parse_input(&text);
-    let root = root_of(agent, input.cwd, cwd);
+    let root = root_of(agent, &input, cwd);
     if kind == "write" {
         let value = serde_json::from_str(&text).unwrap_or_default();
         let Some(path) = write::file_path(&value) else { return ExitCode::from(0) };
