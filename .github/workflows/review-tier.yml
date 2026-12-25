@@ -1,0 +1,48 @@
+name: review-tier
+
+# How closely a person reads a pull request depends on what it can break
+# (CONTRIBUTING.md, "How closely a change is read"). This names the tier among
+# the pull request's checks, as the second job's name, and lists the files that
+# set it in the run's summary. It labels nothing and comments nowhere: that
+# would take a token that writes, which a fork's pull request is not given.
+# It never fails on a tier; it is not a gate.
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tier:
+    # GitHub's own runners, never ours (ADR-0005 §3.2).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tier: ${{ steps.tier.outputs.tier }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          # The merge commit and its parents: the first parent is the base.
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - id: tier
+        # The base's table first: a pull request is read by the list it started from. --no-renames: a file moved
+        # out of a high path is a change to it.
+        run: |
+          git show HEAD^1:CONTRIBUTING.md > "$RUNNER_TEMP/base-contributing.md" 2> /dev/null || true
+          git diff --name-only --no-renames -z HEAD^1 HEAD \
+            | node .github/scripts/review-tier.mjs \
+                --table "$RUNNER_TEMP/base-contributing.md" --table CONTRIBUTING.md \
+                --output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
+
+  shown:
+    needs: tier
+    name: "review tier: ${{ needs.tier.outputs.tier }}"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo "CONTRIBUTING.md says how a change of this tier is read."
