@@ -14,8 +14,9 @@
 //!            nothing is thrown — medium (Python, JavaScript and TypeScript, #223);
 //!   unfinished an assertion is written and never made (`expect(x);`) —
 //!            medium (JavaScript and TypeScript, #219);
-//!   unawaited an assertion is a promise the test does not wait for —
-//!            medium (JavaScript and TypeScript, #213).
+//!   unawaited an assertion is a promise the test does not wait for, or is in
+//!            an async helper of the file's that it does not wait for — medium
+//!            (JavaScript and TypeScript, #213; Python, #225).
 //!
 //! A test is reported once, as the first of these that it is.
 //!
@@ -244,8 +245,10 @@ fn unawaited<'n, 't>(
     said: &'n [String],
     known: &Known,
 ) -> Option<(&'n Node<'t>, &'n String)> {
-    let is = file.pack.caps.testing?.hollow?.unawaited?;
-    nodes.iter().zip(said).find(|(node, _)| is(**node, &file.text, &known.names))
+    let is = file.pack.caps.testing?.hollow?.unawaited;
+    nodes.iter().zip(said).find(|(node, _)| {
+        known.adrift.contains(&node.id()) || is.is_some_and(|is| is(**node, &file.text, &known.names))
+    })
 }
 
 /// Why a test cannot fail though its assertions (`real`) could, where its
@@ -281,6 +284,8 @@ struct Known<'f> {
     replaced: HashSet<usize>,
     /// The assertions never made, by the id of their whole chain.
     unfinished: HashSet<usize>,
+    /// The calls of the file's own async functions nothing waits for, by node id.
+    adrift: HashSet<usize>,
 }
 
 impl<'f> Known<'f> {
@@ -291,6 +296,7 @@ impl<'f> Known<'f> {
         Known {
             names: found.iter().filter_map(|m| Some(text_of(&m.get("name")?, &file.text))).collect(),
             replaced: cap.and_then(|c| c.replaced).map(|of| of(tree, &file.text)).unwrap_or_default(),
+            adrift: cap.and_then(|c| c.adrift).map(|of| of(tree, &file.text)).unwrap_or_default(),
             unfinished: cap.and_then(|c| c.unfinished).map(|of| of(tree, &file.text)).unwrap_or_default(),
         }
     }
@@ -359,6 +365,8 @@ mod imported;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_adrift;
 #[cfg(test)]
 mod tests_caught;
 #[cfg(test)]

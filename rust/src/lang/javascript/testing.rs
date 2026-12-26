@@ -28,6 +28,7 @@ pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
         caught: caught::caught,
         on_error: on_error::on_error,
         unawaited: Some(unawaited::unawaited),
+        adrift: Some(adrift::adrift),
         unfinished: Some(unfinished::unfinished),
         replaced: None,
     }),
@@ -263,6 +264,7 @@ const SNAPSHOTS: &str = r#"
     (#match? @_m "^(?:toMatch|toThrowErrorMatching)(?:Inline)?Snapshot$|^toMatchFileSnapshot$"))) @snapshot
 "#;
 
+mod adrift;
 mod caught;
 mod on_error;
 #[cfg(test)]

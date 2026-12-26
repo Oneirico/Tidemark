@@ -193,7 +193,7 @@ A test suite that can still fail: no deleted tests, no assertions that cannot fa
 | Check | Finds | Practice |
 |---|---|---|
 | `test-count` | A test file's number of tests falling — a test deleted to get to green | Implement TDD; automate test checks |
-| `test-assertions` | Tests that assert nothing, or only what cannot fail (`toBeDefined()`, `assert True`). In Python and TS/JS also a test whose every assertion is in a `try` that swallows its failure (`caught`) or is in an error handler, so that none runs when nothing is thrown (`on-error`; what passes in [Python](#python-tests-that-cannot-fail) and in [TS/JS](#javascript-and-typescript-tests-that-cannot-fail)), in TS/JS one with an assertion that is never made (`unfinished`) or that it does not wait for (`unawaited`), and in Python one a later function of the same name in the same module or class replaces, so it never runs (`replaced`) | Consistent testing strategy |
+| `test-assertions` | Tests that assert nothing, or only what cannot fail (`toBeDefined()`, `assert True`). In Python and TS/JS also a test whose every assertion is in a `try` that swallows its failure (`caught`) or is in an error handler, so that none runs when nothing is thrown (`on-error`; what passes in [Python](#python-tests-that-cannot-fail) and in [TS/JS](#javascript-and-typescript-tests-that-cannot-fail)), one with an assertion that it does not wait for (`unawaited`), in TS/JS one with an assertion that is never made (`unfinished`), and in Python one a later function of the same name in the same module or class replaces, so it never runs (`replaced`) | Consistent testing strategy |
 | `source-pins` | A test that reads one production file as text and asserts it *contains* something — it passes when the line becomes conditional. Bans (`doesNotMatch`) and walks over a whole tree are guardrails and pass. Python, TS/JS, Julia, Rust (`include_str!`, `include_bytes!`, `fs::read*` of a literal path, asserted with `assert!` and its family; `assert!(!…)` is a ban) and Go (`os.ReadFile` of a literal `.go` path, asserted with testify or an `if … { t.Error(…) }`; `Not…`, `False` and an `if` on the text being there are bans) | Test behaviour, not spelling ([ADR-0002](arch/adr-0002-hollow-tests.md)) |
 | `dark-tests` | Tests skipped unless an environment variable is set that no CI file names — they run nowhere. Python, TS/JS, Julia, Rust and Go: a Go test that skips or returns when an `os.Getenv` or `os.LookupEnv` variable is unset (through a helper that calls `t.Skip` too), and a `_test.go` file whose `//go:build` line requires one tag of the repository's own that no CI file passes with `-tags` (keyed by the tag); a Rust test that returns early when a variable is unset (`if env::var("X").is_err() { return; }`, `let Ok(x) = env::var("X") else { return };`), and a bare `#[ignore]` unless a CI file passes `--ignored` or `--include-ignored`; `#[ignore = "why"]` gives its reason and is not reported. Rust tests are read in the files `tests` names, not inline `#[cfg(test)]` modules of runtime files | Automate test checks |
 | `test-tautology` | An expression asserted equal to itself, a constant to its own literal, in Python a condition that is always true (`x == 2 or True`, `len(x) >= 0`: `always-true`), a golden fixture the test rewrites when missing | Tests that can fail |
@@ -206,7 +206,7 @@ A test suite that can still fail: no deleted tests, no assertions that cannot fa
 
 `always-true` and `replaced` are read in Python only. A test is reported by
 `test-assertions` once, under the first that applies of `none`, `trivial`,
-`replaced`, `caught`, `on-error`.
+`replaced`, `caught`, `on-error`, `unawaited`.
 
 - **`always-true`** (`test-tautology`, low, keyed by the condition): `assert`
   or `self.assertTrue` of an `or` with a constant that counts as true (`True`,
@@ -233,6 +233,12 @@ A test suite that can still fail: no deleted tests, no assertions that cannot fa
   `try` pass, and so does a test that something keeps before it is replaced: a
   decorator (`@test()`, `@overload`, any but pytest's marks, `patch`,
   unittest's skips and Hypothesis's) or a statement that names it.
+
+- **`unawaited`** (medium, keyed by the test, reported at the call): a
+  statement that calls an `async def` of the same file, bare or on `self`, that
+  asserts. Without `await` it only makes a coroutine, and nothing in it runs. A
+  decorated helper passes, and so does a name the file also gives to something
+  else.
 
 ### JavaScript and TypeScript tests that cannot fail
 
@@ -291,7 +297,11 @@ own. The test can end, and pass, before it is decided:
 - Playwright's assertions that try again (`toBeVisible`, `toHaveText`,
   `toHaveURL`, …), where the file imports `expect` from `@playwright/test`, or
   from a module of the repository's own (`./fixtures`, `@/…`) and takes
-  `{ page }`. jest-dom's assertions of the same names pass.
+  `{ page }`. jest-dom's assertions of the same names pass;
+- a call of an async function the same file defines and that asserts
+  (`expectSaved(1)`). It passes when the file also gives that name to something
+  that is not async, or when the call is given `done`, `resolve` or `reject`.
+  A helper imported from another file is not read.
 
 One that is awaited, returned, kept in a variable, passed on
 (`Promise.all([…])`), marked with `void` or continued with `.then`, `.catch` or
