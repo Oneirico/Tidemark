@@ -564,6 +564,33 @@ fn a_full_run_skips_what_git_ignores_and_reads_a_tracked_file_under_an_ignored_f
     assert_eq!(r.code(&["check"]), 0);
 }
 
+/// #215: a new project, where an agent edits before anything is committed.
+#[test]
+fn changed_before_the_first_commit_judges_every_file_git_would_track() {
+    let r = Repo::new("no-commit");
+    r.write(".tidemark/config.json", SIZE);
+    r.write(".gitignore", "gen/\n");
+    r.write("gen/built.ts", &lines(9, "g"));
+    r.write("src/short.ts", &lines(2, "s"));
+    r.git(&["init", "-q", "-b", "main"]);
+    let (code, out, err) = r.run(&["check", "--changed"]);
+    assert_eq!((code, err.as_str()), (0, ""), "{out}");
+    assert!(out.starts_with("tidemark: clean — 1 changed file, against the baseline"), "{out}");
+    assert_eq!(hook(&r, "edit", "{}", &[]).0, 0);
+    r.write("src/long.ts", &lines(9, "x"));
+    r.git(&["add", "src/long.ts"]); // staged or not, it is new
+    let (code, out, _) = r.run(&["check", "--changed"]);
+    assert!(code == 1 && out.contains("src/long.ts:1") && !out.contains("gen/"), "{out}");
+    let (code, _, told) = hook(&r, "edit", "{}", &[]);
+    assert!(code == 2 && told.contains("src/long.ts:1"), "{code} {told}");
+    let (_, json, _) = r.run(&["check", "--changed", "--format", "json"]);
+    let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!((&v["changed"]["against"], &v["changed"]["files"]), (&"HEAD".into(), &2.into()));
+    // There is no commit to name, so a base is still refused.
+    assert_eq!(r.code(&["check", "--base", "HEAD"]), 2);
+    assert_eq!(r.code(&["check", "--base", "main", "--changed"]), 2);
+}
+
 #[test]
 fn changed_outside_a_git_repository_exits_2_with_a_plain_message() {
     let r = clean("no-git");

@@ -2,7 +2,7 @@
 //! touched (#52), how often a file changed since then (#53) and which files
 //! change together (#147). Reached only from the CLI.
 //!
-//! Only object reads — `rev-parse`, `ls-tree`, `cat-file`, `log`, `ls-files`,
+//! Only object reads — `rev-parse`, `symbolic-ref` of one name, `ls-tree`, `cat-file`, `log`, `ls-files`,
 //! and `hash-object --no-filters` without `-w` — never a diff of the working
 //! tree or the index: that would run the repository's clean filters, textconv
 //! drivers and fsmonitor, which are programs the repository names. Which files
@@ -14,7 +14,10 @@ use std::path::{Path, PathBuf};
 
 mod exec;
 mod history;
+mod lfs;
+mod sha256;
 
+use crate::checks::lfs::POINTER_BYTES;
 use exec::git;
 pub use history::{
     Commit, Dated, Touch, blobs, commits_of, dated_touches, file_times, touches_in_window, touches_since,
@@ -96,6 +99,14 @@ pub fn resolve_commit(root: &Path, name: &str) -> Result<String, GitError> {
     Ok(id)
 }
 
+/// Whether HEAD is on a branch that has no commit yet (#215): a new
+/// repository, or an orphan branch. Not one whose commit is missing: a branch
+/// that names one has a commit, found or not.
+pub fn unborn(root: &Path) -> bool {
+    let answers = |args: &[&str]| git(root, args, None).is_ok();
+    answers(&["symbolic-ref", "--quiet", "HEAD"]) && !answers(&["rev-parse", "--verify", "--quiet", "HEAD"])
+}
+
 /// `ls-tree -r -z --long`: path → blob, for blob entries only.
 fn parse_tree(listing: &str) -> BTreeMap<String, Blob> {
     let mut out = BTreeMap::new();
@@ -162,6 +173,7 @@ pub fn changed_since(root: &Path, commit: &str, candidates: &BTreeSet<String>) -
             Compared::Skip => {}
         }
     }
+    unfetch(root, &tree, &mut changed)?;
     if hash.is_empty() {
         return Ok(changed);
     }
@@ -173,6 +185,23 @@ pub fn changed_since(root: &Path, commit: &str, candidates: &BTreeSet<String>) -
     let differ = hash.into_iter().filter(|(_, was)| ids.next() != Some(was.oid.as_str()));
     changed.extend(differ.map(|(rel, _)| rel.clone()));
     Ok(changed)
+}
+
+/// Takes out of `changed` the files kept in Git LFS whose content is the one
+/// the commit points to (#211): git holds the pointer, the disk the content.
+fn unfetch(root: &Path, tree: &BTreeMap<String, Blob>, changed: &mut BTreeSet<String>) -> Result<(), GitError> {
+    let may = |b: &&Blob| b.regular() && b.size < POINTER_BYTES;
+    let oids: BTreeSet<&str> =
+        changed.iter().filter_map(|rel| tree.get(rel)).filter(may).map(|b| b.oid.as_str()).collect();
+    if oids.is_empty() {
+        return Ok(());
+    }
+    let held = blobs(root, &oids.into_iter().collect::<Vec<_>>())?;
+    changed.retain(|rel| {
+        let was = tree.get(rel).and_then(|b| held.get(&b.oid));
+        !was.is_some_and(|was| lfs::same(&root.join(rel), was))
+    });
+    Ok(())
 }
 
 /// What one candidate needs before it is known changed or not.
@@ -212,7 +241,8 @@ fn parse_batch(out: &[u8], paths: &[&String]) -> Result<BTreeMap<String, Vec<u8>
 }
 
 /// `root`'s files as they were at `commit`, by path relative to root:
-/// regular files only (no symlinks, no submodules), none over `MAX_BYTES`.
+/// regular files only (no symlinks, no submodules), none over `MAX_BYTES`. A
+/// Git LFS pointer is its content, when that was fetched (#211).
 pub fn read_tree(root: &Path, commit: &str) -> Result<BTreeMap<String, Vec<u8>>, GitError> {
     let blobs: Vec<(String, Blob)> =
         tree_of(root, commit)?.into_iter().filter(|(_, b)| b.regular() && b.size <= MAX_BYTES).collect();
@@ -222,7 +252,9 @@ pub fn read_tree(root: &Path, commit: &str) -> Result<BTreeMap<String, Vec<u8>>,
     let input: String = blobs.iter().map(|(_, b)| format!("{}\n", b.oid)).collect();
     let out = git(root, &["cat-file", "--batch"], Some(input.into_bytes()))?;
     let paths: Vec<&String> = blobs.iter().map(|(p, _)| p).collect();
-    parse_batch(&out, &paths)
+    let mut files = parse_batch(&out, &paths)?;
+    lfs::fill(root, &mut files);
+    Ok(files)
 }
 
 /// `log -z --format=%x01 --name-only`: per commit, each path once.
@@ -284,3 +316,5 @@ fn parse_times_listing(listing: &str) -> Vec<(&str, i64)> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_lfs;

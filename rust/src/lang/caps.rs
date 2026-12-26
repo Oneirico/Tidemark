@@ -3,8 +3,8 @@
 //! Each capability's types live in its own module; each pack sets its own in
 //! `<pack>/<capability>.rs`.
 use super::{
-    classes, dispatch, functions, gates, health, literals, mcp, modules, mutation, records, seams, styles, testing,
-    text,
+    classes, dispatch, functions, gates, health, literals, mcp, modules, mutation, records, routes, seams, styles,
+    testing, text,
 };
 
 pub struct Caps {
@@ -40,6 +40,8 @@ pub struct Caps {
     pub classes: Option<&'static classes::Classes>,
     /// The descriptions an MCP server registers for its tools and prompts (`mcp-tools`).
     pub mcp: Option<&'static mcp::Mcp>,
+    /// The routes of an HTTP API a file registers (`http-api`).
+    pub routes: Option<&'static routes::Routes>,
 }
 
 /// What a check needs of a pack to read a file in its language: a capability,
@@ -88,4 +90,5 @@ impl Need {
     pub const STYLES: Need = Need { name: "styles", has: |c| c.styles.is_some() };
     pub const LITERALS: Need = Need { name: "literals", has: |c| c.literals.is_some() };
     pub const MCP: Need = Need { name: "mcp", has: |c| c.mcp.is_some() };
+    pub const ROUTES: Need = Need { name: "routes", has: |c| c.routes.is_some() };
 }

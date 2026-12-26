@@ -22,7 +22,14 @@ pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
         restores: RESTORES,
     }),
     runs: Some(RUNS),
-    hollow: Some(&Hollow { always: None, names: Some(caught::NAMES), caught: caught::caught, replaced: None }),
+    hollow: Some(&Hollow {
+        always: None,
+        names: &[caught::NAMES, unawaited::NAMES],
+        caught: caught::caught,
+        unawaited: Some(unawaited::unawaited),
+        unfinished: Some(unfinished::unfinished),
+        replaced: None,
+    }),
 });
 
 /// Calls, and `.should` chains, which assert without a call of their own.
@@ -258,3 +265,5 @@ const SNAPSHOTS: &str = r#"
 mod caught;
 #[cfg(test)]
 mod tests;
+mod unawaited;
+mod unfinished;

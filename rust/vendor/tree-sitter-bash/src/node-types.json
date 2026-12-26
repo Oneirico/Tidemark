@@ -418,6 +418,14 @@
             "named": false
           },
           {
+            "type": "\\<",
+            "named": false
+          },
+          {
+            "type": "\\>",
+            "named": false
+          },
+          {
             "type": "^",
             "named": false
           },
@@ -508,6 +516,10 @@
         },
         {
           "type": "number",
+          "named": true
+        },
+        {
+          "type": "simple_expansion",
           "named": true
         },
         {
@@ -1494,6 +1506,10 @@
       "required": true,
       "types": [
         {
+          "type": "_statement",
+          "named": true
+        },
+        {
           "type": "heredoc_body",
           "named": true
         },
@@ -1503,10 +1519,6 @@
         },
         {
           "type": "heredoc_start",
-          "named": true
-        },
-        {
-          "type": "pipeline",
           "named": true
         }
       ]
@@ -1635,7 +1647,7 @@
     "named": true,
     "fields": {},
     "children": {
-      "multiple": false,
+      "multiple": true,
       "required": false,
       "types": [
         {
@@ -2599,6 +2611,10 @@
     "named": false
   },
   {
+    "type": "<>",
+    "named": false
+  },
+  {
     "type": "=",
     "named": false
   },
@@ -2684,6 +2700,14 @@
   },
   {
     "type": "[[",
+    "named": false
+  },
+  {
+    "type": "\\<",
+    "named": false
+  },
+  {
+    "type": "\\>",
     "named": false
   },
   {

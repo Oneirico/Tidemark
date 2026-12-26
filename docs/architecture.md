@@ -1,7 +1,7 @@
 # Architecture
 
 Tidemark is one binary with no runtime to install. It reads a repository's
-files, runs 48 checks over them, and fails on what is above the mark the
+files, runs 49 checks over them, and fails on what is above the mark the
 repository recorded for itself. Why it is built this way is in the
 [decision records](arch/); this page is what it is. A test holds every count
 here to the code.
@@ -13,7 +13,7 @@ flowchart LR
   config["config.json"] -->|"which checks, what limits"| run["engine: one run"]
   files["the repository's files"] -->|"read once"| run
   sarif["other tools' SARIF"] -->|"--import"| run
-  packs["language packs"] -->|"syntax trees"| checks["48 checks"]
+  packs["language packs"] -->|"syntax trees"| checks["49 checks"]
   run -->|"files"| checks
   checks -->|"findings"| waivers["waivers with a reason"]
   waivers -->|"what is left"| compare{"above the mark?"}
@@ -77,24 +77,24 @@ the network. Around it, outside the crate:
 
 ## The checks
 
-48 checks, in five groups. [The checks](checks.md) says what each finds.
+49 checks, in five groups. [The checks](checks.md) says what each finds.
 
 | Group | Checks |
 |---|---|
 | Code: configuration and boundaries | 7 |
-| Code: health | 18 |
+| Code: health | 19 |
 | Tests | 9 |
 | Documents | 9 |
 | Repository consistency | 5 |
 
 ## The languages
 
-Of the 48, 34 read source through a language pack. The other 14 read documents,
+Of the 49, 35 read source through a language pack. The other 14 read documents,
 policy files and agent settings, whatever the code is written in.
 
-| Language | Of the 34 |
+| Language | Of the 35 |
 |---|---|
-| JavaScript and TypeScript (`javascript`) | 33 |
+| JavaScript and TypeScript (`javascript`) | 34 |
 | Python (`python`) | 33 |
 | Go (`go`) | 32 |
 | Rust (`rust`) | 31 |

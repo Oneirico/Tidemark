@@ -23,6 +23,7 @@ pub mod mutation;
 pub mod packages;
 mod query;
 pub mod records;
+pub mod routes;
 pub mod seams;
 pub mod shape;
 pub mod styles;
@@ -38,6 +39,8 @@ mod python;
 mod rust;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_js_forms;
 
 pub use caps::Caps;
 pub use query::{Captures, captures, compile, text_of};

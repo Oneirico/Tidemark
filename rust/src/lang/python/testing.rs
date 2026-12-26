@@ -24,8 +24,10 @@ pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
     runs: Some(RUNS),
     hollow: Some(&Hollow {
         always: Some(&Always { conditions: always::CONDITIONS, rebinds: always::REBINDS, holds: always::always }),
-        names: None,
+        names: &[],
         caught: caught::caught,
+        unawaited: None,
+        unfinished: None,
         replaced: Some(replaced::replaced),
     }),
 });
