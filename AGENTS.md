@@ -15,7 +15,7 @@ roadmap file to keep in step with them.
 | `npm run bench` | Times a full run over this repository's tree at a tag (`scripts/bench.mjs`) |
 | `sh rust/fuzz/run.sh [seconds] [target…]` | The fuzz targets (nightly and `cargo-fuzz`; CONTRIBUTING.md) |
 | `npm run precommit:check` | All three. `.claude/hooks/checked-before-push.mjs` stops an agent pushing a tree it has not passed on |
-| `cargo run --manifest-path rust/Cargo.toml -q -- schema > schema/config.schema.json` | Regenerate the schema after changing a check's `settings` (a test fails when stale) |
+| `(cd rust && cargo run -q -- schema) > schema/config.schema.json` | Regenerate the schema after changing a check's `settings` (a test fails when stale) |
 | `npm run docs:languages` | Regenerate `docs/checks.md`'s table of languages after changing a check's `reads` or a pack's capabilities (a test fails when stale) |
 
 ## Layout

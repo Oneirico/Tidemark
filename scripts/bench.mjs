@@ -56,9 +56,8 @@ function unpack(ref) {
 }
 
 function build() {
-  const r = run("cargo", ["build", "--quiet", "--release", "--manifest-path", path.join(REPO, "rust/Cargo.toml")], {
-    stdio: "inherit",
-  });
+  // In rust/, where rustup finds the pinned toolchain: it reads the directory cargo starts in, not the manifest's.
+  const r = run("cargo", ["build", "--quiet", "--release"], { cwd: path.join(REPO, "rust"), stdio: "inherit" });
   if (r.status !== 0) throw new Error("cargo build failed");
   return path.join(REPO, "rust/target/release/tidemark");
 }

@@ -376,7 +376,7 @@ fn the_committed_schema_is_what_tidemark_schema_prints() {
     let committed = std::fs::read_to_string(committed).unwrap();
     assert!(
         printed == committed,
-        "schema/config.schema.json is stale — run `cargo run --manifest-path rust/Cargo.toml -q -- schema > schema/config.schema.json`"
+        "schema/config.schema.json is stale — run `(cd rust && cargo run -q -- schema) > schema/config.schema.json`"
     );
     let schema: serde_json::Value = serde_json::from_str(&printed).unwrap();
     assert_eq!(schema["properties"]["checks"]["properties"]["size"]["anyOf"][0]["const"], false);
