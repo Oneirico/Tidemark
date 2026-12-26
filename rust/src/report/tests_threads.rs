@@ -14,6 +14,7 @@ fn shown(root: &Path, run: &RunResult) -> (String, String, String, String) {
     let root = root.display().to_string();
     let view = View {
         root: &root,
+        commit: None,
         version: "test",
         files: run.files,
         findings: &run.findings,

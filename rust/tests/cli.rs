@@ -9,6 +9,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 #[path = "cli/help.rs"]
 mod help;
+#[path = "cli/origin.rs"]
+mod origin;
 
 struct Repo {
     dir: PathBuf,

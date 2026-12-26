@@ -17,6 +17,10 @@ use crate::engine::health::Health;
 use crate::engine::inventory::{FileEntry, inventory};
 use crate::engine::run::waiver_rates;
 
+/// The report's shape. A field added keeps the number; one removed, renamed
+/// or given another meaning raises it.
+pub const FORMAT: &str = "tidemark/report@1";
+
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 enum MarkOut<'a> {
@@ -72,7 +76,13 @@ impl Serialize for InRunOrder<'_> {
 #[serde(rename_all = "camelCase")]
 struct Scorecard<'a> {
     tool: &'static str,
+    /// The name and version of this shape (#194): a reader checks it.
+    format: &'static str,
+    /// The version of Tidemark that wrote it.
+    tidemark: &'a str,
     root: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    commit: Option<&'a str>,
     files: usize,
     mark: MarkOut<'a>,
     summary: String,
@@ -165,7 +175,10 @@ pub fn json(view: &View) -> String {
         .collect();
     let card = Scorecard {
         tool: "tidemark",
+        format: FORMAT,
+        tidemark: view.version,
         root: view.root,
+        commit: view.commit,
         files: view.files,
         mark: mark_of(view.mark),
         summary: summary(view),

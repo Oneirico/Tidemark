@@ -66,6 +66,29 @@ same way ([wrapped tools](wrapped-tools.md)) · `--strict` (`check`) — fail
 while an entry that fell is still recorded at its old value, as
 [`baseline.strict`](configuration.md#strict-mode) does.
 
+`--format json` says what made it (#194), for a program that keeps the report
+as a fact:
+
+```json
+{
+  "tool": "tidemark",
+  "format": "tidemark/report@1",
+  "tidemark": "0.11.0",
+  "root": ".",
+  "commit": "3f1c…",
+```
+
+| Field | Says |
+|---|---|
+| `format` | The name and version of the report's shape. A field added keeps the number; one removed, renamed or given another meaning raises it |
+| `tidemark` | The version of the binary that wrote it |
+| `root` | The root's path inside its repository: `.` at its top, `packages/api` below it, and `.` outside a repository. Never a path on the machine; a finding's `file` is relative to the `--root` you gave |
+| `commit` | `HEAD`'s full id. Absent outside a git repository and before its first commit. The files read are the working tree's: for a fact about that commit, run on a clean checkout of it |
+| `checks` | The counts per check that ran, by severity. An imported tool is there as `sarif:<tool>` even with no results, and absent when it was not imported: [ran and clean, or not run](wrapped-tools.md#a-tool-that-ran-and-found-nothing) |
+
+The report holds no time and no path of the machine, so two checkouts of one
+commit, with the same imported files, give the same bytes.
+
 `--format markdown` is for a CI job's step summary: the new findings as a
 table (check, file, what to do), the counts, and the baseline entries that
 fell; a clean run is one line. Text quoted from the scanned source is

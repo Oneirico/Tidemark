@@ -7,9 +7,11 @@
 //!            baseline entries and a run that does not import it leaves them alone;
 //!   rule     the result's ruleId;
 //!   key      the result's partialFingerprints when it has them, else the text
-//!            of the flagged source line, never its line number;
-//!   severity the config's, else the rule's `security-severity` (CVSS-like),
-//!            else `level` (error → high, warning → medium, note → low).
+//!            of the flagged source line, never its line number; for a secret
+//!            scanner the commit it names, else a hash of that line (#201);
+//!   severity the config's; else high for a secret scanner, which says none
+//!            (#195); else the rule's `security-severity` (CVSS-like), else
+//!            `level` (error → high, warning → medium, note → low).
 //!
 //! What SARIF makes optional (a location, a line, a level, the results) is read
 //! as the spec's default. What it requires, or a value outside its enumeration,
@@ -35,10 +37,13 @@ pub struct Imported {
 
 // Tools whose findings must not be recorded wholesale by `--accept-new`: a
 // baselined secret is still a leaked secret. Cleared by removal or a waiver.
+// Their findings are high (#195): gitleaks writes no level and no
+// `security-severity`, and SARIF's default would make a leaked key medium.
 const SECRET_SCANNERS: [&str; 3] = ["gitleaks", "trufflehog", "detect-secrets"];
 
 /// Whether `--accept-new` leaves a tool's findings out unless the config says
-/// otherwise (`sarif.<driver>.noAccept`).
+/// otherwise (`sarif.<driver>.noAccept`), and whether they are high unless it
+/// names the rule (`sarif.<driver>.severity`).
 pub(crate) fn secret_scanner(driver: &str) -> bool {
     SECRET_SCANNERS.iter().any(|s| driver.contains(s))
 }
@@ -97,6 +102,7 @@ fn text_of(v: &Value, pointer: &str) -> Option<String> {
 /// One run's results.
 mod read {
     use super::{Finding, Path, SarifSettings, Severity, Value, stable_rule_id, text_of};
+    use crate::checks::shingles::fnv1a;
     use std::collections::BTreeMap;
 
     pub(super) type Lines = BTreeMap<String, Vec<String>>;
@@ -110,7 +116,8 @@ mod read {
     ) -> Result<Vec<Finding>, String> {
         let rules = rule_index(run);
         let bases = run.get("originalUriBaseIds");
-        let no_accept = settings.no_accept.unwrap_or_else(|| super::secret_scanner(driver));
+        let secrets = super::secret_scanner(driver);
+        let no_accept = settings.no_accept.unwrap_or(secrets);
         let mut out = Vec::new();
         for (i, r) in run.get("results").and_then(Value::as_array).into_iter().flatten().enumerate() {
             let at = |m: String| format!("result {i}: {m}");
@@ -118,8 +125,16 @@ mod read {
             let rule_id = stable_rule_id(&raw);
             let rule = rules.get(raw.as_str()).or_else(|| rules.get(rule_id)).copied();
             let (file, line) = super::paths::location_of(root, r, bases).map_err(at)?;
-            let severity = severity_of(r, rule, rule_id, settings).map_err(at)?;
-            let key = key_of(root, r, &file, line, lines).map_err(at)?;
+            let severity = match settings.severity.get(rule_id) {
+                Some(s) => *s,
+                // What it wrote is read first, so a level SARIF has not is an
+                // error from a secret scanner too; then no secret lands below high.
+                None => severity_of(r, rule).map(|said| if secrets { Severity::High } else { said }).map_err(at)?,
+            };
+            let key = match fingerprint_of(r, secrets).map_err(at)? {
+                Some(print) => print,
+                None => line_key(source_line(root, &file, line, lines), r, secrets),
+            };
             let message = text_of(r, "/message/text")
                 .or_else(|| rule.and_then(|x| text_of(x, "/shortDescription/text")))
                 .unwrap_or_else(|| rule_id.to_owned());
@@ -154,15 +169,9 @@ mod read {
             .unwrap_or_else(|| "result".to_owned())
     }
 
-    fn severity_of(
-        r: &Value,
-        rule: Option<&Value>,
-        rule_id: &str,
-        settings: &SarifSettings,
-    ) -> Result<Severity, String> {
-        if let Some(s) = settings.severity.get(rule_id) {
-            return Ok(*s);
-        }
+    /// What the tool says: `security-severity`, else the result's level, else
+    /// its rule's default.
+    fn severity_of(r: &Value, rule: Option<&Value>) -> Result<Severity, String> {
         let cvss = rule
             .and_then(|x| x.pointer("/properties/security-severity"))
             .or_else(|| r.pointer("/properties/security-severity"));
@@ -196,23 +205,31 @@ mod read {
         })
     }
 
-    /// The fingerprint when there is one, else the flagged line's text, else the message.
-    fn key_of(root: &Path, r: &Value, file: &str, line: u32, lines: &mut Lines) -> Result<String, String> {
-        if let Some(fps) = r.get("partialFingerprints") {
-            let fps = fps.as_object().ok_or("partialFingerprints is not an object")?;
-            if let Some((name, v)) = fps.iter().min_by(|a, b| a.0.cmp(b.0)) {
-                return v
-                    .as_str()
-                    .map(str::to_owned)
-                    .ok_or_else(|| format!("partialFingerprints.{name} is not a string"));
-            }
-        }
-        let text = source_line(root, file, line, lines);
-        Ok(if text.is_empty() {
+    /// The fingerprint that is the key, when one has a value. One with none
+    /// names nothing: gitleaks writes all of its empty when it reads files and
+    /// not history.
+    fn fingerprint_of(r: &Value, secrets: bool) -> Result<Option<String>, String> {
+        let Some(fps) = r.get("partialFingerprints") else { return Ok(None) };
+        let fps = fps.as_object().ok_or("partialFingerprints is not an object")?;
+        let given = || fps.iter().filter(|(_, v)| v.as_str().is_none_or(|s| !s.trim().is_empty()));
+        // Of a secret found in history, the commit says which it is; the first
+        // by name would be the author, who is not what was found.
+        let commit = given().find(|(name, _)| secrets && name.as_str() == "commitSha");
+        let Some((name, v)) = commit.or_else(|| given().min_by(|a, b| a.0.cmp(b.0))) else { return Ok(None) };
+        v.as_str().map(|s| Some(s.to_owned())).ok_or_else(|| format!("partialFingerprints.{name} is not a string"))
+    }
+
+    /// Without a fingerprint: the flagged line's text, else the message.
+    fn line_key(text: String, r: &Value, secrets: bool) -> String {
+        if text.is_empty() {
             text_of(r, "/message/text").unwrap_or_default().chars().take(160).collect()
+        } else if secrets {
+            // The line holds the secret, and a key is written into the baseline
+            // and every report: its hash tells two secrets apart as well.
+            format!("#{:016x}", fnv1a(text.as_bytes()))
         } else {
             text
-        })
+        }
     }
 
     /// The flagged line, trimmed, its whitespace collapsed. Never read from

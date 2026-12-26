@@ -176,9 +176,10 @@ fn of_files(root: &Path, files: &BTreeSet<String>, only: Option<Vec<String>>, fo
     let renamed = renames::hint(root, &run, whole.as_ref(), fresh, Some(files));
     let mut findings: Vec<Finding> = std::mem::take(&mut run.findings);
     findings.extend(compare_floors(&run.floors, was.as_ref(), Some(&run.ran)));
-    let shown = root.display().to_string();
+    let origin = crate::cli::origin::origin_of(root);
     let view = View {
-        root: &shown,
+        root: &origin.root,
+        commit: origin.commit.as_deref(),
         version: VERSION,
         files: run.files,
         findings: &findings,

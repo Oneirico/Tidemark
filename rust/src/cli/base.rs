@@ -247,9 +247,10 @@ pub(super) fn judged(args: &Args) -> Result<(u8, Option<String>), Error> {
         files: run.sources.iter().filter(|f| c.contains(&f.rel)).count() + run.stylesheets,
         skipped: &run.skipped,
     });
-    let root = args.root.display().to_string();
+    let origin = super::origin::origin_of(&args.root);
     let view = View {
-        root: &root,
+        root: &origin.root,
+        commit: origin.commit.as_deref(),
         version: super::VERSION,
         files: run.files,
         findings: &findings,
