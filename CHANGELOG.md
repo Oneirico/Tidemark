@@ -85,6 +85,8 @@ versions: [docs/releasing.md](docs/releasing.md).
   `expect(page.getByText("x")).toBeVisible()`. The test can pass before it is
   decided. Await it; a test that then fails was hiding a fault.
   [What passes](docs/checks.md#javascript-and-typescript-tests-that-cannot-fail).
+  It is also a call, without `await`, of an async helper that asserts and that
+  the same file defines, in Python too (#225), where such a helper never runs.
 - **Expect `style-literals` findings in template strings** (#151). The check
   now reads CSS written in TypeScript and JavaScript: a template tagged with
   what a style library exports (`` css`…` ``, `` styled.div`…` ``,

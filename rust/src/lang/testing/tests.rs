@@ -12,6 +12,7 @@ fn every_query_compiles_on_every_grammar_of_its_pack() {
         queries.extend(cap.mocks.iter().flat_map(|m| [m.calls, m.bindings]));
         queries.extend(cap.hollow.and_then(|h| h.always).iter().flat_map(|a| [a.conditions, a.rebinds]));
         queries.extend(cap.hollow.iter().flat_map(|h| h.names));
+        queries.extend(cap.hollow.and_then(|h| h.adrift));
         for ext in pack.extensions {
             for q in &queries {
                 if let Err(e) = compile(pack, &format!("a{ext}"), q) {

@@ -28,6 +28,7 @@ pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
         caught: caught::caught,
         on_error: on_error::on_error,
         unawaited: None,
+        adrift: Some(adrift::ADRIFT),
         unfinished: None,
         replaced: Some(replaced::replaced),
     }),
@@ -188,6 +189,7 @@ const SNAPSHOTS: &str = r#"
     attribute: (identifier) @_m (#any-of? @_m "assert_match" "assert_match_dir"))) @snapshot
 "#;
 
+mod adrift;
 mod always;
 mod caught;
 mod on_error;
