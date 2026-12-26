@@ -296,7 +296,7 @@ impl<'f> Known<'f> {
         Known {
             names: found.iter().filter_map(|m| Some(text_of(&m.get("name")?, &file.text))).collect(),
             replaced: cap.and_then(|c| c.replaced).map(|of| of(tree, &file.text)).unwrap_or_default(),
-            adrift: cap.and_then(|c| c.adrift).map(|of| of(tree, &file.text)).unwrap_or_default(),
+            adrift: adrift::adrift(file, tree),
             unfinished: cap.and_then(|c| c.unfinished).map(|of| of(tree, &file.text)).unwrap_or_default(),
         }
     }
@@ -361,6 +361,7 @@ fn collapse(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+mod adrift;
 mod imported;
 
 #[cfg(test)]

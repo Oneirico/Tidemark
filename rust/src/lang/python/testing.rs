@@ -28,7 +28,7 @@ pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
         caught: caught::caught,
         on_error: on_error::on_error,
         unawaited: None,
-        adrift: Some(adrift::adrift),
+        adrift: Some(adrift::ADRIFT),
         unfinished: None,
         replaced: Some(replaced::replaced),
     }),
