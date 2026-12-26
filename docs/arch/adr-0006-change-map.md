@@ -6,7 +6,7 @@
 **Amends:** [ADR-0003](adr-0003-rust.md) §2.2 (targets are read as written) and
 §6 (name resolution across files): the change map resolves an import to a
 file, never to a symbol
-**Work:** #54
+**Work:** #54; #203 (§2.7, the radius)
 
 ## 1. Context
 
@@ -144,8 +144,9 @@ bytes.
 | `unmapped` | changed `source` and `support` files of a language whose imports the map does not follow (#56): no test can be said to reach them, or not to |
 | `unresolved` | §2.2's unresolved imports, everywhere in the tree: a blind spot anywhere may be the missing link |
 | `rules` | each rule that matched: the changed files it matched, the test files and suites it names |
+| `radius` | §2.7: per changed file, the files that import it, how many depend on it at any depth, and its tier; the tier of the change, and the thresholds it was read with (#203) |
 
-A deleted file is listed in `changed` and nowhere else: it is in no graph of
+A deleted file is listed in `changed` and nowhere else, the radius included: it is in no graph of
 the working tree. A test that imported it either changed too, and is in the
 map, or lists the import as unresolved.
 
@@ -183,6 +184,51 @@ that imports the file, whether or not it calls that function.
 - Reopened if a consumer measures that file-level selection runs too many
   tests to be worth it at its fast stage.
 
+### 2.7 What depends on a change, and a tier (#203)
+
+A reviewer asks of a change how much of the codebase depends on what it
+touched, and so how closely to read it. The walk of §2.3 already passes those
+files on its way to the tests and discards them. The map now keeps them, as
+the field `radius`. A second tool would build the graph again (§1).
+
+- **A dependent is a file the walk passes that is not test code**: neither a
+  test file (`impact.tests`) nor a helper or fixture (the run's `tests`). The
+  tests a change reaches are in `tests`; the radius is of the code that
+  ships. The walk still passes through a helper, and still stops at a test.
+- **Per changed file**: `direct`, the files that import it, as a sorted list
+  in full, and `transitive`, how many depend on it at any depth, the direct
+  ones included, each once. The list is what the tier is read from, so a
+  reader can check it, and it is bounded by the tree. The transitive ones are
+  a count: their lists repeat from one changed file to the next, and a
+  central file's is most of the tree.
+- **No cap on depth.** A seen set ends the walk on a cycle, and it is linear
+  in the graph for each changed file. A cap would make the count depend on a
+  number with no reason behind it, and understate it.
+- **The tier is read from the direct dependents alone**: `none` for 0, `low`
+  from 1, `medium` from 5, `high` from 20; `impact.tiers` sets the three, and
+  they must rise. The transitive count is beside it and does not move it: it
+  follows how deep a repository's layers are, and one file that re-exports
+  the rest would make every change high. On Tidemark's own tree the defaults
+  put 15 of 390 files at `high` and 38 at `medium`.
+- **One tier for the change**: the highest of its files. With it, how many
+  distinct files depend on any changed file, those files themselves left out.
+- **A count, not a score.** Nothing is weighted or learned: a tier is a
+  number of files, and the files are listed.
+- **Who has an entry**: a changed source or support file, and a file no pack
+  reads that a file imports (`./data.json`). Not a deleted file (§2.4), not
+  a test file, of which nothing depends, and not a file in `unmapped`: where
+  the map cannot say what depends on a file it must not say `none`.
+- **`unresolved` is the caveat it already is.** An import the graph could not
+  follow may be a dependent not counted: every count is a floor.
+- **Report only, as the rest** (§2.1). `impact` still never exits 1. Failing
+  a build or requiring a review on a tier is a gate, and a decision of its
+  own record.
+- **An added field**, so `impact@1` (§2.4).
+
+A language's edges are its own (§5): a Rust file's parent module declares it
+(`mod x;`), so it has that one dependent at least, and the files of a Go
+package depend on one another.
+
 ## 3. Options considered
 
 | Option | Outcome |
@@ -192,6 +238,8 @@ that imports the file, whether or not it calls that function.
 | C. Extend `cycles` to keep tests and type imports | Rejected: a cycle check must not see them (§1); one graph with a switch would make each reading harder to trust |
 | D. Rules in each consumer's config | Rejected (§2.5) |
 | E. Symbol-level impact | Rejected for now (§2.6) |
+| G. A separate tool for what depends on a change | Rejected (§2.7): the same graph, parsed twice |
+| H. A tier from the transitive count, or a weighted score | Rejected (§2.7): the first follows the depth of the layers, the second cannot be checked by hand |
 | **F. A report-only command of the binary, file-level, rules in `.tidemark/`** | **Proposed** |
 
 ## 4. Consequences
@@ -203,6 +251,12 @@ that imports the file, whether or not it calls that function.
 - A repository whose tests reach code through something other than imports
   (pytest's `conftest.py` fixtures, a test runner's globals, a server under
   test started by URL) sees that code as unreached until it writes a rule.
+- A reviewer, or a tool that routes reviews, reads `radius.tier` and the
+  `direct` lists; what a tier asks of a review is theirs to say. The tier is
+  only as good as the graph: a dependent reached through something that is
+  not an import (§2.5) is not counted, and a rule does not add one.
+- A consumer written before #203 ignores `radius`, as the schema's open
+  objects ask of it.
 - `cycles` is unchanged: it still drops tests and type-only and deferred
   imports, and still reads `pythonRoots`.
 
@@ -210,6 +264,7 @@ that imports the file, whether or not it calls that function.
 
 - Symbol-level impact (§2.6).
 - A gate on unreached changes (§2.1).
+- A gate, or a required review, on a tier (§2.7).
 - ~~Edges for languages whose pack names no module for a file~~: decided
   in #94, from what each language writes literally, with no build system
   run:

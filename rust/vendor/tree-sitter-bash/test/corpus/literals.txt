@@ -1933,3 +1933,63 @@ echo "${X%]}" ${X#*]} ${X%[0-9]]}
     (expansion
       (variable_name)
       (regex))))
+
+================================================================================
+Expansion with escaped quotes, a closing bracket and an offset that is computed
+================================================================================
+
+A="${1:?say \"<a/b>\"}"
+B="${s//\"/\\\"}"
+x=${X/]/y}
+echo ${d:$i+1}
+
+--------------------------------------------------------------------------------
+
+(program
+  (variable_assignment
+    (variable_name)
+    (string
+      (expansion
+        (variable_name)
+        (concatenation
+          (word)
+          (word)))))
+  (variable_assignment
+    (variable_name)
+    (string
+      (expansion
+        (variable_name)
+        (regex)
+        (word))))
+  (variable_assignment
+    (variable_name)
+    (expansion
+      (variable_name)
+      (regex)
+      (word)))
+  (command
+    (command_name
+      (word))
+    (expansion
+      (variable_name)
+      (binary_expression
+        (simple_expansion
+          (variable_name))
+        (number)))))
+
+================================================================================
+Hexadecimal digits from an expansion
+================================================================================
+
+echo $((0x${b}))
+
+--------------------------------------------------------------------------------
+
+(program
+  (command
+    (command_name
+      (word))
+    (arithmetic_expansion
+      (number
+        (expansion
+          (variable_name))))))

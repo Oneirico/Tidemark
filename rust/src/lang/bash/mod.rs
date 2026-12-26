@@ -16,6 +16,8 @@ mod testing;
 mod tests;
 #[cfg(test)]
 mod tests_caps;
+#[cfg(test)]
+mod tests_trees;
 mod text;
 
 pub static BASH: Pack = Pack {
@@ -40,6 +42,7 @@ pub static BASH: Pack = Pack {
         literals: None,
         classes: None,
         mcp: None,
+        routes: None,
     },
 };
 

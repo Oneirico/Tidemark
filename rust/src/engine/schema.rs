@@ -250,6 +250,16 @@ fn impact() -> Value {
                 "description": "Links that are not imports: a change matching `when` adds `tests` and `suites` to the map, tagged with the rule.",
                 "items": rule,
             },
+            "tiers": {
+                "type": "object",
+                "description": "From how many files importing a changed file each tier of the map's `radius` starts (#203); below `low` the tier is `none`. A key left out keeps its default. They must rise: low < medium < high.",
+                "properties": {
+                    "low": { "type": "integer", "minimum": 1, "default": 1 },
+                    "medium": { "type": "integer", "minimum": 1, "default": 5 },
+                    "high": { "type": "integer", "minimum": 1, "default": 20 },
+                },
+                "additionalProperties": false,
+            },
         },
         "additionalProperties": false,
     })

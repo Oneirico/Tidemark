@@ -1,8 +1,8 @@
 # tree-sitter-bash, as Tidemark builds it
 
 The official grammar (github.com/tree-sitter/tree-sitter-bash) at `a06c2e4`
-(tag v0.25.1, 2025-12-02; the latest release, and master), with eight fixes:
-three of ours, and five of #174, two of which upstream has an open PR for (each
+(tag v0.25.1, 2025-12-02; the latest release, and master), with the
+fixes below: three of ours, those of #188, and five of #174, two of which upstream has an open PR for (each
 patch below names its upstream issue and draft; [`../README.md`](../README.md) tracks them). The released grammar reads this valid shell as
 a syntax error, so Tidemark's `parse` check reported working scripts as broken
 (ADR-0003 §5): about one real script in twenty, almost all of it this one gap.
@@ -20,6 +20,16 @@ a syntax error, so Tidemark's `parse` check reported working scripts as broken
 | `case "$a" in *"$b"/*)` (#174) | ERROR at a `/` after the quoted part |
 | `for o do` (#174) | ERROR: `do` must follow a `;` or a newline |
 | `[ "$s" = - ]` (#174) | MISSING `]`: the `-` read as an operator |
+| `{ read a; } <<<"$x"` (#188) | ERROR: only `if` and `while` took a here-string |
+| `cat <<EOF &`, `cat <<EOF; wait` (#188) | ERROR, or the `;` read as part of the delimiter |
+| `exec 3<>f` (#188) | ERROR at the `>` |
+| `$((0x${b}))` (#188) | ERROR: digits of a hexadecimal number may not be an expansion |
+| `case "$o" in *"a"*"b"*)` (#188) | ERROR: one quoted part in a pattern |
+| `"${1:?say \"<x>\"}"` (#188) | ERROR at the escaped quote |
+| `${X/]/y}` (#188) | ERROR at a `]` that closes nothing |
+| `for o in; do` (#188) | ERROR: a list needs a word |
+| `${d:$i+1}` (#188) | MISSING `}`: an operand may not be `$i` |
+| `[[ $s = - && … ]]`, `[ -w ~ ]`, `[ a \< b ]` (#188) | ERROR: the `-` read as a regex with what follows, the others not taken |
 
 ## The patch
 
@@ -70,6 +80,35 @@ a syntax error, so Tidemark's `parse` check reported working scripts as broken
 - `grammar.js`: `binary_expression` takes a lone `-` right of `=`, as a `word`
   (#174). Upstream: issue tree-sitter-bash#349 (4); draft
   [`../upstream/bash-test-hyphen.md`](../upstream/bash-test-hyphen.md).
+- `grammar.js`, for #188: the here-string after a compound command's body;
+  `_heredoc_rest`, what ends a heredoc's command and one statement after it;
+  `<>` among the file redirects; `_hex_number` in arithmetic (aliased to
+  `number`, its value after the same zero-width token as a base's); a repeated
+  pattern and quoted part in `_extglob_blob`; an empty `in` list; a
+  `simple_expansion` as an operand in an offset or a length; `\<` and `\>`
+  among the comparisons, and a lone `~` after a test operator, as a `word`.
+  Upstream has `<>` and the empty list in PR #368, and what follows a heredoc in PRs #355 and #356.
+- `src/scanner.c`, for #188: an unquoted heredoc delimiter ends at an operator;
+  an escaped quote is part of an expansion's word, escapes read in pairs; the
+  first backslash of `\\` is part of that word (the released grammar left it out
+  of the node); a `]` that closes nothing is itself in `${X/…}` too; a lone `-`
+  is not the start of a regex. Draft for upstream:
+  [`../upstream/bash-valid-forms.md`](../upstream/bash-valid-forms.md).
+- `src/scanner.c`: the brace scan tests a digit with `iswdigit()` (#189).
+  `isdigit()` is undefined past 255, and with glibc a larger code point reads
+  out of bounds. Upstream: issues #337 and #361, PR #348, the same fix.
+- Trees that were wrong without an error (#192):
+  - `grammar.js`: `pipeline`'s stages are left associative and its conflict is
+    gone, so the line after three or more stages is a statement of its own.
+    Upstream: PR #371, whose form this is, for issues #347 and #366.
+  - `grammar.js`: `variable_assignments` is preferred, so `a=1 b=2` does not take
+    the next line as its command. Upstream: issue #365.
+  - `grammar.js`: a redirect in `[ … ]` is of one command (`_test_redirect`), not
+    of a list, which ran from a `[` over the lines after its `]` to the next
+    redirect before one. Upstream: issue #316.
+  - `src/scanner.c`: a heredoc ends at a line that is its delimiter, not one that
+    starts with it, a `)` or a backquote after it apart; the delimiter is kept
+    as UTF-8. Upstream: issues #367 and #370, PRs #359 and #362.
 - `test/corpus/`: the forms above, in `literals.txt`, `statements.txt` and
   `commands.txt`.
 
@@ -81,7 +120,14 @@ turns each such line into a function before Bash reads the file, and Tidemark
 does the same, in place and byte for byte, before this grammar reads a
 `.bats` file (`lang/bash/bats.rs`). The grammar needs nothing for it.
 
-Checked: the corpus passes (108 of 108, the 100 upstream and the eight added).
+Checked: the corpus passes (120 of 120, the 100 upstream and the twenty added).
+For #188, over the same 1,138 scripts of public repositories, ten with a syntax
+error now parse clean and none gained one. Of the clean ones, 17 words in 8
+scripts start one byte earlier, at the backslash the released grammar left out;
+nothing else differs. The generated parser is 4 % larger. For #192, over the
+same scripts, the trees of 56 clean ones change: 19 commands appear that were
+arguments, 36 words that are keywords, or the head of a loop or a test, are
+commands no longer, no assignment is lost, and no script gains an error.
 For #174, over 1,138 shell scripts of public repositories, 9 with a syntax
 error now parse clean and none of the 1,109 clean ones has a different tree;
 219,000 mutated scripts ran through the parser and scanner under the address
@@ -96,15 +142,15 @@ different tree.
 
 ## Known gaps
 
-A heredoc ends at a line that starts with its delimiter, so `EOF <<<x`
-inside `<<EOF` ends it. The released grammar does the same (`EOF >x` there
-gives no error either); the fix belongs in the heredoc scanner, apart from
-these patches.
+Two assignments with a redirect (`a=1 b=2 >f`) still take the next line as their
+command.
 
-Valid Bash that is still a syntax error, before #174 and after: arithmetic on a
-variable offset (`${d:$i+1}`; taking it would change the tree of
-`${d:0:$n-1}`), two quoted parts in one pattern (`*"a"*"b"*`), a lone `-` before
-`&&` or left of the `=` (`[[ $s = - && … ]]`, `[ - = "$s" ]`), and `exec 3<>f`.
+Valid Bash that is still a syntax error: a heredoc's line with more than one
+thing after it (`cat <<A <<B`, `cat <<E; a; b`, `cat <<E | b &`) or with what
+closes a statement around it (`$(cat <<E)`, `if cat <<E; then`), which would add
+a tenth to the parser or needs the heredoc body read apart from its line; a base
+with two expansions (`$((16#${a}${b}))`); a lone `-` left of the `=`
+(`[ - = "$s" ]`).
 
 `${X%…` never closed is read to the end of the file each time it occurs, so a
 file of nothing else takes quadratic time (16,000 of them, 5 s; Tidemark's

@@ -36,6 +36,19 @@ pub fn impact_json(map: &Impact, version: &str, base: &ImpactBase) -> String {
         .iter()
         .map(|r| json!({ "name": r.name, "matched": r.matched, "tests": r.tests, "suites": r.suites }))
         .collect();
+    let files: Vec<Value> = map
+        .radius
+        .files
+        .iter()
+        .map(|d| json!({ "file": d.file, "tier": d.tier.as_str(), "direct": d.direct, "transitive": d.transitive }))
+        .collect();
+    let at = &map.radius.thresholds;
+    let radius = json!({
+        "tier": map.radius.tier.as_str(),
+        "dependents": map.radius.dependents,
+        "thresholds": { "low": at.low, "medium": at.medium, "high": at.high },
+        "files": files,
+    });
     let doc = json!({
         "schema": SCHEMA,
         "tidemark": version,
@@ -46,6 +59,7 @@ pub fn impact_json(map: &Impact, version: &str, base: &ImpactBase) -> String {
         "unmapped": map.unmapped,
         "unresolved": unresolved,
         "rules": rules,
+        "radius": radius,
     });
     let mut text = serde_json::to_string_pretty(&doc).unwrap_or_default();
     text.push('\n');

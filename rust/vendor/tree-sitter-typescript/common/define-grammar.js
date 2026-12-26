@@ -121,6 +121,7 @@ module.exports = function defineGrammar(dialect) {
       [$.pattern, $.primary_type],
 
       [$.optional_tuple_parameter, $.primary_type],
+      [$._type_word, $.predefined_type],
       [$.rest_pattern, $.primary_type, $.primary_expression],
 
       [$.object, $.object_type],
@@ -164,7 +165,8 @@ module.exports = function defineGrammar(dialect) {
           seq(optional('static'), optional($.override_modifier), optional('readonly')),
           seq(optional('abstract'), optional('readonly')),
           seq(optional('readonly'), optional('abstract')),
-          optional('accessor'),
+          seq(optional('static'), optional($.override_modifier), 'accessor'),
+          seq('abstract', optional($.override_modifier), 'accessor'),
         ),
         field('name', $._property_name),
         optional(choice('?', '!')),
@@ -387,6 +389,26 @@ module.exports = function defineGrammar(dialect) {
 
       export_statement: ($, previous) => choice(
         previous,
+        // `export { default as data } from './data.json' with { type: 'json' }`
+        seq(
+          'export',
+          choice(
+            seq('*', $._from_clause),
+            seq($.namespace_export, $._from_clause),
+            seq($.export_clause, $._from_clause),
+          ),
+          $.import_attribute,
+          $._semicolon,
+        ),
+        seq(
+          repeat(field('decorator', $.decorator)),
+          'export',
+          'default',
+          field('declaration', choice(
+            alias($._unnamed_abstract_class, $.abstract_class_declaration),
+            alias($._unnamed_function_signature, $.function_signature),
+          )),
+        ),
         seq(
           'export',
           'type',
@@ -628,6 +650,22 @@ module.exports = function defineGrammar(dialect) {
         field('body', $.class_body),
       )),
 
+      // Only a default export has no name.
+      _unnamed_abstract_class: $ => prec('declaration', seq(
+        'abstract',
+        'class',
+        field('type_parameters', optional($.type_parameters)),
+        optional($.class_heritage),
+        field('body', $.class_body),
+      )),
+
+      _unnamed_function_signature: $ => seq(
+        optional('async'),
+        'function',
+        $._call_signature,
+        choice($._semicolon, $._function_signature_automatic_semicolon),
+      ),
+
       class_declaration: $ => prec.left('declaration', seq(
         repeat(field('decorator', $.decorator)),
         'class',
@@ -800,12 +838,22 @@ module.exports = function defineGrammar(dialect) {
       ),
 
       tuple_parameter: $ => seq(
-        field('name', choice($.identifier, $.rest_pattern)),
+        field('name', choice(
+          $.identifier,
+          alias($._type_word, $.identifier),
+          alias(choice('unique', 'readonly', 'infer', 'keyof'), $.identifier),
+          $.rest_pattern,
+        )),
         field('type', $.type_annotation),
       ),
 
+      // The name of a type is a plain name before a tuple element's `:`.
+      _type_word: _ => choice(
+        'any', 'number', 'boolean', 'string', 'symbol', 'object', 'unknown', 'never',
+      ),
+
       optional_tuple_parameter: $ => seq(
-        field('name', $.identifier),
+        field('name', choice($.identifier, alias($._type_word, $.identifier))),
         '?',
         field('type', $.type_annotation),
       ),
@@ -974,7 +1022,7 @@ module.exports = function defineGrammar(dialect) {
 
       index_type_query: $ => seq(
         'keyof',
-        $.primary_type,
+        choice($.primary_type, $.readonly_type),
       ),
 
       lookup_type: $ => seq(
@@ -1079,7 +1127,10 @@ module.exports = function defineGrammar(dialect) {
 
       type_parameter: $ => seq(
         optional('const'),
-        field('name', $._type_identifier),
+        // Variance: `interface Box<in out T>`
+        optional('in'),
+        optional('out'),
+        field('name', choice($._type_identifier, alias('out', $.type_identifier))),
         field('constraint', optional($.constraint)),
         field('value', optional($.default_type)),
       ),
@@ -1147,6 +1198,12 @@ module.exports = function defineGrammar(dialect) {
       )),
 
       _type_identifier: $ => alias($.identifier, $.type_identifier),
+
+      // `abstract` and `accessor` are modifiers only before a member's name.
+      _property_name: ($, previous) => choice(
+        previous,
+        alias(choice('abstract', 'accessor'), $.property_identifier),
+      ),
 
       _reserved_identifier: (_, previous) => choice(
         'declare',

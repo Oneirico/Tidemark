@@ -1007,3 +1007,56 @@ Test command comparing with a lone hyphen
         (simple_expansion
           (variable_name)))
       (word))))
+
+================================================================================
+Redirect opened to read and write
+================================================================================
+
+exec 3<>"$f"
+
+--------------------------------------------------------------------------------
+
+(program
+  (redirected_statement
+    (command
+      (command_name
+        (word)))
+    (file_redirect
+      (file_descriptor)
+      (string
+        (simple_expansion
+          (variable_name))))))
+
+================================================================================
+Test command with a hyphen before an operator, a tilde and escaped comparisons
+================================================================================
+
+[[ $s = - && -n $t ]]
+[ -w ~ ]
+[ "$a" \< "$b" ]
+
+--------------------------------------------------------------------------------
+
+(program
+  (test_command
+    (binary_expression
+      (binary_expression
+        (simple_expansion
+          (variable_name))
+        (word))
+      (unary_expression
+        (test_operator)
+        (simple_expansion
+          (variable_name)))))
+  (test_command
+    (unary_expression
+      (test_operator)
+      (word)))
+  (test_command
+    (binary_expression
+      (string
+        (simple_expansion
+          (variable_name)))
+      (string
+        (simple_expansion
+          (variable_name))))))

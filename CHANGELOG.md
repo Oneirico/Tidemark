@@ -8,6 +8,23 @@ versions: [docs/releasing.md](docs/releasing.md).
 ## [Unreleased]
 
 ### Adopters must
+- **Expect findings from the new check `http-api`** (#202) in a repository
+  that registers HTTP routes in JavaScript or TypeScript (Fastify, Express,
+  Koa's router, Hono). It judges an API's design from the routes: a verb the
+  method already says in a path (`crud-verb`), a GET that names a change
+  (`unsafe-get`) or reads a body (`get-with-body`), a request body handed on
+  with no schema (`unchecked-body`), all medium; an action after an
+  identifier (`action`), a POST to one item (`post-to-item`), a trailing
+  slash and paths in mixed case, all low. And once for the repository,
+  `undescribed` (medium): routes, and no OpenAPI description, neither an
+  `openapi.*` or `swagger.*` file nor a package that generates one. To look
+  before it gates, put it in report-only mode with an end date
+  (`"http-api": { "mode": "report-only", "until": "YYYY-MM-DD" }`); then
+  record today's count with `tidemark baseline --accept-new` in a reviewed
+  change. `allow` takes the words an API has in its paths by design,
+  `descriptions` a description under another name, `ignore` a rule the
+  repository does not hold itself to.
+  [The rules](docs/checks.md#the-rules-of-http-api).
 - **Expect `style-literals` findings for tokens nothing defines** (#146). The
   new kind `undefined-token` (medium, keyed by the token) is `var(--x)`
   without a fallback, in a stylesheet or a style object, where nothing in the
@@ -28,6 +45,38 @@ versions: [docs/releasing.md](docs/releasing.md).
   most from `complexity`, `size` and `tag-dispatch`, which may also count one
   more place for a finding in another file. Record today's count with
   `tidemark baseline --accept-new` in a reviewed change.
+- **Lower the mark if `parse` reported valid Rust** (#204): an attribute on a
+  field of a struct pattern (`S { a, #[cfg(unix)] b }`), `pub type F;` in an
+  `extern` block, `dyn 'static + Fn()`, empty generic lists (`C<>`, `g::<>()`),
+  a negative constant argument (`R<-25, 25>`), `struct S<T> where T: Copy;`,
+  `|a, b,| a`, `a as u32 <= b` and `str![…]` are no longer syntax errors. With a
+  strict baseline, run `tidemark baseline`. The other checks now read those
+  files whole, so **expect findings there they could not see**; record today's
+  count with `tidemark baseline --accept-new` in a reviewed change.
+- **Lower the mark if `parse` reported valid JavaScript or TypeScript** (#205):
+  no semicolon after an import, an export or `let a` before a line that starts
+  with `(` or `[`; names such as `in_point` on such a line;
+  `export … from './d.json' with { type: 'json' }`; `export { _null as null }`;
+  `<label for="x" class="y">` in a `.js` or `.jsx` file; members named `abstract`
+  or `accessor`; `interface Box<in out T>`; tuple labels such as
+  `[string: string]`; a nameless `export default abstract class` and `export
+  default function (): T;`; and `keyof readonly any[]` are no longer syntax
+  errors. With a strict baseline, run `tidemark baseline`. The other checks now
+  read those files whole, so findings may appear there; record today's count
+  with `tidemark baseline --accept-new` in a reviewed change.
+- **Expect `test-assertions` findings for assertions that are never made**
+  (#219). The new kind `unfinished` (medium, keyed by the test; JavaScript and
+  TypeScript) is an `expect(x)` with no matcher, or with one that is not called:
+  `expect(save).toHaveBeenCalled;`. Such a statement checks nothing. Finish it; a
+  test that then fails was hiding a fault.
+  [What passes](docs/checks.md#javascript-and-typescript-tests-that-cannot-fail).
+- **Expect `test-assertions` findings for assertions a test does not wait for**
+  (#213). The new kind `unawaited` (medium, keyed by the test; JavaScript and
+  TypeScript) is an assertion that is a promise with no `await`:
+  `expect(p).rejects.toThrow()`, `assert.rejects(p)`, or Playwright's
+  `expect(page.getByText("x")).toBeVisible()`. The test can pass before it is
+  decided. Await it; a test that then fails was hiding a fault.
+  [What passes](docs/checks.md#javascript-and-typescript-tests-that-cannot-fail).
 - **Expect `style-literals` findings in template strings** (#151). The check
   now reads CSS written in TypeScript and JavaScript: a template tagged with
   what a style library exports (`` css`…` ``, `` styled.div`…` ``,
@@ -159,6 +208,16 @@ versions: [docs/releasing.md](docs/releasing.md).
   [What passes](docs/checks.md#javascript-and-typescript-tests-that-cannot-fail).
 
 ### Added
+- **`tidemark impact` says how much code depends on a change** (#203). A new
+  field of the map, `radius`: per changed file, the files that import it
+  (`direct`, listed), how many depend on it at any depth (`transitive`), and
+  a `tier`, `none`, `low`, `medium` or `high`, read from the direct ones:
+  from 1, 5 and 20 by default, or `impact.tiers` in `.tidemark/config.json`.
+  The change has the highest tier of its files. Test files, helpers and
+  fixtures are not counted, and a deleted file or one the map cannot place
+  has no entry. An added field, so the model is still `tidemark/impact@1`
+  and a consumer that does not know it ignores it; report only, `impact`
+  still never exits 1: [the change map](docs/impact.md#what-depends-on-the-change).
 - **`report --since <window>` lists the files that change together** (#147):
   pairs that 4 or more commits changed both of, half or more of each file's
   own commits, strongest first, and whether an import joins them. Those with
@@ -178,6 +237,33 @@ versions: [docs/releasing.md](docs/releasing.md).
   one. A usage or list cut short by `| head` is no error.
 
 ### Fixed
+- **`check --changed` and the edit hook work before a repository's first
+  commit** (#215): every file git tracks or would track counts as changed. They
+  stopped with `"HEAD" is not a commit in this repository`, so in a new project
+  an agent got that after every edit and no finding.
+- **A Git LFS pointer is no longer a syntax error** (#211). A checkout that did
+  not fetch a file's content, as GitHub's does not by default, has a pointer
+  under the file's name, and `bundle.js` was reported by `parse`. A pointer is
+  now not read. Where the content was fetched, `check --base` counted all the
+  file's findings as new and `--changed` always took it for edited; both now
+  compare it with the content the commit points to. With a strict baseline that
+  recorded such a syntax error, run `tidemark baseline`.
+  [What a run reads](docs/adopting.md#0-install-it).
+- **A shell script can no longer crash the run on Linux** (#189): a character
+  past U+00FF after a `{` read out of bounds in the Bash grammar's scanner.
+- **Commands in shell scripts that no check saw** (#192). The line after a
+  pipeline of three or more stages (`a | b | c`, then `eval "$q" && d`), or after
+  two assignments (`a=1 b=2`), was read as part of it, and so could be the lines
+  after `[ … ] && …`; a line that only starts
+  with a heredoc's delimiter ended the heredoc; and a delimiter that is not ASCII
+  never did. A script may have findings it had not, and its complexity may
+  change: `while` and `then` were read as commands there.
+- **More valid Bash is no longer a syntax error** (#188): a here-string after
+  `{ …; }`, `( … )`, `for` and `case`; `cat <<EOF &` and `cat <<EOF; wait`;
+  `exec 3<>f`; `$((0x${b}))`; two quoted parts in one pattern; escaped quotes in
+  `${1:?…}`; `${X/]/y}`; `for o in; do`; `${d:$i+1}`; and, in a test, a lone `-`
+  before `&&`, a lone `~`, `\<` and `\>`. Ten scripts in 190 public repositories
+  parse that did not. A script read whole may have findings it had not.
 - **`test-assertions` reads a large test file in proportion to its size**
   (#186): each test was held against every assertion of the file, so 10,000
   tests in one TypeScript file took 6.5 s, and take 0.4 s now. Findings do not

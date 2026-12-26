@@ -3,7 +3,7 @@ use std::process::Command;
 
 use super::*;
 
-struct Repo(PathBuf);
+pub(super) struct Repo(pub(super) PathBuf);
 
 impl Drop for Repo {
     fn drop(&mut self) {
@@ -12,7 +12,7 @@ impl Drop for Repo {
 }
 
 impl Repo {
-    fn new() -> Repo {
+    pub(super) fn new() -> Repo {
         static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let root = std::env::temp_dir().join(format!("tidemark-git-{}-{n}", std::process::id()));
@@ -36,7 +36,7 @@ impl Repo {
         String::from_utf8(out.stdout).unwrap().trim().to_owned()
     }
 
-    fn write(&self, rel: &str, body: &str) {
+    pub(super) fn write(&self, rel: &str, body: &str) {
         let path = self.0.join(rel);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, body).unwrap();
@@ -62,7 +62,7 @@ impl Repo {
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     }
 
-    fn commit(&self, files: &[(&str, &str)]) -> String {
+    pub(super) fn commit(&self, files: &[(&str, &str)]) -> String {
         for (rel, body) in files {
             self.write(rel, body);
         }
@@ -72,7 +72,7 @@ impl Repo {
     }
 }
 
-fn set(paths: &[&str]) -> BTreeSet<String> {
+pub(super) fn set(paths: &[&str]) -> BTreeSet<String> {
     paths.iter().map(|p| (*p).to_owned()).collect()
 }
 
@@ -311,4 +311,22 @@ fn a_clone_cut_off_at_a_depth_is_shallow_and_a_whole_one_is_not() {
     let url = format!("file://{}", r.0.display());
     r.git(&["clone", "-q", "--depth", "1", &url, "cut"]);
     assert!(is_shallow(&r.0.join("cut")).unwrap());
+}
+
+#[test]
+fn head_is_unborn_before_the_first_commit_and_on_an_orphan_branch_not_when_its_commit_is_missing() {
+    let r = Repo::new();
+    assert!(unborn(&r.0));
+    let id = r.commit(&[("sub/a.js", "a\n")]);
+    assert!(!unborn(&r.0) && !unborn(&r.0.join("sub")));
+    r.git(&["checkout", "-q", "--orphan", "fresh"]);
+    assert!(unborn(&r.0));
+    r.git(&["checkout", "-q", "main"]);
+    r.git(&["checkout", "-q", "--detach"]);
+    assert!(!unborn(&r.0));
+    r.git(&["checkout", "-q", "main"]);
+    std::fs::remove_file(r.0.join(".git/objects").join(&id[..2]).join(&id[2..])).unwrap();
+    assert!(!unborn(&r.0), "a broken branch is not a new one");
+    let nowhere = std::env::temp_dir().join(format!("tidemark-git-none-{}", std::process::id()));
+    assert!(!unborn(&nowhere));
 }
