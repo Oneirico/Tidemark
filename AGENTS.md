@@ -14,8 +14,8 @@ roadmap file to keep in step with them.
 | `npm run check` | The binary gates Tidemark itself against `.tidemark/baseline.json` |
 | `npm run bench` | Times a full run over this repository's tree at a tag (`scripts/bench.mjs`) |
 | `sh rust/fuzz/run.sh [seconds] [target…]` | The fuzz targets (nightly and `cargo-fuzz`; CONTRIBUTING.md) |
-| `npm run precommit:check` | All three — run before every push |
-| `cargo run --manifest-path rust/Cargo.toml -q -- schema > schema/config.schema.json` | Regenerate the schema after changing a check's `settings` (a test fails when stale) |
+| `npm run precommit:check` | All three. `.claude/hooks/checked-before-push.mjs` stops an agent pushing a tree it has not passed on |
+| `(cd rust && cargo run -q -- schema) > schema/config.schema.json` | Regenerate the schema after changing a check's `settings` (a test fails when stale) |
 | `npm run docs:languages` | Regenerate `docs/checks.md`'s table of languages after changing a check's `reads` or a pack's capabilities (a test fails when stale) |
 
 ## Layout
@@ -70,12 +70,15 @@ files it is given. `.tidemark/config.json` enforces this with Tidemark's own
   to waive. If a rule's waiver rate passes ~10 %, it is wrong (ADR-0001 §5).
 - **Files ≤ 400 code lines, functions ≤ 80** — the limits Tidemark enforces.
 - Comments explain *why*, not *what*. Match the surrounding density.
-- Never weaken the baseline to land a change: `--accept-new` is for a
-  reviewed, stated decision, not a way past red.
+- Never weaken the baseline to land a change: `--accept-new` is a person's
+  reviewed, stated decision. `.claude/hooks/no-accept-new.mjs` stops an agent
+  passing it or editing the baseline by hand.
 
 ## Git
 
 - Work on a branch; PRs open as **drafts**; a human merges.
+  `.claude/hooks/checked-before-push.mjs` and `draft-prs.mjs` stop an agent
+  pushing to `main`, opening a PR that is not a draft, or merging one.
 - **The issue is the record.** Work comes from an issue (`#N` in the commit and
   PR, `Closes #N` in the PR body). Every issue is a sub-issue of exactly one
   `epic`, carries a `P1`–`P3` label for priority, and its phase (the release it
