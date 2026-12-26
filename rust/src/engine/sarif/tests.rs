@@ -201,9 +201,17 @@ fn a_secret_found_in_history_is_keyed_by_its_commit_not_its_author() {
 #[test]
 fn a_level_outside_sarifs_enumeration_is_an_error() {
     let tmp = Tmp::new(&[]);
-    let doc = log("t", vec![with(result("r", "x", 1), json!({ "level": "fatal" }))], json!([]));
-    let Err(Error::Sarif(m)) = tmp.import(&doc, &config(BTreeMap::new())) else { panic!("an error") };
-    assert!(m.contains("in.sarif") && m.contains("fatal"), "{m}");
+    // From a secret scanner too: its findings are high whatever it wrote (#195),
+    // but a log that is not SARIF is not read as if it were.
+    for driver in ["t", "gitleaks"] {
+        let doc = log(driver, vec![with(result("r", "x", 1), json!({ "level": "fatal" }))], json!([]));
+        let Err(Error::Sarif(m)) = tmp.import(&doc, &config(BTreeMap::new())) else { panic!("{driver}: an error") };
+        assert!(m.contains("in.sarif") && m.contains("fatal"), "{driver}: {m}");
+    }
+    // The nearest log that is one: a level SARIF has, which a secret scanner's finding is still high over.
+    let doc = log("gitleaks", vec![with(result("r", "x", 1), json!({ "level": "none" }))], json!([]));
+    let read = tmp.import(&doc, &config(BTreeMap::new())).unwrap().findings;
+    assert_eq!(read.iter().map(|f| f.severity).collect::<Vec<_>>(), [Severity::High]);
 }
 
 #[test]

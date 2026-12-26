@@ -127,9 +127,9 @@ mod read {
             let (file, line) = super::paths::location_of(root, r, bases).map_err(at)?;
             let severity = match settings.severity.get(rule_id) {
                 Some(s) => *s,
-                // Whatever level it wrote: no secret lands below high.
-                None if secrets => Severity::High,
-                None => severity_of(r, rule).map_err(at)?,
+                // What it wrote is read first, so a level SARIF has not is an
+                // error from a secret scanner too; then no secret lands below high.
+                None => severity_of(r, rule).map(|said| if secrets { Severity::High } else { said }).map_err(at)?,
             };
             let key = match fingerprint_of(r, secrets).map_err(at)? {
                 Some(print) => print,
