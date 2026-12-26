@@ -10,6 +10,8 @@
 //!            never runs — medium (Python, #168);
 //!   caught   every assertion is in a `try` that swallows its failure —
 //!            medium (Python, #168; JavaScript and TypeScript, #184);
+//!   on-error every assertion is in an error handler, so that none runs when
+//!            nothing is thrown — medium (Python, JavaScript and TypeScript, #223);
 //!   unfinished an assertion is written and never made (`expect(x);`) —
 //!            medium (JavaScript and TypeScript, #219);
 //!   unawaited an assertion is a promise the test does not wait for —
@@ -49,7 +51,7 @@ impl Check for TestAssertions {
         "Every test asserts something"
     }
     fn description(&self) -> &'static str {
-        "Tests with no assertion, only assertions that cannot fail usefully, whose failure a `try` swallows, that are never made or that the test does not wait for, and tests a later function of the same name replaces."
+        "Tests with no assertion, only assertions that cannot fail usefully, whose failure a `try` swallows, that run only when an error is thrown, that are never made or that the test does not wait for, and tests a later function of the same name replaces."
     }
     fn reads(&self) -> super::Reads {
         super::Reads::Code(&[super::Need::ASSERTS])
@@ -214,7 +216,7 @@ fn judge(
             out.push(finding("trivial", Severity::Low, message));
         } else {
             let real = nodes.iter().zip(&said).filter(|(_, s)| !trivial.is_match(s)).map(|(n, _)| *n).collect();
-            if let Some((rule, why)) = hollow(file, &test, real, &known) {
+            if let Some((rule, why)) = hollow(file, &test, real, &nodes, &known) {
                 out.push(finding(rule, Severity::Medium, format!("\"{name}\" {why}")));
             } else if let Some((at, said)) = nodes.iter().zip(&said).find(|(n, _)| known.unfinished.contains(&n.id())) {
                 let what: String = said.chars().take(60).collect();
@@ -248,14 +250,26 @@ fn unawaited<'n, 't>(
 
 /// Why a test cannot fail though its assertions (`real`) could, where its
 /// language says: (rule, why).
-fn hollow(file: &SourceFile, test: &Test, real: Vec<Node>, known: &Known) -> Option<(&'static str, &'static str)> {
+fn hollow(
+    file: &SourceFile,
+    test: &Test,
+    real: Vec<Node>,
+    all: &[Node],
+    known: &Known,
+) -> Option<(&'static str, &'static str)> {
     let cap = file.pack.caps.testing?.hollow?;
     if known.replaced.contains(&test.node.id()) {
         return Some(("replaced", "never runs — a later function of the same name replaces it; rename one of them"));
     }
-    (cap.caught)(test.body?, &real, &file.text, &known.names).then_some((
-        "caught",
-        "cannot fail — every assertion is in a `try` that swallows its failure; let the failure out of the handler",
+    if (cap.caught)(test.body?, &real, &file.text, &known.names) {
+        return Some((
+            "caught",
+            "cannot fail — every assertion is in a `try` that swallows its failure; let the failure out of the handler",
+        ));
+    }
+    (cap.on_error)(test.body?, all, &file.text).then_some((
+        "on-error",
+        "asserts only when an error is thrown, and passes when none is; assert that one is thrown, or fail after the call",
     ))
 }
 
@@ -349,6 +363,8 @@ mod tests;
 mod tests_caught;
 #[cfg(test)]
 mod tests_hollow;
+#[cfg(test)]
+mod tests_on_error;
 #[cfg(test)]
 mod tests_unawaited;
 #[cfg(test)]

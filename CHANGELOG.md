@@ -64,6 +64,14 @@ versions: [docs/releasing.md](docs/releasing.md).
   errors. With a strict baseline, run `tidemark baseline`. The other checks now
   read those files whole, so findings may appear there; record today's count
   with `tidemark baseline --accept-new` in a reviewed change.
+- **Expect `test-assertions` findings for tests that assert only when an error
+  is thrown** (#223). The new kind `on-error` (medium, keyed by the test;
+  Python, JavaScript and TypeScript) is a test whose every assertion is in an
+  `except`, a `catch` or a promise's `.catch(…)`. When the code stops throwing,
+  nothing is asserted and the test passes. Assert that the error is thrown
+  (`pytest.raises`, `expect(…).toThrow`, `.rejects`), or fail after the call.
+  What passes in [Python](docs/checks.md#python-tests-that-cannot-fail) and in
+  [JavaScript and TypeScript](docs/checks.md#javascript-and-typescript-tests-that-cannot-fail).
 - **Expect `test-assertions` findings for assertions that are never made**
   (#219). The new kind `unfinished` (medium, keyed by the test; JavaScript and
   TypeScript) is an `expect(x)` with no matcher, or with one that is not called:

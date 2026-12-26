@@ -36,12 +36,12 @@ const HOLDS: &[&str] = &[
 /// Starts of the names, in lower case, of functions that throw when something
 /// is not so, whether or not they are known to assert: helpers, and the
 /// queries and waits of a UI test.
-const ASSERTING: &[&str] =
+pub(super) const ASSERTING: &[&str] =
     &["expect", "assert", "should", "verify", "unreachable", "waitfor", "getby", "getallby", "findby", "findallby"];
 
 /// What a parameter that tells the test it is over is called. Another one
 /// passed on is a value (`parse(input)`).
-const SIGNALS: &[&str] = &["done", "resolve", "cb", "callback", "next", "end", "finish"];
+pub(super) const SIGNALS: &[&str] = &["done", "resolve", "cb", "callback", "next", "end", "finish"];
 
 /// Starts of the names, in lower case, of functions that only say what went
 /// wrong. Another one given the failure in a handler may throw it again.
@@ -204,7 +204,7 @@ fn inside<'t, 's>(
 }
 
 /// The plain parameters of `function`: `done`, not `{ page }`.
-fn params<'s>(function: Node, text: &'s str, out: &mut HashSet<&'s str>) {
+pub(super) fn params<'s>(function: Node, text: &'s str, out: &mut HashSet<&'s str>) {
     out.extend(function.child_by_field_name("parameter").map(|p| text_of(&p, text)));
     let Some(list) = function.child_by_field_name("parameters") else { return };
     let mut cursor = list.walk();
@@ -340,7 +340,7 @@ fn stops(name: &str, place: Place) -> bool {
 
 /// Whether `name` starts with one of `words`, whatever its case and
 /// underscores before it.
-fn starts(name: &str, words: &[&str]) -> bool {
+pub(super) fn starts(name: &str, words: &[&str]) -> bool {
     let said = name.trim_start_matches('_').to_lowercase();
     words.iter().any(|word| said.starts_with(word))
 }

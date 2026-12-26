@@ -8,7 +8,7 @@ use crate::lang::text_of;
 
 /// What a statement that fails a test throws.
 #[derive(Clone, Copy)]
-enum Thrown<'s> {
+pub(super) enum Thrown<'s> {
     /// `AssertionError`: `assert`, unittest's methods, numpy's functions.
     Assertion,
     /// Not an `Exception`: pytest's `fail`, `raises` and `warns` throw one of
@@ -30,7 +30,16 @@ pub(super) fn caught(body: Node, sites: &[Node], text: &str, _names: &HashSet<&s
     }
     let own = own_nodes(body);
     let swallows = |n: &Node| throws(*n, text).is_none_or(|t| swallowed(*n, body, t, text));
-    own.iter().all(swallows) && !(own.iter().any(|n| gives_value(*n)) && answer_is_read(body, text))
+    own.iter().all(swallows) && !answers(&own, body, text)
+}
+
+/// Whether something reads what the test whose body this is returns.
+pub(super) fn gives_an_answer(body: Node, text: &str) -> bool {
+    answers(&own_nodes(body), body, text)
+}
+
+fn answers(own: &[Node], body: Node, text: &str) -> bool {
+    own.iter().any(|n| gives_value(*n)) && answer_is_read(body, text)
 }
 
 /// `return False`, not `return` or `return None`.
@@ -83,7 +92,7 @@ fn dropped(name: Node, text: &str) -> bool {
 }
 
 /// What `node` throws by itself, if it is a `raise` or a call that ends the test.
-fn throws<'s>(node: Node, text: &'s str) -> Option<Thrown<'s>> {
+pub(super) fn throws<'s>(node: Node, text: &'s str) -> Option<Thrown<'s>> {
     match node.kind() {
         "raise_statement" => Some(match node.named_child(0) {
             Some(what) => {

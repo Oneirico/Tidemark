@@ -26,6 +26,7 @@ pub(in crate::lang) static CAP: Option<&Testing> = Some(&Testing {
         always: Some(&Always { conditions: always::CONDITIONS, rebinds: always::REBINDS, holds: always::always }),
         names: &[],
         caught: caught::caught,
+        on_error: on_error::on_error,
         unawaited: None,
         unfinished: None,
         replaced: Some(replaced::replaced),
@@ -189,6 +190,7 @@ const SNAPSHOTS: &str = r#"
 
 mod always;
 mod caught;
+mod on_error;
 mod replaced;
 #[cfg(test)]
 mod tests;

@@ -90,6 +90,9 @@ pub struct Hollow {
     /// Whether nothing in a test's body can fail it, given the assertions in
     /// it and the file's `names`: a `try` around each swallows its failure.
     pub caught: fn(Node, &[Node], &str, &HashSet<&str>) -> bool,
+    /// Whether a test's assertions, all of them, run only when something is
+    /// thrown, and nothing else fails it (#223).
+    pub on_error: fn(Node, &[Node], &str) -> bool,
     /// Whether an assertion, as its whole chain, is a promise nothing waits
     /// for, given the file's `names` (#213). None where none is a promise.
     pub unawaited: Option<Unawaited>,
