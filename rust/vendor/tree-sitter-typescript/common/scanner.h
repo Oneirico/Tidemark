@@ -81,6 +81,10 @@ static bool scan_whitespace_and_comments(TSLexer *lexer, bool *scanned_comment) 
     }
 }
 
+// What may follow the first character of a name: `in_range`, `in2` and `in$x`
+// are names, not the operator `in`.
+static inline bool continues_a_name(int32_t c) { return iswalnum(c) || c == '_' || c == '$' || c == '\\' || c > 0x7f; }
+
 static bool scan_automatic_semicolon(TSLexer *lexer, const bool *valid_symbols, bool *scanned_comment) {
     lexer->result_symbol = AUTOMATIC_SEMICOLON;
     lexer->mark_end(lexer);
@@ -174,7 +178,7 @@ static bool scan_automatic_semicolon(TSLexer *lexer, const bool *valid_symbols, 
             }
             skip(lexer);
 
-            if (!iswalpha(lexer->lookahead)) {
+            if (!continues_a_name(lexer->lookahead)) {
                 return false;
             }
 
@@ -185,7 +189,7 @@ static bool scan_automatic_semicolon(TSLexer *lexer, const bool *valid_symbols, 
                 skip(lexer);
             }
 
-            if (!iswalpha(lexer->lookahead)) {
+            if (!continues_a_name(lexer->lookahead)) {
                 return false;
             }
             break;

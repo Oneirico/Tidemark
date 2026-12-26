@@ -46,6 +46,11 @@ struct Scope {
 
 fn scope_of(root: &Path, base: Option<&str>, changed: bool) -> Result<Scope, GitError> {
     git::prefix_of(root)?; // a plain message outside a repository, before anything else
+    if base.is_none() && changed && git::unborn(root) {
+        // Before the first commit every file is one that differs from it (#215).
+        let within = git::work_files(root)?;
+        return Ok(Scope { commit: "HEAD".to_owned(), changed: Some(within.clone()), within });
+    }
     let commit = git::resolve_commit(root, base.unwrap_or("HEAD"))?;
     let within = git::work_files(root)?;
     let changed = if changed { Some(git::changed_since(root, &commit, &within)?) } else { None };

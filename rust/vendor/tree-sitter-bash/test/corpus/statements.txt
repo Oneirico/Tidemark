@@ -1946,3 +1946,244 @@ for o do echo "$o"; done
         (string
           (simple_expansion
             (variable_name)))))))
+
+================================================================================
+Here-string after a compound command
+================================================================================
+
+{ read -r a; } <<<"$x"
+
+--------------------------------------------------------------------------------
+
+(program
+  (redirected_statement
+    (compound_statement
+      (command
+        (command_name
+          (word))
+        (word)
+        (word)))
+    (herestring_redirect
+      (string
+        (simple_expansion
+          (variable_name))))))
+
+================================================================================
+Heredoc whose line ends with what ends the command
+================================================================================
+
+cat <<A &
+x
+A
+cat <<B; wait
+x
+B
+
+--------------------------------------------------------------------------------
+
+(program
+  (redirected_statement
+    (command
+      (command_name
+        (word)))
+    (heredoc_redirect
+      (heredoc_start)
+      (heredoc_body)
+      (heredoc_end)))
+  (redirected_statement
+    (command
+      (command_name
+        (word)))
+    (heredoc_redirect
+      (heredoc_start)
+      (command
+        (command_name
+          (word)))
+      (heredoc_body)
+      (heredoc_end))))
+
+================================================================================
+For statement over an empty list
+================================================================================
+
+for o in; do ls; done
+
+--------------------------------------------------------------------------------
+
+(program
+  (for_statement
+    (variable_name)
+    (do_group
+      (command
+        (command_name
+          (word))))))
+
+================================================================================
+Case pattern with several quoted parts
+================================================================================
+
+case "$o" in
+  *"a b"*"c d"*) ls ;;
+esac
+
+--------------------------------------------------------------------------------
+
+(program
+  (case_statement
+    (string
+      (simple_expansion
+        (variable_name)))
+    (case_item
+      (extglob_pattern)
+      (string
+        (string_content))
+      (extglob_pattern)
+      (string
+        (string_content))
+      (extglob_pattern)
+      (command
+        (command_name
+          (word))))))
+
+================================================================================
+A line after a pipeline of three stages is its own statement
+================================================================================
+
+a | b | c
+eval "$q" && d
+a | b | c || d
+
+--------------------------------------------------------------------------------
+
+(program
+  (pipeline
+    (command
+      (command_name
+        (word)))
+    (command
+      (command_name
+        (word)))
+    (command
+      (command_name
+        (word))))
+  (list
+    (command
+      (command_name
+        (word))
+      (string
+        (simple_expansion
+          (variable_name))))
+    (command
+      (command_name
+        (word))))
+  (list
+    (pipeline
+      (command
+        (command_name
+          (word)))
+      (command
+        (command_name
+          (word)))
+      (command
+        (command_name
+          (word))))
+    (command
+      (command_name
+        (word)))))
+
+================================================================================
+A line after two assignments is its own statement
+================================================================================
+
+a=1 b=2
+ls -l
+a=1 b=2 ls
+
+--------------------------------------------------------------------------------
+
+(program
+  (variable_assignments
+    (variable_assignment
+      (variable_name)
+      (number))
+    (variable_assignment
+      (variable_name)
+      (number)))
+  (command
+    (command_name
+      (word))
+    (word))
+  (command
+    (variable_assignment
+      (variable_name)
+      (number))
+    (variable_assignment
+      (variable_name)
+      (number))
+    (command_name
+      (word))))
+
+================================================================================
+Heredoc body with a line that starts with the delimiter
+================================================================================
+
+cat <<PY
+PYTHON = 2
+PY
+cat <<é
+è
+é
+
+--------------------------------------------------------------------------------
+
+(program
+  (redirected_statement
+    (command
+      (command_name
+        (word)))
+    (heredoc_redirect
+      (heredoc_start)
+      (heredoc_body)
+      (heredoc_end)))
+  (redirected_statement
+    (command
+      (command_name
+        (word)))
+    (heredoc_redirect
+      (heredoc_start)
+      (heredoc_body)
+      (heredoc_end))))
+
+================================================================================
+A redirect in a test is of one command
+================================================================================
+
+[ "$r" ] && a >f
+ls
+[ "$a" > "$b" ]
+
+--------------------------------------------------------------------------------
+
+(program
+  (redirected_statement
+    (list
+      (test_command
+        (string
+          (simple_expansion
+            (variable_name))))
+      (command
+        (command_name
+          (word))))
+    (file_redirect
+      (word)))
+  (command
+    (command_name
+      (word)))
+  (test_command
+    (binary_expression
+      (string
+        (simple_expansion
+          (variable_name)))
+      (string
+        (simple_expansion
+          (variable_name))))))

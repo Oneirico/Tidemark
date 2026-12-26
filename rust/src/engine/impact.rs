@@ -1,8 +1,8 @@
 //! The change map (#54, ADR-0006): from the files one change touched, the
 //! test files that reach them through imports, the changed source no test
 //! reaches, where the graph is blind, and the per-repository rules that
-//! matched. A pure function of the files it is given; report only.
-use std::collections::BTreeMap;
+//! matched, and the code that depends on the change (#203). A pure function of the files it is given; report only.
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::checks::context::SourceFile;
 use crate::checks::glob::matches_any;
@@ -11,7 +11,10 @@ use crate::lang::pack_of;
 
 mod graph;
 pub mod links;
+mod radius;
 mod walk;
+
+pub use radius::{Dependents, Radius, Tier};
 
 #[cfg(test)]
 mod tests;
@@ -21,6 +24,8 @@ mod tests_aliases;
 mod tests_blind;
 #[cfg(test)]
 mod tests_languages;
+#[cfg(test)]
+mod tests_radius;
 
 /// The model the map is written in: `schema/impact.schema.json`.
 pub const SCHEMA: &str = "tidemark/impact@1";
@@ -115,6 +120,8 @@ pub struct Impact {
     pub unmapped: Vec<String>,
     pub unresolved: Vec<Unresolved>,
     pub rules: Vec<RuleMatch>,
+    /// The code that depends on the change (#203).
+    pub radius: Radius,
 }
 
 /// What the map is drawn from.
@@ -141,7 +148,13 @@ pub fn map(input: &Input) -> Impact {
     let index = graph::Index::new(input.files, input.tree, input.manifests, &settings.roots);
     let (edges, unresolved) = graph::graph(&index, input.files, input.workers);
     let mapped = graph::mapped(input.files, &unresolved);
-    let walked = walk_changes(&walk::reversed(&edges), &changed, &|rel| mapped.contains(rel), &is_test);
+    let importers = walk::reversed(&edges);
+    let walked = walk_changes(&importers, &changed, &|rel| mapped.contains(rel), &is_test);
+    let test_code: BTreeSet<&str> = input.files.iter().filter(|f| f.is_test).map(|f| f.rel.as_str()).collect();
+    let counts = |rel: &str| !is_test(rel) && !test_code.contains(rel);
+    let graph =
+        radius::Graph { importers: &importers, mapped: &|rel| mapped.contains(rel), stops: &is_test, counts: &counts };
+    let radius = radius::radius(&graph, &changed, &settings.tiers);
     let Walked { mut tests, unreached, unmapped } = walked;
     let rules = rule_matches(input, &changed);
     for rule in &rules {
@@ -154,7 +167,7 @@ pub fn map(input: &Input) -> Impact {
         t.rules.sort();
         t.rules.dedup();
     }
-    Impact { changed, tests, unreached, unmapped, unresolved, rules }
+    Impact { changed, tests, unreached, unmapped, unresolved, rules, radius }
 }
 
 /// Each changed file with its language and kind. A deleted file's kind is

@@ -17,8 +17,9 @@ const END = "<!-- tidemark languages: end -->";
 
 const table = execFileSync(
   "cargo",
-  ["run", "--quiet", "--manifest-path", path.join(REPO, "rust/Cargo.toml"), "--", "languages"],
-  { encoding: "utf8" },
+  ["run", "--quiet", "--", "languages"],
+  // In rust/, where rustup finds the pinned toolchain: it reads the directory cargo starts in, not the manifest's.
+  { cwd: path.join(REPO, "rust"), encoding: "utf8" },
 );
 const doc = readFileSync(DOC, "utf8");
 const from = doc.indexOf(START);

@@ -19,6 +19,7 @@ mod modules;
 mod mutation;
 mod packages;
 mod records;
+mod routes;
 mod seams;
 mod sheets;
 mod styles;
@@ -49,6 +50,7 @@ pub static JAVASCRIPT: Pack = Pack {
         literals: literals::CAP,
         classes: classes::CAP,
         mcp: mcp::CAP,
+        routes: routes::CAP,
     },
 };
 

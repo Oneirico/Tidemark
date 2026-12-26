@@ -192,3 +192,114 @@ fn unclosed_forms_repeated_do_not_hang_the_scanner() {
         assert!(!parsed.timed_out, "{piece}");
     }
 }
+
+/// More that Bash accepts (#188), each beside what it does not.
+fn all_clean(forms: &[&str]) {
+    for form in forms {
+        assert_eq!(issues(&format!("{form}\n")), 0, "{form}");
+    }
+}
+
+fn all_broken(forms: &[&str]) {
+    for form in forms {
+        assert!(issues(&format!("{form}\n")) > 0, "{form}");
+    }
+}
+
+#[test]
+fn a_compound_command_may_read_a_here_string() {
+    all_clean(&[
+        "{ read -r a; read -r b; } <<<\"$x\"",
+        "(read a; echo $a) <<<\"$x\"",
+        "for i in a; do read b; done <<<\"$x\"",
+        "case a in a) read b ;; esac <<<\"$x\"",
+        "f() { read a; } <<<\"$x\"",
+    ]);
+    all_broken(&["{ read a; } <<<", "{ read a; <<<\"$x\""]);
+}
+
+#[test]
+fn a_heredoc_line_may_end_or_follow_its_command() {
+    for line in
+        ["cat <<E &", "cat <<E;", "cat <<'E' - \"$x\" &", "cat <<E >log 2>&1 &", "cat <<E; wait", "cat <<E|sort"]
+    {
+        all_clean(&[&format!("{line}\nbody ) ;; \"\nE\nwait")]);
+    }
+    all_clean(&["cat <<E-F.G\nx\nE-F.G", "cat <<'A;B'\nx\nA;B"]);
+    all_broken(&["cat <<E & &\nx\nE", "cat <<;\nx\n;"]);
+}
+
+#[test]
+fn a_file_may_be_opened_to_read_and_write() {
+    all_clean(&["exec 3<>f", "exec 3<>\"/dev/tcp/127.0.0.1/$p\"", "if (exec 3<>\"$f\") 2>/dev/null; then ls; fi"]);
+    all_broken(&["exec 3<>", "exec 3<>;"]);
+}
+
+#[test]
+fn hexadecimal_digits_may_come_from_an_expansion() {
+    all_clean(&["echo $((0x${b}))", "x=$((0x$b + 1))", "x=$((0x${a}${b}))", "x=$((0xff + x0))", "echo 0x${b}"]);
+    all_broken(&["echo $((0x ${b}))"]);
+}
+
+#[test]
+fn a_pattern_may_have_any_number_of_quoted_parts() {
+    all_clean(&[
+        "case \"$o\" in *\"a b\"*\"c d\"*) ;; *) echo no ;; esac",
+        "case \"$o\" in *\"a\"*\"b\"*\"c\"*|*\"d\"*\"e\"/*) ;; esac",
+        "[[ $o == *\"a b\"*\"c d\"* && $x ]]",
+    ]);
+    all_broken(&["case \"$o\" in *\"a\"*\"b\"* echo ;; esac"]);
+}
+
+#[test]
+fn an_expansion_word_may_hold_escaped_quotes() {
+    all_clean(&[
+        "A=\"${1:?usage: x \\\"<a/b>\\\"}\"",
+        "A=\"${1:-\\\"$c\\\"}\"",
+        "A=\"${s//\\\"/\\\\\\\"}\"",
+        // The quote after an escaped backslash opens a string.
+        "A=\"${s:-a\\\\\"b c\"}\"",
+        "A=${s:-\\\\}",
+    ]);
+    all_broken(&["A=\"${1:?usage: x \\\"<a/b>\"", "A=\"${s:-a\\\\\"b c}\""]);
+}
+
+#[test]
+fn an_escaped_backslash_is_all_of_it_in_the_word() {
+    let text = "s=${s/a/\\\\n}\n";
+    let tree = parse(&BASH, "a.sh", text, BUDGET).tree.unwrap();
+    let word = tree.root_node().descendant_for_byte_range(10, 10).unwrap();
+    assert_eq!((word.kind(), &text[word.byte_range()]), ("word", "\\\\n"));
+}
+
+#[test]
+fn a_replaced_pattern_may_hold_a_closing_bracket() {
+    all_clean(&["x=${X/]/y}", "x=\"${X//]/}\"", "x=${X/[a]]/y}", "a[${X/a/b}]=1"]);
+    all_broken(&["x=${X/]", "x=\"${X/]/y\""]);
+}
+
+#[test]
+fn a_for_may_have_nothing_to_go_over() {
+    all_clean(&["for o in; do ls; done", "for o in\ndo ls; done", "select o in; do ls; done"]);
+    all_broken(&["for o in do ls; done", "for o in; ls; done"]);
+}
+
+#[test]
+fn an_offset_may_be_computed_from_a_variable() {
+    all_clean(&["echo ${d:$i+1}", "echo ${d:$i+1:2}", "echo ${d:$i - 1}", "echo ${d:$i*$n}", "echo ${d:0:$n-1}"]);
+    all_broken(&["echo ${d:$i+1", "echo ${d:$i+}"]);
+}
+
+#[test]
+fn a_lone_hyphen_or_tilde_and_an_escaped_comparison_are_read_in_a_test() {
+    all_clean(&[
+        "[[ $s = - && -n $t ]]",
+        "[[ $s = - || $t = -x ]]",
+        "x=$([ -w ~ ] && echo true)",
+        "[ -d ~/x ]",
+        "[ \"$a\" \\< \"$b\" ]",
+        "[ \"$a\" \\> b -a -n \"$c\" ]",
+        "grep '\\<x' \\<y",
+    ]);
+    all_broken(&["[[ $s = - && ]]", "[ -w ~", "[ \"$a\" \\< ]"]);
+}

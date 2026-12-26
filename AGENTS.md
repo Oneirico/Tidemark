@@ -14,8 +14,8 @@ roadmap file to keep in step with them.
 | `npm run check` | The binary gates Tidemark itself against `.tidemark/baseline.json` |
 | `npm run bench` | Times a full run over this repository's tree at a tag (`scripts/bench.mjs`) |
 | `sh rust/fuzz/run.sh [seconds] [target…]` | The fuzz targets (nightly and `cargo-fuzz`; CONTRIBUTING.md) |
-| `npm run precommit:check` | All three — run before every push |
-| `cargo run --manifest-path rust/Cargo.toml -q -- schema > schema/config.schema.json` | Regenerate the schema after changing a check's `settings` (a test fails when stale) |
+| `npm run precommit:check` | All three. `.claude/hooks/checked-before-push.mjs` stops an agent pushing a tree it has not passed on |
+| `(cd rust && cargo run -q -- schema) > schema/config.schema.json` | Regenerate the schema after changing a check's `settings` (a test fails when stale) |
 | `npm run docs:languages` | Regenerate `docs/checks.md`'s table of languages after changing a check's `reads` or a pack's capabilities (a test fails when stale) |
 
 ## Layout
@@ -34,7 +34,7 @@ binary. Paths below are under `rust/src/`.
 | `git/` | Read-only git for `--base`, `--changed`, hotspots and change coupling (#51–#53, #147): object reads only, never a working-tree diff, with the settings that could run a program switched off. Reached only from the CLI |
 | `mutate/` | `tidemark mutate` (#42): plants bugs under pinned tests in a throwaway copy and runs the repository's own test command, each in a process group of its own |
 | `rust/fuzz/` | Fuzz targets for the readers (#38): a crate of its own, outside the binary and `licences.sh`; seeds in `seeds/` |
-| `rust/vendor/` | Patched copies of the JavaScript, TypeScript, Go, Bash and Julia grammars; each `TIDEMARK.md` says what was patched and when to drop it |
+| `rust/vendor/` | Patched copies of the JavaScript, TypeScript, Go, Rust, Bash and Julia grammars; each `TIDEMARK.md` says what was patched and when to drop it |
 | `src/sweep/` (repository root) | The fleet sweep (#28), a Node script around the binary (ADR-0003 §2.3): the GitHub App, the shallow clone, then the binary's `report` once per repository with the credentials kept out of its environment. The only code that holds a credential or reaches the network; imports only `node:` and itself |
 | `src/registries/` (repository root) | The Action's opt-in `registries` step (#86, ADR-0007): asks npm, PyPI, crates.io and the Go proxy about the binary's `newDependencies` by name, and writes SARIF for `--import`. With the sweep, the only code that reaches the network; Node built-ins only, tested against recorded answers |
 | `scripts/release-cut.mjs`, `release-candidate.mjs` (repository root) | The release command (#72, #128, ADR-0008). `X.Y.Z-rc.K` gates `main`, takes the binaries `release-build.yml` built on GitHub-hosted runners, commits their SHA-256 into `action.yml` on no branch, tags it and publishes a pre-release; `X.Y.Z` ships the newest candidate's binaries and builds nothing. A person releases; `.claude/hooks/no-releases.mjs` stops an agent tagging or releasing. Node built-ins only |
@@ -70,12 +70,15 @@ files it is given. `.tidemark/config.json` enforces this with Tidemark's own
   to waive. If a rule's waiver rate passes ~10 %, it is wrong (ADR-0001 §5).
 - **Files ≤ 400 code lines, functions ≤ 80** — the limits Tidemark enforces.
 - Comments explain *why*, not *what*. Match the surrounding density.
-- Never weaken the baseline to land a change: `--accept-new` is for a
-  reviewed, stated decision, not a way past red.
+- Never weaken the baseline to land a change: `--accept-new` is a person's
+  reviewed, stated decision. `.claude/hooks/no-accept-new.mjs` stops an agent
+  passing it or editing the baseline by hand.
 
 ## Git
 
 - Work on a branch; PRs open as **drafts**; a human merges.
+  `.claude/hooks/checked-before-push.mjs` and `draft-prs.mjs` stop an agent
+  pushing to `main`, opening a PR that is not a draft, or merging one.
 - **The issue is the record.** Work comes from an issue (`#N` in the commit and
   PR, `Closes #N` in the PR body). Every issue is a sub-issue of exactly one
   `epic`, carries a `P1`–`P3` label for priority, and its phase (the release it

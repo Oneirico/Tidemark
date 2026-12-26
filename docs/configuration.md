@@ -117,14 +117,16 @@ Markdown file is read whatever `exclude` says:
 
 `impact` is read only by `tidemark impact`: which files are tests (by name;
 `tests` extends `*.test.*`, `*.spec.*`, `test_*.py`, `*_test.py`), source
-roots no manifest names, and rules for links that are not imports
-([the change map](impact.md)):
+roots no manifest names, rules for links that are not imports, and from how
+many files importing a changed file each tier of its `radius` starts
+(defaults shown; [the change map](impact.md)):
 
 ```json
 "impact": {
   "roots": ["src"],
   "rules": [{ "name": "migrations", "when": ["db/migrations/**"],
-              "tests": ["api/tests/test_db_*.py"], "suites": ["db-integration"] }]
+              "tests": ["api/tests/test_db_*.py"], "suites": ["db-integration"] }],
+  "tiers": { "low": 1, "medium": 5, "high": 20 }
 }
 ```
 
