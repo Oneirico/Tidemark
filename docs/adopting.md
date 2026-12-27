@@ -306,6 +306,16 @@ each version asks for. In this order no CI breaks on the way:
    [report-only](configuration.md#report-only-checks). Keep the pin and the
    baseline together: under `strict`, an older version fails on entries for
    rules it does not have.
+
+   `--accept-new` refuses a few findings: a hidden character that changes how
+   text displays, an MCP tool description that instructs the model, a leaked
+   secret. `check` stays red until each is fixed or waived on its line. Where
+   the character belongs, as in right-to-left translations in JSON, list the
+   files under that check's `exclude`:
+
+   ```json
+   "checks": { "hidden-unicode": { "exclude": ["i18n/**"] } }
+   ```
 3. **Merge it, then move the other pins and the local installs.** An open branch
    gets the new pin and the new baseline together, when it takes in the base
    branch.

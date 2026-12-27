@@ -51,7 +51,7 @@ whatever it is called: not a list of names, which would miss the workflow
 templates, the Ruby and the PHP of a repository Tidemark has no pack for.
 
 - **Not read:** a binary file (a NUL in its first 8,000 bytes, as git has it,
-  so UTF-16 too), one over 1 MiB, and what a program writes, by its name: a
+  so UTF-16 too), a PDF, one over 1 MiB, and what a program writes, by its name: a
   lockfile, `*.min.*`, `*.map`, `*.snap`, `*.gen.*`, `*.generated.*`, a
   `generated` folder. A file that only says "do not edit" at its top is read
   for `bidi` and `tag`, since anyone can write that.
