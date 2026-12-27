@@ -258,6 +258,8 @@ pub(crate) fn repository_files(root: &Path) -> Result<Option<BTreeSet<String>>, 
 /// `baseline`: move the debt of renamed files with them (#176), lower the mark
 /// to what is left; raise it only with `--accept-new`.
 fn write_mark(args: &Args, path: &Path, mut run: RunResult, was: Option<Baseline>) -> Result<u8, Error> {
+    // Before renames are followed: two entries that become one may list measures.
+    let listed = args.measures || was.as_ref().is_some_and(Baseline::lists_measures);
     let (was, carried) = match was {
         Some(was) => {
             let (was, carried) = renames::moved(&args.root, &run, was);
@@ -273,6 +275,7 @@ fn write_mark(args: &Args, path: &Path, mut run: RunResult, was: Option<Baseline
         entries: next_entries(&run.findings, was, args.accept_new, ran),
         floors: next_floors(&run.floors, was, args.accept_new, ran),
     };
+    let (next, unlisted) = if listed { (next, 0) } else { next.without_measures() };
     write_baseline(path, &next)?;
     let mut out: String = carried.iter().map(moved_line).collect();
     if fell > 0 && !args.accept_new {
@@ -302,7 +305,19 @@ fn write_mark(args: &Args, path: &Path, mut run: RunResult, was: Option<Baseline
             if after == 1 { "y" } else { "ies" }
         )),
     }
+    if unlisted > 0 {
+        out.push_str(&unlisted_line(unlisted));
+    }
     print(&out)
+}
+
+/// What the file does not say, and how to have it said.
+fn unlisted_line(n: usize) -> String {
+    format!(
+        "tidemark: {n} entr{} several functions only to the largest of them. Once every CI pin and install is newer \
+         than v0.10.0, `tidemark baseline --measures` holds each to its own size (docs/adopting.md, Moving to a new version)\n",
+        if n == 1 { "y holds" } else { "ies hold" }
+    )
 }
 
 /// What moved with one renamed file.

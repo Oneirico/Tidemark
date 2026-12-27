@@ -9,7 +9,7 @@ use super::args::Args;
 use super::hook::{Agent, NAMES, RUNNER, write_agent_hooks};
 use super::{VERSION, baseline_path, print};
 use crate::engine::Error;
-use crate::engine::baseline::{Baseline, next_entries, next_floors, write_baseline};
+use crate::engine::baseline::{Baseline, next_entries, next_floors, read_baseline, write_baseline};
 use crate::engine::config::{CONFIG_DIR, CONFIG_FILE};
 use crate::engine::run::{RunOptions, run_checks};
 
@@ -86,11 +86,16 @@ pub fn run(args: &Args) -> Result<u8, Error> {
     let within = super::repository_files(&args.root)?;
     let run =
         run_checks(&args.root, &RunOptions { within, now: super::ages::now(&args.root), ..RunOptions::default() })?;
+    let path = baseline_path(&args.root);
+    // A file already there may be read by an older Tidemark: its format stays.
+    // One that does not parse is started over, as asked.
+    let old = read_baseline(&path).ok().flatten().is_some_and(|b| !b.lists_measures());
     let baseline = Baseline {
         entries: next_entries(&run.findings, None, false, Some(&run.ran)),
         floors: next_floors(&run.floors, None, false, None),
     };
-    write_baseline(&baseline_path(&args.root), &baseline)?;
+    let baseline = if old && !args.measures { baseline.without_measures().0 } else { baseline };
+    write_baseline(&path, &baseline)?;
 
     let mut lines = vec![format!(
         "tidemark: wrote {CONFIG_DIR}/{CONFIG_FILE} and {CONFIG_DIR}/{} ({} file{} read)",

@@ -34,6 +34,9 @@ tidemark <command> [options]
   baseline   Lower the mark to what is left. Shrink-only; `--accept-new`
              raises it, which the baseline's diff shows a reviewer.
              With no baseline yet, records everything (adoption).
+             `--measures` holds each function of one name to its own size.
+             v0.10.0 and older cannot read the file then: move every pin
+             first (docs/adopting.md, Moving to a new version).
   checks     List the checks.
   explain    `tidemark explain <check>`: what a check finds, its settings and
              their defaults, the languages it reads, how to waive a finding.
@@ -78,6 +81,7 @@ tidemark <command> [options]
 
 Options: --root <dir> (default: cwd) · --format text|json|sarif|markdown ·
          --output <file> · --only <id,id> · --accept-new ·
+         --measures (baseline) ·
          --strict (check): fail while an entry that fell is still recorded
            at its old value — `tidemark baseline` lowers it (#87) ·
          --own-domain <a.com,b.com> · --force (init) · --agent-hooks (init) ·

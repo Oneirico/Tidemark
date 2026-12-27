@@ -45,7 +45,7 @@ impl Repo {
         std::fs::create_dir_all(&dir)?;
         let r = Repo(dir);
         r.write(rel, body)?.git(&["init", "-q", "-b", "main"])?;
-        r.says(&["baseline"], 0)?;
+        r.says(&["baseline", "--measures"], 0)?;
         r.commit()?;
         Ok(r)
     }
@@ -210,16 +210,49 @@ fn strict_mode_wants_a_smaller_measure_lowered_and_says_which() -> Res<()> {
     Ok(())
 }
 
+// v0.10.0 refuses a file that lists measures, so a rewrite that nobody asked to
+// switch the file must leave it readable to a CI whose pin has not moved (#227).
 #[test]
-fn a_mark_of_an_older_tidemark_passes_as_it_did_and_gains_its_measures_when_rewritten() -> Res<()> {
+fn a_mark_of_an_older_tidemark_keeps_its_format_until_it_is_switched() -> Res<()> {
+    const OLD: &str = r#"{"n": 2, "m": 41}"#;
     let r = Repo::jobs(41, 17)?;
     r.age()?;
-    assert_eq!(r.entry(KEY)?, r#"{"n": 2, "m": 41}"#);
     r.says(&["check", "--strict"], 0)?;
+    for rewrite in [&["baseline"][..], &["baseline", "--accept-new"], &["init", "--force"]] {
+        r.says(rewrite, 0)?;
+        assert_eq!(r.entry(KEY)?, OLD, "{rewrite:?}");
+        r.says(&["check", "--strict"], 0)?;
+    }
+    let out = r.says(&["baseline"], 0)?;
+    assert!(out.contains("tidemark baseline --measures") && out.contains("1 entry holds"), "{out}");
+
+    // Growth under the largest passes until the file is switched, and stays switched.
     r.write("src/jobs.py", &jobs(&[("First", 41), ("Second", 39)]))?.says(&["check"], 0)?;
-    r.write("src/jobs.py", &jobs(&[("First", 41), ("Second", 17)]))?.says(&["baseline"], 0)?;
+    r.write("src/jobs.py", &jobs(&[("First", 41), ("Second", 17)]))?;
+    let out = r.says(&["baseline", "--measures"], 0)?;
+    assert!(!out.contains("--measures"), "{out}");
+    r.says(&["baseline"], 0)?;
     assert_eq!(r.entry(KEY)?, r#"{"n": 2, "m": 41, "ms": [41, 17]}"#);
     r.write("src/jobs.py", &jobs(&[("First", 41), ("Second", 39)]))?.says(&["check"], 1)?;
+    Ok(())
+}
+
+#[test]
+fn a_new_mark_is_one_an_older_tidemark_reads() -> Res<()> {
+    let r = Repo::jobs(41, 17)?;
+    std::fs::remove_file(r.0.join(MARK))?;
+    r.says(&["baseline"], 0)?;
+    assert_eq!(r.entry(KEY)?, r#"{"n": 2, "m": 41}"#);
+    Ok(())
+}
+
+#[test]
+fn a_field_of_a_newer_tidemark_says_what_to_do() -> Res<()> {
+    let r = Repo::jobs(41, 17)?;
+    let text = std::fs::read_to_string(r.0.join(MARK))?;
+    r.write(MARK, &text.replace("\"ms\"", "\"later\""))?;
+    let out = r.says(&["check"], 2)?;
+    assert!(out.contains("unknown field `later`") && out.contains("Moving to a new version"), "{out}");
     Ok(())
 }
 
@@ -242,6 +275,21 @@ fn a_renamed_file_keeps_each_measure_and_what_grew_on_the_way_is_new() -> Res<()
     assert_eq!(r.entry(&moved)?, r#"{"n": 2, "m": 41, "ms": [41, 17]}"#);
     r.says(&["check"], 1)?;
     r.write("src/work.py", &jobs(&[("First", 41), ("Second", 17)]))?.says(&["check", "--strict"], 0)?;
+    Ok(())
+}
+
+// Neither side was switched, so what the driver writes is not either.
+#[test]
+fn merging_two_marks_of_an_older_tidemark_lists_no_measures() -> Res<()> {
+    let r = Repo::jobs(41, 25)?;
+    r.age()?;
+    let mark = std::fs::read_to_string(r.0.join(MARK))?;
+    for side in ["o", "a", "b"] {
+        r.write(side, &mark.replace("\"m\": 41", if side == "b" { "\"m\": 33" } else { "\"m\": 41" }))?;
+    }
+    r.says(&["merge-baseline", "o", "a", "b"], 0)?;
+    let merged = std::fs::read_to_string(r.0.join("a"))?;
+    assert!(merged.contains(r#"run": {"n": 2, "m": 33}"#) && !merged.contains("\"ms\""), "{merged}");
     Ok(())
 }
 
