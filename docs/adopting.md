@@ -291,6 +291,45 @@ request lower the mark, instead of leaving the slack for the next change to
 spend. Leave it off while the baseline is still moving every day, and turn it
 on in a pull request of its own that runs `tidemark baseline` first.
 
+### Moving to a new version
+
+Nothing changes until you move a pin: the Action's tag, an install script's
+`--version`, a pre-commit `rev`. The changelog's **Adopters must** says what
+each version asks for. In this order no CI breaks on the way:
+
+1. **Move the pin in a pull request of its own.** It reads the baseline you
+   have, in strict mode too. New checks and rules may report what was always
+   there, and the pull request shows it before anyone else meets it.
+2. **Settle the new findings in the same pull request**: fix them, waive one
+   with its reason, or record the rest with the new version's
+   `tidemark baseline --accept-new`. A new check can wait, with an end date:
+   [report-only](configuration.md#report-only-checks). Keep the pin and the
+   baseline together: under `strict`, an older version fails on entries for
+   rules it does not have.
+3. **Merge it, then move the other pins and the local installs.** An open branch
+   gets the new pin and the new baseline together, when it takes in the base
+   branch.
+4. **When all have moved, switch the baseline's format if the version offers
+   it.** After v0.10.0 that is one command, in a pull request of its own:
+
+   ```bash
+   tidemark baseline --measures
+   ```
+
+   It holds each of several functions of one name to its own size
+   ([what an entry holds](configuration.md#what-an-entry-holds)). v0.10.0 and
+   older refuse the file from then on (`unknown field`, exit 2). Without this
+   step a baseline you already have stays as they read it, whatever rewrites
+   it; one that has been switched stays switched.
+
+**The way back.** Before step 4, put the old pin and the old baseline back:
+revert the pull request. After it, revert the switch too, or take the field
+out, which loses nothing an older version could read:
+
+```bash
+sed -E 's/, "ms": \[[0-9, ]+\]//' .tidemark/baseline.json > baseline.tmp && mv baseline.tmp .tidemark/baseline.json
+```
+
 ### When a file is renamed
 
 A finding is recorded for its file's path, so after a `git mv` all of the

@@ -56,7 +56,11 @@ pub fn main(argv: &[String]) -> ExitCode {
 
 /// What it says, and the exit code: 0 merged, 1 conflicts left in `ours`.
 fn run(o: &Path, a: &Path, b: &Path) -> Result<(String, u8), Error> {
-    let merged = merge(&read(o)?, &read(a)?, &read(b)?);
+    let (ours, theirs) = (read(a)?, read(b)?);
+    let mut merged = merge(&read(o)?, &ours, &theirs);
+    if !ours.lists_measures() && !theirs.lists_measures() {
+        merged.baseline = merged.baseline.without_measures().0;
+    }
     let n = merged.conflicts();
     if n == 0 {
         write_baseline(a, &merged.baseline)?;

@@ -15,7 +15,7 @@ an agent takes its exit 2 for findings.
 |---|---|
 | `check` (default) | Fails (exit 1) on a finding that is new since the baseline, or a measured one (a file's length) that grew |
 | `report` | Same run, never fails; new findings tagged |
-| `baseline` | Lowers the mark to what is left. Shrink-only; a renamed file's mark [moves with it](adopting.md#when-a-file-is-renamed), and each move is named; `--accept-new` raises it, visibly, in the baseline's diff |
+| `baseline` | Lowers the mark to what is left. Shrink-only; a renamed file's mark [moves with it](adopting.md#when-a-file-is-renamed), and each move is named; `--accept-new` raises it, visibly, in the baseline's diff; `--measures` holds each function of one name to its own size, in a format v0.10.0 cannot read: [when to](adopting.md#moving-to-a-new-version) |
 | `init` | Writes a starter `.tidemark/config.json` naming every check, records the first baseline, suggests your own domains. `--own-domain a.com,b.com`; `--force` to start over |
 | `merge-baseline <ancestor> <ours> <theirs>` | git's merge driver for `.tidemark/baseline.json` (#90): merges the three versions entry by entry and writes the result over `<ours>`. Exit 1 leaves conflict markers where both sides moved an entry in ways that cannot both hold. `init` prints the two lines that wire it up: [adopting § When the baseline conflicts](adopting.md#when-the-baseline-conflicts) |
 | `checks` | Lists the checks and the practice each serves ([the checks](checks.md)) |

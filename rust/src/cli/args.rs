@@ -33,6 +33,8 @@ pub struct Args {
     pub output: Option<PathBuf>,
     pub only: Option<Vec<String>>,
     pub accept_new: bool,
+    /// `baseline --measures` (#227): list each finding's measure, which v0.10.0 refuses.
+    pub measures: bool,
     /// `--strict` (#87): an entry that fell fails `check` until the mark is lowered.
     pub strict: bool,
     pub own_domains: Vec<String>,
@@ -68,6 +70,7 @@ const OPTIONS: &[&str] = &[
     "--since",
     "--agent",
     "--accept-new",
+    "--measures",
     "--strict",
     "--force",
     "--coverage",
@@ -111,6 +114,7 @@ fn format_of(v: &str) -> Result<Format, String> {
 fn switch(a: &mut Args, flag: &str) -> bool {
     match flag {
         "--accept-new" => a.accept_new = true,
+        "--measures" => a.measures = true,
         "--strict" => a.strict = true,
         "--force" => a.force = true,
         "--coverage" => a.coverage = true,
@@ -131,6 +135,7 @@ pub fn parse_args(argv: &[String], cwd: &Path) -> Result<Args, String> {
         output: None,
         only: None,
         accept_new: false,
+        measures: false,
         strict: false,
         own_domains: Vec::new(),
         force: false,

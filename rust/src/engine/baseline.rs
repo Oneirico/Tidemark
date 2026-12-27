@@ -145,10 +145,12 @@ pub fn parse_baseline(text: &str, name: &str) -> Result<Baseline, Error> {
                  Record it again: delete the file and run `tidemark baseline`"
             )));
         }
-        Some(v) => return Err(at(format!("baseline version {v}, this Tidemark reads {BASELINE_VERSION}"))),
+        Some(v) => {
+            return Err(at(format!("baseline version {v}, this Tidemark reads {BASELINE_VERSION}. {NEWER}")));
+        }
         None => return Err(at(format!("no baseline version; this Tidemark reads {BASELINE_VERSION}"))),
     }
-    let read: file::Read = serde_json::from_str(text).map_err(|e| at(e.to_string()))?;
+    let read: file::Read = serde_json::from_str(text).map_err(|e| at(unread(&e.to_string())))?;
     let mut entries = BTreeMap::new();
     for (k, e) in read.entries {
         if k.matches('|').count() < 3 {
@@ -168,6 +170,15 @@ pub fn parse_baseline(text: &str, name: &str) -> Result<Baseline, Error> {
         return Err(at(format!("floor `{k}` is not `check|file|key`")));
     }
     Ok(Baseline { entries, floors: read.floors })
+}
+
+/// What to do about a file a newer version wrote.
+const NEWER: &str = "If a newer Tidemark wrote the file, move this one to that version (the CI's pin, or your install), \
+                     or restore the file from before the rewrite: docs/adopting.md, Moving to a new version";
+
+/// Why the file does not parse; a field it does not know may be a newer version's.
+fn unread(why: &str) -> String {
+    if why.starts_with("unknown field") { format!("{why}. {NEWER}") } else { why.to_owned() }
 }
 
 /// Sorted keys, one entry or floor per line, trailing newline; creates `.tidemark/`.

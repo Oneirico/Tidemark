@@ -7,7 +7,7 @@
 //! against the second. A set of findings passes an entry when it has no more
 //! of them and none is above its rank's measure, so the smaller of two entries
 //! at each rank passes exactly what both pass: never weaker than either.
-use super::Entry;
+use super::{Baseline, Entry};
 
 impl Entry {
     /// `n` findings held to one largest measure, or to none.
@@ -91,6 +91,22 @@ impl Entry {
     /// Whether the two differ only in that one of them lists its measures.
     pub(super) fn alike_but_for_measures(&self, other: &Entry) -> bool {
         self.n == other.n && self.m == other.m && self.ms.is_empty() != other.ms.is_empty()
+    }
+}
+
+impl Baseline {
+    /// Whether an entry lists its measures: the file has been switched to them.
+    pub fn lists_measures(&self) -> bool {
+        self.entries.values().any(|e| !e.ms.is_empty())
+    }
+
+    /// Without the lists, as v0.10.0 and older write the file, and how many
+    /// entries had one. Those versions refuse a file with a list, so none is
+    /// written unasked: it would stop every CI whose pin has not moved (#227).
+    pub fn without_measures(mut self) -> (Baseline, usize) {
+        let listed = self.entries.values_mut().filter(|e| !e.ms.is_empty());
+        let n = listed.map(|e| e.ms.clear()).count();
+        (self, n)
     }
 }
 

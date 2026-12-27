@@ -127,13 +127,13 @@ versions: [docs/releasing.md](docs/releasing.md).
   everywhere. With a strict baseline, run `tidemark baseline`. No language has
   an exception: list translation files that need such characters under the
   check's `exclude`.
-- **Move every pin to this version before you rewrite the baseline** (#180).
-  `tidemark baseline` now writes `"ms"` in an entry whose findings share a key
-  and measure differently (two methods of one name, functions without one),
-  and an older Tidemark refuses a file with that field. So move CI, the Action
-  and local installs first, then run `tidemark baseline` once, on its own: until
-  then those entries hold a function only to the largest of its name.
-  Nothing turns red by itself, in strict mode either.
+- **Move the pin and settle what is new in one pull request**: the steps, and
+  the way back, are in
+  [Moving to a new version](docs/adopting.md#moving-to-a-new-version). This
+  version reads a v0.10.0 baseline as it is, and `tidemark baseline` keeps its
+  format, so pins can move one at a time. When all have moved you may run
+  `tidemark baseline --measures` (#180, #227): each of several functions of one
+  name is then held to its own size. v0.10.0 refuses the file after that.
 - **Expect `mcp-tools` findings in Rust** (#155). The check now reads the
   descriptions a server registers with `rmcp`, versions 0.1 to 3:
   `#[tool]` and `#[prompt]`, or the function's doc comment, which `rmcp`
@@ -312,7 +312,7 @@ versions: [docs/releasing.md](docs/releasing.md).
   reported. Until now it passed, and when the largest grew every finding of the
   name was new. It holds for every measured check, most often for functions
   without a name. An entry without `ms` is read as before, until
-  `tidemark baseline` writes it. `check --base` measures the old commit itself,
+  `tidemark baseline --measures` writes it. `check --base` measures the old commit itself,
   so it sees such growth at once. In the JSON, both sides of a
   `baselineFellEntries` item may have `ms`, as may the overview's `accepted`:
   [what an entry holds](docs/configuration.md#what-an-entry-holds).

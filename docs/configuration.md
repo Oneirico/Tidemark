@@ -228,12 +228,15 @@ that one is, and it is named. Moving, reordering, shrinking or deleting one of
 them passes. `tidemark baseline` keeps the smaller measure at each place in the
 list.
 
-An entry without `ms` whose `n` is above 1 is from an older Tidemark, or its
+`ms` is written only once `tidemark baseline --measures` has switched the file,
+or by `init` in a repository with no baseline: v0.10.0 and older refuse a file
+that has it. `tidemark baseline` says how many entries would gain it.
+[When to switch](adopting.md#moving-to-a-new-version).
+
+An entry without `ms` whose `n` is above 1 is in a file not switched, or its
 measures were equal. It holds every finding to `m`, as it always did, so
 nothing turns red on an upgrade, in strict mode either; but a smaller function
-can grow up to `m` unseen until `tidemark baseline` writes `ms`. An older
-Tidemark refuses a file that has `ms`: move every pin first (CI, the Action,
-local installs), then rewrite the baseline.
+can grow up to `m` unseen until the file is switched.
 
 Not seen: one of two functions of the same name shrinks while the other grows
 to the size it had. The two are told apart by size alone.
