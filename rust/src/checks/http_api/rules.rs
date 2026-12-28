@@ -43,6 +43,10 @@ const CHANGES: &[&str] = &[
     "suspend",
 ];
 
+/// What a GET reads about such a change (#234): `/publish-preview`,
+/// `/restore-status`. Not after `WRITES`: `/update-status` changes the status.
+const ABOUT: &[&str] = &["preview", "previews", "status", "state", "history", "date", "time"];
+
 /// Other actions, and the adverbs that say one is repeated: an `action` after
 /// an identifier.
 const ACTIONS: &[&str] = &[
@@ -132,26 +136,45 @@ pub fn judge(route: &Route, allow: &[String], enforced: bool) -> Vec<Found> {
     out
 }
 
+fn allowed(first: &str, part: &str, allow: &[String]) -> bool {
+    allow.iter().any(|a| a.eq_ignore_ascii_case(first) || a.eq_ignore_ascii_case(part))
+}
+
+/// Whether the words open with the reading a GET already is; `/list` alone is a noun.
+fn names_a_read(first: &str, words: usize) -> bool {
+    READS.contains(&first) || (first == "list" && words > 1)
+}
+
+/// Whether the words are an action that is none of `CHANGES`.
+fn is_action(first: &str, last: &str) -> bool {
+    ACTIONS.contains(&first) || ADVERBS.contains(&last)
+}
+
+/// Whether a GET under these words reads about a change and makes none.
+fn about_a_change(first: &str, last: &str) -> bool {
+    CHANGES.contains(&first) && ABOUT.contains(&last)
+}
+
 /// What the words of one fixed part say.
 fn worded(name: &str, part: &str, reads: bool, after_param: bool, allow: &[String]) -> Option<Found> {
     let words = words(part);
     let (first, last) = (words.first()?.as_str(), words.last()?.as_str());
-    if allow.iter().any(|a| a.eq_ignore_ascii_case(first) || a.eq_ignore_ascii_case(part)) {
+    if allowed(first, part, allow) || (reads && about_a_change(first, last)) {
         return None;
     }
     let second = words.get(1).map_or("", String::as_str);
     let noun = NOUNS.contains(&(first, second));
     let writes = WRITES.contains(&first) && !noun;
     let changes = writes || CHANGES.contains(&first);
-    let said = writes || (READS.contains(&first) && !noun);
-    let acts = changes || ACTIONS.contains(&first) || ADVERBS.contains(&last);
+    let said = writes || (!noun && names_a_read(first, words.len()));
+    let acts = changes || is_action(first, last);
     if reads && changes {
         let message = format!(
             "{name}: `{part}` names a change, and a GET must be safe to repeat, prefetch and crawl (RFC 9110 §9.2.1). Register it under the method that makes the change: POST, PUT, PATCH or DELETE."
         );
         return Some(found("unsafe-get", Severity::Medium, part, message));
     }
-    if said || (first == "list" && words.len() > 1) {
+    if said {
         let message = format!(
             "{name}: `{part}` opens with `{first}`, which the method is there to say. Name the resource and let the method act on it: `GET /items`, `POST /items`, `PATCH /items/:id`, `DELETE /items/:id`."
         );

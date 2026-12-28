@@ -92,6 +92,27 @@ fn a_get_a_link_or_a_page_leads_to_passes() {
     assert_eq!(got, [] as [&str; 0]);
 }
 
+// A pilot's cases (#234), beside the changes they resemble.
+#[test]
+fn a_get_that_reads_about_a_change_passes_and_a_noun_that_is_changed_does_not_excuse_one() {
+    let got = of("app.get(\"/items/:id/publish-preview\", async () => show());\n\
+         app.get(\"/items/:id/restore-status\", async () => show());\n\
+         app.get(\"/jobs/:id/start-time\", async () => show());\n");
+    assert_eq!(got, [] as [&str; 0]);
+
+    let got = of("app.get(\"/orders/:id/update-status\", async () => set());\n\
+         app.get(\"/orders/:id/publish-order\", async () => publish());\n\
+         app.post(\"/items/:id/publish-preview\", async () => make());\n");
+    assert_eq!(
+        got,
+        [
+            "unsafe-get:GET /orders/:id/update-status|update-status:src/api.ts:1",
+            "unsafe-get:GET /orders/:id/publish-order|publish-order:src/api.ts:2",
+            "action:POST /items/:id/publish-preview|publish-preview:src/api.ts:3",
+        ]
+    );
+}
+
 #[test]
 fn an_action_after_an_identifier_is_found() {
     let got = of("app.post(\"/api/items/:id/build/again\", async () => rebuild());\n\
