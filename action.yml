@@ -120,8 +120,12 @@ runs:
         # The release this ref of the action runs, and each binary's SHA-256.
         # Filled in when a release is made; empty on a commit that is not a
         # release, where only `source: true` runs.
-        TIDEMARK_VERSION: ""
-        TIDEMARK_SHA256: ""
+        TIDEMARK_VERSION: "0.11.0-rc.1"
+        TIDEMARK_SHA256: |
+          4143f4d1af12864d1203de93ce1ee0790422d6b70b2f17b2f6d57d7e1e22c5b6  tidemark-aarch64-apple-darwin
+          91c6ddf09ff862efaa645b17d11d389011d61ad0d8c3906bddd91b6a06ec4f1b  tidemark-aarch64-unknown-linux-gnu
+          3da47352e51b120d617629fa62683e5b8a0323c754b8d0525ba3d4cd3785ad44  tidemark-x86_64-pc-windows-msvc.exe
+          f8caad33cdf4abf3352b17f220c51f0bf05e2337289eeaffa39303735cf49225  tidemark-x86_64-unknown-linux-gnu
         SOURCE: ${{ inputs.source }}
         TOKEN: ${{ inputs.token }}
         REPOSITORY: ${{ github.action_repository }}
