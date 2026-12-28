@@ -133,6 +133,23 @@ fn the_key_is_the_kind_and_the_message_says_what_it_does() {
     assert!(f[0].message.contains("every rule"));
 }
 
+// Playwright's `test.skip(condition, why)` skips some runs, not the test (#232).
+#[test]
+fn a_javascript_skip_with_a_condition_is_no_hatch_and_one_without_is() {
+    let some_runs = "test.skip(process.platform === 'win32', 'POSIX only');\n\
+        test.skip(Boolean(refusal()), refusal() ?? '');\ntest.skip(!order.on, order.why);\n\
+        test.skip(ON, 'the switch is on');\ntest.skip(({ browserName }) => browserName !== 'chromium', 'CDP');\n\
+        test('a', () => {\n  if (!UV) test.skip();\n  if (!UV) { test.skip(true, 'no uv'); }\n  UV || test.skip();\n});\n";
+    assert!(found(&[("a.spec.ts", some_runs), ("a.spec.mjs", some_runs)]).is_empty());
+
+    let every_run = "it.skip('a', f);\ntest.skip(`b ${n}`, () => {});\ndescribe.skip(NAME, () => {});\n\
+        it.skip(NAME, body);\ntest.skip(a.title + '!', async () => {});\ntest.skip(() => {});\n\
+        test('c', () => {\n  test.skip();\n  test.skip(true, 'later');\n});\n\
+        if (CI) {\n  it.skip('d', () => {});\n}\nit.skip(/* later */ 'e', f);\n";
+    let lines = [12, 14, 1, 2, 3, 4, 5, 6, 8, 9].map(|n| format!("a.spec.ts:test-skip@{n}:low"));
+    assert_eq!(found(&[("a.spec.ts", every_run)]), lines);
+}
+
 #[test]
 fn a_skip_object_outside_a_test_call_and_a_conditional_pytest_skip_are_not_hatches() {
     // A pilot's cases (#117), beside the skips they resemble.

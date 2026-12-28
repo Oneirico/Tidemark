@@ -2,6 +2,7 @@
 use tree_sitter::Node;
 
 mod answers;
+mod skips;
 
 use crate::lang::text::directive::is_nosemgrep;
 use crate::lang::text::{
@@ -91,6 +92,7 @@ static HATCHES: &[Hatch] = &[
         site: Site::Comment(r"@ts-expect-error"),
     },
     Hatch { kind: "any", level: Level::Low, what: "`any` opts out of the type system", site: Site::Node(is_any) },
+    Hatch { kind: "test-skip", level: Level::Low, what: "a test is skipped", site: Site::Node(skips::is_skip) },
     Hatch { kind: "test-skip", level: Level::Low, what: "a test is skipped", site: Site::Query(TEST_SKIP) },
     Hatch {
         kind: "test-only",
@@ -140,9 +142,6 @@ fn is_any(node: &Node, text: &str) -> bool {
 
 // `{ skip: true }` is a skip only as a test's options (#117): elsewhere it is data.
 const TEST_SKIP: &str = r#"
-(call_expression
-  function: (member_expression object: (identifier) @_o property: (property_identifier) @_p) @hatch
-  (#match? @_o "^(it|test|describe)$") (#eq? @_p "skip"))
 (call_expression function: (identifier) @hatch (#match? @hatch "^(xit|xdescribe|xtest)$"))
 (call_expression
   function: [
