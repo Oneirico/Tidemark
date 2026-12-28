@@ -43,6 +43,10 @@ const CHANGES: &[&str] = &[
     "suspend",
 ];
 
+/// What a GET reads about such a change (#234): `/publish-preview`,
+/// `/restore-status`. Not after `WRITES`: `/update-status` changes the status.
+const ABOUT: &[&str] = &["preview", "previews", "status", "state", "history", "date", "time"];
+
 /// Other actions, and the adverbs that say one is repeated: an `action` after
 /// an identifier.
 const ACTIONS: &[&str] = &[
@@ -137,6 +141,9 @@ fn worded(name: &str, part: &str, reads: bool, after_param: bool, allow: &[Strin
     let words = words(part);
     let (first, last) = (words.first()?.as_str(), words.last()?.as_str());
     if allow.iter().any(|a| a.eq_ignore_ascii_case(first) || a.eq_ignore_ascii_case(part)) {
+        return None;
+    }
+    if reads && CHANGES.contains(&first) && ABOUT.contains(&last) {
         return None;
     }
     let second = words.get(1).map_or("", String::as_str);
