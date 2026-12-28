@@ -115,6 +115,12 @@ versions: [docs/releasing.md](docs/releasing.md).
   files that are not yours to change under `exclude`. These files now count as
   source files, in the health score and the change map too.
   [What is read](docs/checks.md#component-files).
+- **Lower the mark if `escape-hatches` reported a JavaScript or TypeScript skip
+  that has a condition** (#232): `test.skip(process.platform === "win32", "why")`,
+  or a `test.skip()` under an `if`, skips some runs and is no longer
+  `test-skip`, as in Python. A waiver above one can go. With a strict baseline,
+  run `tidemark baseline`. A test switched off on every run still counts:
+  `it.skip("title", …)`, and `test.skip()` without a condition.
 - **Lower the mark if `test-only-code` or `env` reported one of these** (#150):
   a module that only a component imports is used, and what a bundler sets on
   `import.meta.env` (`DEV`, `PROD`, `SSR`, `MODE`, `BASE_URL`, `SITE`,
