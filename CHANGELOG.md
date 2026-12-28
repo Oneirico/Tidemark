@@ -12,7 +12,10 @@ versions: [docs/releasing.md](docs/releasing.md).
   the way back, are in
   [Moving to a new version](docs/adopting.md#moving-to-a-new-version). This
   version reads a v0.10.0 baseline as it is, and `tidemark baseline` keeps its
-  format, so pins can move one at a time. When all have moved you may run
+  format. Move every CI pin of a repository in that one pull request: once this
+  version has rewritten the baseline, v0.10.0 still reads it but fails on
+  findings this version no longer has. When local installs have moved too, you
+  may run
   `tidemark baseline --measures` (#180, #227): each of several functions of one
   name is then held to its own size. v0.10.0 refuses the file after that.
 - **Expect findings from the new check `http-api`** (#202) in a repository

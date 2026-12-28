@@ -297,15 +297,17 @@ Nothing changes until you move a pin: the Action's tag, an install script's
 `--version`, a pre-commit `rev`. The changelog's **Adopters must** says what
 each version asks for. In this order no CI breaks on the way:
 
-1. **Move the pin in a pull request of its own.** It reads the baseline you
-   have, in strict mode too. New checks and rules may report what was always
-   there, and the pull request shows it before anyone else meets it.
+1. **Move every CI pin of the repository in one pull request.** The new version
+   reads the baseline you have, in strict mode too. New checks and rules may
+   report what was always there, and the pull request shows it before anyone
+   else meets it.
 2. **Settle the new findings in the same pull request**: fix them, waive one
    with its reason, or record the rest with the new version's
    `tidemark baseline --accept-new`. A new check can wait, with an end date:
-   [report-only](configuration.md#report-only-checks). Keep the pin and the
-   baseline together: under `strict`, an older version fails on entries for
-   rules it does not have.
+   [report-only](configuration.md#report-only-checks). Keep the pins and
+   the baseline together: an older version still finds what the new one no
+   longer reports, and the rewritten baseline does not hold it, so it fails.
+   Under `strict` it also fails on entries for rules it does not have.
 
    `--accept-new` refuses a few findings: a hidden character that changes how
    text displays, an MCP tool description that instructs the model, a leaked
@@ -316,9 +318,10 @@ each version asks for. In this order no CI breaks on the way:
    ```json
    "checks": { "hidden-unicode": { "exclude": ["i18n/**"] } }
    ```
-3. **Merge it, then move the other pins and the local installs.** An open branch
-   gets the new pin and the new baseline together, when it takes in the base
-   branch.
+3. **Merge it, then move the local installs and pre-commit hooks at once.** Until
+   then an old one may fail where CI passes: install the new version, and do
+   not record what the old one found. An open branch gets the new pins and the
+   new baseline together, when it takes in the base branch.
 4. **When all have moved, switch the baseline's format if the version offers
    it.** After v0.10.0 that is one command, in a pull request of its own:
 
