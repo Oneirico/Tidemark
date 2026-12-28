@@ -136,14 +136,20 @@ pub fn judge(route: &Route, allow: &[String], enforced: bool) -> Vec<Found> {
     out
 }
 
+fn allowed(first: &str, part: &str, allow: &[String]) -> bool {
+    allow.iter().any(|a| a.eq_ignore_ascii_case(first) || a.eq_ignore_ascii_case(part))
+}
+
+/// Whether a GET under these words reads about a change and makes none.
+fn about_a_change(first: &str, last: &str) -> bool {
+    CHANGES.contains(&first) && ABOUT.contains(&last)
+}
+
 /// What the words of one fixed part say.
 fn worded(name: &str, part: &str, reads: bool, after_param: bool, allow: &[String]) -> Option<Found> {
     let words = words(part);
     let (first, last) = (words.first()?.as_str(), words.last()?.as_str());
-    if allow.iter().any(|a| a.eq_ignore_ascii_case(first) || a.eq_ignore_ascii_case(part)) {
-        return None;
-    }
-    if reads && CHANGES.contains(&first) && ABOUT.contains(&last) {
+    if allowed(first, part, allow) || (reads && about_a_change(first, last)) {
         return None;
     }
     let second = words.get(1).map_or("", String::as_str);
