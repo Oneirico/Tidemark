@@ -5,9 +5,16 @@ to that version. An entry under **Adopters must** means CI goes red until the
 step is taken. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions: [docs/releasing.md](docs/releasing.md).
 
-## [Unreleased]
+## [0.11.0] — 2026-12-28
 
 ### Adopters must
+- **Move the pin and settle what is new in one pull request**: the steps, and
+  the way back, are in
+  [Moving to a new version](docs/adopting.md#moving-to-a-new-version). This
+  version reads a v0.10.0 baseline as it is, and `tidemark baseline` keeps its
+  format, so pins can move one at a time. When all have moved you may run
+  `tidemark baseline --measures` (#180, #227): each of several functions of one
+  name is then held to its own size. v0.10.0 refuses the file after that.
 - **Expect findings from the new check `http-api`** (#202) in a repository
   that registers HTTP routes in JavaScript or TypeScript (Fastify, Express,
   Koa's router, Hono). It judges an API's design from the routes: a verb the
@@ -127,13 +134,6 @@ versions: [docs/releasing.md](docs/releasing.md).
   everywhere. With a strict baseline, run `tidemark baseline`. No language has
   an exception: list translation files that need such characters under the
   check's `exclude`.
-- **Move the pin and settle what is new in one pull request**: the steps, and
-  the way back, are in
-  [Moving to a new version](docs/adopting.md#moving-to-a-new-version). This
-  version reads a v0.10.0 baseline as it is, and `tidemark baseline` keeps its
-  format, so pins can move one at a time. When all have moved you may run
-  `tidemark baseline --measures` (#180, #227): each of several functions of one
-  name is then held to its own size. v0.10.0 refuses the file after that.
 - **Expect `mcp-tools` findings in Rust** (#155). The check now reads the
   descriptions a server registers with `rmcp`, versions 0.1 to 3:
   `#[tool]` and `#[prompt]`, or the function's doc comment, which `rmcp`
@@ -216,7 +216,6 @@ versions: [docs/releasing.md](docs/releasing.md).
   may throw in the `try` and assert after it. Record today's count with
   `tidemark baseline --accept-new` in a reviewed change.
   [What passes](docs/checks.md#javascript-and-typescript-tests-that-cannot-fail).
-
 - **Read `root` in the JSON report as a path inside the repository, if you
   read it at all** (#194). It was the checkout's absolute path; it is now `.`
   at the repository's top, the folder's path below it (`packages/api`), and
@@ -239,6 +238,18 @@ versions: [docs/releasing.md](docs/releasing.md).
   run `tidemark baseline --accept-new`. `BASELINE_VERSION` stays 2. For every
   other tool a fingerprint with no value is now skipped, and nothing else
   changes.
+- **Expect `style-literals` findings in stylesheets** (#141). The check now
+  reads `.css` files (not `*.min.css`) and the `<style>` blocks of `.html`,
+  `.astro`, `.svelte` and `.vue` files, with the kinds and settings it has for
+  style objects, whose counts do not change. `var(--…)` and a custom
+  property's own value pass. Record today's count with
+  `tidemark baseline --accept-new` in a reviewed change; or list files that
+  are not yours to change under the check's `exclude`. `.scss`, `.sass` and
+  `.less` are not read. `sizes` may be written `font-size` or `fontSize`.
+- **Move a `tag-dispatch` waiver that stood on an exhaustive place** (#142).
+  A file's finding is now reported at its first place that a new tag can
+  miss. If the waiver above a `switch` or table the compiler checks also
+  covered such a place further down the file, that finding is reported there.
 
 ### Added
 - **The JSON report says what made it** (#194): `"format":
@@ -272,6 +283,30 @@ versions: [docs/releasing.md](docs/releasing.md).
 - **`--help` and `-h` work alone and after every command** (#156), as do `-V`
   and `tidemark version`. An unknown command or option names the nearest real
   one. A usage or list cut short by `| head` is no error.
+
+### Changed
+- `style-literals` names the token a hand-typed value equals (#146):
+  `` `color: #1a2b3c`: this is `--ink`; take it from the token ``. Existing
+  kinds, keys and counts do not change.
+  [How both are decided](docs/checks.md#tokens-in-style-literals).
+- A token defined in a template string is known by its value, and one read there
+  that nothing defines is an `undefined-token` (#151).
+- A `<style>` in a Vue `<template>`, or quoted in the code of Astro's or
+  Svelte's markup, is no longer read as the component's (#150).
+- `shapes` compares the `Props` of two component files by their fields alone,
+  and `single-implementation` and `flags` search a component's markup for the
+  name (#150).
+- `tag-dispatch` no longer counts a place where a new tag fails the type
+  check (#142), as it already did not for Rust's exhaustive `match`. In
+  TypeScript: a `switch` or `else if` ladder that ends in `never`, a `switch`
+  without `default` that ends a function whose written return type has no
+  `undefined`, and a table typed `Record<Kind, …>` (not `Record<string, …>`,
+  a `Partial` or an `as`). In Python: a `match` or `elif` ladder that ends in
+  `assert_never`. These places still say what the vocabulary is, so
+  unchecked ones beside them are found, and keys do not change. A closed list
+  alone exempts nothing: the finding's message now says to make the place
+  exhaustive, or to name the vocabulary once in `allow` with its reason
+  rather than in a waiver per place.
 
 ### Fixed
 - **`check --changed` and the edit hook work before a repository's first
@@ -328,56 +363,12 @@ versions: [docs/releasing.md](docs/releasing.md).
   outside git or in a clone without the history. The baseline file's format
   does not change:
   [what counts, and what is not followed](docs/adopting.md#when-a-file-is-renamed).
-
-### Changed
-- `style-literals` names the token a hand-typed value equals (#146):
-  `` `color: #1a2b3c`: this is `--ink`; take it from the token ``. Existing
-  kinds, keys and counts do not change.
-  [How both are decided](docs/checks.md#tokens-in-style-literals).
-- A token defined in a template string is known by its value, and one read there
-  that nothing defines is an `undefined-token` (#151).
-- A `<style>` in a Vue `<template>`, or quoted in the code of Astro's or
-  Svelte's markup, is no longer read as the component's (#150).
-- `shapes` compares the `Props` of two component files by their fields alone,
-  and `single-implementation` and `flags` search a component's markup for the
-  name (#150).
-
-### Fixed
 - `tidemark hook edit`, `stop` and `write` judge the git worktree the agent is
   in (#175). Claude Code keeps `CLAUDE_PROJECT_DIR` at the checkout the session
   started in, so an edit in a worktree entered later was answered "clean"
   whatever it did, and a stop named the first checkout's faults. For an agent
   that sets no such variable, a package's `.tidemark/` is no longer taken for
   the repository's, which made its recorded debt look new.
-
-## [0.11.0] — 2026-12-24
-
-### Adopters must
-- **Expect `style-literals` findings in stylesheets** (#141). The check now
-  reads `.css` files (not `*.min.css`) and the `<style>` blocks of `.html`,
-  `.astro`, `.svelte` and `.vue` files, with the kinds and settings it has for
-  style objects, whose counts do not change. `var(--…)` and a custom
-  property's own value pass. Record today's count with
-  `tidemark baseline --accept-new` in a reviewed change; or list files that
-  are not yours to change under the check's `exclude`. `.scss`, `.sass` and
-  `.less` are not read. `sizes` may be written `font-size` or `fontSize`.
-- **Move a `tag-dispatch` waiver that stood on an exhaustive place** (#142).
-  A file's finding is now reported at its first place that a new tag can
-  miss. If the waiver above a `switch` or table the compiler checks also
-  covered such a place further down the file, that finding is reported there.
-
-### Changed
-- `tag-dispatch` no longer counts a place where a new tag fails the type
-  check (#142), as it already did not for Rust's exhaustive `match`. In
-  TypeScript: a `switch` or `else if` ladder that ends in `never`, a `switch`
-  without `default` that ends a function whose written return type has no
-  `undefined`, and a table typed `Record<Kind, …>` (not `Record<string, …>`,
-  a `Partial` or an `as`). In Python: a `match` or `elif` ladder that ends in
-  `assert_never`. These places still say what the vocabulary is, so
-  unchecked ones beside them are found, and keys do not change. A closed list
-  alone exempts nothing: the finding's message now says to make the place
-  exhaustive, or to name the vocabulary once in `allow` with its reason
-  rather than in a waiver per place.
 
 ## [0.10.0] — 2026-12-22
 
