@@ -2,8 +2,8 @@
 
 The official grammar (github.com/tree-sitter/tree-sitter-javascript) at
 `44c892e` (tag v0.25.0, the latest release), with fixes of ours (Tidemark #110,
-#174, #205): of the first three, two drafted for upstream and not yet opened there, one that upstream has
-an open PR for ([`../README.md`](../README.md) tracks them). The released grammar reads this valid
+#174, #205): of the first three, one opened upstream as #399, one drafted for upstream and
+not yet opened there, one that upstream has an open PR for ([`../README.md`](../README.md) tracks them). The released grammar reads this valid
 JavaScript as a syntax error, so Tidemark's `parse` check reported working
 files as broken (ADR-0003 §5).
 
@@ -25,8 +25,8 @@ files as broken (ADR-0003 §5).
   (aliased to `variable_declarator`, so its tree is unchanged), which takes a
   name and never a pattern: the spec has no destructuring `using`, so
   `using [a] = b` is an assignment to `using[a]`, and the grammar needs no new
-  conflict. Upstream: no issue; draft
-  [`../upstream/javascript-using-name.md`](../upstream/javascript-using-name.md).
+  conflict. Upstream: PR
+  tree-sitter-javascript#399 (ours), open.
 - `src/scanner.c`: JSX text ran to the first `&` and left it to
   `html_character_reference`. It now reads ahead at a `&`: a reference (the
   same shape as that token) ends the text before it; anything else is text,

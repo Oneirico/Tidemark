@@ -40,7 +40,7 @@ not open issues or pull requests on another project's repository).
 | typescript | `<out T>`, `<in T>`, a nameless default function signature, `keyof readonly any[]` (ours, #205) | none found | with the ones above |
 | javascript | the end of an import, an export, a bare `let a` or a class field without a semicolon, and `in2` (ours, #205) | issue tree-sitter-typescript#373 for `in2`; none found for the others | open the PR: [draft](upstream/javascript-statement-end.md) |
 | javascript | attributes on a re-export; keywords as exported names and JSX attribute names (ours, #205) | issues tree-sitter-javascript#396, #392, open | open the PR: [draft](upstream/javascript-statement-end.md) |
-| javascript | `using` as a plain name (ours) | none | open the PR: [draft](upstream/javascript-using-name.md) |
+| javascript | `using` as a plain name (ours) | PR tree-sitter-javascript#399, open | none: wait for it |
 | javascript | a bare `&` in JSX text (ours) | PR tree-sitter-javascript#388, open, fixes issue #366; the same fix, not ours | none: wait for it |
 | javascript | a bare `&` in a JSX attribute's string (ours, #174) | none; PR #305, merged, allowed `& ` alone | open the PR: [draft](upstream/javascript-jsx-attribute-ampersand.md) |
 | go | `new` with a value, Go 1.26 (#174) | PR tree-sitter-go#202, open, fixes issue #201; the same fix, not ours | none: wait for it |
